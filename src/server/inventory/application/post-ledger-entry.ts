@@ -1,0 +1,91 @@
+import {
+  fingerprintLedgerCommand,
+  parseLedgerCommand,
+  type LedgerCommand,
+} from "../domain/ledger-command";
+
+export type LedgerRecord = {
+  id: string;
+  type: "NHAP" | "XUAT";
+  locationId: string;
+  medicineId: string;
+  lotId: string;
+  qtyDelta: number;
+  idempotencyKey: string;
+  performedBy: string;
+  performedAt: Date;
+};
+
+export type PostLedgerResult = {
+  ledger: LedgerRecord;
+  replayed: boolean;
+};
+
+export interface InventoryRepository {
+  postLedgerEntry(
+    command: LedgerCommand,
+    requestHash: string,
+  ): Promise<PostLedgerResult>;
+}
+
+function isRetryableTransactionError(error: unknown): boolean {
+  if (typeof error !== "object" || error === null || !("code" in error)) {
+    return false;
+  }
+
+  if (error.code === "P2034" || error.code === "P2002") {
+    return true;
+  }
+
+  if (error.code !== "P2010" || !("meta" in error)) {
+    return false;
+  }
+
+  const meta = error.meta;
+  if (
+    typeof meta !== "object" ||
+    meta === null ||
+    !("driverAdapterError" in meta)
+  ) {
+    return false;
+  }
+
+  const driverAdapterError = meta.driverAdapterError;
+  if (
+    typeof driverAdapterError !== "object" ||
+    driverAdapterError === null ||
+    !("cause" in driverAdapterError)
+  ) {
+    return false;
+  }
+
+  const cause = driverAdapterError.cause;
+  return (
+    typeof cause === "object" &&
+    cause !== null &&
+    (("kind" in cause && cause.kind === "TransactionWriteConflict") ||
+      ("originalCode" in cause && cause.originalCode === "40001"))
+  );
+}
+
+export async function postLedgerEntry(
+  input: unknown,
+  repository: InventoryRepository,
+): Promise<PostLedgerResult> {
+  const command = parseLedgerCommand(input);
+  const requestHash = fingerprintLedgerCommand(command);
+
+  for (let attempt = 1; attempt <= 3; attempt += 1) {
+    try {
+      return await repository.postLedgerEntry(command, requestHash);
+    } catch (error) {
+      if (attempt < 3 && isRetryableTransactionError(error)) {
+        continue;
+      }
+
+      throw error;
+    }
+  }
+
+  throw new Error("Unreachable transaction retry state.");
+}

@@ -1,0 +1,32 @@
+import type { PrismaClient } from "@/generated/prisma/client";
+
+export function assertSafeTestDatabase(): void {
+  const connectionString = process.env.DATABASE_URL;
+
+  if (!connectionString) {
+    throw new Error("Test bị chặn: DATABASE_URL chưa được cấu hình.");
+  }
+
+  const databaseUrl = new URL(connectionString);
+  const localHosts = new Set(["localhost", "127.0.0.1", "[::1]"]);
+  const databaseName = decodeURIComponent(databaseUrl.pathname.slice(1));
+
+  if (
+    databaseUrl.protocol !== "postgresql:" ||
+    !localHosts.has(databaseUrl.hostname) ||
+    databaseName !== "thclinic_test"
+  ) {
+    throw new Error(
+      "Test bị chặn: DATABASE_URL phải trỏ tới PostgreSQL local có tên thclinic_test.",
+    );
+  }
+}
+
+export async function resetTestDatabase(prisma: PrismaClient): Promise<void> {
+  assertSafeTestDatabase();
+  await prisma.inventoryLedger.deleteMany();
+  await prisma.stockByLocation.deleteMany();
+  await prisma.lot.deleteMany();
+  await prisma.location.deleteMany();
+  await prisma.medicine.deleteMany();
+}

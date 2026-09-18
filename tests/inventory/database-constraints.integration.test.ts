@@ -1,0 +1,127 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeEach, describe, expect, it } from "vitest";
+import { Prisma } from "@/generated/prisma/client";
+import { getPrismaClient } from "@/server/db/prisma";
+import { resetTestDatabase } from "./test-database";
+
+const prisma = getPrismaClient();
+
+async function seedReferences() {
+  const [medicine, otherMedicine, location] = await Promise.all([
+    prisma.medicine.create({
+      data: { name: "Paracetamol", unitBase: "viên" },
+    }),
+    prisma.medicine.create({
+      data: { name: "Amoxicillin", unitBase: "viên" },
+    }),
+    prisma.location.create({
+      data: {
+        code: `LOC-${randomUUID()}`,
+        warehouse: "Kho chính",
+        storageType: "THUONG",
+      },
+    }),
+  ]);
+  const lot = await prisma.lot.create({
+    data: { medicineId: medicine.id, lotNumber: `LOT-${randomUUID()}` },
+  });
+
+  return { medicine, otherMedicine, location, lot };
+}
+
+beforeEach(async () => {
+  await resetTestDatabase(prisma);
+});
+
+afterAll(async () => {
+  await resetTestDatabase(prisma);
+});
+
+describe("database constraints của inventory", () => {
+  it("CHECK chặn ledger có dấu qty_delta sai khi bypass application", async () => {
+    const { medicine, location, lot } = await seedReferences();
+
+    await expect(
+      prisma.$executeRaw(Prisma.sql`
+        INSERT INTO "inventory_ledger" (
+          "id", "type", "location_id", "medicine_id", "lot_id", "qty_delta",
+          "idempotency_key", "request_hash", "performed_by"
+        ) VALUES (
+          gen_random_uuid(), 'NHAP'::"InventoryMovementType", ${location.id}::uuid,
+          ${medicine.id}::uuid, ${lot.id}::uuid, -1, ${randomUUID()},
+          ${"a".repeat(64)}, 'constraint-test'
+        )
+      `),
+    ).rejects.toThrow();
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+  });
+
+  it("CHECK chặn stock âm khi bypass application", async () => {
+    const { medicine, location, lot } = await seedReferences();
+
+    await expect(
+      prisma.$executeRaw(Prisma.sql`
+        INSERT INTO "stock_by_location" (
+          "id", "location_id", "medicine_id", "lot_id", "qty_on_hand"
+        ) VALUES (
+          gen_random_uuid(), ${location.id}::uuid, ${medicine.id}::uuid,
+          ${lot.id}::uuid, -1
+        )
+      `),
+    ).rejects.toThrow();
+    expect(await prisma.stockByLocation.count()).toBe(0);
+  });
+
+  it("composite FK chặn cặp lô và thuốc không khớp", async () => {
+    const { otherMedicine, location, lot } = await seedReferences();
+
+    await expect(
+      prisma.$executeRaw(Prisma.sql`
+        INSERT INTO "stock_by_location" (
+          "id", "location_id", "medicine_id", "lot_id", "qty_on_hand"
+        ) VALUES (
+          gen_random_uuid(), ${location.id}::uuid, ${otherMedicine.id}::uuid,
+          ${lot.id}::uuid, 1
+        )
+      `),
+    ).rejects.toThrow();
+    expect(await prisma.stockByLocation.count()).toBe(0);
+  });
+
+  it("unique constraint chặn hai stock row cùng khóa", async () => {
+    const { medicine, location, lot } = await seedReferences();
+    const insertStock = () =>
+      prisma.$executeRaw(Prisma.sql`
+        INSERT INTO "stock_by_location" (
+          "id", "location_id", "medicine_id", "lot_id", "qty_on_hand"
+        ) VALUES (
+          gen_random_uuid(), ${location.id}::uuid, ${medicine.id}::uuid,
+          ${lot.id}::uuid, 1
+        )
+      `);
+
+    await insertStock();
+    await expect(insertStock()).rejects.toThrow();
+    expect(await prisma.stockByLocation.count()).toBe(1);
+  });
+
+  it("unique constraint chặn idempotency key ledger trùng", async () => {
+    const { medicine, location, lot } = await seedReferences();
+    const idempotencyKey = randomUUID();
+    const insertLedger = () =>
+      prisma.$executeRaw(Prisma.sql`
+        INSERT INTO "inventory_ledger" (
+          "id", "type", "location_id", "medicine_id", "lot_id", "qty_delta",
+          "idempotency_key", "request_hash", "performed_by"
+        ) VALUES (
+          gen_random_uuid(), 'NHAP'::"InventoryMovementType", ${location.id}::uuid,
+          ${medicine.id}::uuid, ${lot.id}::uuid, 1, ${idempotencyKey},
+          ${"b".repeat(64)}, 'constraint-test'
+        )
+      `);
+
+    await insertLedger();
+    await expect(insertLedger()).rejects.toThrow();
+    expect(await prisma.inventoryLedger.count()).toBe(1);
+  });
+});

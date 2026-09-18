@@ -36,7 +36,7 @@ flowchart LR
 
 - **Binds:** CAP-1, CAP-2, CAP-3, CAP-4
 - **Prevents:** Route, ORM và business rule phụ thuộc vòng hoặc bị trộn thành một lớp.
-- **Rule:** `app/api` chỉ phụ thuộc `server/inventory/application`; application phụ thuộc domain và repository interface; chỉ adapter được import Prisma client.
+- **Rule:** `app/api` là composition root mỏng nên được import application port và concrete adapter để wiring; business rule vẫn nằm trong application/domain, application chỉ phụ thuộc domain và repository interface, và chỉ adapter/DB factory được import Prisma client.
 
 ### AD-2 — Single mutation path
 
@@ -92,7 +92,7 @@ flowchart LR
 | Name | Version |
 | --- | --- |
 | Node.js | 24.11.0 |
-| TypeScript | 7.0.2 |
+| TypeScript | 6.0.3 |
 | Next.js | 16.3.5 |
 | React | 19.3.0 |
 | Prisma ORM / Client | 7.10.0 |

@@ -10,6 +10,7 @@ Pass.
 - Prisma ORM 7.10.0 là dòng GA phù hợp; Prisma 8 còn release candidate nên không dùng cho slice đầu tiên.
 - PostgreSQL 18.6 là bản stable được PostgreSQL công bố.
 - Zod 4.6.5 và Vitest 5.0.1 được xác minh qua tài liệu/npm registry.
+- TypeScript 7.0.2 không tương thích với `typescript-eslint` đi kèm Next.js 16.3.5; implementation đã reality-check và pin TypeScript 6.0.3.
 
 ## Residual risk
 
