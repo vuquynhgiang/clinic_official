@@ -1,9 +1,9 @@
 <!-- bmad:context -->
-<!-- Verified 2026-09-18 against an unversioned workspace. Managed by bmad-project-context; edits inside this block are replaced on refresh. -->
+<!-- Verified 2026-09-19 against b55c8a7. Managed by bmad-project-context; edits inside this block are replaced on refresh. -->
 
 ## TH Clinic
 
-Hệ thống quản lý phòng khám đang chuyển dần từ AppSheet/Google Sheets sang Web/PostgreSQL. Kiến trúc hiện trạng và đích đến nằm trong `thclinic.md`; kế hoạch tồn kho nằm trong `TH_Clinic_KeHoach_TrienKhai_TonKho.md`. Artifact BMAD được lưu trong `_bmad-output/`.
+Hệ thống quản lý phòng khám đang chuyển dần từ AppSheet/Google Sheets sang Web/PostgreSQL. Slice hiện tại là Next.js/Prisma/PostgreSQL cho INV-001 Inventory Ledger; kiến trúc hiện trạng và đích đến nằm trong `thclinic.md`, kế hoạch tồn kho nằm trong `TH_Clinic_KeHoach_TrienKhai_TonKho.md`, artifact BMAD trong `_bmad-output/`.
 
 ## Policy
 
@@ -19,11 +19,15 @@ Hệ thống quản lý phòng khám đang chuyển dần từ AppSheet/Google S
 - Kế hoạch tồn kho, Definition of Done và test case: `TH_Clinic_KeHoach_TrienKhai_TonKho.md`
 - BMAD planning artifacts: `_bmad-output/planning-artifacts/`
 - BMAD implementation artifacts: `_bmad-output/implementation-artifacts/`
+- Inventory mutation path: `src/server/inventory/application/post-ledger-entry.ts` và `src/server/inventory/adapters/prisma-inventory-repository.ts`
+- HTTP entry point: `src/app/api/inventory/ledger/route.ts`; schema/migration: `prisma/`
 
 ## Running and verifying
 
-- Chưa có application code; mọi command build/test phải được xác minh sau khi khởi tạo codebase.
-- Dùng `bmad-project-context` để refresh block này sau khi tạo `package.json`, database migration và CI.
+- Dùng Node.js 24.11.x (`.nvmrc`); `docker compose up -d db db-test` khởi động PostgreSQL development/test.
+- `npm test` chỉ chạy sau khi `.env.test` trỏ tới local database `thclinic_test`; guard sẽ chặn URL development/production trước migration và reset.
+- Kiểm tra bằng `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`; test integration dùng PostgreSQL thật.
+- Dùng `bmad-project-context` để refresh block này sau thay đổi lớn về package, database migration hoặc CI.
 
 ## Conventions that differ from defaults
 
