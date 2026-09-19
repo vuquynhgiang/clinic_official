@@ -3,7 +3,7 @@ import { getPrismaClient, disconnectPrisma } from "@/server/db/prisma";
 import { hashPassword } from "@/server/auth/domain/password";
 import { resetTestDatabase } from "../inventory/test-database";
 import { PrismaMedicineRepository } from "@/server/medicine/adapters/prisma-medicine-repository";
-import { createMedicine, deactivateMedicine, listMedicines, parseMedicineInput, updateMedicine } from "@/server/medicine/application/medicine-service";
+import { createMedicine, createMedicineSpecification, deactivateMedicine, listMedicines, listMedicineSpecifications, lookupMedicineBarcode, parseMedicineInput, updateMedicine } from "@/server/medicine/application/medicine-service";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
 import { defaultMedicineColumns, parseMedicineColumnOrder, reorderMedicineColumns } from "@/app/inventory/medicine-table-columns";
 
@@ -29,6 +29,42 @@ describe("Medicine catalog", () => {
     const medicine = await createMedicine(valid, doctorId, repository);
     expect(medicine).toMatchObject({ barcode: valid.barcode, name: valid.name, unitBase: "Hộp", priceVnd: 1200, purchasePriceVnd: 1000, conversionUnit: 10, reorderThreshold: 20, active: true });
     await expect(prisma.auditEvent.findFirst({ where: { action: "MEDICINE_CREATED", objectId: medicine.id } })).resolves.toMatchObject({ actorId: doctorId });
+    await expect(prisma.medicineSpecification.count({ where: { medicineId: medicine.id } })).resolves.toBe(1);
+  });
+
+  it("version hóa quy cách và tra cứu barcode đang hiệu lực", async () => {
+    const medicine = await createMedicine(valid, doctorId, repository);
+    await expect(lookupMedicineBarcode(valid.barcode, repository)).resolves.toMatchObject({ medicine: { id: medicine.id }, specification: { barcode: valid.barcode, conversionUnit: 10 } });
+    await updateMedicine(medicine.id, { ...valid, barcode: "893000000009", unitBase: "Vỉ", conversionUnit: 10 }, doctorId, repository);
+    await expect(lookupMedicineBarcode(valid.barcode, repository)).resolves.toBeNull();
+    await expect(lookupMedicineBarcode("893000000009", repository)).resolves.toMatchObject({ medicine: { id: medicine.id }, specification: { unitBase: "Vỉ" } });
+    const specifications = await listMedicineSpecifications(medicine.id, repository);
+    expect(specifications).toHaveLength(2);
+    expect(specifications.some((specification) => specification.effectiveTo !== null)).toBe(true);
+  });
+
+  it("từ chối barcode đang hiệu lực trên thuốc khác", async () => {
+    await createMedicine(valid, doctorId, repository);
+    await expect(createMedicine({ ...valid, name: "Thuốc trùng barcode" }, doctorId, repository)).rejects.toMatchObject({ code: "P2002" });
+  });
+
+  it("từ chối khoảng hiệu lực quy cách bị chồng lấn", async () => {
+    const medicine = await createMedicine(valid, doctorId, repository);
+    await expect(createMedicineSpecification(medicine.id, { barcode: "893000000010", unitBase: "Hộp", conversionUnit: 10, effectiveFrom: new Date() }, doctorId, repository)).rejects.toThrow("chồng lấn");
+  });
+
+  it("từ chối tạo quy cách cho thuốc inactive", async () => {
+    const medicine = await createMedicine(valid, doctorId, repository);
+    await deactivateMedicine(medicine.id, doctorId, repository);
+    await expect(createMedicineSpecification(medicine.id, { barcode: "893000000011", unitBase: "Hộp", conversionUnit: 10, effectiveFrom: new Date() }, doctorId, repository)).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("từ chối barcode đang hiệu lực khi thêm quy cách cho thuốc khác", async () => {
+    const first = await createMedicine(valid, doctorId, repository);
+    const second = await createMedicine({ ...valid, barcode: "893000000012", name: "Amoxicillin 500mg" }, doctorId, repository);
+    await expect(createMedicineSpecification(second.id, { barcode: valid.barcode, unitBase: "Hộp", conversionUnit: 10, effectiveFrom: new Date() }, doctorId, repository)).rejects.toMatchObject({ code: "CONFLICT" });
+    await expect(prisma.medicineSpecification.count({ where: { medicineId: second.id } })).resolves.toBe(1);
+    expect(first.id).not.toBe(second.id);
   });
 
   it("từ chối giá hoặc ngưỡng tồn âm trước khi ghi", () => {

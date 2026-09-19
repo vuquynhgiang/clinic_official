@@ -1,4 +1,4 @@
-import { MedicineFilterSchema, MedicineInputSchema, type MedicineFilter, type MedicineInput, MedicineDomainError } from "../domain/medicine-command";
+import { MedicineFilterSchema, MedicineInputSchema, MedicineSpecificationInputSchema, type MedicineFilter, type MedicineInput, type MedicineSpecificationInput, MedicineDomainError } from "../domain/medicine-command";
 
 export type MedicineRecord = {
   id: string;
@@ -14,6 +14,7 @@ export type MedicineRecord = {
   createdAt: Date;
   updatedAt: Date;
 };
+export type MedicineSpecificationRecord = { id: string; medicineId: string; barcode: string | null; unitBase: MedicineRecord["unitBase"]; conversionUnit: number; effectiveFrom: Date; effectiveTo: Date | null };
 
 export type MedicineListResult = { items: MedicineRecord[]; page: number; pageSize: number; total: number; totalPages: number };
 
@@ -22,6 +23,9 @@ export interface MedicineRepository {
   create(input: MedicineInput, actorId: string): Promise<MedicineRecord>;
   update(id: string, input: MedicineInput, actorId: string): Promise<MedicineRecord>;
   deactivate(id: string, actorId: string): Promise<MedicineRecord>;
+  lookupBarcode(barcode: string, at?: Date): Promise<{ medicine: MedicineRecord; specification: MedicineSpecificationRecord } | null>;
+  listSpecifications(medicineId: string): Promise<MedicineSpecificationRecord[]>;
+  createSpecification(medicineId: string, input: MedicineSpecificationInput, actorId: string): Promise<MedicineSpecificationRecord>;
 }
 
 export function parseMedicineInput(input: unknown): MedicineInput {
@@ -52,4 +56,22 @@ export async function updateMedicine(id: string, input: unknown, actorId: string
 export async function deactivateMedicine(id: string, actorId: string, repository: MedicineRepository) {
   if (!id) throw new MedicineDomainError("VALIDATION_ERROR", "Thiếu mã thuốc.");
   return repository.deactivate(id, actorId);
+}
+
+export async function lookupMedicineBarcode(input: unknown, repository: MedicineRepository) {
+  const barcode = typeof input === "string" ? input.trim() : "";
+  if (!barcode) throw new MedicineDomainError("VALIDATION_ERROR", "Thiếu barcode.");
+  return repository.lookupBarcode(barcode);
+}
+
+export async function listMedicineSpecifications(medicineId: string, repository: MedicineRepository) {
+  if (!medicineId) throw new MedicineDomainError("VALIDATION_ERROR", "Thiếu mã thuốc.");
+  return repository.listSpecifications(medicineId);
+}
+
+export async function createMedicineSpecification(medicineId: string, input: unknown, actorId: string, repository: MedicineRepository) {
+  if (!medicineId) throw new MedicineDomainError("VALIDATION_ERROR", "Thiếu mã thuốc.");
+  const result = MedicineSpecificationInputSchema.safeParse(input);
+  if (!result.success) throw new MedicineDomainError("VALIDATION_ERROR", result.error.issues[0]?.message ?? "Quy cách không hợp lệ.");
+  return repository.createSpecification(medicineId, result.data, actorId);
 }

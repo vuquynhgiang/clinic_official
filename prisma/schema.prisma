@@ -81,10 +81,28 @@ model Medicine {
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   lots Lot[]
+  specifications MedicineSpecification[]
 
   @@index([active, name], map: "medicines_active_name_idx")
 
   @@map("medicines")
+}
+
+model MedicineSpecification {
+  id             String            @id @default(uuid()) @db.Uuid
+  medicineId     String            @map("medicine_id") @db.Uuid
+  barcode        String?           @db.VarChar(100)
+  unitBase       MedicineBaseUnit  @map("unit_base")
+  conversionUnit Int               @map("conversion_unit")
+  effectiveFrom  DateTime          @map("effective_from") @db.Timestamptz(6)
+  effectiveTo    DateTime?         @map("effective_to") @db.Timestamptz(6)
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+
+  @@index([medicineId, effectiveFrom], map: "medicine_specifications_medicine_effective_idx")
+  @@index([barcode, effectiveFrom], map: "medicine_specifications_barcode_effective_idx")
+  @@map("medicine_specifications")
 }
 
 model Location {

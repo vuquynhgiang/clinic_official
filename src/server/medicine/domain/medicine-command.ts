@@ -2,6 +2,16 @@ import { z } from "zod";
 
 export const MedicineBaseUnitSchema = z.enum(["Hộp", "Cái", "Vỉ"]);
 export function calculateDefaultSalePrice(purchasePriceVnd: number) { return Math.round(purchasePriceVnd * 1.2); }
+export const MedicineSpecificationInputSchema = z.object({
+  barcode: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().trim().max(100, "Mã thuốc tối đa 100 ký tự.").nullable().optional()),
+  unitBase: MedicineBaseUnitSchema,
+  conversionUnit: z.number().int("Đơn vị quy đổi phải là số nguyên.").min(1, "Đơn vị quy đổi tối thiểu là 1."),
+  effectiveFrom: z.coerce.date(),
+  effectiveTo: z.coerce.date().nullable().optional(),
+}).superRefine((value, context) => {
+  if (value.unitBase === "Cái" && value.conversionUnit !== 1) context.addIssue({ code: z.ZodIssueCode.custom, path: ["conversionUnit"], message: "Đơn vị cơ sở Cái phải có đơn vị quy đổi bằng 1." });
+  if (value.effectiveTo && value.effectiveTo <= value.effectiveFrom) context.addIssue({ code: z.ZodIssueCode.custom, path: ["effectiveTo"], message: "Thời điểm kết thúc phải sau thời điểm bắt đầu." });
+});
 
 export const MedicineInputSchema = z.object({
   barcode: z.preprocess(
@@ -29,10 +39,11 @@ export const MedicineFilterSchema = z.object({
 });
 
 export type MedicineInput = z.infer<typeof MedicineInputSchema>;
+export type MedicineSpecificationInput = z.infer<typeof MedicineSpecificationInputSchema>;
 export type MedicineFilter = z.infer<typeof MedicineFilterSchema>;
 
 export class MedicineDomainError extends Error {
-  constructor(readonly code: "VALIDATION_ERROR" | "NOT_FOUND", message: string) {
+  constructor(readonly code: "VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT", message: string) {
     super(message);
     this.name = "MedicineDomainError";
   }
