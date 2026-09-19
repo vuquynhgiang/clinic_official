@@ -9,6 +9,7 @@ export const runtime = "nodejs";
 function errorResponse(error: unknown): Response {
   if (error instanceof MedicineDomainError) return Response.json({ error: { code: error.code, message: error.message } }, { status: error.code === "NOT_FOUND" ? 404 : 400 });
   if (typeof error === "object" && error !== null && "code" in error && error.code === "P2025") return Response.json({ error: { code: "NOT_FOUND", message: "Không tìm thấy thuốc." } }, { status: 404 });
+  if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") return Response.json({ error: { code: "DUPLICATE_BARCODE", message: "Mã thuốc đã tồn tại." } }, { status: 400 });
   console.error("medicine_api_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
   return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể xử lý danh mục thuốc." } }, { status: 500 });
 }

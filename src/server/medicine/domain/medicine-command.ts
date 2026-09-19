@@ -4,6 +4,7 @@ export const MedicineBaseUnitSchema = z.enum(["Hộp", "Cái", "Vỉ"]);
 export function calculateDefaultSalePrice(purchasePriceVnd: number) { return Math.round(purchasePriceVnd * 1.2); }
 
 export const MedicineInputSchema = z.object({
+  barcode: z.string().trim().max(100, "Mã thuốc tối đa 100 ký tự.").nullable().optional(),
   name: z.string().trim().min(1, "Tên thuốc là bắt buộc.").max(200),
   unitBase: MedicineBaseUnitSchema,
   description: z.string().trim().max(2000).nullable().optional(),

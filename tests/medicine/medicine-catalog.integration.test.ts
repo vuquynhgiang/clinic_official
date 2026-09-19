@@ -22,12 +22,12 @@ afterAll(async () => {
   await disconnectPrisma();
 });
 
-const valid = { name: "Paracetamol 500mg", unitBase: "Hộp" as const, description: "Giảm đau hạ sốt", priceVnd: 1200, purchasePriceVnd: 1000, conversionUnit: 10, reorderThreshold: 20 };
+const valid = { barcode: "893000000001", name: "Paracetamol 500mg", unitBase: "Hộp" as const, description: "Giảm đau hạ sốt", priceVnd: 1200, purchasePriceVnd: 1000, conversionUnit: 10, reorderThreshold: 20 };
 
 describe("Medicine catalog", () => {
   it("tạo thuốc active và ghi audit", async () => {
     const medicine = await createMedicine(valid, doctorId, repository);
-    expect(medicine).toMatchObject({ name: valid.name, unitBase: "Hộp", priceVnd: 1200, purchasePriceVnd: 1000, conversionUnit: 10, reorderThreshold: 20, active: true });
+    expect(medicine).toMatchObject({ barcode: valid.barcode, name: valid.name, unitBase: "Hộp", priceVnd: 1200, purchasePriceVnd: 1000, conversionUnit: 10, reorderThreshold: 20, active: true });
     await expect(prisma.auditEvent.findFirst({ where: { action: "MEDICINE_CREATED", objectId: medicine.id } })).resolves.toMatchObject({ actorId: doctorId });
   });
 
@@ -51,7 +51,7 @@ describe("Medicine catalog", () => {
 
   it("tìm kiếm và lọc danh mục có pagination metadata", async () => {
     await createMedicine(valid, doctorId, repository);
-    await createMedicine({ ...valid, name: "Amoxicillin 500mg" }, doctorId, repository);
+    await createMedicine({ ...valid, barcode: "893000000002", name: "Amoxicillin 500mg" }, doctorId, repository);
     const result = await listMedicines({ search: "para", active: "active", page: 1, pageSize: 20 }, repository);
     expect(result).toMatchObject({ page: 1, pageSize: 20, total: 1, totalPages: 1 });
     expect(result.items[0]?.name).toBe("Paracetamol 500mg");

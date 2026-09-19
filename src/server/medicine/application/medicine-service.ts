@@ -2,6 +2,7 @@ import { MedicineFilterSchema, MedicineInputSchema, type MedicineFilter, type Me
 
 export type MedicineRecord = {
   id: string;
+  barcode: string | null;
   name: string;
   unitBase: "Hộp" | "Cái" | "Vỉ";
   description: string | null;
