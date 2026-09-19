@@ -35,6 +35,7 @@ Hệ thống quản lý phòng khám đang chuyển dần từ AppSheet/Google S
 - Mỗi lần đóng phiên nhập kho phải idempotent, không được phát sinh ledger trùng khi retry.
 - Chọn lô xuất kho theo FEFO và kiểm tra đủ tồn tại vị trí trước khi ghi ledger.
 - Thay đổi tồn kho và cập nhật số dư phải nằm trong cùng database transaction.
+- Với các bảng dữ liệu có thể tùy chỉnh hiển thị, ưu tiên hỗ trợ kéo thả và đổi vị trí cột; thứ tự hiển thị không được làm thay đổi contract dữ liệu backend.
 
 <!-- /bmad:context -->
 

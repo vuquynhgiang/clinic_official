@@ -16,10 +16,10 @@ type Seed = {
 async function seedReferences(): Promise<Seed> {
   const [medicine, otherMedicine, location] = await Promise.all([
     prisma.medicine.create({
-      data: { name: "Paracetamol", unitBase: "viên" },
+      data: { name: "Paracetamol", unitBase: "PIECE" },
     }),
     prisma.medicine.create({
-      data: { name: "Amoxicillin", unitBase: "viên" },
+      data: { name: "Amoxicillin", unitBase: "PIECE" },
     }),
     prisma.location.create({
       data: {

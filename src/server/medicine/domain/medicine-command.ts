@@ -1,11 +1,20 @@
 import { z } from "zod";
 
+export const MedicineBaseUnitSchema = z.enum(["Hộp", "Cái", "Vỉ"]);
+export function calculateDefaultSalePrice(purchasePriceVnd: number) { return Math.round(purchasePriceVnd * 1.2); }
+
 export const MedicineInputSchema = z.object({
   name: z.string().trim().min(1, "Tên thuốc là bắt buộc.").max(200),
-  unitBase: z.string().trim().min(1, "Đơn vị cơ sở là bắt buộc.").max(50),
+  unitBase: MedicineBaseUnitSchema,
   description: z.string().trim().max(2000).nullable().optional(),
-  priceVnd: z.number().int("Giá bán phải là số nguyên.").nonnegative("Giá bán không được âm."),
-  reorderThreshold: z.number().int("Ngưỡng tồn phải là số nguyên.").nonnegative("Ngưỡng tồn không được âm."),
+  priceVnd: z.number().int("Giá bán phải là số nguyên.").nonnegative("Giá bán không được âm.").max(2147483647, "Giá bán vượt giới hạn."),
+  purchasePriceVnd: z.number().int("Giá mua phải là số nguyên.").nonnegative("Giá mua không được âm.").max(2147483647, "Giá mua vượt giới hạn."),
+  conversionUnit: z.number().int("Đơn vị quy đổi phải là số nguyên.").min(1, "Đơn vị quy đổi tối thiểu là 1.").max(2147483647, "Đơn vị quy đổi vượt giới hạn."),
+  reorderThreshold: z.number().int("Ngưỡng tồn phải là số nguyên.").nonnegative("Ngưỡng tồn không được âm.").max(2147483647, "Ngưỡng tồn vượt giới hạn."),
+}).superRefine((value, context) => {
+  if (value.unitBase === "Cái" && value.conversionUnit !== 1) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["conversionUnit"], message: "Đơn vị cơ sở Cái phải có đơn vị quy đổi bằng 1." });
+  }
 });
 
 export const MedicineFilterSchema = z.object({

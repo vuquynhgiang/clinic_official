@@ -3,9 +3,11 @@ import { MedicineFilterSchema, MedicineInputSchema, type MedicineFilter, type Me
 export type MedicineRecord = {
   id: string;
   name: string;
-  unitBase: string;
+  unitBase: "Hộp" | "Cái" | "Vỉ";
   description: string | null;
   priceVnd: number;
+  purchasePriceVnd: number;
+  conversionUnit: number;
   reorderThreshold: number;
   active: boolean;
   createdAt: Date;

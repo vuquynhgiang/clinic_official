@@ -60,12 +60,20 @@ model AuditEvent {
   @@map("audit_events")
 }
 
+enum MedicineBaseUnit {
+  BOX   @map("Hộp")
+  PIECE @map("Cái")
+  BLISTER @map("Vỉ")
+}
+
 model Medicine {
   id               String   @id @default(uuid()) @db.Uuid
   name             String   @db.VarChar(200)
-  unitBase         String   @map("unit_base") @db.VarChar(50)
+  unitBase         MedicineBaseUnit @map("unit_base")
   description      String?  @db.Text
   priceVnd         Int      @default(0) @map("price_vnd")
+  purchasePriceVnd Int      @default(0) @map("purchase_price_vnd")
+  conversionUnit   Int      @default(1) @map("conversion_unit")
   reorderThreshold Int      @default(0) @map("reorder_threshold")
   active           Boolean  @default(true)
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)

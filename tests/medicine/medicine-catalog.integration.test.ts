@@ -4,6 +4,8 @@ import { hashPassword } from "@/server/auth/domain/password";
 import { resetTestDatabase } from "../inventory/test-database";
 import { PrismaMedicineRepository } from "@/server/medicine/adapters/prisma-medicine-repository";
 import { createMedicine, deactivateMedicine, listMedicines, parseMedicineInput, updateMedicine } from "@/server/medicine/application/medicine-service";
+import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
+import { defaultMedicineColumns, parseMedicineColumnOrder, reorderMedicineColumns } from "@/app/inventory/medicine-table-columns";
 
 const prisma = getPrismaClient();
 const repository = new PrismaMedicineRepository(prisma);
@@ -20,18 +22,31 @@ afterAll(async () => {
   await disconnectPrisma();
 });
 
-const valid = { name: "Paracetamol 500mg", unitBase: "viên", description: "Giảm đau hạ sốt", priceVnd: 1200, reorderThreshold: 20 };
+const valid = { name: "Paracetamol 500mg", unitBase: "Hộp" as const, description: "Giảm đau hạ sốt", priceVnd: 1200, purchasePriceVnd: 1000, conversionUnit: 10, reorderThreshold: 20 };
 
 describe("Medicine catalog", () => {
   it("tạo thuốc active và ghi audit", async () => {
     const medicine = await createMedicine(valid, doctorId, repository);
-    expect(medicine).toMatchObject({ name: valid.name, unitBase: "viên", priceVnd: 1200, reorderThreshold: 20, active: true });
+    expect(medicine).toMatchObject({ name: valid.name, unitBase: "Hộp", priceVnd: 1200, purchasePriceVnd: 1000, conversionUnit: 10, reorderThreshold: 20, active: true });
     await expect(prisma.auditEvent.findFirst({ where: { action: "MEDICINE_CREATED", objectId: medicine.id } })).resolves.toMatchObject({ actorId: doctorId });
   });
 
   it("từ chối giá hoặc ngưỡng tồn âm trước khi ghi", () => {
     expect(() => parseMedicineInput({ ...valid, priceVnd: -1 })).toThrow("Giá bán không được âm.");
     expect(() => parseMedicineInput({ ...valid, reorderThreshold: -1 })).toThrow("Ngưỡng tồn không được âm.");
+  });
+
+  it("tính giá bán mặc định và giữ thứ tự cột hợp lệ", () => {
+    expect(calculateDefaultSalePrice(10000)).toBe(12000);
+    const reordered = reorderMedicineColumns(defaultMedicineColumns, "purchase", "name");
+    expect(reordered[0]).toBe("purchase");
+    expect(parseMedicineColumnOrder(JSON.stringify(reordered))).toEqual(reordered);
+    expect(parseMedicineColumnOrder("broken-json")).toEqual(defaultMedicineColumns);
+  });
+
+  it("giới hạn enum đơn vị và khóa quy đổi của Cái", () => {
+    expect(() => parseMedicineInput({ ...valid, unitBase: "viên" })).toThrow();
+    expect(() => parseMedicineInput({ ...valid, unitBase: "Cái", conversionUnit: 10 })).toThrow("Đơn vị cơ sở Cái phải có đơn vị quy đổi bằng 1.");
   });
 
   it("tìm kiếm và lọc danh mục có pagination metadata", async () => {
