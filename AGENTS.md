@@ -62,6 +62,13 @@ Role-specific guidance:
 
 Các nguyên tắc này là quy tắc repository-level; skill riêng của role chỉ cần bổ sung checklist đặc thù, không cần sao chép lại toàn bộ nội dung.
 
+## Cross-story regression gate
+
+- Mỗi story mới phải giữ được acceptance flow của các story đã `done`; không chỉ chạy test file mới.
+- Với Epic 1, Definition of Done tối thiểu phải chạy flow `đăng nhập → Dashboard → mở route clinic → đăng xuất → đăng nhập lại`, gồm cả trạng thái có session và không có session.
+- Story thêm route hoặc layout phải có smoke test/kiểm tra trực tiếp cho route mới và regression route cũ; nếu phát hiện conflict phải sửa trước khi chuyển story sang `done`.
+- Khi reset test database, mọi bảng auth/audit và dữ liệu nghiệp vụ liên quan phải được reset đúng thứ tự để test isolation không che giấu lỗi tích hợp.
+
 <!-- BEGIN:nextjs-agent-rules -->
 
 # This is NOT the Next.js you know
