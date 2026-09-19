@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from "react";
 
 type NavItem = { href: string; label: string; icon: "home" | "patient" | "visit" | "box" | "bell" | "report" };
 
@@ -14,6 +14,11 @@ const navItems: NavItem[] = [
   { href: "/reminders", label: "Nhắc hẹn", icon: "bell" },
   { href: "/reports", label: "Báo cáo", icon: "report" },
 ];
+
+type Theme = "light" | "dark";
+const themeStorageKey = "thclinic.theme";
+function getTheme(): Theme { if (typeof window === "undefined") return "light"; const stored = window.localStorage.getItem(themeStorageKey); return stored === "dark" ? "dark" : "light"; }
+function subscribeTheme(callback: () => void) { window.addEventListener("thclinic-theme-change", callback); return () => window.removeEventListener("thclinic-theme-change", callback); }
 
 function Icon({ name }: { name: NavItem["icon"] }) {
   const paths = {
@@ -32,6 +37,7 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
+  const theme = useSyncExternalStore(subscribeTheme, getTheme, () => "light" as Theme);
 
   function closeMenu() {
     setMenuOpen(false);
@@ -51,6 +57,13 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
     await fetch("/api/auth/logout", { method: "POST" });
     router.replace("/login");
     router.refresh();
+  }
+
+  function toggleTheme() {
+    const next: Theme = theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    window.localStorage.setItem(themeStorageKey, next);
+    window.dispatchEvent(new Event("thclinic-theme-change"));
   }
 
   function navigation(className: string) {
@@ -75,7 +88,7 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
       <header className="clinic-topbar">
         <button ref={menuButtonRef} type="button" className="menu-trigger" aria-label="Mở điều hướng" aria-expanded={menuOpen} aria-controls="mobile-navigation" onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">☰</span></button>
         <div className="topbar-context"><span className="status-dot" aria-hidden="true" /> <span>Phòng khám đang hoạt động</span></div>
-        <div className="topbar-user"><span className="doctor-avatar small" aria-hidden="true">{displayName.slice(0, 1)}</span><span>{displayName}</span></div>
+        <div className="topbar-actions"><button type="button" className="theme-toggle" onClick={toggleTheme} aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}>{theme === "dark" ? "☼" : "☾"}</button><div className="topbar-user"><span className="doctor-avatar small" aria-hidden="true">{displayName.slice(0, 1)}</span><span>{displayName}</span></div></div>
       </header>
       {menuOpen ? <div className="mobile-nav-backdrop" aria-hidden="true" onClick={closeMenu} /> : null}
       <aside id="mobile-navigation" className={`mobile-navigation${menuOpen ? " is-open" : ""}`} aria-label="Điều hướng di động">{navigation("mobile-nav")}<button type="button" className="mobile-logout" onClick={logout}>Đăng xuất</button></aside>

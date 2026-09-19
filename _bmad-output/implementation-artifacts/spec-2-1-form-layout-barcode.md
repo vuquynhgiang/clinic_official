@@ -67,7 +67,9 @@ context:
 
 Popup được chia thành ba `fieldset` với grid độc lập: thông tin chung 3 dòng, thông tin giá 2 cột và thông tin kho 1 field. Không còn helper text công thức quy đổi/giá bán; mobile chuyển từng group về một cột để tránh lệch hoặc overflow.
 
-Verification: `npm run db:generate`, `npm run typecheck`, `npm run lint`, `npm test` (6 files, 35 tests), `npm run build` đều pass. Development/test database đã apply migration barcode; manual browser check xác nhận đúng group, barcode, và grid field.
+Visual system được cập nhật theo screenshot tham chiếu: canvas gần đen, surface/card tối, border mảnh, bo góc lớn, heading tương phản cao và accent xanh giữ vai trò chủ đạo. Theme toggle sáng/tối nằm trên topbar và lưu lựa chọn bằng localStorage.
+
+Verification: `npm run db:generate`, `npm run typecheck`, `npm run lint`, `npm test` (6 files, 35 tests), `npm run build` đều pass. Development/test database đã apply migration barcode; manual browser check xác nhận đúng group, barcode, grid field và cả theme sáng/tối.
 
 ## Verification
 
