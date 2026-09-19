@@ -22,7 +22,7 @@ export class PrismaMedicineRepository implements MedicineRepository {
       this.prisma.medicine.findMany({ where, orderBy: [{ active: "desc" }, { name: "asc" }], skip: (filter.page - 1) * filter.pageSize, take: filter.pageSize }),
       this.prisma.medicine.count({ where }),
     ]);
-    return { items: items.map(toRecord), page: filter.page, pageSize: filter.pageSize, total, totalPages: Math.ceil(total / filter.pageSize) };
+    return { items: items.map(toRecord), page: filter.page, pageSize: filter.pageSize, total, totalPages: Math.max(1, Math.ceil(total / filter.pageSize)) };
   }
 
   async create(input: MedicineInput, actorId: string): Promise<MedicineRecord> {

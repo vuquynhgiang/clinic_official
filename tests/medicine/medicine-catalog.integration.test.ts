@@ -32,6 +32,8 @@ describe("Medicine catalog", () => {
   });
 
   it("từ chối giá hoặc ngưỡng tồn âm trước khi ghi", () => {
+    expect(parseMedicineInput({ ...valid, barcode: "   " }).barcode).toBeNull();
+    expect(() => parseMedicineInput({ ...valid, barcode: "x".repeat(101) })).toThrow("Mã thuốc tối đa 100 ký tự.");
     expect(() => parseMedicineInput({ ...valid, priceVnd: -1 })).toThrow("Giá bán không được âm.");
     expect(() => parseMedicineInput({ ...valid, reorderThreshold: -1 })).toThrow("Ngưỡng tồn không được âm.");
   });
@@ -39,7 +41,8 @@ describe("Medicine catalog", () => {
   it("tính giá bán mặc định và giữ thứ tự cột hợp lệ", () => {
     expect(calculateDefaultSalePrice(10000)).toBe(12000);
     const reordered = reorderMedicineColumns(defaultMedicineColumns, "purchase", "name");
-    expect(reordered[0]).toBe("purchase");
+    expect(reordered[0]).toBe("barcode");
+    expect(reordered[1]).toBe("purchase");
     expect(parseMedicineColumnOrder(JSON.stringify(reordered))).toEqual(reordered);
     expect(parseMedicineColumnOrder("broken-json")).toEqual(defaultMedicineColumns);
   });
@@ -59,7 +62,7 @@ describe("Medicine catalog", () => {
 
   it("sửa metadata nhưng giữ id và quan hệ", async () => {
     const medicine = await createMedicine(valid, doctorId, repository);
-    const updated = await updateMedicine(medicine.id, { ...valid, name: "Paracetamol 650mg", priceVnd: 1500 }, doctorId, repository);
+    const updated = await updateMedicine(medicine.id, { ...valid, barcode: null, name: "Paracetamol 650mg", priceVnd: 1500 }, doctorId, repository);
     expect(updated.id).toBe(medicine.id);
     expect(updated.name).toBe("Paracetamol 650mg");
     await expect(prisma.medicine.count()).resolves.toBe(1);
@@ -69,7 +72,7 @@ describe("Medicine catalog", () => {
     const medicine = await createMedicine(valid, doctorId, repository);
     await expect(deactivateMedicine(medicine.id, doctorId, repository)).resolves.toMatchObject({ id: medicine.id, active: false });
     await expect(deactivateMedicine(medicine.id, doctorId, repository)).resolves.toMatchObject({ id: medicine.id, active: false });
-    await expect(listMedicines({ active: "active", page: 1, pageSize: 20 }, repository)).resolves.toMatchObject({ total: 0 });
+    await expect(listMedicines({ active: "active", page: 1, pageSize: 20 }, repository)).resolves.toMatchObject({ total: 0, totalPages: 1 });
     await expect(listMedicines({ active: "all", page: 1, pageSize: 20 }, repository)).resolves.toMatchObject({ total: 1 });
   });
 });

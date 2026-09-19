@@ -1,5 +1,5 @@
 <!-- bmad:context -->
-<!-- Verified 2026-09-19 against b55c8a7. Managed by bmad-project-context; edits inside this block are replaced on refresh. -->
+<!-- Verified 2026-09-20 against 2db24ae. Managed by bmad-project-context; edits inside this block are replaced on refresh. -->
 
 ## TH Clinic
 
@@ -35,7 +35,15 @@ Hệ thống quản lý phòng khám đang chuyển dần từ AppSheet/Google S
 - Mỗi lần đóng phiên nhập kho phải idempotent, không được phát sinh ledger trùng khi retry.
 - Chọn lô xuất kho theo FEFO và kiểm tra đủ tồn tại vị trí trước khi ghi ledger.
 - Thay đổi tồn kho và cập nhật số dư phải nằm trong cùng database transaction.
-- Với các bảng dữ liệu có thể tùy chỉnh hiển thị, ưu tiên hỗ trợ kéo thả và đổi vị trí cột; thứ tự hiển thị không được làm thay đổi contract dữ liệu backend.
+- Áp dụng cùng design token và component behavior cho toàn hệ thống: màu chủ đạo xanh, theme sáng/tối phải có parity, màu nền/chữ/border/control phải đi qua token; không hardcode màu làm hỏng một theme.
+- Form theo nhóm phải chiếm toàn bộ chiều ngang; các field trong cùng nhóm dùng grid có cột thẳng hàng, responsive và không làm lệch layout.
+- Với list dạng bảng, ưu tiên card full-width có scroll ngang khi cần; hỗ trợ kéo thả đổi vị trí cột, kéo mép để resize, lưu preference phía client, và pagination khi danh sách có thể tăng.
+- Action trong bảng dùng icon có tooltip và `aria-label`; nút tạo mới đặt ngoài card danh sách khi việc đó giúp card dữ liệu giữ trọn chiều rộng; nút primary/search dùng style xanh thống nhất.
+- Thứ tự và độ rộng cột chỉ là presentation preference, không được làm thay đổi contract dữ liệu backend.
+
+## Known pitfalls
+
+- Không đọc preference từ `localStorage` trực tiếp trong render client component nếu làm HTML server/client khác nhau; dùng snapshot được cache và cơ chế subscription/hydration phù hợp để tránh hydration mismatch.
 
 <!-- /bmad:context -->
 
