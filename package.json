@@ -16,7 +16,8 @@
     "test:watch": "node --env-file=.env.test scripts/assert-test-database.mjs && node --env-file=.env.test node_modules/vitest/vitest.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
-    "db:deploy": "prisma migrate deploy"
+    "db:deploy": "prisma migrate deploy",
+    "auth:seed": "node scripts/create-doctor.mjs"
   },
   "dependencies": {
     "@prisma/adapter-pg": "7.10.0",

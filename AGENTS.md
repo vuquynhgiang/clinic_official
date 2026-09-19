@@ -37,3 +37,27 @@ Hệ thống quản lý phòng khám đang chuyển dần từ AppSheet/Google S
 - Thay đổi tồn kho và cập nhật số dư phải nằm trong cùng database transaction.
 
 <!-- /bmad:context -->
+
+## Cross-role execution discipline
+
+Áp dụng cho mọi role/agent trong repository (BA, PM, Architect, UX, Dev, QA và agent điều phối), khi phân tích, thiết kế, code, review hoặc kiểm thử:
+
+- Nêu rõ giả định quan trọng; chỉ ra mơ hồ và trade-off trước khi chọn hướng xử lý. Nếu mơ hồ làm thay đổi kết quả materially, dừng để xin quyết định.
+- Chọn giải pháp đơn giản nhất đáp ứng yêu cầu đã giao; không tự mở rộng scope, thêm abstraction/configurability hoặc refactor không liên quan.
+- Giữ thay đổi nhỏ và có thể truy nguyên: mỗi dòng/chỉnh sửa phải phục vụ trực tiếp outcome; tuân thủ style hiện có; không sửa dữ liệu/tài liệu ngoài phạm vi.
+- Định nghĩa tiêu chí thành công quan sát được trước khi thực hiện; kiểm tra bằng test/validation phù hợp; báo cáo rõ giới hạn và phần chưa xác minh.
+
+Role-specific guidance:
+
+- BA/PM: biến giả định và trade-off thành quyết định, acceptance criteria hoặc open item có owner; không tự quyết thay chủ phòng khám khi thiếu dữ liệu nghiệp vụ.
+- Architect/UX: ưu tiên contract, state, source of truth và dependency; không đẩy quyết định sản phẩm chưa chốt sang Dev.
+- Dev/QA: triển khai/test đúng slice được giao, ưu tiên test mục tiêu và không sửa code lân cận không cần thiết.
+- Agent điều phối: chia việc theo phạm vi không chồng lấn, không để nhiều agent cùng sửa một file, review kết quả trước khi tích hợp.
+
+## Model routing theo role
+
+- Dùng bảng routing chi tiết tại `_bmad-output/planning-artifacts/agent-model-routing.md`.
+- Mặc định dùng Gemini Flash Medium cho đọc/đối chiếu/review/test generation; chỉ dùng Gemini Pro High hoặc Claude Sonnet Thinking cho quyết định architecture/UX tổng hợp và slice transaction, migration, FEFO, versioning có rủi ro cao.
+- Không dùng Opus/Sol mặc định; khi model không khả dụng dùng fallback đã ghi trong bảng và truyền summary/artifact path giữa các role.
+
+Các nguyên tắc này là quy tắc repository-level; skill riêng của role chỉ cần bổ sung checklist đặc thù, không cần sao chép lại toàn bộ nội dung.

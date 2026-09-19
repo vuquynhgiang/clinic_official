@@ -1,0 +1,88 @@
+# STATUS DEFINITIONS:
+# ==================
+# Epic Status:
+#   - backlog: Epic not yet started
+#   - in-progress: Epic actively being worked on
+#   - done: All stories in epic completed
+
+# Story Status:
+#   - backlog: Story only exists in epic file
+#   - ready-for-dev: Story file created, ready for development
+#   - in-progress: Developer actively working on implementation
+#   - review: Implementation complete, ready for review
+#   - done: Story completed
+
+# Retrospective Status:
+#   - optional: Can be completed but not required
+#   - done: Retrospective has been completed
+
+# Action Item Status:
+#   - open: Committed during a retrospective, not yet addressed
+#   - in-progress: Actively being worked on
+#   - done: Completed
+
+# WORKFLOW NOTES:
+# ===============
+# - Epic transitions to 'in-progress' automatically when its first story starts (via build's sprint sync)
+# - Stories can be worked in parallel if team capacity allows
+# - Developer typically creates the next story after the previous one is 'done' to incorporate learnings
+# - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
+# - Retrospective appends its action items to action_items; the status view surfaces open ones
+generated: 09-19-2026 16:50
+last_updated: 09-19-2026 17:10
+project: THClinic
+project_key: NOKEY
+tracking_system: file-system
+story_location: _bmad-output/implementation-artifacts
+development_status:
+  epic-1: in-progress
+  1-1-đăng-nhập-và-quản-lý-phiên-làm-việc: done
+  1-2-app-shell-và-điều-hướng-responsive: backlog
+  1-3-audit-thao-tác-quan-trọng: backlog
+  epic-1-retrospective: optional
+
+  epic-2: backlog
+  2-1-quản-lý-danh-mục-thuốc: backlog
+  2-2-quy-cách-đơn-vị-và-barcode: backlog
+  2-3-quản-lý-kho-kệ-tầng-và-lô-thuốc: backlog
+  2-4-tạo-và-đóng-phiên-nhập-kho: backlog
+  2-5-xem-tồn-và-thẻ-kho: backlog
+  2-6-kiểm-kê-và-điều-chỉnh-tồn: backlog
+  2-7-chuyển-vị-trí-hủy-thuốc-và-trả-nhà-cung-cấp: backlog
+  2-8-cảnh-báo-hạn-dùng-tồn-thấp-và-báo-cáo-tồn: backlog
+  epic-2-retrospective: optional
+
+  epic-3: backlog
+  3-1-tìm-và-tạo-hồ-sơ-bệnh-nhân: backlog
+  3-2-tạo-workspace-lượt-khám-và-toa-thuốc-thuộc-lượt-khám: backlog
+  3-3-ghi-nội-dung-khám-và-toa-thuốc-nháp: backlog
+  3-4-kiểm-tra-tồn-và-đề-xuất-fefo-trong-toa-thuốc: backlog
+  3-5-gắn-ảnh-và-chốt-phiên-bản-lượt-khám: backlog
+  3-6-xác-nhận-phát-thuốc-thủ-công-từ-toa-đã-chốt: backlog
+  3-7-tạo-preview-và-in-phiếu-khám-toa-thuốc: backlog
+  epic-3-retrospective: optional
+
+  epic-4: backlog
+  4-1-điều-chỉnh-hoặc-hủy-lượt-khám-đã-chốt: backlog
+  4-2-điều-chỉnh-toa-đã-chốt-nhưng-chưa-phát: backlog
+  4-3-tạo-hồ-sơ-điều-chỉnh-toa-đã-phát: backlog
+  4-4-phát-thêm-thuốc-theo-hồ-sơ-điều-chỉnh: backlog
+  4-5-nhận-hoàn-thuốc-sau-phát: backlog
+  4-6-theo-dõi-và-hoàn-tất-hồ-sơ-điều-chỉnh: backlog
+  epic-4-retrospective: optional
+
+  epic-5: backlog
+  5-1-xem-sổ-doanh-thu: backlog
+  5-2-dashboard-vận-hành-hằng-ngày: backlog
+  5-3-nhắc-lịch-tái-khám-trước-hai-ngày: backlog
+  5-4-lọc-in-và-xuất-báo-cáo-doanh-thu: backlog
+  epic-5-retrospective: optional
+
+  epic-6: backlog
+  6-1-hoàn-tất-ma-trận-tương-đương-appsheet: backlog
+  6-2-tạo-export-manifest-và-mapping-dữ-liệu: backlog
+  6-3-import-dữ-liệu-và-tài-sản-vào-web: backlog
+  6-4-đối-soát-migration: backlog
+  6-5-diễn-tập-backup-restore-và-cutover: backlog
+  6-6-lưu-trữ-appsheet-chỉ-đọc-sau-cutover: backlog
+  epic-6-retrospective: optional

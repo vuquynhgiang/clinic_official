@@ -1,0 +1,27 @@
+:root { color-scheme: light; --ink: #16312f; --muted: #647572; --line: #dce7e4; --surface: #ffffff; --canvas: #f5f8f7; --primary: #167c72; --primary-dark: #0e5d56; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--canvas); color: var(--ink); font-family: Arial, sans-serif; }
+button, input { font: inherit; }
+button { cursor: pointer; }
+.login-page { min-height: 100vh; display: grid; place-items: center; padding: 24px; background: radial-gradient(circle at 20% 10%, #e3f1ed, transparent 38%), var(--canvas); }
+.login-card { width: min(100%, 420px); padding: 40px; background: var(--surface); border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 20px 60px #16312f12; }
+.eyebrow { margin: 0 0 12px; color: var(--primary); font-size: 12px; font-weight: 700; letter-spacing: .14em; }
+h1 { margin: 0 0 10px; font-size: 30px; }
+.muted { color: var(--muted); line-height: 1.5; }
+form { display: grid; gap: 10px; margin-top: 28px; }
+label { font-size: 14px; font-weight: 700; }
+input { width: 100%; padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: #fff; color: var(--ink); }
+input:focus-visible, button:focus-visible { outline: 3px solid #72c9be; outline-offset: 2px; }
+button { border: 0; border-radius: 10px; padding: 12px 16px; background: var(--primary); color: #fff; font-weight: 700; margin-top: 10px; }
+button:hover { background: var(--primary-dark); }
+button:disabled { cursor: wait; opacity: .65; }
+.form-error { color: #a33a32; font-size: 14px; }
+.dashboard-page { min-height: 100vh; padding: 48px clamp(20px, 6vw, 96px); }
+.dashboard-header { display: flex; justify-content: space-between; gap: 24px; align-items: flex-start; }
+.dashboard-header form { margin: 0; }
+.secondary-button { background: #fff; color: var(--ink); border: 1px solid var(--line); }
+.dashboard-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 40px; }
+.dashboard-grid article { background: #fff; border: 1px solid var(--line); border-radius: 16px; padding: 24px; }
+.dashboard-grid span { color: var(--muted); font-size: 13px; }
+.dashboard-grid strong { display: block; margin-top: 12px; font-size: 20px; }
+@media (max-width: 640px) { .login-card { padding: 28px 22px; } .dashboard-page { padding: 32px 20px; } .dashboard-header { flex-direction: column; } .dashboard-grid { grid-template-columns: 1fr; } }

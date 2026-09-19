@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>TH Clinic — Workspace khám, toa và FEFO</title>
+  <style>
+    /* Governed by DESIGN.md: Colors, Typography, Layout & Spacing, Components.
+       Governed by EXPERIENCE.md: Clinical form, Prescription editor, FEFO preview,
+       Dispense confirmation, State Patterns, Flow 1. Spines win on conflict. */
+    :root{--primary:#0284c7;--primary-fg:#fff;--accent:#16a34a;--bg:#f0f9ff;--fg:#0c4a6e;--card:#fff;--muted:#e8f2f8;--muted-fg:#475569;--border:#bae6fd;--danger:#dc2626;--ring:#0284c7}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:#0f172a;font:14px/1.45 system-ui,-apple-system,"Segoe UI",sans-serif} button,input,textarea,select{font:inherit}
+    .frame{max-width:1440px;margin:24px auto;border:1px solid var(--border);border-radius:12px;overflow:hidden;background:var(--card);box-shadow:0 10px 30px #0c4a6e12}
+    .top{height:64px;display:flex;align-items:center;justify-content:space-between;padding:0 24px;border-bottom:1px solid var(--border)}
+    .brand{font-weight:750;color:var(--fg)} .status{padding:5px 10px;border-radius:999px;background:var(--muted);color:var(--fg);font-weight:650}
+    .layout{display:grid;grid-template-columns:210px 1fr;min-height:820px}.nav{padding:18px 12px;background:#f8fcff;border-right:1px solid var(--border)}
+    .nav a{display:block;padding:10px 12px;margin:3px 0;border-radius:8px;color:var(--muted-fg);text-decoration:none}.nav a.active{background:var(--muted);color:var(--fg);font-weight:700}
+    main{padding:24px}.crumb{color:var(--muted-fg);margin-bottom:8px}.heading{display:flex;align-items:flex-start;justify-content:space-between;gap:20px;margin-bottom:20px}
+    h1{font-size:24px;margin:0;color:var(--fg)}h2{font-size:16px;margin:0 0 14px;color:var(--fg)}p{margin:4px 0}.meta{color:var(--muted-fg)}
+    .grid{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(390px,.75fr);gap:18px}.card{border:1px solid var(--border);border-radius:10px;background:var(--card);padding:18px;margin-bottom:16px}
+    .fields{display:grid;grid-template-columns:1fr 1fr;gap:12px}.field.full{grid-column:1/-1}label{display:block;font-weight:650;margin-bottom:5px;color:#334155}input,textarea,select{width:100%;border:1px solid #94a3b8;border-radius:7px;padding:10px;background:#fff}textarea{min-height:82px;resize:vertical}
+    table{width:100%;border-collapse:collapse}caption{text-align:left;font-weight:700;margin-bottom:10px;color:var(--fg)}th,td{padding:9px 8px;border-bottom:1px solid #dbeafe;text-align:left}th{font-size:12px;color:var(--muted-fg)}.num{text-align:right;font-variant-numeric:tabular-nums}
+    .fefo{background:#f8fcff}.lot{font-family:ui-monospace,SFMono-Regular,Menlo,monospace}.ok{color:#166534;font-weight:700}.warn{color:#9a3412;font-weight:700}
+    .summary{display:flex;justify-content:space-between;padding:10px 0;border-top:1px solid var(--border);font-weight:750}.actions{position:sticky;bottom:0;display:flex;flex-wrap:wrap;gap:8px;justify-content:flex-end;padding:14px 18px;background:#ffffffed;border-top:1px solid var(--border);backdrop-filter:blur(8px)}
+    button{min-height:44px;border-radius:8px;padding:0 14px;border:1px solid var(--border);background:#fff;color:var(--fg);font-weight:700}button.primary{background:var(--primary);border-color:var(--primary);color:var(--primary-fg)}button.success{background:var(--accent);border-color:var(--accent);color:#fff}button:focus{outline:3px solid #0284c755;outline-offset:2px}
+    .callout{border-left:4px solid var(--primary);background:var(--muted);padding:10px 12px;border-radius:6px;margin-top:12px}.small{font-size:12px;color:var(--muted-fg)}
+    @media(max-width:900px){.layout{grid-template-columns:1fr}.nav{display:none}.grid{grid-template-columns:1fr}.fields{grid-template-columns:1fr}.field.full{grid-column:auto}.frame{margin:0;border:0;border-radius:0}}
+  </style>
+</head>
+<body>
+  <div class="frame">
+    <header class="top"><div class="brand">TH Clinic</div><div><span class="status">Nháp</span> &nbsp; Bác sĩ An</div></header>
+    <div class="layout">
+      <nav class="nav" aria-label="Điều hướng chính">
+        <a href="#">Dashboard</a><a href="#">Bệnh nhân</a><a class="active" href="#">Phiếu khám</a><a href="#">Thuốc &amp; kho</a><a href="#">Nhắc hẹn</a><a href="#">Báo cáo</a>
+      </nav>
+      <main>
+        <div class="crumb">Bệnh nhân / Nguyễn Thị Minh / Lượt khám mới</div>
+        <div class="heading"><div><h1>Khám và siêu âm</h1><p class="meta">HS-00128 · 19/09/2026 · Lần khám 4</p></div><button>Lưu nháp</button></div>
+        <div class="grid">
+          <section>
+            <div class="card"><h2>Thông tin khám</h2><div class="fields">
+              <div class="field"><label for="diagnosis">Chẩn đoán *</label><input id="diagnosis" value="Viêm đường hô hấp trên"></div>
+              <div class="field"><label for="revisit">Ngày tái khám</label><input id="revisit" value="21/09/2026"></div>
+              <div class="field full"><label for="description">Mô tả/siêu âm *</label><textarea id="description">Niêm mạc phù nề nhẹ. Không ghi nhận dấu hiệu bất thường cần can thiệp khẩn cấp.</textarea></div>
+              <div class="field full"><label for="conclusion">Kết luận *</label><textarea id="conclusion">Điều trị nội khoa và tái khám sau 2 ngày nếu triệu chứng không giảm.</textarea></div>
+            </div></div>
+            <div class="card"><h2>Toa thuốc thuộc lượt khám</h2><table>
+              <thead><tr><th>Thuốc</th><th>Liều dùng</th><th class="num">SL</th><th class="num">Đơn giá</th><th class="num">Tạm tính</th></tr></thead>
+              <tbody><tr><td>Paracetamol 500 mg</td><td>1 viên × 2 lần/ngày</td><td class="num">10 viên</td><td class="num">1.000 ₫</td><td class="num">10.000 ₫</td></tr><tr><td>Vitamin C 500 mg</td><td>1 viên/ngày</td><td class="num">5 viên</td><td class="num">800 ₫</td><td class="num">4.000 ₫</td></tr></tbody>
+            </table><button style="margin-top:12px">+ Thêm thuốc</button><div class="summary"><span>Tổng lượt khám</span><span>164.000 ₫</span></div></div>
+          </section>
+          <aside>
+            <div class="card fefo"><h2>Phân bổ FEFO — chỉ xem trước</h2><table>
+              <caption class="small">Chưa trừ tồn cho đến khi xác nhận phát thuốc</caption>
+              <thead><tr><th>Thuốc / lô</th><th>Hạn · vị trí</th><th class="num">Phân bổ</th></tr></thead>
+              <tbody><tr><td>Paracetamol<br><span class="lot">LOT-P2408</span></td><td><span class="warn">Còn 42 ngày</span><br>Tầng 1</td><td class="num">10 viên</td></tr><tr><td>Vitamin C<br><span class="lot">LOT-C2501</span></td><td><span class="ok">Còn 126 ngày</span><br>Tầng 2</td><td class="num">5 viên</td></tr></tbody>
+            </table><div class="callout"><strong>Đủ tồn để phát.</strong><br><span class="small">Hệ thống sẽ tính lại FEFO khi xác nhận.</span></div></div>
+            <div class="card"><h2>Tài liệu</h2><p class="meta">Chốt lượt khám trước khi phát hành tài liệu.</p><p><button>Tạo phiếu khám</button> <button>Tạo toa thuốc</button></p></div>
+          </aside>
+        </div>
+        <div class="actions"><button>Hủy thay đổi</button><button class="primary">Chốt lượt khám</button><button class="success" disabled title="Chỉ khả dụng sau khi chốt">Xác nhận phát thuốc</button></div>
+      </main>
+    </div>
+  </div>
+</body>
+</html>
