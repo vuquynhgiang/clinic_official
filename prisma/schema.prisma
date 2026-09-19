@@ -61,13 +61,19 @@ model AuditEvent {
 }
 
 model Medicine {
-  id         String   @id @default(uuid()) @db.Uuid
-  name       String   @db.VarChar(200)
-  unitBase   String   @map("unit_base") @db.VarChar(50)
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id               String   @id @default(uuid()) @db.Uuid
+  name             String   @db.VarChar(200)
+  unitBase         String   @map("unit_base") @db.VarChar(50)
+  description      String?  @db.Text
+  priceVnd         Int      @default(0) @map("price_vnd")
+  reorderThreshold Int      @default(0) @map("reorder_threshold")
+  active           Boolean  @default(true)
+  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   lots Lot[]
+
+  @@index([active, name], map: "medicines_active_name_idx")
 
   @@map("medicines")
 }
