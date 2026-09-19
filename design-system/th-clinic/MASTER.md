@@ -9,7 +9,7 @@
 **Project:** TH Clinic
 **Generated:** 2026-09-19 15:43:11
 **Category:** Patient Portal / Health Records
-**Design Dials:** Variance 4/10 (Balanced / Modern) | Motion 3/10 (Subtle) | Density 7/10 (Standard)
+**Design Dials:** Variance 4/10 (Balanced / Modern) | Motion 3/10 (Subtle) | Density 7/10 (Standard) | UI language: Ant Design-inspired clinical admin
 
 ---
 
@@ -19,35 +19,35 @@
 
 | Role | Hex | CSS Variable |
 |------|-----|--------------|
-| Primary | `#0284C7` | `--color-primary` |
-| On Primary | `#000000` | `--color-on-primary` |
-| Secondary | `#0891B2` | `--color-secondary` |
-| On Secondary | `#000000` | `--color-on-secondary` |
-| Accent/CTA | `#16A34A` | `--color-accent` |
-| On Accent/CTA | `#000000` | `--color-on-accent` |
-| Background | `#F0F9FF` | `--color-background` |
-| Foreground | `#0C4A6E` | `--color-foreground` |
+| Primary | `#1677FF` | `--color-primary` |
+| On Primary | `#FFFFFF` | `--color-on-primary` |
+| Secondary | `#13C2C2` | `--color-secondary` |
+| On Secondary | `#FFFFFF` | `--color-on-secondary` |
+| Accent/CTA | `#52C41A` | `--color-accent` |
+| On Accent/CTA | `#FFFFFF` | `--color-on-accent` |
+| Background | `#F5F5F5` | `--color-background` |
+| Foreground | `#000000E0` | `--color-foreground` |
 | Card | `#FFFFFF` | `--color-card` |
-| Card Foreground | `#0C4A6E` | `--color-card-foreground` |
-| Muted | `#E8F2F8` | `--color-muted` |
-| Muted Foreground | `#475569` | `--color-muted-foreground` |
-| Border | `#BAE6FD` | `--color-border` |
-| Destructive | `#DC2626` | `--color-destructive` |
+| Card Foreground | `#000000E0` | `--color-card-foreground` |
+| Muted | `#F5F5F5` | `--color-muted` |
+| Muted Foreground | `#00000073` | `--color-muted-foreground` |
+| Border | `#D9D9D9` | `--color-border` |
+| Destructive | `#FF4D4F` | `--color-destructive` |
 | On Destructive | `#FFFFFF` | `--color-on-destructive` |
-| Ring | `#0284C7` | `--color-ring` |
+| Ring | `#1677FF` | `--color-ring` |
 
 **Color Notes:** Clinical blue + health green + alert red
 
 ### Typography
 
-- **Heading Font:** Fira Code
-- **Body Font:** Fira Sans
-- **Mood:** dashboard, data, analytics, code, technical, precise
+- **Heading Font:** System UI / Segoe UI
+- **Body Font:** System UI / Segoe UI
+- **Mood:** clinical admin, precise, calm, operational
 - **Google Fonts:** [Fira Code + Fira Sans](https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap)
 
 **CSS Import:**
 ```css
-@import url('https://fonts.googleapis.com/css2?family=Fira+Code:wght@400;500;600;700&family=Fira+Sans:wght@300;400;500;600;700&display=swap');
+/* Prefer system fonts for the operational UI; no external font dependency. */
 ```
 
 ### Spacing Variables
@@ -68,8 +68,8 @@
 
 | Level | Value | Usage |
 |-------|-------|-------|
-| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.05)` | Subtle lift |
-| `--shadow-md` | `0 4px 6px rgba(0,0,0,0.1)` | Cards, buttons |
+| `--shadow-sm` | `0 1px 2px rgba(0,0,0,0.04)` | Subtle lift |
+| `--shadow-md` | `0 4px 12px rgba(0,0,0,0.07)` | Cards, buttons |
 | `--shadow-lg` | `0 10px 15px rgba(0,0,0,0.1)` | Modals, dropdowns |
 | `--shadow-xl` | `0 20px 25px rgba(0,0,0,0.15)` | Hero images, featured cards |
 
