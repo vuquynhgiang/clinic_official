@@ -1,0 +1,85 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+
+type NavItem = { href: string; label: string; icon: "home" | "patient" | "visit" | "box" | "bell" | "report" };
+
+const navItems: NavItem[] = [
+  { href: "/", label: "Dashboard", icon: "home" },
+  { href: "/patients", label: "Bệnh nhân", icon: "patient" },
+  { href: "/visits", label: "Phiếu khám", icon: "visit" },
+  { href: "/inventory", label: "Thuốc & kho", icon: "box" },
+  { href: "/reminders", label: "Nhắc hẹn", icon: "bell" },
+  { href: "/reports", label: "Báo cáo", icon: "report" },
+];
+
+function Icon({ name }: { name: NavItem["icon"] }) {
+  const paths = {
+    home: <><path d="m3 10 9-7 9 7" /><path d="M5 9v11h14V9" /><path d="M9 20v-6h6v6" /></>,
+    patient: <><circle cx="9" cy="8" r="3" /><path d="M3 20c.4-3 2.4-5 6-5s5.6 2 6 5" /><path d="M16 11h5M18.5 8.5v5" /></>,
+    visit: <><path d="M6 3h12v18H6z" /><path d="M9 7h6M9 11h6M9 15h3" /><path d="M9 3v3h6V3" /></>,
+    box: <><path d="m3 7 9-4 9 4-9 4z" /><path d="M3 7v10l9 4 9-4V7M12 11v10" /></>,
+    bell: <><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9" /><path d="M10 21h4" /></>,
+    report: <><path d="M4 20V10M10 20V4M16 20v-7M22 20H2" /></>,
+  };
+  return <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round">{paths[name]}</svg>;
+}
+
+export function ClinicShell({ children, displayName }: { children: ReactNode; displayName: string }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuButtonRef = useRef<HTMLButtonElement>(null);
+
+  function closeMenu() {
+    setMenuOpen(false);
+    window.setTimeout(() => menuButtonRef.current?.focus(), 0);
+  }
+
+  useEffect(() => {
+    if (!menuOpen) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape") closeMenu();
+    }
+    document.addEventListener("keydown", handleKeyDown);
+    return () => document.removeEventListener("keydown", handleKeyDown);
+  }, [menuOpen]);
+
+  async function logout() {
+    await fetch("/api/auth/logout", { method: "POST" });
+    router.replace("/login");
+    router.refresh();
+  }
+
+  function navigation(className: string) {
+    return <nav className={className} aria-label="Điều hướng chính">
+      <p className="nav-section-label">VẬN HÀNH</p>
+      {navItems.map((item) => {
+        const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+        return <Link key={item.href} href={item.href} className={`nav-item${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined} onClick={menuOpen ? closeMenu : undefined}>
+          <Icon name={item.icon} /><span>{item.label}</span>
+        </Link>;
+      })}
+    </nav>;
+  }
+
+  return <div className="clinic-shell">
+    <aside className="clinic-sidebar"> 
+      <Link className="clinic-brand" href="/" aria-label="TH Clinic, về Dashboard"><span className="brand-mark">TH</span><span><strong>TH CLINIC</strong><small>Clinical workspace</small></span></Link>
+      {navigation("desktop-nav")}
+      <div className="sidebar-footer"><span className="doctor-avatar" aria-hidden="true">{displayName.slice(0, 1)}</span><div><strong>{displayName}</strong><small>Chủ phòng khám</small></div><button className="logout-icon-button" type="button" onClick={logout} aria-label="Đăng xuất"><span aria-hidden="true">↪</span></button></div>
+    </aside>
+    <div className="clinic-main">
+      <header className="clinic-topbar">
+        <button ref={menuButtonRef} type="button" className="menu-trigger" aria-label="Mở điều hướng" aria-expanded={menuOpen} aria-controls="mobile-navigation" onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">☰</span></button>
+        <div className="topbar-context"><span className="status-dot" aria-hidden="true" /> <span>Phòng khám đang hoạt động</span></div>
+        <div className="topbar-user"><span className="doctor-avatar small" aria-hidden="true">{displayName.slice(0, 1)}</span><span>{displayName}</span></div>
+      </header>
+      {menuOpen ? <div className="mobile-nav-backdrop" aria-hidden="true" onClick={closeMenu} /> : null}
+      <aside id="mobile-navigation" className={`mobile-navigation${menuOpen ? " is-open" : ""}`} aria-label="Điều hướng di động">{navigation("mobile-nav")}<button type="button" className="mobile-logout" onClick={logout}>Đăng xuất</button></aside>
+      <main className="clinic-content">{children}</main>
+    </div>
+  </div>;
+}
