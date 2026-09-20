@@ -4,6 +4,7 @@ export type MedicineRecord = {
   id: string;
   barcode: string | null;
   name: string;
+  medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế";
   unitBase: "Hộp" | "Cái" | "Vỉ";
   description: string | null;
   priceVnd: number;

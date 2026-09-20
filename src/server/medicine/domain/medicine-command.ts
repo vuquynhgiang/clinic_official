@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 export const MedicineBaseUnitSchema = z.enum(["Hộp", "Cái", "Vỉ"]);
+export const MedicineTypeSchema = z.enum(["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"]);
 export function calculateDefaultSalePrice(purchasePriceVnd: number) { return Math.round(purchasePriceVnd * 1.2); }
 export const MedicineSpecificationInputSchema = z.object({
   barcode: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().trim().max(100, "Mã thuốc tối đa 100 ký tự.").nullable().optional()),
@@ -19,6 +20,7 @@ export const MedicineInputSchema = z.object({
     z.string().trim().max(100, "Mã thuốc tối đa 100 ký tự.").nullable().optional(),
   ),
   name: z.string().trim().min(1, "Tên thuốc là bắt buộc.").max(200),
+  medicineType: MedicineTypeSchema.default("Thuốc uống"),
   unitBase: MedicineBaseUnitSchema,
   description: z.string().trim().max(2000).nullable().optional(),
   priceVnd: z.number().int("Giá bán phải là số nguyên.").nonnegative("Giá bán không được âm.").max(2147483647, "Giá bán vượt giới hạn."),

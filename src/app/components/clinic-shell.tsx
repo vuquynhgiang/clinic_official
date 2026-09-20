@@ -10,7 +10,8 @@ const navItems: NavItem[] = [
   { href: "/", label: "Dashboard", icon: "home" },
   { href: "/patients", label: "Bệnh nhân", icon: "patient" },
   { href: "/visits", label: "Phiếu khám", icon: "visit" },
-  { href: "/inventory", label: "Thuốc & kho", icon: "box" },
+  { href: "/inventory", label: "Danh sách thuốc", icon: "box" },
+  { href: "/inventory/receipts", label: "Quản lý kho", icon: "box" },
   { href: "/reminders", label: "Nhắc hẹn", icon: "bell" },
   { href: "/reports", label: "Báo cáo", icon: "report" },
 ];

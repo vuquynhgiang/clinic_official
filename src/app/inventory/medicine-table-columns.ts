@@ -1,5 +1,5 @@
-export type MedicineColumnKey = "barcode" | "name" | "unit" | "conversion" | "purchase" | "sale" | "reorder" | "status" | "actions";
-export const defaultMedicineColumns: MedicineColumnKey[] = ["barcode", "name", "unit", "conversion", "purchase", "sale", "reorder", "status", "actions"];
+export type MedicineColumnKey = "barcode" | "name" | "type" | "unit" | "conversion" | "purchase" | "sale" | "reorder" | "status" | "actions";
+export const defaultMedicineColumns: MedicineColumnKey[] = ["barcode", "name", "type", "unit", "conversion", "purchase", "sale", "reorder", "status", "actions"];
 const legacyMedicineColumns: MedicineColumnKey[] = ["name", "unit", "conversion", "purchase", "sale", "reorder", "status", "actions"];
 
 export function parseMedicineColumnOrder(value: string | null): MedicineColumnKey[] {

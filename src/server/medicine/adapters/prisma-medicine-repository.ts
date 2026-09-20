@@ -1,14 +1,16 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import type { MedicineBaseUnit as PrismaMedicineBaseUnit } from "@/generated/prisma/enums";
+import type { MedicineBaseUnit as PrismaMedicineBaseUnit, MedicineType as PrismaMedicineType } from "@/generated/prisma/enums";
 import type { MedicineRepository, MedicineListResult, MedicineRecord, MedicineSpecificationRecord } from "../application/medicine-service";
 import { MedicineDomainError, type MedicineFilter, type MedicineInput, type MedicineSpecificationInput } from "../domain/medicine-command";
 
 const unitToPrisma = { Hộp: "BOX", Cái: "PIECE", Vỉ: "BLISTER" } as const;
+const typeToPrisma = { "Thuốc uống": "ORAL", "Thuốc tiêm": "INJECTABLE", "Dụng cụ y tế": "MEDICAL_DEVICE" } as const;
 const unitFromPrisma: Record<PrismaMedicineBaseUnit, MedicineRecord["unitBase"]> = { BOX: "Hộp", PIECE: "Cái", BLISTER: "Vỉ" };
-type PrismaMedicineRecord = Omit<MedicineRecord, "unitBase"> & { unitBase: PrismaMedicineBaseUnit };
+const typeFromPrisma: Record<PrismaMedicineType, MedicineRecord["medicineType"]> = { ORAL: "Thuốc uống", INJECTABLE: "Thuốc tiêm", MEDICAL_DEVICE: "Dụng cụ y tế" };
+type PrismaMedicineRecord = Omit<MedicineRecord, "unitBase" | "medicineType"> & { unitBase: PrismaMedicineBaseUnit; medicineType: PrismaMedicineType };
 
-function toRecord(medicine: PrismaMedicineRecord): MedicineRecord { return { ...medicine, unitBase: unitFromPrisma[medicine.unitBase] }; }
-function toPrismaInput(input: MedicineInput) { return { ...input, unitBase: unitToPrisma[input.unitBase] }; }
+function toRecord(medicine: PrismaMedicineRecord): MedicineRecord { return { ...medicine, unitBase: unitFromPrisma[medicine.unitBase], medicineType: typeFromPrisma[medicine.medicineType] }; }
+function toPrismaInput(input: MedicineInput) { return { ...input, unitBase: unitToPrisma[input.unitBase], medicineType: typeToPrisma[input.medicineType] }; }
 function toSpecificationRecord(specification: { id: string; medicineId: string; barcode: string | null; unitBase: PrismaMedicineBaseUnit; conversionUnit: number; effectiveFrom: Date; effectiveTo: Date | null }): MedicineSpecificationRecord { return { ...specification, unitBase: unitFromPrisma[specification.unitBase] }; }
 
 export class PrismaMedicineRepository implements MedicineRepository {
