@@ -37,6 +37,18 @@ enum InventoryReceiptStatus {
   CLOSED
 }
 
+enum InventoryDocumentStatus {
+  DRAFT
+  CONFIRMED
+  CLOSED
+  CANCELLED
+}
+
+enum InventoryDispatchType {
+  HUY
+  TRA_NHA_CUNG_CAP
+}
+
 model DoctorAccount {
   id           String        @id @default(uuid()) @db.Uuid
   username     String        @unique @db.VarChar(100)
@@ -115,6 +127,9 @@ model Medicine {
   lots Lot[]
   specifications MedicineSpecification[]
   receiptLines InventoryReceiptLine[]
+  countLines InventoryCountLine[]
+  transferLines InventoryTransferLine[]
+  dispatchLines InventoryDispatchLine[]
 
   @@index([active, name], map: "medicines_active_name_idx")
 
@@ -152,6 +167,10 @@ model Location {
   ledgerEntries InventoryLedger[]
   stockRows     StockByLocation[]
   receipts InventoryReceipt[]
+  countLines InventoryCountLine[]
+  transferSourceLines InventoryTransferLine[] @relation("TransferSourceLocation")
+  transferDestinationLines InventoryTransferLine[] @relation("TransferDestinationLocation")
+  dispatchLines InventoryDispatchLine[]
 
   @@unique([warehouse, shelfCode, level], map: "locations_warehouse_shelf_level_key")
 
@@ -198,6 +217,9 @@ model Lot {
   ledgerEntries InventoryLedger[]
   stockRows     StockByLocation[]
   alertAcknowledgements InventoryAlertAcknowledgement[]
+  countLines InventoryCountLine[]
+  transferLines InventoryTransferLine[]
+  dispatchLines InventoryDispatchLine[]
 
   @@unique([id, medicineId], map: "lots_id_medicine_id_key")
   @@unique([medicineId, lotNumber, expiredDate], map: "lots_medicine_id_lot_number_expired_date_key")
@@ -263,6 +285,124 @@ model InventoryAdjustmentRequest {
   ledgerEntries InventoryLedger[]
 
   @@map("inventory_adjustment_requests")
+}
+
+model InventoryCountDocument {
+  id                    String                  @id @default(uuid()) @db.Uuid
+  countCode             String                  @unique @map("count_code") @db.VarChar(100)
+  countDate             DateTime                @default(now()) @map("count_date") @db.Date
+  reason                String                  @db.Text
+  status                InventoryDocumentStatus @default(DRAFT)
+  createIdempotencyKey  String                  @unique @map("create_idempotency_key") @db.VarChar(100)
+  createRequestHash     String                  @map("create_request_hash") @db.Char(64)
+  confirmIdempotencyKey String?                 @unique @map("confirm_idempotency_key") @db.VarChar(100)
+  confirmRequestHash    String?                 @map("confirm_request_hash") @db.Char(64)
+  result                Json?
+  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lines InventoryCountLine[]
+
+  @@index([status, createdAt], map: "inventory_count_documents_status_created_idx")
+  @@map("inventory_count_documents")
+}
+
+model InventoryCountLine {
+  id          String @id @default(uuid()) @db.Uuid
+  documentId  String @map("document_id") @db.Uuid
+  locationId  String @map("location_id") @db.Uuid
+  medicineId  String @map("medicine_id") @db.Uuid
+  lotId       String @map("lot_id") @db.Uuid
+  expectedQty Int    @map("expected_qty")
+  actualQty   Int    @map("actual_qty")
+
+  document InventoryCountDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  location Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  lot Lot @relation(fields: [lotId, medicineId], references: [id, medicineId], onDelete: Restrict)
+
+  @@unique([documentId, locationId, medicineId, lotId], map: "inventory_count_line_document_ref_key")
+  @@map("inventory_count_lines")
+}
+
+model InventoryTransferDocument {
+  id                    String                  @id @default(uuid()) @db.Uuid
+  transferCode          String                  @unique @map("transfer_code") @db.VarChar(100)
+  transferDate          DateTime                @default(now()) @map("transfer_date") @db.Date
+  reason                String                  @db.Text
+  status                InventoryDocumentStatus @default(DRAFT)
+  createIdempotencyKey  String                  @unique @map("create_idempotency_key") @db.VarChar(100)
+  createRequestHash     String                  @map("create_request_hash") @db.Char(64)
+  confirmIdempotencyKey String?                 @unique @map("confirm_idempotency_key") @db.VarChar(100)
+  confirmRequestHash    String?                 @map("confirm_request_hash") @db.Char(64)
+  operationId           String?                 @unique @map("operation_id") @db.Uuid
+  result                Json?
+  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lines InventoryTransferLine[]
+
+  @@index([status, createdAt], map: "inventory_transfer_documents_status_created_idx")
+  @@map("inventory_transfer_documents")
+}
+
+model InventoryTransferLine {
+  id                    String @id @default(uuid()) @db.Uuid
+  documentId            String @map("document_id") @db.Uuid
+  sourceLocationId      String @map("source_location_id") @db.Uuid
+  destinationLocationId String @map("destination_location_id") @db.Uuid
+  medicineId            String @map("medicine_id") @db.Uuid
+  lotId                 String @map("lot_id") @db.Uuid
+  quantity              Int
+
+  document InventoryTransferDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  sourceLocation Location @relation("TransferSourceLocation", fields: [sourceLocationId], references: [id], onDelete: Restrict)
+  destinationLocation Location @relation("TransferDestinationLocation", fields: [destinationLocationId], references: [id], onDelete: Restrict)
+  medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  lot Lot @relation(fields: [lotId, medicineId], references: [id, medicineId], onDelete: Restrict)
+
+  @@unique([documentId, sourceLocationId, destinationLocationId, medicineId, lotId], map: "inventory_transfer_line_document_ref_key")
+  @@map("inventory_transfer_lines")
+}
+
+model InventoryDispatchDocument {
+  id                    String                  @id @default(uuid()) @db.Uuid
+  dispatchCode          String                  @unique @map("dispatch_code") @db.VarChar(100)
+  dispatchDate          DateTime                @default(now()) @map("dispatch_date") @db.Date
+  dispatchType          InventoryDispatchType  @map("dispatch_type")
+  supplierName          String?                 @map("supplier_name") @db.VarChar(200)
+  reason                String                  @db.Text
+  status                InventoryDocumentStatus @default(DRAFT)
+  createIdempotencyKey  String                  @unique @map("create_idempotency_key") @db.VarChar(100)
+  createRequestHash     String                  @map("create_request_hash") @db.Char(64)
+  confirmIdempotencyKey String?                 @unique @map("confirm_idempotency_key") @db.VarChar(100)
+  confirmRequestHash    String?                 @map("confirm_request_hash") @db.Char(64)
+  operationId           String?                 @unique @map("operation_id") @db.Uuid
+  result                Json?
+  createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  lines InventoryDispatchLine[]
+
+  @@index([status, createdAt], map: "inventory_dispatch_documents_status_created_idx")
+  @@map("inventory_dispatch_documents")
+}
+
+model InventoryDispatchLine {
+  id          String @id @default(uuid()) @db.Uuid
+  documentId  String @map("document_id") @db.Uuid
+  locationId  String @map("location_id") @db.Uuid
+  medicineId  String @map("medicine_id") @db.Uuid
+  lotId       String @map("lot_id") @db.Uuid
+  quantity    Int
+
+  document InventoryDispatchDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  location Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  lot Lot @relation(fields: [lotId, medicineId], references: [id, medicineId], onDelete: Restrict)
+
+  @@unique([documentId, locationId, medicineId, lotId], map: "inventory_dispatch_line_document_ref_key")
+  @@map("inventory_dispatch_lines")
 }
 
 model StockByLocation {

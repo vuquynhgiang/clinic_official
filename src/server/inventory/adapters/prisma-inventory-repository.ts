@@ -30,6 +30,7 @@ export async function postLedgerEntryInTransaction(
   transaction: Prisma.TransactionClient,
   command: LedgerCommand,
   requestHash: string,
+  relations: { operationId?: string | null; adjustmentId?: string | null } = {},
 ): Promise<PostLedgerResult> {
   const existing = await transaction.inventoryLedger.findUnique({ where: { idempotencyKey: command.idempotencyKey } });
   if (existing) {
@@ -52,6 +53,6 @@ export async function postLedgerEntryInTransaction(
     RETURNING "id"
   `);
   if (updatedStock.length === 0) throw new InventoryDomainError("INSUFFICIENT_STOCK", "Không đủ tồn kho để thực hiện giao dịch.");
-  const ledger = await transaction.inventoryLedger.create({ data: { type: command.type, locationId: command.locationId, medicineId: command.medicineId, lotId: command.lotId, qtyDelta: command.qtyDelta, idempotencyKey: command.idempotencyKey, requestHash, performedBy: command.performedBy, reason: command.reason ?? null } });
+  const ledger = await transaction.inventoryLedger.create({ data: { type: command.type, locationId: command.locationId, medicineId: command.medicineId, lotId: command.lotId, qtyDelta: command.qtyDelta, idempotencyKey: command.idempotencyKey, requestHash, performedBy: command.performedBy, reason: command.reason ?? null, operationId: relations.operationId ?? null, adjustmentId: relations.adjustmentId ?? null } });
   return { ledger, replayed: false };
 }

@@ -25,3 +25,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-8-canh-bao-han-dung-ton-thap-va-bao-cao-ton.md`
   summary: Bổ sung browser/UI contract test cho workspace Cảnh báo, Báo cáo tồn và deep-link mở đúng dòng thẻ kho.
   evidence: Backend integration, typecheck, lint và build kiểm chứng API/domain; repository chưa có UI test harness để tự động kiểm chứng rendered interaction, download error state và deep-link auto-open.
+- source_spec: `_bmad-output/implementation-artifacts/spec-epic-2-persisted-warehouse-documents.md`
+  summary: Bổ sung browser/UI contract test cho popup phiếu, notification refresh, focus/keyboard interaction và persistence cột của ba workspace phiếu mới.
+  evidence: Backend integration đã kiểm chứng lifecycle, transaction và idempotency; repository chưa có UI test harness, hiện cần manual browser verification.
+- source_spec: `_bmad-output/implementation-artifacts/spec-epic-2-persisted-warehouse-documents.md`
+  summary: Thay thuật toán cấp mã phiếu count+1 bằng sequence/lock chuyên dụng trước khi bật nhiều người dùng hoặc nhiều worker đồng thời.
+  evidence: Phạm vi hiện tại một bác sĩ và lưu lượng nhỏ; unique constraint vẫn chặn mã trùng nhưng request cạnh tranh có thể nhận lỗi retryable thay vì tự retry.
+- source_spec: `_bmad-output/implementation-artifacts/spec-epic-2-persisted-warehouse-documents.md`
+  summary: Hợp nhất workspace correction của operation cũ vào màn hình Chuyển kho mới, sau khi chốt UX cho sửa sai phiếu đã post.
+  evidence: Phiếu mới khóa sau CONFIRMED và giữ ledger; API correction cũ vẫn tồn tại, nhưng UI hiện ưu tiên document workflow mới và chưa đưa correction cũ vào cùng popup.

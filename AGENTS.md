@@ -41,6 +41,7 @@ Hệ thống quản lý phòng khám đang chuyển dần từ AppSheet/Google S
 - Với list dạng bảng, ưu tiên card full-width có scroll ngang khi cần; hỗ trợ kéo thả đổi vị trí cột, kéo mép để resize, lưu preference phía client, và pagination khi danh sách có thể tăng.
 - Action trong bảng dùng icon có tooltip và `aria-label`; nút tạo mới đặt ngoài card danh sách khi việc đó giúp card dữ liệu giữ trọn chiều rộng; nút primary/search dùng style xanh thống nhất.
 - Thứ tự và độ rộng cột chỉ là presentation preference, không được làm thay đổi contract dữ liệu backend.
+- Nghiệp vụ có xem/tạo mới/chỉnh sửa/hủy phải được biểu diễn bằng phiếu có mã và trạng thái truy vết; danh sách đặt button `Thêm mới` bên ngoài, mở popup nhập liệu, và mọi thao tác gọi đúng code/API của phiếu đó. Chỉ phiếu nháp được chỉnh/hủy trực tiếp; phiếu đã post phải giữ lịch sử ledger và đi qua correction nếu cần.
 
 ## Known pitfalls
 

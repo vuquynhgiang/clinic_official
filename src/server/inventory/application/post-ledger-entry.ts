@@ -1,6 +1,6 @@
 import {
   fingerprintLedgerCommand,
-  parseLedgerCommand,
+  parseLegacyLedgerCommand,
   type LedgerCommand,
 } from "../domain/ledger-command";
 
@@ -73,7 +73,7 @@ export async function postLedgerEntry(
   input: unknown,
   repository: InventoryRepository,
 ): Promise<PostLedgerResult> {
-  const command = parseLedgerCommand(input);
+  const command = parseLegacyLedgerCommand(input);
   const requestHash = fingerprintLedgerCommand(command);
 
   for (let attempt = 1; attempt <= 3; attempt += 1) {

@@ -2,44 +2,25 @@ import { redirect } from "next/navigation";
 import { ClinicShell } from "@/app/components/clinic-shell";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
-import { listStock } from "@/server/inventory/application/inventory-stock-service";
-import { PrismaInventoryStockRepository } from "@/server/inventory/adapters/prisma-inventory-stock-repository";
-import { PrismaInventoryOperationRepository } from "@/server/inventory/adapters/prisma-inventory-operation-repository";
-import { OperationManagement, type OperationStockOption } from "./operation-management";
-
-async function loadAllStock(prisma: ReturnType<typeof getPrismaClient>) {
-  const repository = new PrismaInventoryStockRepository(prisma);
-  const pageSize = 100;
-  const firstPage = await listStock({ view: "location", page: 1, pageSize }, repository);
-  if (firstPage.totalPages === 1) return firstPage.items;
-  const remainingPages = await Promise.all(
-    Array.from({ length: firstPage.totalPages - 1 }, (_, index) =>
-      listStock({ view: "location", page: index + 2, pageSize }, repository),
-    ),
-  );
-  return [firstPage, ...remainingPages].flatMap((page) => page.items);
-}
+import { PrismaInventoryDocumentRepository } from "@/server/inventory/adapters/prisma-inventory-document-repository";
+import { InventoryDocumentManagement, type DocumentItem } from "../document-management";
+import { loadDocumentOptions } from "../document-page-data";
 
 export default async function OperationsPage() {
   const doctor = await getCurrentDoctor();
   if (!doctor) redirect("/login");
   const prisma = getPrismaClient();
-  const [stock, locations, operations] = await Promise.all([
-    loadAllStock(prisma),
-    prisma.location.findMany({ where: { active: true }, orderBy: [{ warehouse: "asc" }, { shelfCode: "asc" }, { level: "asc" }], select: { id: true, code: true, warehouse: true, shelfCode: true, level: true } }),
-    new PrismaInventoryOperationRepository(prisma).listOperations(),
+  const [initial, options] = await Promise.all([
+    new PrismaInventoryDocumentRepository(prisma).list("TRANSFER", 1, 20),
+    loadDocumentOptions(prisma),
   ]);
-  const stockOptions: OperationStockOption[] = stock
-    .filter((item): item is Extract<typeof item, { scope: "location" }> => item.scope === "location" && item.qtyOnHand >= 0 && item.status.medicineActive && item.status.locationActive)
-    .map((item) => ({
-      id: item.id,
-      locationId: item.locationId,
-      medicineId: item.medicineId,
-      lotId: item.lotId,
-      qtyOnHand: item.qtyOnHand,
-      medicine: item.medicine,
-      lot: { ...item.lot, expiredDate: item.lot.expiredDate?.toISOString() ?? null },
-      location: item.location,
-    }));
-  return <ClinicShell displayName={doctor.displayName}><OperationManagement stockOptions={stockOptions} locations={locations} initialOperations={operations.map((operation) => ({ ...operation, createdAt: operation.createdAt.toISOString() }))} /></ClinicShell>;
+  const items: DocumentItem[] = initial.items.map((item) => ({
+    id: item.id,
+    code: "transferCode" in item ? item.transferCode : "",
+    date: "transferDate" in item ? item.transferDate.toISOString() : item.createdAt.toISOString(),
+    reason: item.reason,
+    status: item.status as DocumentItem["status"],
+    lines: "transferCode" in item ? item.lines.map((line) => ({ id: line.id, sourceLocationId: line.sourceLocationId, destinationLocationId: line.destinationLocationId, medicineId: line.medicineId, lotId: line.lotId, quantity: line.quantity, medicine: line.medicine, lot: { ...line.lot, expiredDate: line.lot.expiredDate?.toISOString() ?? null }, sourceLocation: line.sourceLocation, destinationLocation: line.destinationLocation })) : [],
+  }));
+  return <ClinicShell displayName={doctor.displayName}><InventoryDocumentManagement kind="TRANSFER" initialItems={items} initialTotal={initial.total} initialTotalPages={initial.totalPages} stockOptions={options.stockOptions} locations={options.locations} /></ClinicShell>;
 }

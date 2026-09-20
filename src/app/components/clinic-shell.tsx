@@ -17,9 +17,8 @@ const navItems: NavItem[] = [
 
 const inventoryNavItems: NavItem[] = [
   { href: "/inventory/stock", label: "Tồn kho", icon: "box" },
-  { href: "/inventory/alerts", label: "Cảnh báo", icon: "bell" },
   { href: "/inventory/count", label: "Kiểm kê", icon: "box" },
-  { href: "/inventory/operations", label: "Xử lý kho", icon: "box" },
+  { href: "/inventory/operations", label: "Chuyển kho", icon: "box" },
   { href: "/inventory/receipts", label: "Nhập kho", icon: "box" },
   { href: "/inventory/dispatch", label: "Xuất kho", icon: "box" },
 ];
@@ -28,6 +27,36 @@ type Theme = "light" | "dark";
 const themeStorageKey = "thclinic.theme";
 function getTheme(): Theme { if (typeof window === "undefined") return "light"; const stored = window.localStorage.getItem(themeStorageKey); return stored === "dark" ? "dark" : "light"; }
 function subscribeTheme(callback: () => void) { window.addEventListener("thclinic-theme-change", callback); return () => window.removeEventListener("thclinic-theme-change", callback); }
+
+type NotificationState = { total: number; expiryAlerts: Array<{ id: string; medicineName: string; lotNumber: string; severityLabel: string }>; lowStockAlerts: Array<{ id: string; medicineName: string; qtyOnHand: number; reorderThreshold: number }> };
+
+function NotificationBell() {
+  const [open, setOpen] = useState(false);
+  const [state, setState] = useState<NotificationState | null>(null);
+  const [error, setError] = useState(false);
+  const [loading, setLoading] = useState(false);
+
+  async function load() {
+    setLoading(true);
+    try {
+      const response = await fetch("/api/inventory/alerts");
+      if (!response.ok) throw new Error("alerts");
+      setState(await response.json() as NotificationState);
+      setError(false);
+    } catch { setError(true); }
+    finally { setLoading(false); }
+  }
+
+  useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, []);
+
+  return <div className="notification-control">
+    <button type="button" className="notification-button" aria-label={`Thông báo tồn kho${state?.total ? `, ${state.total} cảnh báo` : ""}`} aria-expanded={open} onClick={() => { setOpen((current) => !current); void load(); }}><Icon name="bell" />{state?.total ? <span className="notification-badge" aria-label={`${state.total} cảnh báo`}>{state.total > 99 ? "99+" : state.total}</span> : null}</button>
+    {open ? <div className="notification-popover" role="dialog" aria-label="Thông báo tồn kho">
+      <div className="notification-popover-heading"><strong>Cảnh báo tồn kho</strong><button type="button" className="icon-button" aria-label="Đóng thông báo" title="Đóng" onClick={() => setOpen(false)}>×</button></div>
+      {loading ? <p className="table-hint">Đang tải cảnh báo…</p> : error ? <div><p className="inline-error" role="alert">Không thể tải cảnh báo.</p><button type="button" className="secondary-button compact-button" onClick={() => void load()}>Thử lại</button></div> : state && state.total === 0 ? <p className="table-hint">Không có cảnh báo cần xử lý.</p> : <div className="notification-list">{state?.expiryAlerts.slice(0, 5).map((alert) => <Link key={alert.id} href="/reports?tab=stock" onClick={() => setOpen(false)}><strong>{alert.medicineName}</strong><span>Lô {alert.lotNumber} · {alert.severityLabel}</span></Link>)}{state?.lowStockAlerts.slice(0, 5).map((alert) => <Link key={alert.id} href="/reports?tab=stock" onClick={() => setOpen(false)}><strong>{alert.medicineName}</strong><span>Tồn {alert.qtyOnHand} / ngưỡng {alert.reorderThreshold}</span></Link>)}<Link className="notification-view-all" href="/reports?tab=stock" onClick={() => setOpen(false)}>Xem báo cáo tồn</Link></div>}
+    </div> : null}
+  </div>;
+}
 
 function Icon({ name }: { name: NavItem["icon"] }) {
   const paths = {
@@ -102,7 +131,7 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
       <header className="clinic-topbar">
         <button ref={menuButtonRef} type="button" className="menu-trigger" aria-label="Mở điều hướng" aria-expanded={menuOpen} aria-controls="mobile-navigation" onClick={() => setMenuOpen((open) => !open)}><span aria-hidden="true">☰</span></button>
         <div className="topbar-context"><span className="status-dot" aria-hidden="true" /> <span>Phòng khám đang hoạt động</span></div>
-        <div className="topbar-actions"><button type="button" className="theme-toggle" onClick={toggleTheme} aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}>{theme === "dark" ? "☼" : "☾"}</button><div className="topbar-user"><span className="doctor-avatar small" aria-hidden="true">{displayName.slice(0, 1)}</span><span>{displayName}</span></div></div>
+        <div className="topbar-actions"><NotificationBell /><button type="button" className="theme-toggle" onClick={toggleTheme} aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}>{theme === "dark" ? "☼" : "☾"}</button><div className="topbar-user"><span className="doctor-avatar small" aria-hidden="true">{displayName.slice(0, 1)}</span><span>{displayName}</span></div></div>
       </header>
       {menuOpen ? <div className="mobile-nav-backdrop" aria-hidden="true" onClick={closeMenu} /> : null}
       <aside id="mobile-navigation" className={`mobile-navigation${menuOpen ? " is-open" : ""}`} aria-label="Điều hướng di động">{navigation("mobile-nav")}<button type="button" className="mobile-logout" onClick={logout}>Đăng xuất</button></aside>

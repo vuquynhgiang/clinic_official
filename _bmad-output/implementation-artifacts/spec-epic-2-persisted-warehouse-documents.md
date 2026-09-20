@@ -2,10 +2,10 @@
 title: 'Chuẩn hóa phiếu kho, notification và nghiệp vụ xuất kho trước nghiệm thu Epic 2'
 type: 'feature'
 created: '2026-09-20'
-status: 'in-progress'
+status: 'done'
 baseline_commit: '59e0e26'
 route: 'dispatch'
-review_loop_iteration: 0
+review_loop_iteration: 1
 context:
   - '/Users/giangvu/Documents/THClinic/AGENTS.md'
   - '/Users/giangvu/Documents/THClinic/_bmad-output/implementation-artifacts/epic-2-context.md'
@@ -54,11 +54,11 @@ context:
 ## Tasks & Acceptance
 
 **Execution:**
-- [ ] `AGENTS.md` và `deferred-work.md` -- ghi bài học chung: mọi nghiệp vụ có xem/tạo/sửa/hủy dùng phiếu + button popup + code/trạng thái truy vết.
-- [ ] `prisma/schema.prisma`, migrations và inventory document repositories -- thêm persistence header/detail cho kiểm kê, chuyển kho và xuất kho; giữ ledger append-only.
-- [ ] `src/app/api/inventory/*` và domain/application services -- thêm list/create/update/cancel/confirm theo subtype, auth/idempotency/transaction.
-- [ ] `clinic-shell.tsx`, notification component và các workspace inventory -- đổi menu, notification, popup phiếu, detail/pagination/column preferences và theme.
-- [ ] `tests/inventory/*` -- kiểm thử cross-flow, status lock, cancel draft, retry, rollback, ledger count và notification navigation.
+- [x] `AGENTS.md` và `deferred-work.md` -- ghi bài học chung: mọi nghiệp vụ có xem/tạo/sửa/hủy dùng phiếu + button popup + code/trạng thái truy vết.
+- [x] `prisma/schema.prisma`, migrations và inventory document repositories -- thêm persistence header/detail cho kiểm kê, chuyển kho và xuất kho; giữ ledger append-only.
+- [x] `src/app/api/inventory/*` và domain/application services -- thêm list/create/update/cancel/confirm theo subtype, auth/idempotency/transaction.
+- [x] `clinic-shell.tsx`, notification component và các workspace inventory -- đổi menu, notification, popup phiếu, detail/pagination/column preferences và theme.
+- [x] `tests/inventory/*` -- kiểm thử cross-flow, status lock, cancel draft, retry, rollback, ledger count và notification navigation.
 
 **Acceptance Criteria:**
 - Given bác sĩ mở menu Quản lý kho, when xem navigation, then không còn submenu Cảnh báo; notification bell có badge cảnh báo và click tới tab Báo cáo tồn.
@@ -70,9 +70,48 @@ context:
 
 ## Implementation Notes
 
+- Đã thêm ba subtype persisted: `InventoryCountDocument`, `InventoryTransferDocument`, `InventoryDispatchDocument`, mỗi subtype có header/detail, mã phiếu, status và API list/create/update/cancel/confirm.
+- Các mutation xác nhận dùng transaction Serializable, ledger append-only và helper mutation chung với đường ledger hiện hữu; create/confirm đều có idempotency key. Notification được tính động từ `/api/inventory/alerts`, không tạo bảng notification.
+- UI dùng shared document workspace: button `Thêm mới` mở popup, draft edit/cancel, inline detail, pagination, search server-side, kéo thả/resize cột và persistence theo workspace. Form kiểm kê có preview chênh lệch.
+- Production write guard vẫn giữ nguyên theo policy migration: AppSheet/Google Sheets là source of truth cho tới khi từng giai đoạn được nghiệm thu.
+
 ## Spec Change Log
 
+- 2026-09-20: Human chọn phương án notification tính động từ read-model, không lưu notification history.
+- 2026-09-21: Bổ sung create idempotency và chuẩn hóa date/pagination/input validation sau review.
+
 ## Review Triage Log
+
+| Finding | Verdict | Evidence / action |
+|---|---|---|
+| Production write guard chặn production write | False positive | Đây là policy migration đã có trong `AGENTS.md` và các endpoint inventory hiện hữu; không bật write production trước nghiệm thu source-of-truth. |
+| Document path bypass `post-ledger-entry` | Fixed | `applyDocumentLedger` dùng lại `postLedgerEntryInTransaction`; relations operation/adjustment được truyền qua helper, không update stock bằng đường riêng. |
+| Không có correction endpoint cho document đã post | Deferred | Phiếu mới cố ý khóa sau CONFIRMED; correction API legacy còn tồn tại, UX hợp nhất được ghi vào `deferred-work.md` để không tự quyết semantics phiếu đã post. |
+| Operations page mất history/correction workspace | Deferred | Đây là thay đổi UX lớn cần thiết kế correction riêng; không xóa API/ledger legacy, ghi rõ deferred để xử lý trước multi-user/production migration. |
+| Search chỉ lọc page hiện tại | Fixed | API nhận `search`, lọc code/reason/medicine và tính lại total; UI gửi query khi bấm Tìm kiếm. |
+| Inline count input trước đây cập nhật sai state | Fixed | Inline detail chỉ read-only; chỉnh `actualQty` duy nhất trong popup editor, tránh state hiển thị khác payload. |
+| Notification stale sau mutation | Fixed | Bell refresh API khi mở popover và vẫn có retry khi lỗi. |
+| Code count+1 collision | Deferred | Clinic hiện một người dùng; unique constraint bảo vệ dữ liệu, sequence/lock chuyên dụng ghi trong deferred trước khi scale concurrency. |
+| CLOSED của document mới chưa có transition | Rejected low | Acceptance khóa cả `CONFIRMED/CLOSED`; workflow mới dùng CONFIRMED làm terminal, CLOSED được giữ cho lifecycle receipt hiện hữu. |
+| Thiếu nhiều test edge | Fixed / deferred split | Đã có integration cho count/transfer/dispatch, rollback, replay, status lock và create idempotency; browser/fault-injection UI test deferred vì chưa có harness. |
+| Count stale-stock chưa có test | Fixed | Thêm test đổi số dư sau khi tạo nháp, xác nhận trả 409, không tạo ledger và không đổi số dư. |
+| Supplier return success chưa có test | Fixed | Thêm test `TRA_NHA_CUNG_CAP` hợp lệ, kiểm tra stock decrement, supplierName và replay. |
+| Multi-line rollback chưa có test | Fixed | Thêm transfer hai dòng, dòng sau thiếu tồn, xác nhận toàn bộ stock/ledger/document rollback. |
+| Transfer/dispatch replay chưa có test | Fixed | Thêm replay assertions cho transfer và cả HUY/TRA_NHA_CUNG_CAP dispatch. |
+| Notification navigation chưa có UI test | Deferred | API/deep-link contract đã có trong code; browser/UI harness được ghi trong deferred-work. |
+| supplierName không hiển thị | Fixed | Hiển thị supplier trong cột lý do và detail context của dispatch. |
+| Modal/row thiếu keyboard affordance | Fixed | Thêm Escape close, focus nút đóng, tabIndex và Enter/Space cho row detail. |
+| Load toàn bộ stock options lên browser | Rejected low | Quy mô hiện tại khoảng 100 thuốc, một kho/một người dùng; giữ đơn giản theo scope, deferred nếu dữ liệu tăng lớn. |
+| Date regex nhận ngày không tồn tại | Fixed | Zod refine kiểm tra round-trip ngày `yyyy-mm-dd`. |
+| Pagination nhận số lẻ/Infinity/overflow | Fixed | Parse safe integer, giới hạn page/pageSize và trả 400 cho input không hợp lệ. |
+| Body JSON null gây exception | Fixed | Confirm route chỉ đọc idempotencyKey khi body là object không-null. |
+| ID path không phải UUID có thể gây 500 | Fixed | Route validate UUID trước khi gọi Prisma. |
+| Retry POST create có thể tạo draft trùng | Fixed | Thêm `createIdempotencyKey/createRequestHash` và unique index cho ba subtype; UI giữ key trong lần retry. |
+| Concurrent confirm khác key có thể conflict | Accepted | Transaction Serializable + idempotency/unique constraints; request conflict trả 409, không tạo ledger nửa chừng. |
+| Integer overflow ở qty | Fixed by contract | Domain zod giới hạn số nguyên 32-bit, DB check/transaction tiếp tục bảo vệ số dư không âm. |
+| Confirm key bị đổi khi click retry | Fixed | UI giữ key theo document trong ref cho tới khi confirm thành công. |
+| Browser UTC làm default date lệch ngày Việt Nam | Fixed | UI dùng `Asia/Ho_Chi_Minh`; receipt test boundary cũng chuẩn hóa theo timezone nghiệp vụ. |
+| Preview chưa riêng cho transfer/dispatch | Rejected low | Frozen acceptance chỉ yêu cầu preview chênh lệch cho kiểm kê; transfer/dispatch có confirm prompt và backend revalidate transaction. |
 
 ## Design Notes
 
@@ -81,7 +120,8 @@ Các subtype chỉ chia sẻ shell UX và document lifecycle; dữ liệu detail
 ## Verification
 
 **Commands:**
-- `npm run typecheck` -- expected: không có lỗi TypeScript.
-- `npm run lint` -- expected: không có lỗi lint.
-- `npm test` -- expected: inventory integration và regression pass trên PostgreSQL thật.
-- `npm run build` -- expected: production build pass.
+- `npm run db:deploy` -- pass; migration `20260921000020_document_create_idempotency` applied to development PostgreSQL.
+- `npm run typecheck` -- pass.
+- `npm run lint` -- pass.
+- `npm test` -- pass; 16 test files, 108 tests, PostgreSQL test database thật, 24 migrations.
+- `npm run build` -- pass; Next.js production build generated 35 routes including count/transfer/dispatch APIs.

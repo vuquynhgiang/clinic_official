@@ -22,7 +22,7 @@ export class InventoryDomainError extends Error {
 
 const ledgerCommandSchema = z
   .object({
-    type: z.enum(["NHAP", "XUAT"]),
+    type: z.enum(["NHAP", "XUAT", "DIEU_CHINH", "CHUYEN_VI_TRI", "HUY", "TRA_NHA_CUNG_CAP"]),
     locationId: z.string().uuid().transform((value) => value.toLowerCase()),
     medicineId: z.string().uuid().transform((value) => value.toLowerCase()),
     lotId: z.string().uuid().transform((value) => value.toLowerCase()),
@@ -32,15 +32,17 @@ const ledgerCommandSchema = z
     reason: z.string().trim().min(1).max(2000).optional(),
   })
   .superRefine((command, context) => {
-    const signIsValid =
-      (command.type === "NHAP" && command.qtyDelta > 0) ||
-      (command.type === "XUAT" && command.qtyDelta < 0);
+    const signIsValid = command.type === "NHAP"
+      ? command.qtyDelta > 0
+      : command.type === "XUAT" || command.type === "HUY" || command.type === "TRA_NHA_CUNG_CAP"
+        ? command.qtyDelta < 0
+        : command.qtyDelta !== 0;
 
     if (!signIsValid) {
       context.addIssue({
         code: "custom",
         path: ["qtyDelta"],
-        message: "NHAP cần số lượng dương và XUAT cần số lượng âm.",
+        message: "NHAP cần số lượng dương; XUAT/HUY/TRA_NHA_CUNG_CAP cần số lượng âm; điều chỉnh/chuyển vị trí không được bằng 0.",
       });
     }
   });
@@ -58,6 +60,14 @@ export function parseLedgerCommand(input: unknown): LedgerCommand {
   }
 
   return result.data;
+}
+
+export function parseLegacyLedgerCommand(input: unknown): LedgerCommand & { type: "NHAP" | "XUAT" } {
+  const command = parseLedgerCommand(input);
+  if (command.type !== "NHAP" && command.type !== "XUAT") {
+    throw new InventoryDomainError("VALIDATION_ERROR", "Legacy ledger endpoint chỉ nhận biến động nhập hoặc xuất kho.");
+  }
+  return command as LedgerCommand & { type: "NHAP" | "XUAT" };
 }
 
 export function fingerprintLedgerCommand(command: LedgerCommand): string {

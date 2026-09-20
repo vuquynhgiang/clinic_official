@@ -31,7 +31,8 @@ function payload(overrides: Record<string, unknown> = {}) {
   const expiry = new Date();
   expiry.setDate(expiry.getDate() + 30);
   const expiredDate = expiry.toISOString().slice(0, 10);
-  return { receiptCode: `NK-${randomUUID()}`, receiptDate: new Date().toISOString().slice(0, 10), locationId, lines: [{ medicineId, lotNumber: "LOT-SHARED", expiredDate, quantity: 5, purchasePriceVnd: 1000, salePriceVnd: 1200 }], ...overrides };
+  const receiptDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+  return { receiptCode: `NK-${randomUUID()}`, receiptDate, locationId, lines: [{ medicineId, lotNumber: "LOT-SHARED", expiredDate, quantity: 5, purchasePriceVnd: 1000, salePriceVnd: 1200 }], ...overrides };
 }
 
 beforeEach(async () => { await resetTestDatabase(prisma); await seed(); });
@@ -56,7 +57,7 @@ describe("Inventory receipt API", () => {
 
   it("GET trả danh sách phiếu cùng detail lồng và mã phiếu kế tiếp", async () => {
     await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload()) }));
-    const response = await listReceipts(new Request(`http://localhost/api/inventory/receipts?date=${new Date().toISOString().slice(0, 10)}`));
+    const response = await listReceipts(new Request(`http://localhost/api/inventory/receipts?date=${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date())}`));
     const body = await response.json() as { items: unknown[]; nextReceiptCode: string };
     expect(response.status).toBe(200);
     expect(body.items[0] as Record<string, unknown>).toMatchObject({ location: { id: locationId }, lines: [{ medicine: { name: expect.any(String) } }] });
@@ -69,7 +70,7 @@ describe("Inventory receipt API", () => {
     expect(response.status).toBe(201);
     const receipt = await prisma.inventoryReceipt.findFirstOrThrow({ include: { lines: true } });
     const today = new Date();
-    const expectedLot = `${String(today.getDate()).padStart(2, "0")}${String(today.getMonth() + 1).padStart(2, "0")}${today.getFullYear()}`;
+    const expectedLot = `${new Intl.DateTimeFormat("en-GB", { timeZone: "Asia/Ho_Chi_Minh", day: "2-digit", month: "2-digit", year: "numeric" }).format(today).replaceAll("/", "")}`;
     expect(receipt.status).toBe("DRAFT");
     expect(receipt.lines[0]).toMatchObject({ lotNumber: expectedLot, quantity: 2 });
     expect(await prisma.inventoryLedger.count()).toBe(0);
@@ -79,8 +80,8 @@ describe("Inventory receipt API", () => {
     const body = payload({ receiptCode: "CLIENT-CANNOT-EDIT" });
     expect((await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(body) }))).status).toBe(201);
     expect((await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(body) }))).status).toBe(201);
-    const today = new Date();
-    const prefix = `NK${String(today.getDate()).padStart(2, "0")}${String(today.getMonth() + 1).padStart(2, "0")}${String(today.getFullYear()).slice(-2)}-`;
+    const todayParts = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(new Date()).reduce<Record<string, string>>((result, part) => { result[part.type] = part.value; return result; }, {});
+    const prefix = `NK${todayParts.day}${todayParts.month}${todayParts.year.slice(-2)}-`;
     const receipts = await prisma.inventoryReceipt.findMany({ orderBy: { createdAt: "asc" }, select: { receiptCode: true } });
     expect(receipts.map((receipt) => receipt.receiptCode)).toEqual([`${prefix}001`, `${prefix}002`]);
   });

@@ -1,0 +1,150 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { POST as createCount } from "@/app/api/inventory/count/route";
+import { PATCH as updateCount } from "@/app/api/inventory/count/[id]/route";
+import { POST as confirmCount } from "@/app/api/inventory/count/[id]/confirm/route";
+import { POST as cancelCount } from "@/app/api/inventory/count/[id]/cancel/route";
+import { POST as createTransfer } from "@/app/api/inventory/transfers/route";
+import { POST as confirmTransfer } from "@/app/api/inventory/transfers/[id]/confirm/route";
+import { POST as createDispatch } from "@/app/api/inventory/dispatch/route";
+import { POST as confirmDispatch } from "@/app/api/inventory/dispatch/[id]/confirm/route";
+import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { disconnectPrisma, getPrismaClient } from "@/server/db/prisma";
+import { resetTestDatabase } from "./test-database";
+
+vi.mock("@/server/auth/application/session-guard", () => ({ getCurrentDoctor: vi.fn() }));
+
+const prisma = getPrismaClient();
+const mockedDoctor = vi.mocked(getCurrentDoctor);
+let doctor: { id: string; username: string; displayName: string };
+let source: { locationId: string; medicineId: string; lotId: string };
+let destination: { locationId: string; medicineId: string; lotId: string };
+
+async function seed() {
+  doctor = await prisma.doctorAccount.create({ data: { username: `doctor-${randomUUID()}`, displayName: "Bác sĩ phiếu kho", passwordHash: "hash" } });
+  const [sourceLocation, destinationLocation] = await Promise.all([
+    prisma.location.create({ data: { code: `LOC-${randomUUID()}`, warehouse: "Kho chính", storageType: "KE", level: 1 } }),
+    prisma.location.create({ data: { code: `LOC-${randomUUID()}`, warehouse: "Kho chính", storageType: "KE", level: 2 } }),
+  ]);
+  const medicine = await prisma.medicine.create({ data: { name: `Thuốc phiếu ${randomUUID()}`, unitBase: "PIECE" } });
+  const lot = await prisma.lot.create({ data: { medicineId: medicine.id, lotNumber: "LOT-DOC", expiredDate: new Date("2035-01-01") } });
+  await prisma.stockByLocation.create({ data: { locationId: sourceLocation.id, medicineId: medicine.id, lotId: lot.id, qtyOnHand: 10 } });
+  source = { locationId: sourceLocation.id, medicineId: medicine.id, lotId: lot.id };
+  destination = { locationId: destinationLocation.id, medicineId: medicine.id, lotId: lot.id };
+  mockedDoctor.mockResolvedValue({ id: doctor.id, username: doctor.username, displayName: doctor.displayName, sessionId: "test-session" });
+}
+
+function request(url: string, body: unknown, extraHeaders: Record<string, string> = {}) { return new Request(url, { method: "POST", headers: { "content-type": "application/json", ...extraHeaders }, body: JSON.stringify(body) }); }
+function params(id: string) { return { params: Promise.resolve({ id }) }; }
+function stockWhere(ref: typeof source) { return { locationId_medicineId_lotId: ref }; }
+
+beforeEach(async () => { await resetTestDatabase(prisma); await seed(); });
+afterAll(async () => { await resetTestDatabase(prisma); await disconnectPrisma(); });
+
+describe("phiếu kho persisted", () => {
+  it("lưu kiểm kê nháp, cho sửa, xác nhận atomic và replay không tạo ledger trùng", async () => {
+    const created = await createCount(request("http://localhost/api/inventory/count", { date: "2030-01-02", reason: "Kiểm kê đầu kỳ", lines: [{ ...source, actualQty: 8 }] }));
+    expect(created.status).toBe(201);
+    const createdBody = await created.json() as { item: { id: string; countCode: string; status: string } };
+    expect(createdBody.item).toMatchObject({ countCode: "KK020130-001", status: "DRAFT" });
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+    expect((await updateCount(new Request("http://localhost/api/inventory/count", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ date: "2030-01-02", reason: "Kiểm kê sửa", lines: [{ ...source, actualQty: 9 }] }) }), params(createdBody.item.id))).status).toBe(200);
+    const confirmRequest = request("http://localhost/api/inventory/count/confirm", { idempotencyKey: "count-confirm-1" });
+    const confirmed = await confirmCount(confirmRequest, params(createdBody.item.id));
+    expect(confirmed.status).toBe(201);
+    expect(await prisma.inventoryLedger.count()).toBe(1);
+    expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(source) })).toMatchObject({ qtyOnHand: 9 });
+    expect((await confirmCount(request("http://localhost/api/inventory/count/confirm", { idempotencyKey: "count-confirm-1" }), params(createdBody.item.id))).status).toBe(200);
+    expect(await prisma.inventoryLedger.count()).toBe(1);
+    expect((await updateCount(new Request("http://localhost/api/inventory/count", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason: "Không được sửa", lines: [{ ...source, actualQty: 8 }] }) }), params(createdBody.item.id))).status).toBe(409);
+  });
+
+  it("từ chối xác nhận kiểm kê stale và không tạo ledger", async () => {
+    const created = await createCount(request("http://localhost/api/inventory/count", { reason: "Stale count", lines: [{ ...source, actualQty: 9 }] }));
+    const body = await created.json() as { item: { id: string } };
+    await prisma.stockByLocation.update({ where: { locationId_medicineId_lotId: source }, data: { qtyOnHand: 11 } });
+    const confirmed = await confirmCount(request("http://localhost/api/inventory/count/confirm", { idempotencyKey: "stale-count-confirm" }), params(body.item.id));
+    expect(confirmed.status).toBe(409);
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+    expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(source) })).toMatchObject({ qtyOnHand: 11 });
+  });
+
+  it("hủy phiếu nháp không ghi ledger", async () => {
+    const created = await createCount(request("http://localhost/api/inventory/count", { reason: "Kiểm kê hủy", lines: [{ ...source, actualQty: 10 }] }));
+    const body = await created.json() as { item: { id: string } };
+    expect((await cancelCount(new Request("http://localhost/api/inventory/count/cancel", { method: "POST" }), params(body.item.id))).status).toBe(200);
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+    expect((await prisma.inventoryCountDocument.findUniqueOrThrow({ where: { id: body.item.id } })).status).toBe("CANCELLED");
+  });
+
+  it("retry tạo phiếu với cùng key replay đúng nháp, khác payload thì conflict", async () => {
+    const payload = { reason: "Retry an toàn", lines: [{ ...source, actualQty: 10 }] };
+    const first = await createCount(request("http://localhost/api/inventory/count", payload, { "Idempotency-Key": "count-create-retry-1" }));
+    const second = await createCount(request("http://localhost/api/inventory/count", payload, { "Idempotency-Key": "count-create-retry-1" }));
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(200);
+    expect(await prisma.inventoryCountDocument.count()).toBe(1);
+    const conflict = await createCount(request("http://localhost/api/inventory/count", { ...payload, reason: "Payload khác" }, { "Idempotency-Key": "count-create-retry-1" }));
+    expect(conflict.status).toBe(409);
+    expect(await prisma.inventoryCountDocument.count()).toBe(1);
+  });
+
+  it("chuyển kho ghi cặp ledger cùng operation và giữ tổng tồn", async () => {
+    const created = await createTransfer(request("http://localhost/api/inventory/transfers", { reason: "Chuyển tầng", lines: [{ sourceLocationId: source.locationId, destinationLocationId: destination.locationId, medicineId: source.medicineId, lotId: source.lotId, quantity: 4 }] }));
+    const body = await created.json() as { item: { id: string; transferCode: string } };
+    expect(body.item.transferCode).toMatch(/^CK\d{6}-001$/);
+    const confirmed = await confirmTransfer(request("http://localhost/api/inventory/transfers/confirm", { idempotencyKey: "transfer-confirm-1" }), params(body.item.id));
+    expect(confirmed.status).toBe(201);
+    const ledgers = await prisma.inventoryLedger.findMany({ orderBy: { qtyDelta: "asc" } });
+    expect(ledgers).toHaveLength(2);
+    expect(new Set(ledgers.map((ledger) => ledger.operationId)).size).toBe(1);
+    expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(source) })).toMatchObject({ qtyOnHand: 6 });
+    expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(destination) })).toMatchObject({ qtyOnHand: 4 });
+    expect((await confirmTransfer(request("http://localhost/api/inventory/transfers/confirm", { idempotencyKey: "transfer-confirm-1" }), params(body.item.id))).status).toBe(200);
+    expect(await prisma.inventoryLedger.count()).toBe(2);
+  });
+
+  it("nhiều dòng transfer rollback toàn bộ khi dòng sau thiếu tồn", async () => {
+    const secondLocation = await prisma.location.create({ data: { code: `LOC-${randomUUID()}`, warehouse: "Kho chính", storageType: "KE", level: 3 } });
+    await prisma.stockByLocation.create({ data: { locationId: secondLocation.id, medicineId: source.medicineId, lotId: source.lotId, qtyOnHand: 2 } });
+    const created = await createTransfer(request("http://localhost/api/inventory/transfers", { reason: "Rollback nhiều dòng", lines: [
+      { sourceLocationId: source.locationId, destinationLocationId: destination.locationId, medicineId: source.medicineId, lotId: source.lotId, quantity: 1 },
+      { sourceLocationId: secondLocation.id, destinationLocationId: destination.locationId, medicineId: source.medicineId, lotId: source.lotId, quantity: 99 },
+    ] }));
+    const body = await created.json() as { item: { id: string } };
+    expect((await confirmTransfer(request("http://localhost/api/inventory/transfers/confirm", { idempotencyKey: "transfer-rollback" }), params(body.item.id))).status).toBe(409);
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+    expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(source) })).toMatchObject({ qtyOnHand: 10 });
+    expect(await prisma.stockByLocation.findUniqueOrThrow({ where: { locationId_medicineId_lotId: { locationId: secondLocation.id, medicineId: source.medicineId, lotId: source.lotId } } })).toMatchObject({ qtyOnHand: 2 });
+    expect(await prisma.inventoryTransferDocument.findUniqueOrThrow({ where: { id: body.item.id } })).toMatchObject({ status: "DRAFT" });
+  });
+
+  it("xuất kho hủy và trả nhà cung cấp dùng đúng movement, thiếu tồn rollback", async () => {
+    const created = await createDispatch(request("http://localhost/api/inventory/dispatch", { dispatchType: "HUY", reason: "Hủy hết hạn", lines: [{ ...source, quantity: 3 }] }));
+    const body = await created.json() as { item: { id: string; dispatchCode: string } };
+    expect(body.item.dispatchCode).toMatch(/^XK\d{6}-001$/);
+    expect((await confirmDispatch(request("http://localhost/api/inventory/dispatch/confirm", { idempotencyKey: "dispatch-confirm-1" }), params(body.item.id))).status).toBe(201);
+    expect(await prisma.inventoryLedger.findMany()).toEqual([expect.objectContaining({ type: "HUY", qtyDelta: -3 })]);
+    expect((await confirmDispatch(request("http://localhost/api/inventory/dispatch/confirm", { idempotencyKey: "dispatch-confirm-1" }), params(body.item.id))).status).toBe(200);
+    expect(await prisma.inventoryLedger.count()).toBe(1);
+  });
+
+  it("trả nhà cung cấp hợp lệ ghi đúng movement và lưu nhà cung cấp", async () => {
+    const created = await createDispatch(request("http://localhost/api/inventory/dispatch", { dispatchType: "TRA_NHA_CUNG_CAP", supplierName: "Nhà cung cấp A", reason: "Trả hàng hợp lệ", lines: [{ ...source, quantity: 2 }] }));
+    const body = await created.json() as { item: { id: string } };
+    expect((await confirmDispatch(request("http://localhost/api/inventory/dispatch/confirm", { idempotencyKey: "supplier-return-confirm" }), params(body.item.id))).status).toBe(201);
+    expect(await prisma.inventoryLedger.findMany()).toEqual([expect.objectContaining({ type: "TRA_NHA_CUNG_CAP", qtyDelta: -2 })]);
+    expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(source) })).toMatchObject({ qtyOnHand: 8 });
+    expect(await prisma.inventoryDispatchDocument.findUniqueOrThrow({ where: { id: body.item.id } })).toMatchObject({ supplierName: "Nhà cung cấp A", status: "CONFIRMED" });
+    expect((await confirmDispatch(request("http://localhost/api/inventory/dispatch/confirm", { idempotencyKey: "supplier-return-confirm" }), params(body.item.id))).status).toBe(200);
+    expect(await prisma.inventoryLedger.count()).toBe(1);
+  });
+
+  it("xuất kho thiếu tồn rollback và giữ nháp", async () => {
+    const invalid = await createDispatch(request("http://localhost/api/inventory/dispatch", { dispatchType: "TRA_NHA_CUNG_CAP", supplierName: "Nhà cung cấp A", reason: "Trả hàng", lines: [{ ...source, quantity: 99 }] }));
+    const invalidBody = await invalid.json() as { item: { id: string } };
+    expect((await confirmDispatch(request("http://localhost/api/inventory/dispatch/confirm", { idempotencyKey: "dispatch-confirm-2" }), params(invalidBody.item.id))).status).toBe(409);
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+    expect(await prisma.inventoryDispatchDocument.findUniqueOrThrow({ where: { id: invalidBody.item.id } })).toMatchObject({ status: "DRAFT" });
+  });
+});
