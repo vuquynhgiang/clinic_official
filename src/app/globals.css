@@ -103,9 +103,7 @@ h2 { margin-bottom: 8px; font-size: 20px; }
 .stock-tab:hover, .stock-tab.is-active { border-bottom-color: var(--primary); color: var(--primary-dark); }
 .stock-card-inline-row > td { padding: 0; background: var(--surface); }
 .stock-card-inline { border: 1px solid var(--line); border-radius: 12px; background: var(--surface); padding: 18px; }
-.stock-card-inline .panel-heading { align-items: center; border-bottom-color: var(--line); }
-.stock-card-inline h3 { margin: 0 0 4px; font-size: 17px; }
-.stock-card-inline .table-wrap { margin-top: 16px; }
+.stock-card-inline .table-wrap { margin-top: 0; }
 .stock-page tbody tr[tabindex] { cursor: pointer; }
 .stock-page tbody tr.is-selected { background: #e6f4ff; }
 .stock-page .status-badge + .status-badge { margin-left: 5px; }
