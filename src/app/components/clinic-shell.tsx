@@ -11,9 +11,14 @@ const navItems: NavItem[] = [
   { href: "/patients", label: "Bệnh nhân", icon: "patient" },
   { href: "/visits", label: "Phiếu khám", icon: "visit" },
   { href: "/inventory", label: "Danh sách thuốc", icon: "box" },
-  { href: "/inventory/receipts", label: "Quản lý kho", icon: "box" },
   { href: "/reminders", label: "Nhắc hẹn", icon: "bell" },
   { href: "/reports", label: "Báo cáo", icon: "report" },
+];
+
+const inventoryNavItems: NavItem[] = [
+  { href: "/inventory/stock", label: "Tồn kho", icon: "box" },
+  { href: "/inventory/receipts", label: "Nhập kho", icon: "box" },
+  { href: "/inventory/dispatch", label: "Xuất kho", icon: "box" },
 ];
 
 type Theme = "light" | "dark";
@@ -71,11 +76,15 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
     return <nav className={className} aria-label="Điều hướng chính">
       <p className="nav-section-label">VẬN HÀNH</p>
       {navItems.map((item) => {
-        const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+        const active = item.href === "/" ? pathname === "/" : item.href === "/inventory" ? pathname === "/inventory" : pathname === item.href || pathname.startsWith(`${item.href}/`);
         return <Link key={item.href} href={item.href} className={`nav-item${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined} onClick={menuOpen ? closeMenu : undefined}>
           <Icon name={item.icon} /><span>{item.label}</span>
         </Link>;
       })}
+      <div className="nav-group" aria-label="Quản lý kho">
+        <div className={`nav-parent${inventoryNavItems.some((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)) ? " is-active" : ""}`}><Icon name="box" /><span>Quản lý kho</span></div>
+        <div className="nav-submenu">{inventoryNavItems.map((item) => { const active = pathname === item.href || pathname.startsWith(`${item.href}/`); return <Link key={item.href} href={item.href} className={`nav-subitem${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined} onClick={menuOpen ? closeMenu : undefined}><span>{item.label}</span></Link>; })}</div>
+      </div>
     </nav>;
   }
 

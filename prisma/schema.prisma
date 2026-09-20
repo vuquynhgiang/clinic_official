@@ -11,6 +11,11 @@ enum InventoryMovementType {
   NHAP
   XUAT
 }
+enum InventoryReceiptStatus {
+  DRAFT
+  CONFIRMED
+  CLOSED
+}
 
 model DoctorAccount {
   id           String        @id @default(uuid()) @db.Uuid
@@ -88,6 +93,7 @@ model Medicine {
 
   lots Lot[]
   specifications MedicineSpecification[]
+  receiptLines InventoryReceiptLine[]
 
   @@index([active, name], map: "medicines_active_name_idx")
 
@@ -124,10 +130,39 @@ model Location {
 
   ledgerEntries InventoryLedger[]
   stockRows     StockByLocation[]
+  receipts InventoryReceipt[]
 
   @@unique([warehouse, shelfCode, level], map: "locations_warehouse_shelf_level_key")
 
   @@map("locations")
+}
+
+model InventoryReceipt {
+  id          String                 @id @default(uuid()) @db.Uuid
+  receiptCode String                 @unique @map("receipt_code") @db.VarChar(100)
+  receiptDate DateTime               @default(now()) @map("receipt_date") @db.Date
+  locationId  String                 @map("location_id") @db.Uuid
+  notes       String?                @db.Text
+  status      InventoryReceiptStatus @default(DRAFT)
+  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  location    Location               @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  lines       InventoryReceiptLine[]
+  @@map("inventory_receipts")
+}
+
+model InventoryReceiptLine {
+  id String @id @default(uuid()) @db.Uuid
+  receiptId String @map("receipt_id") @db.Uuid
+  medicineId String @map("medicine_id") @db.Uuid
+  lotNumber String @map("lot_number") @db.VarChar(100)
+  expiredDate DateTime @map("expired_date") @db.Date
+  quantity Int
+  purchasePriceVnd Int @map("purchase_price_vnd")
+  salePriceVnd Int @map("sale_price_vnd")
+  receipt InventoryReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  @@map("inventory_receipt_lines")
 }
 
 model Lot {
@@ -143,7 +178,7 @@ model Lot {
   stockRows     StockByLocation[]
 
   @@unique([id, medicineId], map: "lots_id_medicine_id_key")
-  @@unique([medicineId, lotNumber], map: "lots_medicine_id_lot_number_key")
+  @@unique([medicineId, lotNumber, expiredDate], map: "lots_medicine_id_lot_number_expired_date_key")
   @@index([medicineId], map: "lots_medicine_id_idx")
   @@map("lots")
 }

@@ -1,0 +1,136 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { PATCH } from "@/app/api/inventory/receipts/[id]/route";
+import { GET as listReceipts, POST } from "@/app/api/inventory/receipts/route";
+import { POST as closeReceipt } from "@/app/api/inventory/receipts/[id]/close/route";
+import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { getPrismaClient, disconnectPrisma } from "@/server/db/prisma";
+import { PrismaInventoryReceiptRepository } from "@/server/inventory/adapters/prisma-inventory-receipt-repository";
+import { finalizeInventoryReceipt } from "@/server/inventory/application/close-inventory-receipt";
+import { resetTestDatabase } from "./test-database";
+
+vi.mock("@/server/auth/application/session-guard", () => ({ getCurrentDoctor: vi.fn() }));
+
+const prisma = getPrismaClient();
+const mockedDoctor = vi.mocked(getCurrentDoctor);
+let doctorId = "";
+let locationId = "";
+let medicineId = "";
+
+async function seed() {
+  const doctor = await prisma.doctorAccount.create({ data: { username: `doctor-${randomUUID()}`, displayName: "Bác sĩ test", passwordHash: "hash" } });
+  const location = await prisma.location.create({ data: { code: `LOC-${randomUUID()}`, warehouse: "Kho chính", storageType: "KE", level: 1 } });
+  const medicine = await prisma.medicine.create({ data: { name: `Thuốc ${randomUUID()}`, unitBase: "BOX", purchasePriceVnd: 1000, priceVnd: 1200 } });
+  doctorId = doctor.id;
+  locationId = location.id;
+  medicineId = medicine.id;
+  mockedDoctor.mockResolvedValue({ id: doctor.id, username: doctor.username, displayName: doctor.displayName, sessionId: "test-session" });
+}
+
+function payload(overrides: Record<string, unknown> = {}) {
+  const expiry = new Date();
+  expiry.setDate(expiry.getDate() + 30);
+  const expiredDate = expiry.toISOString().slice(0, 10);
+  return { receiptCode: `NK-${randomUUID()}`, receiptDate: new Date().toISOString().slice(0, 10), locationId, lines: [{ medicineId, lotNumber: "LOT-SHARED", expiredDate, quantity: 5, purchasePriceVnd: 1000, salePriceVnd: 1200 }], ...overrides };
+}
+
+beforeEach(async () => { await resetTestDatabase(prisma); await seed(); });
+afterAll(async () => { await resetTestDatabase(prisma); await disconnectPrisma(); });
+
+describe("Inventory receipt API", () => {
+  it("từ chối tạo phiếu khi chưa đăng nhập", async () => {
+    mockedDoctor.mockResolvedValueOnce(null);
+    const response = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload()) }));
+    expect(response.status).toBe(401);
+    expect(await prisma.inventoryReceipt.count()).toBe(0);
+  });
+
+  it("từ chối mọi endpoint phiếu khi chưa đăng nhập", async () => {
+    mockedDoctor.mockResolvedValueOnce(null);
+    expect((await listReceipts(new Request("http://localhost/api/inventory/receipts"))).status).toBe(401);
+    mockedDoctor.mockResolvedValueOnce(null);
+    expect((await PATCH(new Request("http://localhost/api/inventory/receipts/not-authenticated", { method: "PATCH", body: "{}" }), { params: Promise.resolve({ id: randomUUID() }) })).status).toBe(401);
+    mockedDoctor.mockResolvedValueOnce(null);
+    expect((await closeReceipt(new Request("http://localhost/api/inventory/receipts/not-authenticated/close", { method: "POST", body: JSON.stringify({ action: "CLOSE" }) }), { params: Promise.resolve({ id: randomUUID() }) })).status).toBe(401);
+  });
+
+  it("GET trả danh sách phiếu cùng detail lồng và mã phiếu kế tiếp", async () => {
+    await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload()) }));
+    const response = await listReceipts(new Request(`http://localhost/api/inventory/receipts?date=${new Date().toISOString().slice(0, 10)}`));
+    const body = await response.json() as { items: unknown[]; nextReceiptCode: string };
+    expect(response.status).toBe(200);
+    expect(body.items[0] as Record<string, unknown>).toMatchObject({ location: { id: locationId }, lines: [{ medicine: { name: expect.any(String) } }] });
+    expect(body.nextReceiptCode).toMatch(/^NK\d{6}-002$/);
+  });
+
+  it("tạo phiếu Nháp, mặc định số lô ddMMyyyy và chưa ghi ledger", async () => {
+    const body = payload({ lines: [{ medicineId, expiredDate: payload().lines[0].expiredDate, quantity: 2, purchasePriceVnd: 1000, salePriceVnd: 1200 }] });
+    const response = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(body) }));
+    expect(response.status).toBe(201);
+    const receipt = await prisma.inventoryReceipt.findFirstOrThrow({ include: { lines: true } });
+    const today = new Date();
+    const expectedLot = `${String(today.getDate()).padStart(2, "0")}${String(today.getMonth() + 1).padStart(2, "0")}${today.getFullYear()}`;
+    expect(receipt.status).toBe("DRAFT");
+    expect(receipt.lines[0]).toMatchObject({ lotNumber: expectedLot, quantity: 2 });
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+  });
+
+  it("tự sinh mã phiếu theo ngày và không nhận mã do client truyền", async () => {
+    const body = payload({ receiptCode: "CLIENT-CANNOT-EDIT" });
+    expect((await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(body) }))).status).toBe(201);
+    expect((await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(body) }))).status).toBe(201);
+    const today = new Date();
+    const prefix = `NK${String(today.getDate()).padStart(2, "0")}${String(today.getMonth() + 1).padStart(2, "0")}${String(today.getFullYear()).slice(-2)}-`;
+    const receipts = await prisma.inventoryReceipt.findMany({ orderBy: { createdAt: "asc" }, select: { receiptCode: true } });
+    expect(receipts.map((receipt) => receipt.receiptCode)).toEqual([`${prefix}001`, `${prefix}002`]);
+  });
+
+  it("trả lỗi detail ngay và không ghi dữ liệu", async () => {
+    const body = payload({ lines: [{ ...payload().lines[0], expiredDate: "2020-01-01", quantity: 0 }] });
+    const response = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(body) }));
+    expect(response.status).toBe(400);
+    expect(await prisma.inventoryReceipt.count()).toBe(0);
+  });
+
+  it("sửa được DRAFT, nhưng từ chối sửa phiếu đã khóa", async () => {
+    const createResponse = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload()) }));
+    const created = (await createResponse.json() as { item: { id: string } }).item;
+    const editResponse = await PATCH(new Request(`http://localhost/api/inventory/receipts/${created.id}`, { method: "PATCH", body: JSON.stringify(payload({ receiptCode: undefined, notes: "Đã sửa", lines: [{ ...payload().lines[0], quantity: 9 }] })) }), { params: Promise.resolve({ id: created.id }) });
+    expect(editResponse.status).toBe(200);
+    expect(await prisma.inventoryReceipt.findUniqueOrThrow({ where: { id: created.id }, include: { lines: true } })).toMatchObject({ status: "DRAFT", notes: "Đã sửa", lines: [{ quantity: 9 }] });
+    await finalizeInventoryReceipt(created.id, doctorId, "CLOSE", new PrismaInventoryReceiptRepository(prisma));
+    const lockedEdit = await PATCH(new Request(`http://localhost/api/inventory/receipts/${created.id}`, { method: "PATCH", body: JSON.stringify(payload()) }), { params: Promise.resolve({ id: created.id }) });
+    expect(lockedEdit.status).toBe(409);
+  });
+
+  it("CLOSE qua HTTP khóa phiếu mà không ghi nhận tồn", async () => {
+    const createResponse = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload()) }));
+    const created = (await createResponse.json() as { item: { id: string } }).item;
+    const response = await closeReceipt(new Request(`http://localhost/api/inventory/receipts/${created.id}/close`, { method: "POST", body: JSON.stringify({ action: "CLOSE" }) }), { params: Promise.resolve({ id: created.id }) });
+    expect(response.status).toBe(200);
+    expect(await prisma.inventoryReceipt.findUniqueOrThrow({ where: { id: created.id } })).toMatchObject({ status: "CLOSED" });
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+  });
+
+  it("từ chối finalize khi thiếu action thay vì mặc định ghi nhận tồn", async () => {
+    const createResponse = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload()) }));
+    const created = (await createResponse.json() as { item: { id: string } }).item;
+    const response = await closeReceipt(new Request(`http://localhost/api/inventory/receipts/${created.id}/close`, { method: "POST", body: "{}" }), { params: Promise.resolve({ id: created.id }) });
+    expect(response.status).toBe(400);
+    expect(await prisma.inventoryReceipt.findUniqueOrThrow({ where: { id: created.id } })).toMatchObject({ status: "DRAFT" });
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+  });
+
+  it("cho phép cùng số lô với hai hạn dùng và ghi nhận hai lot variant", async () => {
+    const first = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload({ receiptCode: "NK-VARIANT-1" })) }));
+    const firstId = (await first.json() as { item: { id: string } }).item.id;
+    const secondExpiry = new Date();
+    secondExpiry.setDate(secondExpiry.getDate() + 60);
+    const second = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload({ receiptCode: "NK-VARIANT-2", lines: [{ ...payload().lines[0], expiredDate: secondExpiry.toISOString().slice(0, 10), quantity: 7 }] })) }));
+    const secondId = (await second.json() as { item: { id: string } }).item.id;
+    expect((await closeReceipt(new Request("http://localhost/api/inventory/receipts/close", { method: "POST", body: JSON.stringify({ action: "CONFIRM" }) }), { params: Promise.resolve({ id: firstId }) })).status).toBe(200);
+    expect((await closeReceipt(new Request("http://localhost/api/inventory/receipts/close", { method: "POST", body: JSON.stringify({ action: "CONFIRM" }) }), { params: Promise.resolve({ id: secondId }) })).status).toBe(200);
+    expect(await prisma.lot.count({ where: { medicineId, lotNumber: "LOT-SHARED" } })).toBe(2);
+    expect(await prisma.inventoryLedger.count()).toBe(2);
+  });
+});

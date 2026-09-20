@@ -1,0 +1,7 @@
+CREATE TYPE "InventoryReceiptStatus" AS ENUM ('DRAFT', 'CLOSED');
+CREATE TABLE "inventory_receipts" ("id" UUID NOT NULL, "receipt_code" VARCHAR(100) NOT NULL, "location_id" UUID NOT NULL, "status" "InventoryReceiptStatus" NOT NULL DEFAULT 'DRAFT', "created_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP, "updated_at" TIMESTAMPTZ(6) NOT NULL DEFAULT CURRENT_TIMESTAMP, CONSTRAINT "inventory_receipts_pkey" PRIMARY KEY ("id"));
+CREATE TABLE "inventory_receipt_lines" ("id" UUID NOT NULL, "receipt_id" UUID NOT NULL, "medicine_id" UUID NOT NULL, "lot_number" VARCHAR(100) NOT NULL, "expired_date" DATE NOT NULL, "quantity" INTEGER NOT NULL, "purchase_price_vnd" INTEGER NOT NULL, "sale_price_vnd" INTEGER NOT NULL, CONSTRAINT "inventory_receipt_lines_pkey" PRIMARY KEY ("id"));
+CREATE UNIQUE INDEX "inventory_receipts_receipt_code_key" ON "inventory_receipts"("receipt_code");
+ALTER TABLE "inventory_receipts" ADD CONSTRAINT "inventory_receipts_location_id_fkey" FOREIGN KEY ("location_id") REFERENCES "locations"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+ALTER TABLE "inventory_receipt_lines" ADD CONSTRAINT "inventory_receipt_lines_receipt_id_fkey" FOREIGN KEY ("receipt_id") REFERENCES "inventory_receipts"("id") ON DELETE CASCADE ON UPDATE CASCADE;
+ALTER TABLE "inventory_receipt_lines" ADD CONSTRAINT "inventory_receipt_lines_medicine_id_fkey" FOREIGN KEY ("medicine_id") REFERENCES "medicines"("id") ON DELETE RESTRICT ON UPDATE CASCADE;

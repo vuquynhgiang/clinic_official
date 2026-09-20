@@ -1,4 +1,23 @@
 import { redirect } from "next/navigation";
-import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { ClinicShell } from "@/app/components/clinic-shell";
-export default async function ReceiptsPage() { const doctor = await getCurrentDoctor(); if (!doctor) redirect("/login"); return <ClinicShell displayName={doctor.displayName}><section className="medicine-table-panel"><p className="eyebrow">QUẢN LÝ KHO</p><h1>Phiếu nhập kho</h1><p className="table-hint">Màn hình phiếu nhập kho sẽ hỗ trợ mã phiếu, vị trí kệ và detail thuốc/lô/hạn dùng/số lượng/giá ở bước tiếp theo.</p><button type="button" className="primary-button" disabled>Thêm phiếu nhập kho</button></section></ClinicShell>; }
+import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { getPrismaClient } from "@/server/db/prisma";
+import { initializeLocations } from "@/server/inventory/application/location-lot-service";
+import { PrismaLocationLotRepository } from "@/server/inventory/adapters/prisma-location-lot-repository";
+import { ReceiptManagement } from "./receipt-management";
+
+export default async function ReceiptsPage() {
+  const doctor = await getCurrentDoctor();
+  if (!doctor) redirect("/login");
+  const db = getPrismaClient();
+  let locations = await db.location.findMany({ where: { active: true }, orderBy: { level: "asc" } });
+  const locationCount = await db.location.count();
+  if (locations.length === 0 && locationCount === 0) {
+    await initializeLocations(doctor.id, new PrismaLocationLotRepository(db));
+    locations = await db.location.findMany({ where: { active: true }, orderBy: { level: "asc" } });
+  }
+  const medicines = await db.medicine.findMany({ where: { active: true }, select: { id: true, name: true, unitBase: true, purchasePriceVnd: true, priceVnd: true }, orderBy: { name: "asc" } });
+  const unitLabels = { BOX: "Hộp", PIECE: "Cái", BLISTER: "Vỉ" } as const;
+  const medicineOptions = medicines.map((medicine) => ({ ...medicine, unitBase: unitLabels[medicine.unitBase] }));
+  return <ClinicShell displayName={doctor.displayName}><ReceiptManagement locations={locations} medicines={medicineOptions} /></ClinicShell>;
+}
