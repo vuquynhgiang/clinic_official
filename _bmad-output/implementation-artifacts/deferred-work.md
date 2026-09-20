@@ -19,3 +19,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-6-kiem-ke-dieu-chinh-ton.md`
   summary: Bổ sung fault-injection test cho rollback khi lỗi phát sinh sau khi một dòng điều chỉnh đã update.
   evidence: Implementation chạy trong một transaction nguyên tử và validate stale cho toàn bộ dòng trước khi update; chưa có harness để ép lỗi giữa vòng lặp trong integration test.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-7-chuyen-vi-tri-huy-tra-nha-cung-cap.md`
+  summary: Bổ sung browser/UI contract test cho workspace Xử lý kho, correction preview, retry interaction và compact header của các màn hình inventory.
+  evidence: Backend integration, database constraints, typecheck, lint và production build đã pass; repository chưa có UI test harness để tự động kiểm chứng rendered interaction, payload từ component và localStorage boundary.

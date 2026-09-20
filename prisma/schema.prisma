@@ -11,6 +11,16 @@ enum InventoryMovementType {
   NHAP
   XUAT
   DIEU_CHINH
+  CHUYEN_VI_TRI
+  HUY
+  TRA_NHA_CUNG_CAP
+}
+
+enum InventoryOperationType {
+  TRANSFER
+  DISPOSE
+  SUPPLIER_RETURN
+  CORRECTION
 }
 enum InventoryReceiptStatus {
   DRAFT
@@ -196,16 +206,38 @@ model InventoryLedger {
   performedBy    String                @map("performed_by") @db.VarChar(200)
   reason         String?               @db.Text
   adjustmentId   String?               @map("adjustment_id") @db.Uuid
+  operationId    String?               @map("operation_id") @db.Uuid
+  isReversal     Boolean               @default(false) @map("is_reversal")
   performedAt    DateTime              @default(now()) @map("performed_at") @db.Timestamptz(6)
 
   location Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
   lot      Lot      @relation(fields: [lotId, medicineId], references: [id, medicineId], onDelete: Restrict)
   adjustment InventoryAdjustmentRequest? @relation(fields: [adjustmentId], references: [id], onDelete: Restrict)
+  operation InventoryOperationRequest? @relation(fields: [operationId], references: [id], onDelete: Restrict)
 
   @@index([medicineId, lotId], map: "inventory_ledger_medicine_lot_idx")
   @@index([locationId, performedAt], map: "inventory_ledger_location_performed_at_idx")
   @@index([adjustmentId], map: "inventory_ledger_adjustment_id_idx")
   @@map("inventory_ledger")
+}
+
+model InventoryOperationRequest {
+  id                String                  @id @default(uuid()) @db.Uuid
+  operationType     InventoryOperationType  @map("operation_type")
+  idempotencyKey    String                  @unique @map("idempotency_key") @db.VarChar(100)
+  requestHash       String                  @map("request_hash") @db.Char(64)
+  reason            String                  @db.Text
+  performedBy       String                  @map("performed_by") @db.VarChar(200)
+  correctsOperationId String?               @unique @map("corrects_operation_id") @db.Uuid
+  result            Json?
+  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  ledgerEntries     InventoryLedger[]
+  correctsOperation InventoryOperationRequest? @relation("OperationCorrection", fields: [correctsOperationId], references: [id], onDelete: Restrict)
+  correction        InventoryOperationRequest? @relation("OperationCorrection")
+
+  @@index([operationType, createdAt], map: "inventory_operation_type_created_idx")
+  @@map("inventory_operation_requests")
 }
 
 model InventoryAdjustmentRequest {

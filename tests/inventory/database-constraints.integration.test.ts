@@ -150,4 +150,121 @@ describe("database constraints của inventory", () => {
     ).rejects.toThrow();
     expect(await prisma.inventoryLedger.count()).toBe(0);
   });
+
+  it("CHECK bắt buộc operation reference cho movement mới và chỉ cho phép HUY dương khi là reversal", async () => {
+    const { medicine, location, lot } = await seedReferences();
+    await expect(
+      prisma.inventoryOperationRequest.create({
+        data: {
+          operationType: "DISPOSE",
+          idempotencyKey: randomUUID(),
+          requestHash: "e".repeat(64),
+          reason: "   ",
+          performedBy: "constraint-test",
+        },
+      }),
+    ).rejects.toThrow();
+    const operation = await prisma.inventoryOperationRequest.create({
+      data: {
+        operationType: "DISPOSE",
+        idempotencyKey: randomUUID(),
+        requestHash: "e".repeat(64),
+        reason: "Constraint operation",
+        performedBy: "constraint-test",
+      },
+    });
+
+    await expect(
+      prisma.$executeRaw(Prisma.sql`
+        INSERT INTO "inventory_ledger" (
+          "id", "type", "location_id", "medicine_id", "lot_id", "qty_delta",
+          "idempotency_key", "request_hash", "performed_by", "reason"
+        ) VALUES (
+          gen_random_uuid(), 'HUY'::"InventoryMovementType", ${location.id}::uuid,
+          ${medicine.id}::uuid, ${lot.id}::uuid, -1, ${randomUUID()},
+          ${"f".repeat(64)}, 'constraint-test', 'Thiếu operation'
+        )
+      `),
+    ).rejects.toThrow();
+
+    await expect(
+      prisma.$executeRaw(Prisma.sql`
+        INSERT INTO "inventory_ledger" (
+          "id", "type", "location_id", "medicine_id", "lot_id", "qty_delta",
+          "idempotency_key", "request_hash", "performed_by", "reason", "operation_id", "is_reversal"
+        ) VALUES (
+          gen_random_uuid(), 'HUY'::"InventoryMovementType", ${location.id}::uuid,
+          ${medicine.id}::uuid, ${lot.id}::uuid, 1, ${randomUUID()},
+          ${"g".repeat(64)}, 'constraint-test', 'Đảo bút toán', ${operation.id}::uuid, false
+        )
+      `),
+    ).rejects.toThrow();
+
+    await expect(
+      prisma.$executeRaw(Prisma.sql`
+        INSERT INTO "inventory_ledger" (
+          "id", "type", "location_id", "medicine_id", "lot_id", "qty_delta",
+          "idempotency_key", "request_hash", "performed_by", "reason", "operation_id", "is_reversal"
+        ) VALUES (
+          gen_random_uuid(), 'HUY'::"InventoryMovementType", ${location.id}::uuid,
+          ${medicine.id}::uuid, ${lot.id}::uuid, 0, ${randomUUID()},
+          ${"i".repeat(64)}, 'constraint-test', 'Đảo rỗng', ${operation.id}::uuid, true
+        )
+      `),
+    ).rejects.toThrow();
+
+    await expect(
+      prisma.$executeRaw(Prisma.sql`
+        INSERT INTO "inventory_ledger" (
+          "id", "type", "location_id", "medicine_id", "lot_id", "qty_delta",
+          "idempotency_key", "request_hash", "performed_by", "is_reversal"
+        ) VALUES (
+          gen_random_uuid(), 'NHAP'::"InventoryMovementType", ${location.id}::uuid,
+          ${medicine.id}::uuid, ${lot.id}::uuid, 1, ${randomUUID()},
+          ${"j".repeat(64)}, 'legacy', true
+        )
+      `),
+    ).rejects.toThrow();
+
+    await expect(
+      prisma.$executeRaw(Prisma.sql`
+        INSERT INTO "inventory_ledger" (
+          "id", "type", "location_id", "medicine_id", "lot_id", "qty_delta",
+          "idempotency_key", "request_hash", "performed_by", "reason", "operation_id"
+        ) VALUES (
+          gen_random_uuid(), 'CHUYEN_VI_TRI'::"InventoryMovementType", ${location.id}::uuid,
+          ${medicine.id}::uuid, ${lot.id}::uuid, 1, ${randomUUID()},
+          ${"k".repeat(64)}, 'constraint-test', 'Sai operation type', ${operation.id}::uuid
+        )
+      `),
+    ).rejects.toThrow();
+
+    await expect(
+      prisma.$executeRaw(Prisma.sql`
+        INSERT INTO "inventory_ledger" (
+          "id", "type", "location_id", "medicine_id", "lot_id", "qty_delta",
+          "idempotency_key", "request_hash", "performed_by", "reason", "operation_id", "is_reversal"
+        ) VALUES (
+          gen_random_uuid(), 'HUY'::"InventoryMovementType", ${location.id}::uuid,
+          ${medicine.id}::uuid, ${lot.id}::uuid, 1, ${randomUUID()},
+          ${"i".repeat(64)}, 'constraint-test', 'Đảo sai operation', ${operation.id}::uuid, true
+        )
+      `),
+    ).rejects.toThrow();
+
+    await expect(
+      prisma.$executeRaw(Prisma.sql`
+        INSERT INTO "inventory_ledger" (
+          "id", "type", "location_id", "medicine_id", "lot_id", "qty_delta",
+          "idempotency_key", "request_hash", "performed_by", "reason", "operation_id"
+        ) VALUES (
+          gen_random_uuid(), 'HUY'::"InventoryMovementType", ${location.id}::uuid,
+          ${medicine.id}::uuid, ${lot.id}::uuid, -1, ${randomUUID()},
+          ${"j".repeat(64)}, 'constraint-test', '   ', ${operation.id}::uuid
+        )
+      `),
+    ).rejects.toThrow();
+
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+  });
 });

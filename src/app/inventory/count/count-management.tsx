@@ -171,7 +171,6 @@ export function CountManagement({ initialItems, initialTotal, initialTotalPages,
   const rows = preview ? preview.items : items.map((row) => ({ ...row, actualQty: Number(selected[keyOf(row)]?.actualQty ?? row.qtyOnHand), systemQty: row.qtyOnHand, delta: Number(selected[keyOf(row)]?.actualQty ?? row.qtyOnHand) - row.qtyOnHand, needsAdjustment: Number(selected[keyOf(row)]?.actualQty ?? row.qtyOnHand) !== row.qtyOnHand }));
 
   return <div className="stock-page count-page">
-    <div className="section-heading stock-heading"><div><p className="eyebrow">QUẢN LÝ KHO</p><h1>Kiểm kê</h1><p className="muted">Chọn dòng tồn, nhập số thực tế và xem chênh lệch trước khi xác nhận điều chỉnh.</p></div><span className="coming-badge">{total} dòng tồn</span></div>
     {error ? <p className="inline-error" role="alert">{error}</p> : null}
     {success ? <p className="inline-success" role="status">{success}</p> : null}
     <section className="medicine-table-panel" aria-labelledby="count-list-title">

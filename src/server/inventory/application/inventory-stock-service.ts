@@ -33,12 +33,13 @@ export type ProductStockRecord = {
 
 export type InventoryCardEntry = {
   id: string;
-  type: "NHAP" | "XUAT" | "DIEU_CHINH";
+  type: "NHAP" | "XUAT" | "DIEU_CHINH" | "CHUYEN_VI_TRI" | "HUY" | "TRA_NHA_CUNG_CAP";
   medicineId: string;
   lotId: string;
   locationId: string;
   qtyDelta: number;
   reason: string | null;
+  isReversal: boolean;
   performedBy: string;
   performedAt: Date;
   lot: { id: string; lotNumber: string; expiredDate: Date | null };

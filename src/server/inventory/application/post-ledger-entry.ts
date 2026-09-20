@@ -6,7 +6,7 @@ import {
 
 export type LedgerRecord = {
   id: string;
-  type: "NHAP" | "XUAT" | "DIEU_CHINH";
+  type: "NHAP" | "XUAT" | "DIEU_CHINH" | "CHUYEN_VI_TRI" | "HUY" | "TRA_NHA_CUNG_CAP";
   locationId: string;
   medicineId: string;
   lotId: string;
