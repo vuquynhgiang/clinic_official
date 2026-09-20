@@ -6,13 +6,14 @@ import {
 
 export type LedgerRecord = {
   id: string;
-  type: "NHAP" | "XUAT";
+  type: "NHAP" | "XUAT" | "DIEU_CHINH";
   locationId: string;
   medicineId: string;
   lotId: string;
   qtyDelta: number;
   idempotencyKey: string;
   performedBy: string;
+  reason: string | null;
   performedAt: Date;
 };
 
@@ -28,7 +29,7 @@ export interface InventoryRepository {
   ): Promise<PostLedgerResult>;
 }
 
-function isRetryableTransactionError(error: unknown): boolean {
+export function isRetryableTransactionError(error: unknown): boolean {
   if (typeof error !== "object" || error === null || !("code" in error)) {
     return false;
   }

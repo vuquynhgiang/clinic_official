@@ -23,6 +23,7 @@ function publicLedgerResult(result: Awaited<ReturnType<typeof postLedgerEntry>>)
       qtyDelta: result.ledger.qtyDelta,
       idempotencyKey: result.ledger.idempotencyKey,
       performedBy: result.ledger.performedBy,
+      reason: result.ledger.reason,
       performedAt: result.ledger.performedAt.toISOString(),
     },
     replayed: result.replayed,

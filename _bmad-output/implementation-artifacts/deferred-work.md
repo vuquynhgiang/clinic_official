@@ -13,3 +13,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-5-xem-ton-va-the-kho.md`
   summary: Đánh giá snapshot transaction cho truy vấn tồn và thẻ kho khi hệ thống có nhiều người dùng.
   evidence: Hiện items/count và stock/ledger đọc qua các query riêng; phạm vi hiện tại một bác sĩ và read-only, nhưng workload đồng thời lớn có thể cần RepeatableRead.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-6-kiem-ke-dieu-chinh-ton.md`
+  summary: Bổ sung browser/UI contract test cho workspace Kiểm kê, preview, xác nhận và tương tác bảng.
+  evidence: Repository chưa có UI test harness; typecheck, lint, integration test và build đã kiểm chứng backend/API contract nhưng chưa tự động kiểm chứng rendered interaction.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-6-kiem-ke-dieu-chinh-ton.md`
+  summary: Bổ sung fault-injection test cho rollback khi lỗi phát sinh sau khi một dòng điều chỉnh đã update.
+  evidence: Implementation chạy trong một transaction nguyên tử và validate stale cho toàn bộ dòng trước khi update; chưa có harness để ép lỗi giữa vòng lặp trong integration test.

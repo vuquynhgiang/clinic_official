@@ -52,6 +52,6 @@ export async function postLedgerEntryInTransaction(
     RETURNING "id"
   `);
   if (updatedStock.length === 0) throw new InventoryDomainError("INSUFFICIENT_STOCK", "Không đủ tồn kho để thực hiện giao dịch.");
-  const ledger = await transaction.inventoryLedger.create({ data: { type: command.type, locationId: command.locationId, medicineId: command.medicineId, lotId: command.lotId, qtyDelta: command.qtyDelta, idempotencyKey: command.idempotencyKey, requestHash, performedBy: command.performedBy } });
+  const ledger = await transaction.inventoryLedger.create({ data: { type: command.type, locationId: command.locationId, medicineId: command.medicineId, lotId: command.lotId, qtyDelta: command.qtyDelta, idempotencyKey: command.idempotencyKey, requestHash, performedBy: command.performedBy, reason: command.reason ?? null } });
   return { ledger, replayed: false };
 }

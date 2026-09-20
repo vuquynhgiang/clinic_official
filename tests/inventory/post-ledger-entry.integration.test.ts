@@ -169,6 +169,14 @@ describe("POST /api/inventory/ledger", () => {
     expect((await prisma.stockByLocation.findFirstOrThrow()).qtyOnHand).toBe(70);
   });
 
+  it("không cho điều chỉnh đi qua legacy ledger endpoint", async () => {
+    const seed = await seedReferences();
+    const response = await post(command(seed, { type: "DIEU_CHINH", qtyDelta: -3, reason: "Kiểm kê legacy", performedBy: "caller-value" }));
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toMatchObject({ error: { code: "VALIDATION_ERROR" } });
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+  });
+
   it("replay cùng idempotency key mà không đổi tồn lần hai", async () => {
     const seed = await seedReferences();
     const idempotencyKey = randomUUID();

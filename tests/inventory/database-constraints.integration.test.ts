@@ -124,4 +124,30 @@ describe("database constraints của inventory", () => {
     await expect(insertLedger()).rejects.toThrow();
     expect(await prisma.inventoryLedger.count()).toBe(1);
   });
+
+  it("CHECK chặn DIEU_CHINH có qty_delta bằng 0 dù bypass application", async () => {
+    const { medicine, location, lot } = await seedReferences();
+    const adjustment = await prisma.inventoryAdjustmentRequest.create({
+      data: {
+        idempotencyKey: randomUUID(),
+        requestHash: "c".repeat(64),
+        reason: "Kiểm kê constraint",
+        performedBy: "constraint-test",
+      },
+    });
+
+    await expect(
+      prisma.$executeRaw(Prisma.sql`
+        INSERT INTO "inventory_ledger" (
+          "id", "type", "location_id", "medicine_id", "lot_id", "qty_delta",
+          "idempotency_key", "request_hash", "performed_by", "reason", "adjustment_id"
+        ) VALUES (
+          gen_random_uuid(), 'DIEU_CHINH'::"InventoryMovementType", ${location.id}::uuid,
+          ${medicine.id}::uuid, ${lot.id}::uuid, 0, ${randomUUID()},
+          ${"d".repeat(64)}, 'constraint-test', 'Kiểm kê constraint', ${adjustment.id}::uuid
+        )
+      `),
+    ).rejects.toThrow();
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+  });
 });

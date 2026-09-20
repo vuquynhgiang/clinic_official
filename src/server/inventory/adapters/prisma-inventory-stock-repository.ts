@@ -116,7 +116,7 @@ export class PrismaInventoryStockRepository implements InventoryStockRepository 
     const performedByIds = entries.map((entry) => entry.performedBy).filter((value) => UUID_PATTERN.test(value));
     const actors = performedByIds.length ? await this.prisma.doctorAccount.findMany({ where: { id: { in: performedByIds } }, select: { id: true, displayName: true } }) : [];
     const actorNames = new Map(actors.map((actor) => [actor.id, actor.displayName]));
-    const items: InventoryCardEntry[] = entries.map((entry) => ({ id: entry.id, type: entry.type, medicineId: entry.medicineId, lotId: entry.lotId, locationId: entry.locationId, qtyDelta: entry.qtyDelta, performedBy: actorNames.get(entry.performedBy) ?? entry.performedBy, performedAt: entry.performedAt, lot: entry.lot, location: entry.location }));
+    const items: InventoryCardEntry[] = entries.map((entry) => ({ id: entry.id, type: entry.type, medicineId: entry.medicineId, lotId: entry.lotId, locationId: entry.locationId, qtyDelta: entry.qtyDelta, reason: entry.reason, performedBy: actorNames.get(entry.performedBy) ?? entry.performedBy, performedAt: entry.performedAt, lot: entry.lot, location: entry.location }));
     if (productCard) {
       const medicine = await this.prisma.medicine.findUnique({ where: { id: filter.medicineId }, select: { id: true, name: true, unitBase: true, active: true } });
       if (!medicine) throw new InventoryStockDomainError("NOT_FOUND", "Không tìm thấy thuốc đã chọn.");

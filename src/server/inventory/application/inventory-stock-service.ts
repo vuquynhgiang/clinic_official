@@ -33,11 +33,12 @@ export type ProductStockRecord = {
 
 export type InventoryCardEntry = {
   id: string;
-  type: "NHAP" | "XUAT";
+  type: "NHAP" | "XUAT" | "DIEU_CHINH";
   medicineId: string;
   lotId: string;
   locationId: string;
   qtyDelta: number;
+  reason: string | null;
   performedBy: string;
   performedAt: Date;
   lot: { id: string; lotNumber: string; expiredDate: Date | null };

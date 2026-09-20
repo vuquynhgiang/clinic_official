@@ -29,6 +29,7 @@ const ledgerCommandSchema = z
     qtyDelta: z.number().int().min(-2_147_483_647).max(2_147_483_647),
     idempotencyKey: z.string().trim().min(1).max(100),
     performedBy: z.string().trim().min(1).max(200),
+    reason: z.string().trim().min(1).max(2000).optional(),
   })
   .superRefine((command, context) => {
     const signIsValid =
@@ -67,6 +68,7 @@ export function fingerprintLedgerCommand(command: LedgerCommand): string {
     command.lotId,
     command.qtyDelta,
     command.performedBy,
+    command.reason ?? null,
   ]);
 
   return createHash("sha256").update(canonicalPayload).digest("hex");
