@@ -4,17 +4,23 @@ const pageSchema = z.coerce.number().int().positive().max(100000);
 const pageSizeSchema = z.coerce.number().int().positive().max(100);
 
 export const StockFilterSchema = z.object({
+  view: z.enum(["product", "location"]).default("location"),
+  locationId: z.string().uuid().transform((value) => value.toLowerCase()).optional(),
   search: z.string().trim().max(200).default(""),
   page: pageSchema.default(1),
   pageSize: pageSizeSchema.default(10),
+}).superRefine((value, context) => {
+  if (value.view === "product" && value.locationId) context.addIssue({ code: "custom", path: ["locationId"], message: "Không thể lọc vị trí trong phạm vi theo sản phẩm." });
 });
 
 export const StockCardFilterSchema = z.object({
   medicineId: z.string().uuid().transform((value) => value.toLowerCase()),
-  lotId: z.string().uuid().transform((value) => value.toLowerCase()),
-  locationId: z.string().uuid().transform((value) => value.toLowerCase()),
+  lotId: z.string().uuid().transform((value) => value.toLowerCase()).optional(),
+  locationId: z.string().uuid().transform((value) => value.toLowerCase()).optional(),
   page: pageSchema.default(1),
   pageSize: pageSizeSchema.default(20),
+}).superRefine((value, context) => {
+  if (Boolean(value.lotId) !== Boolean(value.locationId)) context.addIssue({ code: "custom", path: ["lotId"], message: "Phải truyền đồng thời lotId và locationId." });
 });
 
 export type StockFilter = z.infer<typeof StockFilterSchema>;

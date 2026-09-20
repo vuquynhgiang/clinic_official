@@ -13,6 +13,7 @@ const mockedDoctor = vi.mocked(getCurrentDoctor);
 let target: { medicineId: string; lotId: string; locationId: string; stockId: string };
 let inactiveTarget: { medicineId: string; lotId: string; locationId: string };
 let otherLocationId = "";
+let testDoctor: { id: string; displayName: string };
 
 async function seed() {
   const doctor = await prisma.doctorAccount.create({ data: { username: `doctor-${randomUUID()}`, displayName: "Bác sĩ test", passwordHash: "hash" } });
@@ -29,6 +30,7 @@ async function seed() {
   target = { medicineId: medicine.id, lotId: lot.id, locationId: location.id, stockId: stock.id };
   inactiveTarget = { medicineId: inactiveMedicine.id, lotId: inactiveLot.id, locationId: otherLocation.id };
   otherLocationId = otherLocation.id;
+  testDoctor = { id: doctor.id, displayName: doctor.displayName };
   mockedDoctor.mockResolvedValue({ id: doctor.id, username: doctor.username, displayName: doctor.displayName, sessionId: "test-session" });
 }
 
@@ -71,14 +73,48 @@ describe("Inventory stock read API", () => {
     expect(await emptyResponse.json()).toMatchObject({ items: [], total: 0, totalPages: 1 });
   });
 
+  it("tổng hợp tồn theo sản phẩm qua nhiều vị trí và không phụ thuộc hạn dùng", async () => {
+    const secondLot = await prisma.lot.create({ data: { medicineId: target.medicineId, lotNumber: "LOT-SECOND", expiredDate: new Date("2032-01-01") } });
+    await prisma.stockByLocation.create({ data: { locationId: otherLocationId, medicineId: target.medicineId, lotId: secondLot.id, qtyOnHand: 7 } });
+
+    const response = await listStock(new Request("http://localhost/api/inventory/stock?view=product&pageSize=100"));
+    const body = await response.json() as { view: string; items: Array<{ medicineId: string; qtyOnHand: number; scope: string }>; total: number };
+    expect(response.status).toBe(200);
+    expect(body.view).toBe("product");
+    expect(body.items).toEqual(expect.arrayContaining([expect.objectContaining({ medicineId: target.medicineId, qtyOnHand: 7, scope: "product" })]));
+    expect(body.total).toBe(2);
+  });
+
+  it("lọc tồn theo vị trí và trả chi tiết lô, hạn dùng", async () => {
+    const response = await listStock(new Request(`http://localhost/api/inventory/stock?view=location&locationId=${target.locationId}`));
+    const body = await response.json() as { view: string; items: Array<{ locationId: string; lot: { lotNumber: string; expiredDate: string } }>; total: number };
+    expect(response.status).toBe(200);
+    expect(body.view).toBe("location");
+    expect(body.total).toBe(1);
+    expect(body.items).toEqual([expect.objectContaining({ locationId: target.locationId, lot: expect.objectContaining({ lotNumber: "LOT-TARGET", expiredDate: expect.any(String) }) })]);
+  });
+
   it("thẻ kho chỉ trả ledger của đúng thuốc, lô và vị trí", async () => {
     const response = await getStockCard(new Request(`http://localhost/api/inventory/stock/card?medicineId=${target.medicineId}&lotId=${target.lotId}&locationId=${target.locationId}`));
     const body = await response.json() as { stock: { id: string; qtyOnHand: number }; items: Array<{ locationId: string; medicineId: string; lotId: string }>; total: number; totalPages: number };
     expect(response.status).toBe(200);
     expect(body.stock).toMatchObject({ id: target.stockId, qtyOnHand: 0 });
     expect(body).toMatchObject({ total: 1, totalPages: 1 });
-    expect(body.items).toEqual([{ locationId: target.locationId, medicineId: target.medicineId, lotId: target.lotId, type: "NHAP", qtyDelta: 5, performedBy: "Bác sĩ test", id: expect.any(String), performedAt: expect.any(String) }]);
+    expect(body.items).toEqual([expect.objectContaining({ locationId: target.locationId, medicineId: target.medicineId, lotId: target.lotId, type: "NHAP", qtyDelta: 5, performedBy: "Bác sĩ test", id: expect.any(String), performedAt: expect.any(String) })]);
     expect(otherLocationId).not.toBe(target.locationId);
+  });
+
+  it("thẻ kho theo sản phẩm cộng gộp ledger và hiển thị tên người thực hiện", async () => {
+    await prisma.inventoryLedger.create({ data: { type: "XUAT", locationId: target.locationId, medicineId: target.medicineId, lotId: target.lotId, qtyDelta: -1, idempotencyKey: `target-product-card-${randomUUID()}`, requestHash: "d".repeat(64), performedBy: testDoctor.id, performedAt: new Date("2026-09-20T10:00:00Z") } });
+    const response = await getStockCard(new Request(`http://localhost/api/inventory/stock/card?medicineId=${target.medicineId}&pageSize=100`));
+    const body = await response.json() as { scope: string; stock: { scope: string; medicineId: string; qtyOnHand: number }; items: Array<{ type: string; qtyDelta: number; performedBy: string }> };
+    expect(response.status).toBe(200);
+    expect(body.scope).toBe("product");
+    expect(body.stock).toMatchObject({ scope: "product", medicineId: target.medicineId, qtyOnHand: 0 });
+    expect(body.items).toEqual(expect.arrayContaining([
+      expect.objectContaining({ type: "NHAP", qtyDelta: 5, performedBy: "Bác sĩ test" }),
+      expect.objectContaining({ type: "XUAT", qtyDelta: -1, performedBy: testDoctor.displayName }),
+    ]));
   });
 
   it("trả 404 khi bộ ba tồn kho không tồn tại", async () => {

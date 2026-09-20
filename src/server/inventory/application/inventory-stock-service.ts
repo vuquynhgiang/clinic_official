@@ -5,7 +5,10 @@ export type StockStatus = {
   locationActive: boolean;
 };
 
+export type ProductStockStatus = { medicineActive: boolean };
+
 export type StockRecord = {
+  scope: "location";
   id: string;
   medicineId: string;
   lotId: string;
@@ -18,6 +21,16 @@ export type StockRecord = {
   status: StockStatus;
 };
 
+export type ProductStockRecord = {
+  scope: "product";
+  id: string;
+  medicineId: string;
+  qtyOnHand: number;
+  updatedAt: Date;
+  medicine: { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean };
+  status: ProductStockStatus;
+};
+
 export type InventoryCardEntry = {
   id: string;
   type: "NHAP" | "XUAT";
@@ -27,11 +40,15 @@ export type InventoryCardEntry = {
   qtyDelta: number;
   performedBy: string;
   performedAt: Date;
+  lot: { id: string; lotNumber: string; expiredDate: Date | null };
+  location: { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
 };
 
-export type StockListResult = { items: StockRecord[]; page: number; pageSize: number; total: number; totalPages: number };
+export type StockListItem = StockRecord | ProductStockRecord;
+export type StockListResult = { items: StockListItem[]; page: number; pageSize: number; total: number; totalPages: number; view: "product" | "location" };
 export type InventoryCardResult = {
-  stock: StockRecord;
+  scope: "product" | "location";
+  stock: StockListItem;
   items: InventoryCardEntry[];
   page: number;
   pageSize: number;

@@ -42,6 +42,7 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
   const pathname = usePathname();
   const router = useRouter();
   const [menuOpen, setMenuOpen] = useState(false);
+  const [inventoryOpen, setInventoryOpen] = useState(true);
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const theme = useSyncExternalStore(subscribeTheme, getTheme, () => "light" as Theme);
 
@@ -81,9 +82,9 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
           <Icon name={item.icon} /><span>{item.label}</span>
         </Link>;
       })}
-      <div className="nav-group" aria-label="Quản lý kho">
-        <div className={`nav-parent${inventoryNavItems.some((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)) ? " is-active" : ""}`}><Icon name="box" /><span>Quản lý kho</span></div>
-        <div className="nav-submenu">{inventoryNavItems.map((item) => { const active = pathname === item.href || pathname.startsWith(`${item.href}/`); return <Link key={item.href} href={item.href} className={`nav-subitem${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined} onClick={menuOpen ? closeMenu : undefined}><span>{item.label}</span></Link>; })}</div>
+      <div className={`nav-group${inventoryOpen ? " is-open" : " is-collapsed"}`} aria-label="Quản lý kho">
+        <button type="button" className={`nav-parent${inventoryNavItems.some((item) => pathname === item.href || pathname.startsWith(`${item.href}/`)) ? " is-active" : ""}`} aria-expanded={inventoryOpen} aria-controls="inventory-submenu" onClick={() => setInventoryOpen((open) => !open)}><Icon name="box" /><span>Quản lý kho</span><span className="nav-parent-chevron" aria-hidden="true">{inventoryOpen ? "⌃" : "⌄"}</span></button>
+        {inventoryOpen ? <div id="inventory-submenu" className="nav-submenu">{inventoryNavItems.map((item) => { const active = pathname === item.href || pathname.startsWith(`${item.href}/`); return <Link key={item.href} href={item.href} className={`nav-subitem${active ? " is-active" : ""}`} aria-current={active ? "page" : undefined} onClick={menuOpen ? closeMenu : undefined}><span>{item.label}</span></Link>; })}</div> : null}
       </div>
     </nav>;
   }
