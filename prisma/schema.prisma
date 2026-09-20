@@ -22,6 +22,15 @@ enum InventoryOperationType {
   SUPPLIER_RETURN
   CORRECTION
 }
+
+enum InventoryAlertSeverity {
+  EXPIRED
+  TODAY
+  WITHIN_30
+  WITHIN_60
+  WITHIN_90
+}
+
 enum InventoryReceiptStatus {
   DRAFT
   CONFIRMED
@@ -39,6 +48,7 @@ model DoctorAccount {
 
   sessions     AuthSession[]
   auditEvents  AuditEvent[]
+  inventoryAlertAcknowledgements InventoryAlertAcknowledgement[]
 
   @@map("doctor_accounts")
 }
@@ -187,6 +197,7 @@ model Lot {
   medicine     Medicine          @relation(fields: [medicineId], references: [id], onDelete: Restrict)
   ledgerEntries InventoryLedger[]
   stockRows     StockByLocation[]
+  alertAcknowledgements InventoryAlertAcknowledgement[]
 
   @@unique([id, medicineId], map: "lots_id_medicine_id_key")
   @@unique([medicineId, lotNumber, expiredDate], map: "lots_medicine_id_lot_number_expired_date_key")
@@ -268,4 +279,19 @@ model StockByLocation {
   @@unique([locationId, medicineId, lotId], map: "stock_location_medicine_lot_key")
   @@index([medicineId, lotId], map: "stock_medicine_lot_idx")
   @@map("stock_by_location")
+}
+
+model InventoryAlertAcknowledgement {
+  id             String                @id @default(uuid()) @db.Uuid
+  doctorId       String                @map("doctor_id") @db.Uuid
+  lotId          String                @map("lot_id") @db.Uuid
+  severity       InventoryAlertSeverity
+  acknowledgedAt DateTime              @default(now()) @map("acknowledged_at") @db.Timestamptz(6)
+
+  doctor DoctorAccount @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  lot    Lot           @relation(fields: [lotId], references: [id], onDelete: Cascade)
+
+  @@unique([doctorId, lotId, severity], map: "inventory_alert_ack_doctor_lot_severity_key")
+  @@index([lotId, severity], map: "inventory_alert_ack_lot_severity_idx")
+  @@map("inventory_alert_acknowledgements")
 }

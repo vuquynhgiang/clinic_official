@@ -5,12 +5,14 @@ const pageSizeSchema = z.coerce.number().int().positive().max(100);
 
 export const StockFilterSchema = z.object({
   view: z.enum(["product", "location"]).default("location"),
+  medicineId: z.string().uuid().transform((value) => value.toLowerCase()).optional(),
+  lotId: z.string().uuid().transform((value) => value.toLowerCase()).optional(),
   locationId: z.string().uuid().transform((value) => value.toLowerCase()).optional(),
   search: z.string().trim().max(200).default(""),
   page: pageSchema.default(1),
   pageSize: pageSizeSchema.default(10),
 }).superRefine((value, context) => {
-  if (value.view === "product" && value.locationId) context.addIssue({ code: "custom", path: ["locationId"], message: "Không thể lọc vị trí trong phạm vi theo sản phẩm." });
+  if (value.view === "product" && (value.locationId || value.lotId)) context.addIssue({ code: "custom", path: ["locationId"], message: "Không thể lọc lô hoặc vị trí trong phạm vi theo sản phẩm." });
 });
 
 export const StockCardFilterSchema = z.object({

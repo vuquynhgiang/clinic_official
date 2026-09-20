@@ -17,6 +17,7 @@ const navItems: NavItem[] = [
 
 const inventoryNavItems: NavItem[] = [
   { href: "/inventory/stock", label: "Tồn kho", icon: "box" },
+  { href: "/inventory/alerts", label: "Cảnh báo", icon: "bell" },
   { href: "/inventory/count", label: "Kiểm kê", icon: "box" },
   { href: "/inventory/operations", label: "Xử lý kho", icon: "box" },
   { href: "/inventory/receipts", label: "Nhập kho", icon: "box" },

@@ -80,8 +80,7 @@ export class PrismaInventoryStockRepository implements InventoryStockRepository 
   async listStock(filter: StockFilter): Promise<StockListResult> {
     if (filter.view === "product") return this.listProductStock(filter);
     const where = searchWhere(filter.search);
-    const locationWhere = filter.locationId ? { locationId: filter.locationId } : {};
-    const scopedWhere = { ...where, ...locationWhere };
+    const scopedWhere = { ...where, medicineId: filter.medicineId, lotId: filter.lotId, locationId: filter.locationId };
     const [items, total] = await Promise.all([
       this.prisma.stockByLocation.findMany({ where: scopedWhere, include: stockInclude, orderBy: [{ updatedAt: "desc" }, { id: "asc" }], skip: (filter.page - 1) * filter.pageSize, take: filter.pageSize }),
       this.prisma.stockByLocation.count({ where: scopedWhere }),
@@ -90,7 +89,7 @@ export class PrismaInventoryStockRepository implements InventoryStockRepository 
   }
 
   private async listProductStock(filter: StockFilter): Promise<StockListResult> {
-    const matchingMedicines = filter.search ? await this.prisma.medicine.findMany({ where: { name: { contains: filter.search, mode: "insensitive" } }, select: { id: true } }) : null;
+    const matchingMedicines = filter.medicineId ? [{ id: filter.medicineId }] : filter.search ? await this.prisma.medicine.findMany({ where: { name: { contains: filter.search, mode: "insensitive" } }, select: { id: true } }) : null;
     const where = matchingMedicines ? { medicineId: { in: matchingMedicines.map((medicine) => medicine.id) } } : undefined;
     const groups = await this.prisma.stockByLocation.groupBy({ by: ["medicineId"], where, _sum: { qtyOnHand: true }, _max: { updatedAt: true } });
     if (groups.length === 0) return { items: [], page: filter.page, pageSize: filter.pageSize, total: 0, totalPages: 1, view: "product" };

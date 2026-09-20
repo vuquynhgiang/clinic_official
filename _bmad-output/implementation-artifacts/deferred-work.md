@@ -22,3 +22,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-7-chuyen-vi-tri-huy-tra-nha-cung-cap.md`
   summary: Bổ sung browser/UI contract test cho workspace Xử lý kho, correction preview, retry interaction và compact header của các màn hình inventory.
   evidence: Backend integration, database constraints, typecheck, lint và production build đã pass; repository chưa có UI test harness để tự động kiểm chứng rendered interaction, payload từ component và localStorage boundary.
+- source_spec: `_bmad-output/implementation-artifacts/spec-2-8-canh-bao-han-dung-ton-thap-va-bao-cao-ton.md`
+  summary: Bổ sung browser/UI contract test cho workspace Cảnh báo, Báo cáo tồn và deep-link mở đúng dòng thẻ kho.
+  evidence: Backend integration, typecheck, lint và build kiểm chứng API/domain; repository chưa có UI test harness để tự động kiểm chứng rendered interaction, download error state và deep-link auto-open.
