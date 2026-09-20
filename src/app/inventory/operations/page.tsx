@@ -22,5 +22,5 @@ export default async function OperationsPage() {
     status: item.status as DocumentItem["status"],
     lines: "transferCode" in item ? item.lines.map((line) => ({ id: line.id, sourceLocationId: line.sourceLocationId, destinationLocationId: line.destinationLocationId, medicineId: line.medicineId, lotId: line.lotId, quantity: line.quantity, medicine: line.medicine, lot: { ...line.lot, expiredDate: line.lot.expiredDate?.toISOString() ?? null }, sourceLocation: line.sourceLocation, destinationLocation: line.destinationLocation })) : [],
   }));
-  return <ClinicShell displayName={doctor.displayName}><InventoryDocumentManagement kind="TRANSFER" initialItems={items} initialTotal={initial.total} initialTotalPages={initial.totalPages} stockOptions={options.stockOptions} locations={options.locations} /></ClinicShell>;
+  return <ClinicShell displayName={doctor.displayName}><InventoryDocumentManagement kind="TRANSFER" initialItems={items} initialTotal={initial.total} initialTotalPages={initial.totalPages} initialNextCode={initial.nextCode} stockOptions={options.stockOptions} locations={options.locations} /></ClinicShell>;
 }

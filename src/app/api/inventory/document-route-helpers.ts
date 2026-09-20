@@ -22,6 +22,12 @@ function parsePage(value: string | null, fallback: number, maximum: number) {
   const parsed = Number(value);
   return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= maximum ? parsed : null;
 }
+function parseCodeDate(value: string | null) {
+  if (!value) { const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()); return new Date(`${today}T00:00:00.000Z`); }
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const date = new Date(`${value}T00:00:00.000Z`);
+  return date.toISOString().slice(0, 10) === value ? date : null;
+}
 
 export async function listDocuments(kind: DocumentKind, request: Request) {
   const doctor = await getCurrentDoctor();
@@ -32,7 +38,9 @@ export async function listDocuments(kind: DocumentKind, request: Request) {
   if (page === null || pageSize === null) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Tham số phân trang không hợp lệ." } }, { status: 400 });
   const search = (params.get("search") ?? "").trim();
   if (search.length > 200) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Từ khóa tìm kiếm quá dài." } }, { status: 400 });
-  try { return Response.json(await new PrismaInventoryDocumentRepository(getPrismaClient()).list(kind, page, pageSize, search)); }
+  const codeDate = parseCodeDate(params.get("date"));
+  if (!codeDate) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Ngày lấy mã phiếu không hợp lệ." } }, { status: 400 });
+  try { return Response.json(await new PrismaInventoryDocumentRepository(getPrismaClient()).list(kind, page, pageSize, search, codeDate)); }
   catch (error) { return errorResponse(error, "Không thể tải danh sách phiếu kho."); }
 }
 

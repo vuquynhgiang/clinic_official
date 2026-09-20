@@ -24,5 +24,5 @@ export default async function DispatchPage() {
     supplierName: "supplierName" in item ? item.supplierName : null,
     lines: "dispatchCode" in item ? item.lines.map((line) => ({ id: line.id, locationId: line.locationId, medicineId: line.medicineId, lotId: line.lotId, quantity: line.quantity, medicine: line.medicine, lot: { ...line.lot, expiredDate: line.lot.expiredDate?.toISOString() ?? null }, location: line.location })) : [],
   }));
-  return <ClinicShell displayName={doctor.displayName}><InventoryDocumentManagement kind="DISPATCH" initialItems={items} initialTotal={initial.total} initialTotalPages={initial.totalPages} stockOptions={options.stockOptions} locations={options.locations} /></ClinicShell>;
+  return <ClinicShell displayName={doctor.displayName}><InventoryDocumentManagement kind="DISPATCH" initialItems={items} initialTotal={initial.total} initialTotalPages={initial.totalPages} initialNextCode={initial.nextCode} stockOptions={options.stockOptions} locations={options.locations} /></ClinicShell>;
 }

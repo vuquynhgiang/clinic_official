@@ -5,6 +5,7 @@ import { dateValue, fingerprintInventoryDocument, type DocumentKind, type Invent
 import { InventoryDocumentDomainError } from "../domain/inventory-document-command";
 
 type Transaction = Prisma.TransactionClient;
+type DocumentDatabase = PrismaClient | Transaction;
 type Ref = { locationId: string; medicineId: string; lotId: string };
 type CountLineInput = InventoryCountInput["lines"][number];
 type TransferLineInput = InventoryTransferInput["lines"][number];
@@ -28,7 +29,7 @@ function confirmationHash(kind: DocumentKind, documentId: string, idempotencyKey
   return createHash("sha256").update(JSON.stringify([kind, documentId, idempotencyKey, actorId])).digest("hex");
 }
 
-async function nextCode(transaction: Transaction, kind: DocumentKind, date: Date) {
+async function nextCode(transaction: DocumentDatabase, kind: DocumentKind, date: Date) {
   const prefix = codePrefix(kind, date);
   const count = kind === "COUNT"
     ? await transaction.inventoryCountDocument.count({ where: { countCode: { startsWith: prefix } } })
@@ -36,6 +37,11 @@ async function nextCode(transaction: Transaction, kind: DocumentKind, date: Date
       ? await transaction.inventoryTransferDocument.count({ where: { transferCode: { startsWith: prefix } } })
       : await transaction.inventoryDispatchDocument.count({ where: { dispatchCode: { startsWith: prefix } } });
   return `${prefix}${String(count + 1).padStart(3, "0")}`;
+}
+
+function clinicTodayDate() {
+  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
+  return new Date(`${today}T00:00:00.000Z`);
 }
 
 function inputDate(input: InventoryDocumentInput, kind: DocumentKind) { return dateValue(input, kind); }
@@ -192,20 +198,21 @@ async function confirmDispatch(transaction: Transaction, document: NonNullable<A
 export class PrismaInventoryDocumentRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
-  async list(kind: DocumentKind, page: number, pageSize: number, search = "") {
+  async list(kind: DocumentKind, page: number, pageSize: number, search = "", codeDate = clinicTodayDate()) {
     const skip = (page - 1) * pageSize;
     const term = search.trim();
     const textFilter = term ? { OR: [{ reason: { contains: term, mode: "insensitive" as const } }, ...(kind === "COUNT" ? [{ countCode: { contains: term, mode: "insensitive" as const } }] : kind === "TRANSFER" ? [{ transferCode: { contains: term, mode: "insensitive" as const } }] : [{ dispatchCode: { contains: term, mode: "insensitive" as const } }]), { lines: { some: { medicine: { name: { contains: term, mode: "insensitive" as const } } } } }] } : undefined;
+    const nextDocumentCode = await nextCode(this.prisma, kind, codeDate);
     if (kind === "COUNT") {
       const [items, total] = await Promise.all([this.prisma.inventoryCountDocument.findMany({ where: textFilter, include: countInclude, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: pageSize }), this.prisma.inventoryCountDocument.count({ where: textFilter })]);
-      return { items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) };
+      return { items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), nextCode: nextDocumentCode };
     }
     if (kind === "TRANSFER") {
       const [items, total] = await Promise.all([this.prisma.inventoryTransferDocument.findMany({ where: textFilter, include: transferInclude, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: pageSize }), this.prisma.inventoryTransferDocument.count({ where: textFilter })]);
-      return { items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) };
+      return { items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), nextCode: nextDocumentCode };
     }
     const [items, total] = await Promise.all([this.prisma.inventoryDispatchDocument.findMany({ where: textFilter, include: dispatchInclude, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: pageSize }), this.prisma.inventoryDispatchDocument.count({ where: textFilter })]);
-    return { items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)) };
+    return { items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), nextCode: nextDocumentCode };
   }
 
   async create(kind: DocumentKind, input: InventoryDocumentInput, actorId: string, createIdempotencyKey: string) {

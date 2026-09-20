@@ -34,3 +34,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-epic-2-persisted-warehouse-documents.md`
   summary: Hợp nhất workspace correction của operation cũ vào màn hình Chuyển kho mới, sau khi chốt UX cho sửa sai phiếu đã post.
   evidence: Phiếu mới khóa sau CONFIRMED và giữ ledger; API correction cũ vẫn tồn tại, nhưng UI hiện ưu tiên document workflow mới và chưa đưa correction cũ vào cùng popup.
+- source_spec: `_bmad-output/implementation-artifacts/spec-epic-2-document-form-consistency.md`
+  summary: Bổ sung enforcement FEFO cho luồng Xuất kho ở backend trước khi bật xuất tự động từ kê toa.
+  evidence: Popup hiện cho chọn dòng tồn theo vị trí theo yêu cầu người dùng; FEFO phải được chốt và enforce ở domain/backend, không nên chỉ sắp xếp UI.
+- source_spec: `_bmad-output/implementation-artifacts/spec-epic-2-document-form-consistency.md`
+  summary: Hợp nhất component bảng Detail editor với table preference dùng chung để kéo thả cột, resize và hỗ trợ keyboard.
+  evidence: Popup chọn Detail đã có reorder/resize; bảng Detail editor hiện giữ layout compact hiện hữu, còn keyboard table harness chưa có trong repository.
+- source_spec: `_bmad-output/implementation-artifacts/spec-epic-2-document-form-consistency.md`
+  summary: Thêm browser/component test tự động cho popup Detail và ba route phiếu kho.
+  evidence: Đã kiểm tra thủ công trên Chrome cả Kiểm kê, Chuyển kho, Xuất kho; Vitest hiện chạy Node và repository chưa có UI test harness.

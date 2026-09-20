@@ -22,5 +22,5 @@ export default async function CountPage() {
     status: item.status as DocumentItem["status"],
     lines: "countCode" in item ? item.lines.map((line) => ({ id: line.id, locationId: line.locationId, medicineId: line.medicineId, lotId: line.lotId, expectedQty: line.expectedQty, actualQty: line.actualQty, quantity: line.actualQty, medicine: line.medicine, lot: { ...line.lot, expiredDate: line.lot.expiredDate?.toISOString() ?? null }, location: line.location })) : [],
   }));
-  return <ClinicShell displayName={doctor.displayName}><InventoryDocumentManagement kind="COUNT" initialItems={items} initialTotal={initial.total} initialTotalPages={initial.totalPages} stockOptions={options.stockOptions} locations={options.locations} /></ClinicShell>;
+  return <ClinicShell displayName={doctor.displayName}><InventoryDocumentManagement kind="COUNT" initialItems={items} initialTotal={initial.total} initialTotalPages={initial.totalPages} initialNextCode={initial.nextCode} stockOptions={options.stockOptions} locations={options.locations} /></ClinicShell>;
 }

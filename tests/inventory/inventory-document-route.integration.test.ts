@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { POST as createCount } from "@/app/api/inventory/count/route";
+import { GET as listCount, POST as createCount } from "@/app/api/inventory/count/route";
 import { PATCH as updateCount } from "@/app/api/inventory/count/[id]/route";
 import { POST as confirmCount } from "@/app/api/inventory/count/[id]/confirm/route";
 import { POST as cancelCount } from "@/app/api/inventory/count/[id]/cancel/route";
-import { POST as createTransfer } from "@/app/api/inventory/transfers/route";
+import { GET as listTransfer, POST as createTransfer } from "@/app/api/inventory/transfers/route";
 import { POST as confirmTransfer } from "@/app/api/inventory/transfers/[id]/confirm/route";
-import { POST as createDispatch } from "@/app/api/inventory/dispatch/route";
+import { GET as listDispatch, POST as createDispatch } from "@/app/api/inventory/dispatch/route";
 import { POST as confirmDispatch } from "@/app/api/inventory/dispatch/[id]/confirm/route";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { disconnectPrisma, getPrismaClient } from "@/server/db/prisma";
@@ -42,6 +42,16 @@ beforeEach(async () => { await resetTestDatabase(prisma); await seed(); });
 afterAll(async () => { await resetTestDatabase(prisma); await disconnectPrisma(); });
 
 describe("phiếu kho persisted", () => {
+  it("GET trả mã kế tiếp theo ngày nghiệp vụ cho cả ba loại phiếu và từ chối ngày sai", async () => {
+    const query = (route: string, date = "2030-01-02") => new Request(`http://localhost/api/inventory/${route}?page=1&pageSize=20&date=${date}`);
+    expect((await listCount(query("count"))).status).toBe(200);
+    expect((await (await listCount(query("count"))).json() as { nextCode: string }).nextCode).toBe("KK020130-001");
+    expect((await (await listTransfer(query("transfers"))).json() as { nextCode: string }).nextCode).toBe("CK020130-001");
+    expect((await (await listDispatch(query("dispatch"))).json() as { nextCode: string }).nextCode).toBe("XK020130-001");
+    const invalid = await listCount(query("count", "2030-02-31"));
+    expect(invalid.status).toBe(400);
+  });
+
   it("lưu kiểm kê nháp, cho sửa, xác nhận atomic và replay không tạo ledger trùng", async () => {
     const created = await createCount(request("http://localhost/api/inventory/count", { date: "2030-01-02", reason: "Kiểm kê đầu kỳ", lines: [{ ...source, actualQty: 8 }] }));
     expect(created.status).toBe(201);

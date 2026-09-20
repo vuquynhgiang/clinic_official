@@ -42,6 +42,8 @@ Hệ thống quản lý phòng khám đang chuyển dần từ AppSheet/Google S
 - Action trong bảng dùng icon có tooltip và `aria-label`; nút tạo mới đặt ngoài card danh sách khi việc đó giúp card dữ liệu giữ trọn chiều rộng; nút primary/search dùng style xanh thống nhất.
 - Thứ tự và độ rộng cột chỉ là presentation preference, không được làm thay đổi contract dữ liệu backend.
 - Nghiệp vụ có xem/tạo mới/chỉnh sửa/hủy phải được biểu diễn bằng phiếu có mã và trạng thái truy vết; danh sách đặt button `Thêm mới` bên ngoài, mở popup nhập liệu, và mọi thao tác gọi đúng code/API của phiếu đó. Chỉ phiếu nháp được chỉnh/hủy trực tiếp; phiếu đã post phải giữ lịch sử ledger và đi qua correction nếu cần.
+- Với mọi phiếu kho (Nhập kho, Kiểm kê, Chuyển kho, Xuất kho), mã phiếu hiển thị read-only trong popup và phải do backend cấp theo prefix + ngày nghiệp vụ + số tăng dần; client chỉ hiển thị preview, không tự làm source of truth. Sau khi tải lại bằng API, phải normalize các field subtype (`countCode/countDate`, `transferCode/transferDate`, `dispatchCode/dispatchDate`) về contract UI chung để không mất mã/ngày và không phát sinh `Invalid Date` hoặc lỗi edit.
+- Detail của phiếu kho phải chọn qua popup dạng bảng tồn theo vị trí: checkbox ở cột đầu, chọn nhiều, tìm kiếm, OK để fill detail; sau đó người dùng nhập số thực tế/số lượng tương ứng. Popup và bảng detail dùng cùng quy tắc table UI: kéo thả cột, resize cột, lưu preference; giữ đồng nhất giữa cả ba nghiệp vụ.
 
 ## Known pitfalls
 
