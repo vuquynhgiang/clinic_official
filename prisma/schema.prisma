@@ -109,6 +109,8 @@ model Location {
   id          String   @id @default(uuid()) @db.Uuid
   code        String   @unique @db.VarChar(100)
   warehouse   String   @db.VarChar(100)
+  shelfCode   String   @default("A") @map("shelf_code") @db.VarChar(20)
+  level       Int      @default(1)
   storageType String   @map("storage_type") @db.VarChar(50)
   active      Boolean  @default(true)
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -116,6 +118,8 @@ model Location {
 
   ledgerEntries InventoryLedger[]
   stockRows     StockByLocation[]
+
+  @@unique([warehouse, shelfCode, level], map: "locations_warehouse_shelf_level_key")
 
   @@map("locations")
 }
