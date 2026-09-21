@@ -1,6 +1,6 @@
 import type { PrismaClient, PatientGender as PrismaPatientGender, PrescriptionStatus as PrismaPrescriptionStatus, VisitStatus as PrismaVisitStatus } from "@/generated/prisma/client";
 import type { VisitRepository, VisitListResult, VisitPatient, VisitRecord } from "../application/visit-service";
-import { VisitDomainError, type VisitFilter, type VisitInput } from "../domain/visit-command";
+import { VisitDomainError, type VisitFilter, type VisitInput, type VisitUpdateInput } from "../domain/visit-command";
 
 const genderFromPrisma: Record<PrismaPatientGender, VisitPatient["gender"]> = { MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác", UNKNOWN: "Chưa xác định" };
 const statusFromPrisma: Record<PrismaVisitStatus, VisitRecord["status"]> = { DRAFT: "DRAFT", CONFIRMED: "CONFIRMED", CANCELLED: "CANCELLED" };
@@ -57,6 +57,22 @@ export class PrismaVisitRepository implements VisitRepository {
   async findCreateRequest(idempotencyKey: string) {
     const request = await this.prisma.visitCreateRequest.findUnique({ where: { idempotencyKey }, include: { visit: { include: includeRelations } } });
     return request ? { requestHash: request.requestHash, visit: toRecord(request.visit as VisitWithRelations) } : null;
+  }
+
+  async update(id: string, input: VisitUpdateInput, actorId: string) {
+    return this.prisma.$transaction(async (transaction) => {
+      const patient = await transaction.patient.findFirst({ where: { id: input.patientId, active: true } });
+      if (!patient) throw new VisitDomainError("NOT_FOUND", "Không tìm thấy bệnh nhân đang hoạt động.");
+      const current = await transaction.visit.findUnique({ where: { id }, select: { status: true } });
+      if (!current) throw new VisitDomainError("NOT_FOUND", "Không tìm thấy lượt khám.");
+      if (current.status !== "DRAFT") throw new VisitDomainError("CONFLICT", "Chỉ lượt khám nháp mới được chỉnh sửa.");
+      const updateResult = await transaction.visit.updateMany({ where: { id, status: "DRAFT" }, data: { patientId: input.patientId, visitDate: new Date(`${input.visitDate}T00:00:00.000Z`) } });
+      if (updateResult.count !== 1) throw new VisitDomainError("CONFLICT", "Lượt khám không còn ở trạng thái nháp để chỉnh sửa.");
+      const visit = await transaction.visit.findUnique({ where: { id }, include: includeRelations });
+      if (!visit) throw new VisitDomainError("NOT_FOUND", "Không tìm thấy lượt khám.");
+      await transaction.auditEvent.create({ data: { actorId, action: "VISIT_UPDATED", objectType: "Visit", objectId: visit.id, metadata: { visitId: visit.id, status: visit.status, fields: ["patientId", "visitDate"] } } });
+      return toRecord(visit as VisitWithRelations);
+    });
   }
 
   async create(input: VisitInput, visitDate: string, actorId: string, idempotencyKey: string, requestHash: string) {

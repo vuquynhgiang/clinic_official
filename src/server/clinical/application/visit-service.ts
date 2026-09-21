@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { parseVisitFilter, parseVisitId, parseVisitInput, VisitDomainError, visitRequestHash, type VisitFilter, type VisitInput } from "../domain/visit-command";
+import { parseVisitFilter, parseVisitId, parseVisitInput, parseVisitUpdateInput, VisitDomainError, visitRequestHash, type VisitFilter, type VisitInput, type VisitUpdateInput } from "../domain/visit-command";
 
 export type VisitPatient = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: Date | null };
 export type VisitPrescription = { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmountVnd: number };
@@ -11,6 +11,7 @@ export interface VisitRepository {
   findById(id: string): Promise<VisitRecord | null>;
   findCreateRequest(idempotencyKey: string): Promise<{ requestHash: string; visit: VisitRecord } | null>;
   create(input: VisitInput, visitDate: string, actorId: string, idempotencyKey: string, requestHash: string): Promise<VisitRecord>;
+  update(id: string, input: VisitUpdateInput, actorId: string): Promise<VisitRecord>;
 }
 
 function stableInput(input: VisitInput, visitDate: string) {
@@ -29,6 +30,10 @@ export async function getVisit(id: string, repository: VisitRepository) {
   const visit = await repository.findById(parseVisitId(id));
   if (!visit) throw new VisitDomainError("NOT_FOUND", "Không tìm thấy lượt khám.");
   return visit;
+}
+
+export async function updateVisit(id: string, input: unknown, actorId: string, repository: VisitRepository) {
+  return repository.update(parseVisitId(id), parseVisitUpdateInput(input), actorId);
 }
 
 export async function createVisit(input: unknown, actorId: string, repository: VisitRepository, options?: { idempotencyKey?: string; today?: string }) {

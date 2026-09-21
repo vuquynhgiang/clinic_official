@@ -1,6 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as listVisitsRoute, POST as createVisitRoute } from "@/app/api/clinical/visits/route";
-import { GET as getVisitRoute } from "@/app/api/clinical/visits/[id]/route";
+import { GET as getVisitRoute, PUT as updateVisitRoute } from "@/app/api/clinical/visits/[id]/route";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient, disconnectPrisma } from "@/server/db/prisma";
 import { hashPassword } from "@/server/auth/domain/password";
@@ -97,11 +97,30 @@ describe("Visit workspace clinical slice", () => {
     expect(response.status).toBe(201);
     const created = (await response.json()) as { item: { id: string; visitDate: string; prescription: { status: string } } };
     expect(created.item).toMatchObject({ visitDate: "2026-09-21", prescription: { status: "DRAFT" } });
+    const updateResponse = await updateVisitRoute(new Request("http://localhost/api/clinical/visits/detail", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ patientId: patient.id, visitDate: "2026-09-22" }) }), { params: Promise.resolve({ id: created.item.id }) });
+    expect(updateResponse.status).toBe(200);
+    expect(await updateResponse.json()).toMatchObject({ item: { id: created.item.id, visitDate: "2026-09-22" } });
+    const updateAudit = await prisma.auditEvent.findFirstOrThrow({ where: { action: "VISIT_UPDATED", objectId: created.item.id } });
+    expect(updateAudit.metadata).toMatchObject({ fields: ["patientId", "visitDate"] });
     const listResponse = await listVisitsRoute(new Request("http://localhost/api/clinical/visits?search=Nguyễn"));
     expect(listResponse.status).toBe(200);
-    expect(await listResponse.json()).toMatchObject({ total: 1, totalPages: 1, items: [{ id: created.item.id, visitDate: "2026-09-21", patient: { id: patient.id } }] });
+    expect(await listResponse.json()).toMatchObject({ total: 1, totalPages: 1, items: [{ id: created.item.id, visitDate: "2026-09-22", patient: { id: patient.id } }] });
     const detail = await getVisitRoute(new Request("http://localhost/api/clinical/visits/detail"), { params: Promise.resolve({ id: created.item.id }) });
     expect(detail.status).toBe(200);
     expect(await detail.json()).toMatchObject({ item: { id: created.item.id, patient: { id: patient.id } } });
+  });
+
+  it("chỉnh sửa lượt khám chỉ cho draft và giữ error contract", async () => {
+    const patient = await createTestPatient("Lê Minh Châu", "0900000007");
+    const visit = await createVisit({ patientId: patient.id, visitDate: "2026-09-21" }, doctorId, visitRepository, { idempotencyKey: "visit-update-guard", today: "2026-09-21" });
+    await prisma.visit.update({ where: { id: visit.id }, data: { status: "CONFIRMED" } });
+    const confirmedResponse = await updateVisitRoute(new Request("http://localhost/api/clinical/visits/detail", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ patientId: patient.id, visitDate: "2026-09-22" }) }), { params: Promise.resolve({ id: visit.id }) });
+    expect(confirmedResponse.status).toBe(409);
+
+    const invalidResponse = await updateVisitRoute(new Request("http://localhost/api/clinical/visits/detail", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ patientId: patient.id, visitDate: "not-a-date" }) }), { params: Promise.resolve({ id: visit.id }) });
+    expect(invalidResponse.status).toBe(400);
+    mockedDoctor.mockResolvedValueOnce(null);
+    const unauthorizedResponse = await updateVisitRoute(new Request("http://localhost/api/clinical/visits/detail", { method: "PUT", body: "{}" }), { params: Promise.resolve({ id: visit.id }) });
+    expect(unauthorizedResponse.status).toBe(401);
   });
 });
