@@ -1,5 +1,5 @@
 <!-- bmad:context -->
-<!-- Verified 2026-09-20 against 2db24ae. Managed by bmad-project-context; edits inside this block are replaced on refresh. -->
+<!-- Verified 2026-09-21 against 06616e9. Managed by bmad-project-context; edits inside this block are replaced on refresh. -->
 
 ## TH Clinic
 
@@ -38,6 +38,8 @@ Hệ thống quản lý phòng khám đang chuyển dần từ AppSheet/Google S
 - Các màn hình menu dùng bố cục compact: không lặp lại nhóm header ba dòng `eyebrow + tiêu đề màn hình + mô tả` nếu tên menu/sub-menu đã hiển thị trong shell; ưu tiên đưa bảng hoặc form lên ngay sau toolbar.
 - Áp dụng cùng design token và component behavior cho toàn hệ thống: màu chủ đạo xanh, theme sáng/tối phải có parity, màu nền/chữ/border/control phải đi qua token; không hardcode màu làm hỏng một theme.
 - Form theo nhóm phải chiếm toàn bộ chiều ngang; các field trong cùng nhóm dùng grid có cột thẳng hàng, responsive và không làm lệch layout.
+- Field bắt buộc phải có dấu `*` màu đỏ nằm cùng dòng với label; dùng wrapper label riêng để helper text hoặc dấu bắt buộc không bị rớt xuống thành một hàng field mới.
+- Form hồ sơ bệnh nhân dùng một nhóm `Thông tin bệnh nhân`: dòng 1 gồm Mã hồ sơ/Họ tên/Giới tính, dòng 2 gồm Số điện thoại/Ngày sinh/Địa chỉ, dòng 3 gồm Ghi chú full-width; không hiển thị trường Năm sinh trên UI. Khi form có dữ liệu legacy, giữ giá trị backend cần thiết để không vô tình xóa dữ liệu khi lưu.
 - Với list dạng bảng, ưu tiên card full-width có scroll ngang khi cần; hỗ trợ kéo thả đổi vị trí cột, kéo mép để resize, lưu preference phía client, và pagination khi danh sách có thể tăng.
 - Action trong bảng dùng icon có tooltip và `aria-label`; nút tạo mới đặt ngoài card danh sách khi việc đó giúp card dữ liệu giữ trọn chiều rộng; nút primary/search dùng style xanh thống nhất.
 - Thứ tự và độ rộng cột chỉ là presentation preference, không được làm thay đổi contract dữ liệu backend.
