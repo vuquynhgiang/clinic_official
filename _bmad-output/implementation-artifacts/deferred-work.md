@@ -58,3 +58,6 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-3-2-tao-workspace-luot-kham-va-toa-thuoc.md`
   summary: Bổ sung fault-injection integration test cho rollback nếu lỗi xảy ra sau khi Visit/Prescription đã tạo trong transaction.
   evidence: Transaction boundary và các failure path trước create đã được kiểm; test harness hiện chưa có cách ép lỗi late audit một cách ổn định mà không mở rộng scope test infrastructure.
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-2-patient-inline-dropdown.md`
+  summary: Bổ sung browser/component test tự động cho combobox tìm bệnh nhân inline, keyboard navigation và light/dark rendering.
+  evidence: Typecheck, lint, integration suite và production build đã pass; repository chưa có UI test harness trong npm test để kiểm chứng rendered interaction.
