@@ -1,0 +1,50 @@
+import { createHash } from "node:crypto";
+import { parseVisitFilter, parseVisitId, parseVisitInput, VisitDomainError, visitRequestHash, type VisitFilter, type VisitInput } from "../domain/visit-command";
+
+export type VisitPatient = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: Date | null };
+export type VisitPrescription = { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmountVnd: number };
+export type VisitRecord = { id: string; patientId: string; visitDate: Date; status: "DRAFT" | "CONFIRMED" | "CANCELLED"; patient: VisitPatient; prescription: VisitPrescription };
+export type VisitListResult = { items: VisitRecord[]; page: number; pageSize: number; total: number; totalPages: number };
+
+export interface VisitRepository {
+  list(filter: VisitFilter): Promise<VisitListResult>;
+  findById(id: string): Promise<VisitRecord | null>;
+  findCreateRequest(idempotencyKey: string): Promise<{ requestHash: string; visit: VisitRecord } | null>;
+  create(input: VisitInput, visitDate: string, actorId: string, idempotencyKey: string, requestHash: string): Promise<VisitRecord>;
+}
+
+function stableInput(input: VisitInput, visitDate: string) {
+  return JSON.stringify({ patientId: input.patientId, visitDate });
+}
+
+export function requestHash(input: VisitInput, visitDate: string) {
+  return createHash("sha256").update(stableInput(input, visitDate)).digest("hex");
+}
+
+export async function listVisits(input: unknown, repository: VisitRepository) {
+  return repository.list(parseVisitFilter(input));
+}
+
+export async function getVisit(id: string, repository: VisitRepository) {
+  const visit = await repository.findById(parseVisitId(id));
+  if (!visit) throw new VisitDomainError("NOT_FOUND", "Không tìm thấy lượt khám.");
+  return visit;
+}
+
+export async function createVisit(input: unknown, actorId: string, repository: VisitRepository, options?: { idempotencyKey?: string; today?: string }) {
+  const parsed = parseVisitInput(input);
+  const idempotencyKey = options?.idempotencyKey?.trim();
+  if (!idempotencyKey) throw new VisitDomainError("VALIDATION_ERROR", "Thiếu khóa idempotency cho thao tác tạo lượt khám.");
+  if (idempotencyKey.length > 100) throw new VisitDomainError("VALIDATION_ERROR", "Khóa idempotency tối đa 100 ký tự.");
+  const visitDate = parsed.visitDate ?? options?.today;
+  if (!visitDate) throw new VisitDomainError("VALIDATION_ERROR", "Thiếu ngày khám.");
+  const hash = requestHash(parsed, visitDate);
+  const existingRequest = await repository.findCreateRequest(idempotencyKey);
+  if (existingRequest) {
+    if (existingRequest.requestHash !== hash) throw new VisitDomainError("CONFLICT", "Khóa idempotency đã được dùng cho dữ liệu khác.");
+    return existingRequest.visit;
+  }
+  return repository.create(parsed, visitDate, actorId, idempotencyKey, hash);
+}
+
+export { parseVisitInput, visitRequestHash };

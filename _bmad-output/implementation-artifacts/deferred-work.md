@@ -52,3 +52,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tim-va-tao-ho-so-benh-nhan.md`
   summary: Bổ sung database CHECK cho birthDate/birthYear và hardening localStorage khi trình duyệt chặn storage.
   evidence: Invariant hiện được enforce tại domain/API và smoke test; chưa thêm DB constraint vì mọi mutation đi qua service, còn các màn hình inventory cũng dùng localStorage trực tiếp theo pattern hiện hữu.
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-2-tao-workspace-luot-kham-va-toa-thuoc.md`
+  summary: Bổ sung browser/component test tự động cho flow chọn bệnh nhân, tạo lượt khám và mở workspace bốn khu vực.
+  evidence: Browser smoke đã kiểm chứng flow end-to-end; repository chưa có UI/component test harness trong npm test nên chưa tự động hóa rendered interaction.
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-2-tao-workspace-luot-kham-va-toa-thuoc.md`
+  summary: Bổ sung fault-injection integration test cho rollback nếu lỗi xảy ra sau khi Visit/Prescription đã tạo trong transaction.
+  evidence: Transaction boundary và các failure path trước create đã được kiểm; test harness hiện chưa có cách ép lỗi late audit một cách ổn định mà không mở rộng scope test infrastructure.

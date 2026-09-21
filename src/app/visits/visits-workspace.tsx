@@ -1,0 +1,169 @@
+"use client";
+
+import { useCallback, useEffect, useRef, useState, type PointerEvent, type FormEvent } from "react";
+
+type Visit = { id: string; patientId: string; visitDate: string; status: "DRAFT" | "CONFIRMED" | "CANCELLED"; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmountVnd: number } };
+type PatientOption = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: string | null };
+type VisitColumn = "visitDate" | "patient" | "status" | "prescription" | "total";
+type ErrorBody = { error?: { code?: string; message?: string } };
+
+const defaultColumns: VisitColumn[] = ["visitDate", "patient", "status", "prescription", "total"];
+const columnLabels: Record<VisitColumn, string> = { visitDate: "Ngày khám", patient: "Bệnh nhân", status: "Trạng thái", prescription: "Toa thuốc", total: "Tổng tiền" };
+const defaultWidths: Record<VisitColumn, number> = { visitDate: 150, patient: 300, status: 150, prescription: 150, total: 150 };
+const columnStorageKey = "thclinic.visit-list.columns";
+const widthStorageKey = "thclinic.visit-list.column-widths";
+
+function clinicTodayIso() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()); }
+function formatDate(value: string) { return new Intl.DateTimeFormat("vi-VN").format(new Date(`${value}T00:00:00`)); }
+function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
+function clampWidth(value: number, fallback: number) { return Math.max(110, Math.min(480, Number.isFinite(value) ? value : fallback)); }
+function statusLabel(status: Visit["status"]) { return status === "DRAFT" ? "Nháp" : status === "CONFIRMED" ? "Đã chốt" : "Đã hủy"; }
+
+export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages, initialSelectedVisit, initialPatientId }: { initialItems: Visit[]; initialTotal: number; initialTotalPages: number; initialSelectedVisit: Visit | null; initialPatientId: string | null }) {
+  const [items, setItems] = useState(initialItems);
+  const [total, setTotal] = useState(initialTotal);
+  const [totalPages, setTotalPages] = useState(initialTotalPages);
+  const [page, setPage] = useState(1);
+  const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [selectedVisit, setSelectedVisit] = useState<Visit | null>(initialSelectedVisit);
+  const [columns, setColumns] = useState(defaultColumns);
+  const [widths, setWidths] = useState(defaultWidths);
+  const [preferencesReady, setPreferencesReady] = useState(false);
+  const [draggedColumn, setDraggedColumn] = useState<VisitColumn | null>(null);
+  const [resizing, setResizing] = useState<{ column: VisitColumn; startX: number; startWidth: number } | null>(null);
+  const [modalOpen, setModalOpen] = useState(Boolean(initialPatientId));
+  const [patientSearch, setPatientSearch] = useState("");
+  const [patientOptions, setPatientOptions] = useState<PatientOption[]>([]);
+  const [selectedPatient, setSelectedPatient] = useState<PatientOption | null>(null);
+  const [visitDate, setVisitDate] = useState(clinicTodayIso());
+  const [saving, setSaving] = useState(false);
+  const [modalError, setModalError] = useState("");
+  const [createRequestKey, setCreateRequestKey] = useState("");
+  const modalCloseRef = useRef<HTMLButtonElement>(null);
+  const openCreateRef = useRef<HTMLButtonElement>(null);
+  const listRequestRef = useRef(0);
+  const patientSearchRequestRef = useRef(0);
+  const createFlowRef = useRef(0);
+
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+    try {
+      const storedOrder = JSON.parse(window.localStorage.getItem(columnStorageKey) ?? "null") as VisitColumn[] | null;
+      if (storedOrder?.length === defaultColumns.length && new Set(storedOrder).size === defaultColumns.length && storedOrder.every((column) => defaultColumns.includes(column))) setColumns(storedOrder);
+      const storedWidths = JSON.parse(window.localStorage.getItem(widthStorageKey) ?? "null") as Partial<Record<VisitColumn, number>> | null;
+      if (storedWidths) setWidths(Object.fromEntries(defaultColumns.map((column) => [column, clampWidth(storedWidths[column] ?? defaultWidths[column], defaultWidths[column])])) as Record<VisitColumn, number>);
+    } catch { /* localStorage có thể bị browser chặn; dùng cấu hình mặc định. */ }
+    setPreferencesReady(true);
+    }, 0);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!resizing) return;
+    function handlePointerMove(event: globalThis.PointerEvent) { const active = resizing; if (!active) return; const delta = event.clientX - active.startX; setWidths((current) => ({ ...current, [active.column]: clampWidth(active.startWidth + delta, defaultWidths[active.column]) })); }
+    function stopResize() { setResizing(null); }
+    window.addEventListener("pointermove", handlePointerMove);
+    window.addEventListener("pointerup", stopResize, { once: true });
+    return () => { window.removeEventListener("pointermove", handlePointerMove); window.removeEventListener("pointerup", stopResize); };
+  }, [resizing]);
+
+  useEffect(() => {
+    if (!preferencesReady || resizing) return;
+    try { window.localStorage.setItem(widthStorageKey, JSON.stringify(widths)); } catch { /* Không làm hỏng màn hình nếu browser chặn storage. */ }
+  }, [preferencesReady, resizing, widths]);
+  useEffect(() => {
+    if (!preferencesReady) return;
+    try { window.localStorage.setItem(columnStorageKey, JSON.stringify(columns)); } catch { /* Không làm hỏng màn hình nếu browser chặn storage. */ }
+  }, [columns, preferencesReady]);
+
+  const load = useCallback(async (nextPage = page, nextSearch = submittedSearch) => {
+    const requestId = ++listRequestRef.current;
+    setLoading(true);
+    try {
+      const params = new URLSearchParams({ page: String(nextPage), pageSize: "10", search: nextSearch });
+      const response = await fetch(`/api/clinical/visits?${params}`);
+      const body = await response.json() as { items?: Visit[]; total?: number; totalPages?: number; error?: { message?: string } };
+      if (requestId !== listRequestRef.current) return;
+      if (!response.ok) { setError(response.status === 401 ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." : body.error?.message ?? "Không thể tải danh sách lượt khám."); return; }
+      setItems(body.items ?? []); setTotal(body.total ?? 0); setTotalPages(body.totalPages ?? 1); setPage(nextPage); setError("");
+    } catch { if (requestId === listRequestRef.current) setError("Không thể kết nối để tải danh sách lượt khám."); }
+    finally { if (requestId === listRequestRef.current) setLoading(false); }
+  }, [page, submittedSearch]);
+
+  useEffect(() => {
+    if (!initialPatientId) return;
+    const flow = createFlowRef.current;
+    let cancelled = false;
+    void fetch(`/api/clinical/patients/${encodeURIComponent(initialPatientId)}`).then(async (response) => {
+      if (!response.ok) throw new Error("patient_lookup_failed");
+      return response.json() as Promise<{ item: PatientOption }>;
+    }).then((body) => { if (!cancelled && flow === createFlowRef.current && body.item) setSelectedPatient(body.item); }).catch(() => { if (!cancelled && flow === createFlowRef.current) setModalError("Không thể tải hồ sơ bệnh nhân để tạo lượt khám."); });
+    return () => { cancelled = true; };
+  }, [initialPatientId]);
+
+  useEffect(() => {
+    const requestId = ++patientSearchRequestRef.current;
+    if (!modalOpen || !patientSearch.trim()) { const clearTimer = window.setTimeout(() => { if (requestId === patientSearchRequestRef.current) setPatientOptions([]); }, 0); return () => window.clearTimeout(clearTimer); }
+    const timer = window.setTimeout(() => {
+      void fetch(`/api/clinical/patients?search=${encodeURIComponent(patientSearch)}&page=1&pageSize=10`).then(async (response) => {
+        if (!response.ok) throw new Error(response.status === 401 ? "session_expired" : "patient_search_failed");
+        return response.json() as Promise<{ items: PatientOption[] }>;
+      }).then((body) => { if (requestId === patientSearchRequestRef.current) { setPatientOptions(body.items ?? []); setModalError(""); } }).catch((error: unknown) => { if (requestId === patientSearchRequestRef.current) { setPatientOptions([]); setModalError(error instanceof Error && error.message === "session_expired" ? "Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại." : "Không thể tìm hồ sơ bệnh nhân."); } });
+    }, 250);
+    return () => window.clearTimeout(timer);
+  }, [modalOpen, patientSearch]);
+
+  function openCreate() { createFlowRef.current += 1; setCreateRequestKey(crypto.randomUUID()); setSelectedPatient(null); setPatientSearch(""); setPatientOptions([]); setVisitDate(clinicTodayIso()); setModalError(""); setModalOpen(true); }
+  function closeCreate() { if (saving) return; setModalOpen(false); setModalError(""); window.setTimeout(() => openCreateRef.current?.focus(), 0); }
+  async function submitCreate(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (saving) return;
+    if (!selectedPatient) { setModalError("Hãy chọn một bệnh nhân trước khi tạo lượt khám."); return; }
+    if (!visitDate) { setModalError("Ngày khám là bắt buộc."); return; }
+    setSaving(true); setModalError("");
+    try {
+      const requestKey = createRequestKey || crypto.randomUUID();
+      if (!createRequestKey) setCreateRequestKey(requestKey);
+      const response = await fetch("/api/clinical/visits", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": requestKey }, body: JSON.stringify({ patientId: selectedPatient.id, visitDate }) });
+      const body = await response.json() as { item?: Visit } & ErrorBody;
+      if (!response.ok || !body.item) { setModalError(body.error?.message ?? "Không thể tạo lượt khám."); return; }
+      setSelectedVisit(body.item); setModalOpen(false); await load(1, submittedSearch);
+    } catch { setModalError("Không thể kết nối để tạo lượt khám."); }
+    finally { setSaving(false); }
+  }
+
+  function startResize(event: PointerEvent<HTMLSpanElement>, column: VisitColumn) { event.preventDefault(); event.stopPropagation(); setResizing({ column, startX: event.clientX, startWidth: widths[column] }); }
+  function moveColumn(target: VisitColumn) { if (!draggedColumn || draggedColumn === target) return; const next = [...columns]; const from = next.indexOf(draggedColumn); const to = next.indexOf(target); next.splice(from, 1); next.splice(to, 0, draggedColumn); setColumns(next); setDraggedColumn(null); }
+  function keyboardResize(column: VisitColumn, delta: number) { setWidths((current) => ({ ...current, [column]: clampWidth(current[column] + delta, defaultWidths[column]) })); }
+  function renderCell(item: Visit, column: VisitColumn) {
+    if (column === "visitDate") return <td key={column}>{formatDate(item.visitDate)}</td>;
+    if (column === "patient") return <td key={column}><strong>{item.patient.fullName}</strong><small>{item.patient.patientCode}{item.patient.phoneRaw ? ` · ${item.patient.phoneRaw}` : ""}</small></td>;
+    if (column === "status") return <td key={column}><span className={`status-badge ${item.status === "DRAFT" ? "is-warning" : item.status === "CONFIRMED" ? "is-active" : "is-neutral"}`}>{statusLabel(item.status)}</span></td>;
+    if (column === "prescription") return <td key={column}><span className="status-badge is-neutral">{item.prescription.status === "DRAFT" ? "Nháp" : item.prescription.status}</span></td>;
+    return <td key={column}>{formatMoney(item.prescription.totalAmountVnd)} ₫</td>;
+  }
+
+  useEffect(() => {
+    if (!modalOpen) return;
+    function handleEscape(event: KeyboardEvent) {
+      if (event.key === "Escape" && !saving) {
+        setModalOpen(false);
+        setModalError("");
+        window.setTimeout(() => openCreateRef.current?.focus(), 0);
+      }
+    }
+    window.addEventListener("keydown", handleEscape);
+    return () => window.removeEventListener("keydown", handleEscape);
+  }, [modalOpen, saving]);
+
+  return <div className="visit-page">
+    <div className="workspace-toolbar"><div><p className="eyebrow">LÂM SÀNG</p><h1>Phiếu khám</h1></div><button ref={openCreateRef} type="button" className="primary-button" onClick={openCreate}>Lượt khám mới</button></div>
+    {error ? <p className="inline-error" role="alert">{error}</p> : null}
+    <section className="medicine-table-panel visit-list-panel" aria-labelledby="visit-list-title"><div className="table-toolbar"><div><h2 id="visit-list-title">Danh sách lượt khám</h2><p className="muted">Mỗi lượt khám có toa thuốc nháp riêng, không trộn dữ liệu giữa các lần.</p></div><form className="table-filters" onSubmit={(event) => { event.preventDefault(); setSubmittedSearch(search); void load(1, search); }}><label className="sr-only" htmlFor="visit-search">Tìm lượt khám</label><input id="visit-search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Tên, mã hồ sơ hoặc số điện thoại" /><button type="submit" className="search-button">Tìm kiếm</button></form></div>{loading ? <div className="table-empty" role="status">Đang tải lượt khám…</div> : items.length === 0 ? <div className="table-empty"><strong>{search ? "Không tìm thấy lượt khám phù hợp" : "Chưa có lượt khám"}</strong><span>Chọn bệnh nhân để bắt đầu một lượt khám nháp.</span><button type="button" className="primary-button compact-button" onClick={openCreate}>Lượt khám mới</button></div> : <div className="table-wrap"><table className="visit-table"><colgroup>{columns.map((column) => <col key={column} style={{ width: widths[column] }} />)}</colgroup><thead><tr>{columns.map((column) => <th key={column} draggable onDragStart={() => setDraggedColumn(column)} onDragOver={(event) => event.preventDefault()} onDrop={() => moveColumn(column)}>{columnLabels[column]}<span className="column-resizer" role="separator" tabIndex={0} aria-label={`Điều chỉnh độ rộng cột ${columnLabels[column]}`} aria-valuenow={widths[column]} onKeyDown={(event) => { if (event.key === "ArrowLeft" || event.key === "ArrowRight") { event.preventDefault(); keyboardResize(column, event.key === "ArrowRight" ? 16 : -16); } }} onPointerDown={(event) => startResize(event, column)} /></th>)}</tr></thead><tbody>{items.map((item) => <tr key={item.id} tabIndex={0} className={selectedVisit?.id === item.id ? "is-selected" : ""} onClick={() => setSelectedVisit(item)} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setSelectedVisit(item); } }}>{columns.map((column) => renderCell(item, column))}</tr>)}</tbody></table><p className="table-hint">Bấm dòng để mở workspace; kéo tiêu đề để đổi vị trí cột; kéo mép phải để chỉnh độ rộng.</p><div className="table-pagination"><span>Hiển thị {items.length} / {total} lượt khám</span><div><button type="button" className="secondary-button compact-button" disabled={page <= 1 || loading} onClick={() => void load(page - 1)}>Trước</button><span className="page-indicator">Trang {page} / {totalPages}</span><button type="button" className="secondary-button compact-button" disabled={page >= totalPages || loading} onClick={() => void load(page + 1)}>Sau</button></div></div></div>}</section>
+    {selectedVisit ? <section className="visit-workspace-panel" aria-labelledby="visit-workspace-title"><div className="panel-heading"><div><p className="eyebrow">LƯỢT KHÁM {statusLabel(selectedVisit.status).toUpperCase()}</p><h2 id="visit-workspace-title">{selectedVisit.patient.fullName}</h2><p className="muted">{selectedVisit.patient.patientCode} · Ngày khám {formatDate(selectedVisit.visitDate)}</p></div><div className="workspace-actions"><span className={`status-badge ${selectedVisit.status === "DRAFT" ? "is-warning" : selectedVisit.status === "CONFIRMED" ? "is-active" : "is-neutral"}`}>{statusLabel(selectedVisit.status)}</span><button type="button" className="secondary-button compact-button" onClick={() => setSelectedVisit(null)}>Đóng workspace</button></div></div><div className="visit-section-grid"><article className="visit-section-card"><div><span className="visit-section-icon" aria-hidden="true">⌁</span><h3>Khám / siêu âm</h3></div><p>Nội dung khám và mẫu siêu âm sẽ được nhập ở Story 3.3.</p><span className="status-badge is-neutral">Chưa nhập</span></article><article className="visit-section-card"><div><span className="visit-section-icon" aria-hidden="true">Rx</span><h3>Toa thuốc</h3></div><p>Toa nháp đã được tạo và gắn với lượt khám này.</p><span className="status-badge is-neutral">Nháp · {selectedVisit.prescription.id.slice(0, 8)}</span></article><article className="visit-section-card"><div><span className="visit-section-icon" aria-hidden="true">₫</span><h3>Tổng tiền</h3></div><strong className="visit-total">{formatMoney(selectedVisit.prescription.totalAmountVnd)} ₫</strong><p>Chưa có dòng thuốc để tính tạm tính.</p></article><article className="visit-section-card"><div><span className="visit-section-icon" aria-hidden="true">▣</span><h3>Phiếu in</h3></div><p>Preview và in phiếu sẽ được triển khai ở Story 3.7.</p><button type="button" className="secondary-button compact-button" disabled>Chưa khả dụng</button></article></div></section> : null}
+    {modalOpen ? <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) closeCreate(); }}><section className="medicine-modal visit-modal" role="dialog" aria-modal="true" aria-labelledby="visit-form-title"><div className="panel-heading"><div><p className="eyebrow">THÊM MỚI</p><h2 id="visit-form-title">Tạo lượt khám</h2></div><button ref={modalCloseRef} type="button" className="modal-close" aria-label="Đóng popup tạo lượt khám" onClick={closeCreate}>×</button></div>{modalError ? <p className="modal-error" role="alert">{modalError}</p> : null}<form className="patient-form" onSubmit={submitCreate} noValidate><fieldset className="form-group"><legend>Thông tin lượt khám</legend><div className="form-group-grid visit-form-grid"><label><span className="field-label">Bệnh nhân <span className="required-mark" aria-hidden="true">*</span></span><input value={selectedPatient ? `${selectedPatient.patientCode} · ${selectedPatient.fullName}` : ""} readOnly placeholder="Chọn từ danh sách bên dưới" aria-required="true" /></label><label><span className="field-label">Ngày khám <span className="required-mark" aria-hidden="true">*</span></span><input type="date" value={visitDate} required onChange={(event) => setVisitDate(event.target.value)} /></label></div></fieldset><div className="visit-patient-picker"><div className="table-toolbar"><div><h3>Chọn bệnh nhân</h3><p className="field-hint">Tìm theo mã hồ sơ, tên hoặc số điện thoại.</p></div><label className="sr-only" htmlFor="visit-patient-search">Tìm bệnh nhân</label><input id="visit-patient-search" autoFocus value={patientSearch} onChange={(event) => setPatientSearch(event.target.value)} placeholder="Nhập từ khóa tìm kiếm" /></div>{patientOptions.length ? <div className="patient-option-list">{patientOptions.map((patient) => <button type="button" key={patient.id} className={`patient-option${selectedPatient?.id === patient.id ? " is-selected" : ""}`} onClick={() => setSelectedPatient(patient)}><span><strong>{patient.fullName}</strong><small>{patient.patientCode}{patient.phoneRaw ? ` · ${patient.phoneRaw}` : ""}</small></span><span aria-hidden="true">{selectedPatient?.id === patient.id ? "✓" : ""}</span></button>)}</div> : <div className="table-empty compact-empty">{patientSearch ? "Không tìm thấy hồ sơ phù hợp." : "Nhập từ khóa để tìm bệnh nhân."}</div>}</div><div className="form-actions"><button type="submit" className="primary-button" disabled={saving || !selectedPatient}>{saving ? "Đang tạo…" : "Tạo lượt khám nháp"}</button><button type="button" className="secondary-button" onClick={closeCreate}>Hủy</button></div></form></section></div> : null}
+  </div>;
+}

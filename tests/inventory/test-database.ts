@@ -26,6 +26,9 @@ export async function resetTestDatabase(prisma: PrismaClient): Promise<void> {
   assertSafeTestDatabase();
   await prisma.authSession.deleteMany();
   await prisma.auditEvent.deleteMany();
+  await prisma.visitCreateRequest.deleteMany();
+  await prisma.prescription.deleteMany();
+  await prisma.visit.deleteMany();
   await prisma.patientCreateRequest.deleteMany();
   await prisma.patient.deleteMany();
   await prisma.patientCodeSequence.deleteMany();

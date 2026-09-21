@@ -105,6 +105,19 @@ enum PatientGender {
   UNKNOWN
 }
 
+enum VisitStatus {
+  DRAFT
+  CONFIRMED
+  CANCELLED
+}
+
+enum PrescriptionStatus {
+  DRAFT
+  PENDING_DISPENSE
+  CONFIRMED
+  CANCELLED
+}
+
 model Patient {
   id              String        @id @default(uuid()) @db.Uuid
   patientCode     String        @unique @map("patient_code") @db.VarChar(30)
@@ -121,6 +134,7 @@ model Patient {
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   createRequests PatientCreateRequest[]
+  visits        Visit[]
 
   @@index([fullName], map: "patients_full_name_idx")
   @@index([phoneNormalized], map: "patients_phone_normalized_idx")
@@ -145,6 +159,49 @@ model PatientCreateRequest {
 
   @@index([patientId], map: "patient_create_requests_patient_idx")
   @@map("patient_create_requests")
+}
+
+model Visit {
+  id            String       @id @default(uuid()) @db.Uuid
+  patientId     String       @map("patient_id") @db.Uuid
+  visitDate     DateTime     @map("visit_date") @db.Date
+  status        VisitStatus  @default(DRAFT)
+  createdBy     String       @map("created_by") @db.Uuid
+  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  patient       Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  prescription  Prescription?
+  createRequests VisitCreateRequest[]
+
+  @@index([patientId, visitDate], map: "clinical_visits_patient_date_idx")
+  @@index([status, visitDate], map: "clinical_visits_status_date_idx")
+  @@map("clinical_visits")
+}
+
+model Prescription {
+  id             String             @id @default(uuid()) @db.Uuid
+  visitId        String             @unique @map("visit_id") @db.Uuid
+  status         PrescriptionStatus @default(DRAFT)
+  totalAmountVnd Int                @default(0) @map("total_amount_vnd")
+  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  visit          Visit              @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@map("prescriptions")
+}
+
+model VisitCreateRequest {
+  idempotencyKey String   @id @map("idempotency_key") @db.VarChar(100)
+  requestHash    String   @map("request_hash") @db.Char(64)
+  visitId        String   @map("visit_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  visit          Visit    @relation(fields: [visitId], references: [id], onDelete: Restrict)
+
+  @@index([visitId], map: "visit_create_requests_visit_idx")
+  @@map("visit_create_requests")
 }
 
 enum MedicineBaseUnit {
