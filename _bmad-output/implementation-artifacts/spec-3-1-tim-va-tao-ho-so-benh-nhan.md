@@ -2,7 +2,7 @@
 title: 'Story 3.1 - Tìm và tạo hồ sơ bệnh nhân'
 type: 'feature'
 created: '2026-09-21'
-status: 'draft'
+status: 'done'
 route: 'dispatch'
 review_loop_iteration: 0
 baseline_commit: '22567eb0856a3245fe86cce9216e7e01e0f74243'
@@ -55,11 +55,11 @@ context:
 
 **Execution:**
 
-- [ ] Tạo model/migration và repository/service cho Patient.
-- [ ] Xây API search/create/update với session guard, duplicate conflict và audit.
-- [ ] Xây màn hình Bệnh nhân theo compact UI, popup form, table preferences, pagination và theme parity.
-- [ ] Bổ sung integration tests và regression flow đăng nhập → Dashboard → route clinic → logout → login lại.
-- [ ] Cập nhật sprint status và ghi verification evidence.
+- [x] Tạo model/migration và repository/service cho Patient.
+- [x] Xây API search/create/update với session guard, duplicate conflict và audit.
+- [x] Xây màn hình Bệnh nhân theo compact UI, popup form, table preferences, pagination và theme parity.
+- [x] Bổ sung integration tests và regression flow đăng nhập → Dashboard → route clinic → logout → login lại.
+- [x] Cập nhật sprint status và ghi verification evidence.
 
 **Acceptance Criteria:**
 
@@ -81,6 +81,44 @@ context:
 - Integration test PostgreSQL thật cho migration, search, create/update, 409 duplicate, raw/normalized phone, audit và reset isolation.
 - Smoke test UI: login → Bệnh nhân → search → thêm mới → duplicate warning → edit → reload → logout/login; kiểm tra cả light/dark theme.
 
+## Verification Evidence
+
+- `npm run typecheck` — pass.
+- `npm run lint` — pass.
+- `npm test` — 17 test files, 118 tests pass trên PostgreSQL local `thclinic_test`.
+- `npm run build` — pass; routes `/patients`, `/api/clinical/patients` và `/api/clinical/patients/[id]` được build.
+- Playwright smoke — pass: login → Dashboard → Bệnh nhân → tạo hồ sơ → duplicate warning → hủy popup → edit → đổi theme → logout → login lại → mở Danh sách thuốc.
+- Development migration `20260921000021_clinical_patients` đã apply trên PostgreSQL local `thclinic`.
+
 ## Review Triage Log
+
+| Source finding | Verdict | Disposition / evidence |
+|---|---|---|
+| Blind: duplicate candidates chưa có thao tác mở hồ sơ hiện có | medium | patch; thêm deep-link `Mở hồ sơ` mở đúng candidate trong tab mới. |
+| Blind: confirm duplicate còn hiệu lực sau khi sửa form | medium | patch; reset candidates/confirmation ở mọi form change. |
+| Blind: duplicate chỉ xét same-name khi có phone | false | Chính sách đã chốt cảnh báo theo tín hiệu identity đủ tin cậy; không có phone không đủ căn cứ để cảnh báo bắt buộc. |
+| Blind: phoneRaw bị trim | low | patch; giữ raw non-empty đúng giá trị supplied. |
+| Blind: phone tùy ý như `12-ab` được chấp nhận | false | Phone là field tùy chọn và không có policy block format trong intent; normalization không tự coi đó là số hợp lệ để merge. |
+| Blind: tìm phone partial dạng `+84 912` có thể miss | medium | patch; thêm các biến thể `+84/84/0` cho truy vấn normalized. |
+| Blind: DB chưa có CHECK birthDate/birthYear | medium | defer; domain/API là mutation boundary hiện tại, ghi hardening DB riêng trước migration production. |
+| Blind: date validation dùng runtime/browser clock | medium | patch; domain và UI dùng `Asia/Ho_Chi_Minh`. |
+| Blind: list trả thêm address/notes | low | defer; cần chốt privacy projection và cách edit/detail chung cho toàn clinical workspace. |
+| Blind: popup thiếu focus error/trap/restore | medium | patch; thêm aria-describedby, focus lỗi đầu tiên, trap Tab và restore trigger. |
+| Blind: edit conflict bỏ candidates | medium | patch; render candidate list và deep-link cho cả trạng thái edit. |
+| Blind: patient-code format chưa được xác nhận | false | User đã approve checkpoint với `BNYYMMDD-001`; assumption đã được chấp thuận. |
+| Blind: spec claim smoke test không có test file reproducible | defer | Manual Playwright smoke đã pass; repo chưa có UI test harness, ghi thành deferred work. |
+| Edge: birthYear `0` bypass falsy check | medium | patch; kiểm tra giá trị defined/null rõ ràng. |
+| Edge: malformed UUID đi tới Prisma thành 500 | medium | patch; parse UUID tại service và trả validation error. |
+| Edge: page vượt safe integer | low | patch; thêm `safe()` cho page/pageSize. |
+| Edge: phoneRaw mất whitespace nguồn | low | patch; cùng nguyên nhân với blind trim, đã sửa. |
+| Edge: stale confirmation sau thay đổi form | medium | patch; cùng nguyên nhân đã sửa ở UI. |
+| Edge: giới hạn 10 candidates trước khi filter tên | medium | patch; filter trước, cap sau. |
+| Edge: concurrent create khác key có thể tạo duplicate | medium | defer; intent là cảnh báo có xác nhận và cho phép shared phone, cần policy khóa/identity rõ trước khi cứng hóa. |
+| Edge: create page 2 refresh về page 1 | false | Code giữ `load(page, submittedSearch)`; finding không khớp implementation hiện tại. |
+| Edge: localStorage bị browser block | low | defer; pattern dùng chung toàn inventory, cần shared preference adapter/test harness. |
+| Edge: date validation lệch clinic timezone | medium | patch; cùng nguyên nhân đã sửa ở domain và UI. |
+| Verification gap: `/patients` chưa có executable browser test | medium | defer; manual smoke pass, bổ sung khi tạo UI test harness chung. |
+| Verification gap: duplicate warning UI chưa có test adoption | medium | defer; service/API và manual UI flow đã kiểm chứng, automation nằm trong deferred UI harness. |
+| Verification gap: edit conflict chưa có regression assertion | medium | patch; thêm API integration test conflict và unchanged state. |
 
 ## Spec Change Log

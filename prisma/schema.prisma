@@ -98,6 +98,55 @@ model AuditEvent {
   @@map("audit_events")
 }
 
+enum PatientGender {
+  MALE
+  FEMALE
+  OTHER
+  UNKNOWN
+}
+
+model Patient {
+  id              String        @id @default(uuid()) @db.Uuid
+  patientCode     String        @unique @map("patient_code") @db.VarChar(30)
+  fullName        String        @map("full_name") @db.VarChar(200)
+  gender          PatientGender @default(UNKNOWN)
+  birthDate       DateTime?     @map("birth_date") @db.Date
+  birthYear       Int?          @map("birth_year")
+  phoneRaw        String?       @map("phone_raw") @db.VarChar(50)
+  phoneNormalized String?       @map("phone_normalized") @db.VarChar(30)
+  address         String?       @db.Text
+  notes           String?       @db.Text
+  active          Boolean       @default(true)
+  createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createRequests PatientCreateRequest[]
+
+  @@index([fullName], map: "patients_full_name_idx")
+  @@index([phoneNormalized], map: "patients_phone_normalized_idx")
+  @@index([createdAt], map: "patients_created_at_idx")
+  @@map("patients")
+}
+
+model PatientCodeSequence {
+  sequenceDate DateTime @id @map("sequence_date") @db.Date
+  lastNumber   Int      @map("last_number")
+
+  @@map("patient_code_sequences")
+}
+
+model PatientCreateRequest {
+  idempotencyKey String   @id @map("idempotency_key") @db.VarChar(100)
+  requestHash    String   @map("request_hash") @db.Char(64)
+  patientId      String   @map("patient_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
+
+  @@index([patientId], map: "patient_create_requests_patient_idx")
+  @@map("patient_create_requests")
+}
+
 enum MedicineBaseUnit {
   BOX   @map("Hộp")
   PIECE @map("Cái")

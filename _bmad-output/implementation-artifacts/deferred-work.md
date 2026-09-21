@@ -43,3 +43,12 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-epic-2-document-form-consistency.md`
   summary: Thêm browser/component test tự động cho popup Detail và ba route phiếu kho.
   evidence: Đã kiểm tra thủ công trên Chrome cả Kiểm kê, Chuyển kho, Xuất kho; Vitest hiện chạy Node và repository chưa có UI test harness.
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tim-va-tao-ho-so-benh-nhan.md`
+  summary: Bổ sung browser/UI test tự động cho workspace Bệnh nhân, duplicate warning, candidate deep-link và persistence cột.
+  evidence: Đã smoke test thủ công bằng Playwright cho login, create, duplicate warning, edit, theme, logout/login và inventory regression; repository chưa có UI test harness trong npm test.
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tim-va-tao-ho-so-benh-nhan.md`
+  summary: Đánh giá privacy-minimized projection cho danh sách bệnh nhân và cơ chế khóa duplicate khi concurrent create khác idempotency key.
+  evidence: V1 vẫn chạy một bác sĩ; API có duplicate warning/confirm nhưng chưa có policy cứng cho shared phone hoặc transaction lock theo identity, và list hiện trả thêm address/notes để hỗ trợ edit trực tiếp.
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-1-tim-va-tao-ho-so-benh-nhan.md`
+  summary: Bổ sung database CHECK cho birthDate/birthYear và hardening localStorage khi trình duyệt chặn storage.
+  evidence: Invariant hiện được enforce tại domain/API và smoke test; chưa thêm DB constraint vì mọi mutation đi qua service, còn các màn hình inventory cũng dùng localStorage trực tiếp theo pattern hiện hữu.

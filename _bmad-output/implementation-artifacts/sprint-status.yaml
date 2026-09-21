@@ -29,7 +29,7 @@
 # - Dev moves story to 'review', then runs code-review (fresh context, different LLM recommended)
 # - Retrospective appends its action items to action_items; the status view surfaces open ones
 generated: 09-19-2026 16:50
-last_updated: 09-20-2026 22:36
+last_updated: 09-21-2026 13:28
 project: THClinic
 project_key: NOKEY
 tracking_system: file-system
@@ -52,8 +52,8 @@ development_status:
   2-8-cảnh-báo-hạn-dùng-tồn-thấp-và-báo-cáo-tồn: review
   epic-2-retrospective: optional
 
-  epic-3: backlog
-  3-1-tìm-và-tạo-hồ-sơ-bệnh-nhân: backlog
+  epic-3: in-progress
+  3-1-tìm-và-tạo-hồ-sơ-bệnh-nhân: review
   3-2-tạo-workspace-lượt-khám-và-toa-thuốc-thuộc-lượt-khám: backlog
   3-3-ghi-nội-dung-khám-và-toa-thuốc-nháp: backlog
   3-4-kiểm-tra-tồn-và-đề-xuất-fefo-trong-toa-thuốc: backlog

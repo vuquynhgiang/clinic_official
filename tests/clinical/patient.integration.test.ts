@@ -1,0 +1,136 @@
+import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as listPatientsRoute, POST as createPatientRoute } from "@/app/api/clinical/patients/route";
+import { GET as getPatientRoute, PATCH as updatePatientRoute } from "@/app/api/clinical/patients/[id]/route";
+import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { getPrismaClient, disconnectPrisma } from "@/server/db/prisma";
+import { hashPassword } from "@/server/auth/domain/password";
+import { resetTestDatabase } from "../inventory/test-database";
+import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
+import { createPatient, listPatients, updatePatient } from "@/server/clinical/application/patient-service";
+import { parsePatientInput, normalizePhone } from "@/server/clinical/domain/patient-command";
+
+vi.mock("@/server/auth/application/session-guard", () => ({ getCurrentDoctor: vi.fn() }));
+
+const prisma = getPrismaClient();
+const repository = new PrismaPatientRepository(prisma);
+const mockedDoctor = vi.mocked(getCurrentDoctor);
+let doctorId = "";
+
+beforeEach(async () => {
+  await resetTestDatabase(prisma);
+  const doctor = await prisma.doctorAccount.create({ data: { username: "doctor", displayName: "Bác sĩ", passwordHash: await hashPassword("your-password-12+") } });
+  doctorId = doctor.id;
+  mockedDoctor.mockResolvedValue({ id: doctor.id, username: doctor.username, displayName: doctor.displayName, sessionId: "test-session" });
+});
+
+afterAll(async () => { await resetTestDatabase(prisma); await disconnectPrisma(); });
+
+const valid = { fullName: "Nguyễn Thị An", gender: "Nữ" as const, birthYear: 1990, birthDate: null, phoneRaw: "+84 912 345 678", address: "12 Nguyễn Trãi", notes: "Tái khám theo hẹn" };
+
+describe("Patient clinical slice", () => {
+  it("chuẩn hóa phone rõ ràng và giữ nguyên phone nguồn", () => {
+    expect(normalizePhone(" +84 912 345 678 ")).toBe("0912345678");
+    expect(normalizePhone("0912 345 678")).toBe("0912345678");
+    expect(normalizePhone("12-ab")).toBe("12ab");
+    expect(parsePatientInput({ ...valid, phoneRaw: " 0912 345 678 " }).phoneRaw).toBe(" 0912 345 678 ");
+    expect(() => parsePatientInput({ ...valid, birthYear: 0, birthDate: null })).toThrow("Năm sinh không hợp lệ.");
+  });
+
+  it("tạo hồ sơ với mã backend theo ngày và audit không chứa PHI", async () => {
+    const patient = await createPatient(valid, doctorId, repository, { idempotencyKey: "patient-create-1" });
+    expect(patient).toMatchObject({ patientCode: expect.stringMatching(/^BN\d{6}-001$/), fullName: valid.fullName, phoneRaw: valid.phoneRaw });
+    const stored = await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } });
+    expect(stored.phoneNormalized).toBe("0912345678");
+    const audit = await prisma.auditEvent.findFirstOrThrow({ where: { action: "PATIENT_CREATED", objectId: patient.id } });
+    expect(audit).toMatchObject({ actorId: doctorId, metadata: { patientCode: patient.patientCode } });
+    expect(JSON.stringify(audit.metadata)).not.toContain(valid.fullName);
+    expect(JSON.stringify(audit.metadata)).not.toContain(valid.phoneRaw);
+  });
+
+  it("tìm theo mã/tên/phone, có pagination và không trả hồ sơ inactive", async () => {
+    await createPatient(valid, doctorId, repository, { idempotencyKey: "patient-search-1" });
+    await createPatient({ ...valid, fullName: "Trần Văn Bình", phoneRaw: "0900000000", birthYear: 1985 }, doctorId, repository, { idempotencyKey: "patient-search-2" });
+    const byPhone = await listPatients({ search: "+84 912 345 678", page: 1, pageSize: 1 }, repository);
+    expect(byPhone).toMatchObject({ total: 1, totalPages: 1, items: [{ phoneRaw: valid.phoneRaw }] });
+    await expect(listPatients({ search: "+84 912", page: 1, pageSize: 10 }, repository)).resolves.toMatchObject({ total: 1 });
+    const byName = await listPatients({ search: "Bình", page: 1, pageSize: 10 }, repository);
+    expect(byName.items[0]?.fullName).toBe("Trần Văn Bình");
+    const byCode = await listPatients({ search: byName.items[0]?.patientCode ?? "", page: 1, pageSize: 10 }, repository);
+    expect(byCode.total).toBe(1);
+    await prisma.patient.update({ where: { patientCode: byCode.items[0]?.patientCode }, data: { active: false } });
+    await expect(listPatients({ search: "Bình", page: 1, pageSize: 10 }, repository)).resolves.toMatchObject({ total: 0, items: [] });
+  });
+
+  it("trả candidates và chỉ tạo khi người dùng xác nhận rõ ràng", async () => {
+    const first = await createPatient(valid, doctorId, repository, { idempotencyKey: "patient-duplicate-1" });
+    await expect(createPatient({ ...valid, fullName: "Nguyễn Thị An" }, doctorId, repository, { idempotencyKey: "patient-duplicate-2" })).rejects.toMatchObject({ code: "DUPLICATE_CANDIDATES", candidates: [expect.objectContaining({ id: first.id })] });
+    await expect(prisma.patient.count()).resolves.toBe(1);
+    const second = await createPatient({ ...valid, fullName: "Nguyễn Thị An" }, doctorId, repository, { idempotencyKey: "patient-duplicate-2", confirmDuplicate: true });
+    expect(second.id).not.toBe(first.id);
+    await expect(prisma.patient.count()).resolves.toBe(2);
+  });
+
+  it("idempotency cùng payload trả record cũ, khác payload bị conflict", async () => {
+    const first = await createPatient(valid, doctorId, repository, { idempotencyKey: "patient-idempotent" });
+    await expect(createPatient(valid, doctorId, repository, { idempotencyKey: "patient-idempotent" })).resolves.toMatchObject({ id: first.id });
+    await expect(createPatient({ ...valid, fullName: "Tên khác" }, doctorId, repository, { idempotencyKey: "patient-idempotent" })).rejects.toMatchObject({ code: "CONFLICT" });
+  });
+
+  it("validation birthDate XOR birthYear giữ dữ liệu và không ghi DB", async () => {
+    expect(() => parsePatientInput({ ...valid, birthDate: "1990-01-01", birthYear: 1990 })).toThrow("Chỉ nhập ngày sinh hoặc năm sinh.");
+    expect(() => parsePatientInput({ ...valid, birthDate: "2030-01-01", birthYear: null })).toThrow("Ngày sinh không được ở tương lai.");
+    await expect(prisma.patient.count()).resolves.toBe(0);
+  });
+
+  it("edit giữ mã, cập nhật dữ liệu và audit field names không chứa PHI", async () => {
+    const first = await createPatient(valid, doctorId, repository, { idempotencyKey: "patient-edit-1" });
+    const updated = await updatePatient(first.id, { ...valid, fullName: "Nguyễn Thị An Cập Nhật", birthDate: "1990-01-02", birthYear: null, phoneRaw: "0912345678" }, doctorId, repository);
+    expect(updated).toMatchObject({ id: first.id, patientCode: first.patientCode, fullName: "Nguyễn Thị An Cập Nhật", phoneRaw: "0912345678" });
+    const audit = await prisma.auditEvent.findFirstOrThrow({ where: { action: "PATIENT_UPDATED", objectId: first.id } });
+    expect(JSON.stringify(audit.metadata)).not.toContain("Nguyễn Thị An Cập Nhật");
+    expect(JSON.stringify(audit.metadata)).not.toContain("0912345678");
+  });
+
+  it("API guard và HTTP contract cho search/create/update", async () => {
+    mockedDoctor.mockResolvedValueOnce(null);
+    expect((await listPatientsRoute(new Request("http://localhost/api/clinical/patients"))).status).toBe(401);
+    mockedDoctor.mockResolvedValueOnce(null);
+    expect((await createPatientRoute(new Request("http://localhost/api/clinical/patients", { method: "POST", body: "{}" }))).status).toBe(401);
+    const malformedResponse = await createPatientRoute(new Request("http://localhost/api/clinical/patients", { method: "POST", headers: { "content-type": "application/json" }, body: "null" }));
+    expect(malformedResponse.status).toBe(400);
+    const createResponse = await createPatientRoute(new Request("http://localhost/api/clinical/patients", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "patient-api-1" }, body: JSON.stringify(valid) }));
+    expect(createResponse.status).toBe(201);
+    const created = (await createResponse.json()) as { item: { id: string; patientCode: string } };
+    const listResponse = await listPatientsRoute(new Request("http://localhost/api/clinical/patients?search=0912"));
+    expect(listResponse.status).toBe(200);
+    expect(await listResponse.json()).toMatchObject({ total: 1, items: [{ id: created.item.id }] });
+    const patchResponse = await updatePatientRoute(new Request(`http://localhost/api/clinical/patients/${created.item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...valid, fullName: "Nguyễn Thị An API", birthYear: 1991 }) }), { params: Promise.resolve({ id: created.item.id }) });
+    expect(patchResponse.status).toBe(200);
+    expect(await patchResponse.json()).toMatchObject({ item: { patientCode: created.item.patientCode, fullName: "Nguyễn Thị An API" } });
+    const detailResponse = await getPatientRoute(new Request("http://localhost/api/clinical/patients/detail"), { params: Promise.resolve({ id: created.item.id }) });
+    expect(detailResponse.status).toBe(200);
+  });
+
+  it("API duplicate warning, confirmed create và conflicting update giữ nguyên dữ liệu", async () => {
+    const firstResponse = await createPatientRoute(new Request("http://localhost/api/clinical/patients", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "patient-api-duplicate-1" }, body: JSON.stringify(valid) }));
+    expect(firstResponse.status).toBe(201);
+    const first = (await firstResponse.json()) as { item: { id: string } };
+    const duplicateResponse = await createPatientRoute(new Request("http://localhost/api/clinical/patients", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "patient-api-duplicate-2" }, body: JSON.stringify(valid) }));
+    expect(duplicateResponse.status).toBe(409);
+    expect(await duplicateResponse.json()).toMatchObject({ error: { code: "DUPLICATE_CANDIDATES", candidates: [expect.objectContaining({ id: first.item.id })] } });
+    const confirmedResponse = await createPatientRoute(new Request("http://localhost/api/clinical/patients", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "patient-api-duplicate-2" }, body: JSON.stringify({ ...valid, confirmDuplicate: true }) }));
+    expect(confirmedResponse.status).toBe(201);
+    const confirmed = (await confirmedResponse.json()) as { item: { id: string } };
+    expect(confirmed.item.id).not.toBe(first.item.id);
+
+    const otherInput = { ...valid, fullName: "Trần Văn Bình", phoneRaw: "0900000000", birthYear: 1985 };
+    const otherResponse = await createPatientRoute(new Request("http://localhost/api/clinical/patients", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "patient-api-conflict-2" }, body: JSON.stringify(otherInput) }));
+    expect(otherResponse.status).toBe(201);
+    const before = await prisma.patient.findUniqueOrThrow({ where: { id: first.item.id } });
+    const conflictResponse = await updatePatientRoute(new Request(`http://localhost/api/clinical/patients/${first.item.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(otherInput) }), { params: Promise.resolve({ id: first.item.id }) });
+    expect(conflictResponse.status).toBe(409);
+    expect(await conflictResponse.json()).toMatchObject({ error: { code: "CONFLICT", candidates: [expect.anything()] } });
+    await expect(prisma.patient.findUniqueOrThrow({ where: { id: first.item.id } })).resolves.toMatchObject({ fullName: before.fullName, phoneRaw: before.phoneRaw, patientCode: before.patientCode });
+    expect((await updatePatientRoute(new Request("http://localhost/api/clinical/patients/not-a-uuid", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(otherInput) }), { params: Promise.resolve({ id: "not-a-uuid" }) })).status).toBe(400);
+  });
+});
