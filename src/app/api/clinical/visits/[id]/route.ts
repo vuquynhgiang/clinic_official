@@ -17,7 +17,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const item = await getVisit((await context.params).id, new PrismaVisitRepository(getPrismaClient()));
     return Response.json({ item: serializeVisit(item) });
   } catch (error) {
-    if (error instanceof VisitDomainError) return Response.json({ error: { code: error.code, message: error.message } }, { status: error.code === "NOT_FOUND" ? 404 : 400 });
+    if (error instanceof VisitDomainError) return Response.json({ error: { code: error.code, message: error.message } }, { status: error.code === "NOT_FOUND" ? 404 : error.code === "CONFLICT" ? 409 : 400 });
     console.error("clinical_visit_detail_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể tải lượt khám." } }, { status: 500 });
   }

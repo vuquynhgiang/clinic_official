@@ -1,6 +1,7 @@
+import { createHash } from "node:crypto";
 import type { PrismaClient, PatientGender as PrismaPatientGender, PrescriptionStatus as PrismaPrescriptionStatus, VisitStatus as PrismaVisitStatus } from "@/generated/prisma/client";
 import type { VisitRepository, VisitListResult, VisitPatient, VisitRecord } from "../application/visit-service";
-import { VisitDomainError, type VisitFilter, type VisitInput, type VisitUpdateInput } from "../domain/visit-command";
+import { legacyVisitRequestHash, VisitDomainError, type VisitFilter, type VisitInput, type VisitUpdateInput } from "../domain/visit-command";
 
 const genderFromPrisma: Record<PrismaPatientGender, VisitPatient["gender"]> = { MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác", UNKNOWN: "Chưa xác định" };
 const statusFromPrisma: Record<PrismaVisitStatus, VisitRecord["status"]> = { DRAFT: "DRAFT", CONFIRMED: "CONFIRMED", CANCELLED: "CANCELLED" };
@@ -11,6 +12,13 @@ type VisitWithRelations = {
   patientId: string;
   visitDate: Date;
   status: PrismaVisitStatus;
+  reasonForVisit: string;
+  symptoms: string;
+  examFindings: string;
+  diagnosis: string;
+  conclusion: string;
+  recommendation: string;
+  serviceFeeVnd: number;
   prescription: { id: string; status: PrismaPrescriptionStatus; totalAmountVnd: number } | null;
   patient: { id: string; patientCode: string; fullName: string; gender: PrismaPatientGender; phoneRaw: string | null; birthDate: Date | null };
 };
@@ -24,11 +32,23 @@ function toRecord(visit: VisitWithRelations): VisitRecord {
     status: statusFromPrisma[visit.status],
     patient: { ...visit.patient, gender: genderFromPrisma[visit.patient.gender] },
     prescription: { ...visit.prescription, status: prescriptionStatusFromPrisma[visit.prescription.status] },
+    reasonForVisit: visit.reasonForVisit,
+    symptoms: visit.symptoms,
+    examFindings: visit.examFindings,
+    diagnosis: visit.diagnosis,
+    conclusion: visit.conclusion,
+    recommendation: visit.recommendation,
+    serviceFeeVnd: visit.serviceFeeVnd,
+    totalAmountVnd: visit.serviceFeeVnd + visit.prescription.totalAmountVnd,
   };
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
   return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+}
+
+function legacyRequestHash(input: VisitInput, visitDate: string) {
+  return createHash("sha256").update(legacyVisitRequestHash(input, visitDate)).digest("hex");
 }
 
 const includeRelations = {
@@ -66,11 +86,20 @@ export class PrismaVisitRepository implements VisitRepository {
       const current = await transaction.visit.findUnique({ where: { id }, select: { status: true } });
       if (!current) throw new VisitDomainError("NOT_FOUND", "Không tìm thấy lượt khám.");
       if (current.status !== "DRAFT") throw new VisitDomainError("CONFLICT", "Chỉ lượt khám nháp mới được chỉnh sửa.");
-      const updateResult = await transaction.visit.updateMany({ where: { id, status: "DRAFT" }, data: { patientId: input.patientId, visitDate: new Date(`${input.visitDate}T00:00:00.000Z`) } });
+      const clinicalData = Object.fromEntries(Object.entries({
+        reasonForVisit: input.reasonForVisit,
+        symptoms: input.symptoms,
+        examFindings: input.examFindings,
+        diagnosis: input.diagnosis,
+        conclusion: input.conclusion,
+        recommendation: input.recommendation,
+        serviceFeeVnd: input.serviceFeeVnd,
+      }).filter(([, value]) => value !== undefined));
+      const updateResult = await transaction.visit.updateMany({ where: { id, status: "DRAFT" }, data: { patientId: input.patientId, visitDate: new Date(`${input.visitDate}T00:00:00.000Z`), ...clinicalData } });
       if (updateResult.count !== 1) throw new VisitDomainError("CONFLICT", "Lượt khám không còn ở trạng thái nháp để chỉnh sửa.");
       const visit = await transaction.visit.findUnique({ where: { id }, include: includeRelations });
       if (!visit) throw new VisitDomainError("NOT_FOUND", "Không tìm thấy lượt khám.");
-      await transaction.auditEvent.create({ data: { actorId, action: "VISIT_UPDATED", objectType: "Visit", objectId: visit.id, metadata: { visitId: visit.id, status: visit.status, fields: ["patientId", "visitDate"] } } });
+      await transaction.auditEvent.create({ data: { actorId, action: "VISIT_UPDATED", objectType: "Visit", objectId: visit.id, metadata: { visitId: visit.id, status: visit.status, fields: ["patientId", "visitDate", ...Object.keys(clinicalData)] } } });
       return toRecord(visit as VisitWithRelations);
     });
   }
@@ -82,10 +111,10 @@ export class PrismaVisitRepository implements VisitRepository {
       if (!patient) throw new VisitDomainError("NOT_FOUND", "Không tìm thấy bệnh nhân đang hoạt động.");
       const existing = await transaction.visitCreateRequest.findUnique({ where: { idempotencyKey }, include: { visit: { include: includeRelations } } });
       if (existing) {
-        if (existing.requestHash !== requestHash) throw new VisitDomainError("CONFLICT", "Khóa idempotency đã được dùng cho dữ liệu khác.");
+        if (existing.requestHash !== requestHash && existing.requestHash !== legacyRequestHash(input, visitDate)) throw new VisitDomainError("CONFLICT", "Khóa idempotency đã được dùng cho dữ liệu khác.");
         return toRecord(existing.visit as VisitWithRelations);
       }
-      const visit = await transaction.visit.create({ data: { patientId: input.patientId, visitDate: new Date(`${visitDate}T00:00:00.000Z`), createdBy: actorId, prescription: { create: { status: "DRAFT", totalAmountVnd: 0 } } }, include: includeRelations });
+      const visit = await transaction.visit.create({ data: { patientId: input.patientId, visitDate: new Date(`${visitDate}T00:00:00.000Z`), createdBy: actorId, reasonForVisit: input.reasonForVisit, symptoms: input.symptoms, examFindings: input.examFindings, diagnosis: input.diagnosis, conclusion: input.conclusion, recommendation: input.recommendation, serviceFeeVnd: input.serviceFeeVnd, prescription: { create: { status: "DRAFT", totalAmountVnd: 0 } } }, include: includeRelations });
       await transaction.visitCreateRequest.create({ data: { idempotencyKey, requestHash, visitId: visit.id } });
       await transaction.auditEvent.create({ data: { actorId, action: "VISIT_CREATED", objectType: "Visit", objectId: visit.id, metadata: { visitId: visit.id, prescriptionId: visit.prescription?.id, status: "DRAFT" } } });
       return toRecord(visit as VisitWithRelations);
@@ -94,7 +123,7 @@ export class PrismaVisitRepository implements VisitRepository {
       if (!isUniqueConstraintError(error)) throw error;
       const existing = await this.findCreateRequest(idempotencyKey);
       if (!existing) throw error;
-      if (existing.requestHash !== requestHash) throw new VisitDomainError("CONFLICT", "Khóa idempotency đã được dùng cho dữ liệu khác.");
+      if (existing.requestHash !== requestHash && existing.requestHash !== legacyRequestHash(input, visitDate)) throw new VisitDomainError("CONFLICT", "Khóa idempotency đã được dùng cho dữ liệu khác.");
       return existing.visit;
     }
   }

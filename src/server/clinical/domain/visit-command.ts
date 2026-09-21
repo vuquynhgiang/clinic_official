@@ -7,12 +7,64 @@ const ClinicDateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Ngày khám kh
   return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
 }, "Ngày khám không hợp lệ.");
 
+const clinicalText = (label: string, max = 5000) => z.preprocess(
+  (value) => value === null ? "" : value,
+  z.string().trim().max(max, `${label} tối đa ${max.toLocaleString("vi-VN")} ký tự.`),
+);
+const optionalClinicalText = (label: string, max = 5000) => z.preprocess(
+  (value) => value === null ? "" : value,
+  z.string().trim().max(max, `${label} tối đa ${max.toLocaleString("vi-VN")} ký tự.`).optional(),
+);
+const serviceFeeValue = z.union([z.number(), z.string()]).transform((value, context) => {
+  const parsed = Number(value);
+  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) {
+    context.addIssue({ code: "custom", message: "Phí dịch vụ phải là số nguyên VND." });
+    return z.NEVER;
+  }
+  if (parsed < 0) {
+    context.addIssue({ code: "custom", message: "Phí dịch vụ không được âm." });
+    return z.NEVER;
+  }
+  if (parsed > 2147483647) {
+    context.addIssue({ code: "custom", message: "Phí dịch vụ vượt quá giới hạn." });
+    return z.NEVER;
+  }
+  if (parsed % 1000 !== 0) {
+    context.addIssue({ code: "custom", message: "Phí dịch vụ phải tăng theo bước 1.000 VND." });
+    return z.NEVER;
+  }
+  return parsed;
+});
+const serviceFee = z.preprocess((value) => value === "" || value === null ? 0 : value, serviceFeeValue);
+const optionalServiceFee = z.preprocess((value) => value === "" || value === null ? undefined : value, serviceFeeValue.optional());
+
+const visitClinicalInput = {
+  reasonForVisit: clinicalText("Lý do khám").default(""),
+  symptoms: clinicalText("Triệu chứng").default(""),
+  examFindings: clinicalText("Dấu hiệu khám").default(""),
+  diagnosis: clinicalText("Chẩn đoán").default(""),
+  conclusion: clinicalText("Kết luận").default(""),
+  recommendation: clinicalText("Khuyến nghị").default(""),
+  serviceFeeVnd: serviceFee.default(0),
+};
+
+const visitClinicalUpdateInput = {
+  reasonForVisit: optionalClinicalText("Lý do khám"),
+  symptoms: optionalClinicalText("Triệu chứng"),
+  examFindings: optionalClinicalText("Dấu hiệu khám"),
+  diagnosis: optionalClinicalText("Chẩn đoán"),
+  conclusion: optionalClinicalText("Kết luận"),
+  recommendation: optionalClinicalText("Khuyến nghị"),
+  serviceFeeVnd: optionalServiceFee,
+};
+
 export const VisitInputSchema = z.object({
   patientId: PatientIdSchema,
   visitDate: z.preprocess((value) => value === "" || value === null || value === undefined ? undefined : value, ClinicDateSchema.optional()),
+  ...visitClinicalInput,
 });
 
-export const VisitUpdateInputSchema = z.object({ patientId: PatientIdSchema, visitDate: ClinicDateSchema });
+export const VisitUpdateInputSchema = z.object({ patientId: PatientIdSchema, visitDate: ClinicDateSchema, ...visitClinicalUpdateInput });
 
 export const VisitFilterSchema = z.object({
   search: z.string().trim().max(200, "Từ khóa tìm kiếm tối đa 200 ký tự.").default(""),
@@ -60,5 +112,19 @@ export function clinicTodayIso(now = new Date()): string {
 }
 
 export function visitRequestHash(input: VisitInput, visitDate: string): string {
+  return JSON.stringify({
+    patientId: input.patientId,
+    visitDate,
+    reasonForVisit: input.reasonForVisit,
+    symptoms: input.symptoms,
+    examFindings: input.examFindings,
+    diagnosis: input.diagnosis,
+    conclusion: input.conclusion,
+    recommendation: input.recommendation,
+    serviceFeeVnd: input.serviceFeeVnd,
+  });
+}
+
+export function legacyVisitRequestHash(input: VisitInput, visitDate: string): string {
   return `${input.patientId}:${visitDate}`;
 }

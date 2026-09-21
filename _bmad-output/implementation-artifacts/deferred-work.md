@@ -58,6 +58,15 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-3-2-tao-workspace-luot-kham-va-toa-thuoc.md`
   summary: Bổ sung fault-injection integration test cho rollback nếu lỗi xảy ra sau khi Visit/Prescription đã tạo trong transaction.
   evidence: Transaction boundary và các failure path trước create đã được kiểm; test harness hiện chưa có cách ép lỗi late audit một cách ổn định mà không mở rộng scope test infrastructure.
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-3-ghi-noi-dung-kham-va-toa-thuoc-nhap.md`
+  summary: Triển khai editor dòng toa thuốc trong popup lượt khám, gồm medicine lookup, số lượng, liều dùng, đơn giá snapshot và tạm tính.
+  evidence: Slice hiện tại theo quyết định chủ phòng khám chỉ làm form lâm sàng và phí dịch vụ; Prescription total giữ 0 VND cho đến khi slice toa thuốc được triển khai.
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-3-ghi-noi-dung-kham-va-toa-thuoc-nhap.md`
+  summary: Bổ sung fault-injection integration test cho rollback khi lỗi xảy ra sau lúc Visit, Prescription và audit đang được ghi trong transaction.
+  evidence: Repository đã bao transaction boundary; test suite hiện chứng minh validation/status failure không ghi dở dữ liệu nhưng chưa có harness ép lỗi late audit ổn định.
+- source_spec: `_bmad-output/implementation-artifacts/spec-3-3-ghi-noi-dung-kham-va-toa-thuoc-nhap.md`
+  summary: Bổ sung browser/component test cho flow `/visits` tạo, chỉnh sửa và xem chi tiết nội dung khám.
+  evidence: Integration suite đã kiểm tra API contract và persistence; repository chưa có UI test harness để mount và drive `VisitsWorkspace`.
 - source_spec: `_bmad-output/implementation-artifacts/spec-3-2-patient-inline-dropdown.md`
   summary: Bổ sung browser/component test tự động cho combobox tìm bệnh nhân inline, keyboard navigation và light/dark rendering.
   evidence: Typecheck, lint, integration suite và production build đã pass; repository chưa có UI test harness trong npm test để kiểm chứng rendered interaction.

@@ -162,13 +162,20 @@ model PatientCreateRequest {
 }
 
 model Visit {
-  id            String       @id @default(uuid()) @db.Uuid
-  patientId     String       @map("patient_id") @db.Uuid
-  visitDate     DateTime     @map("visit_date") @db.Date
-  status        VisitStatus  @default(DRAFT)
-  createdBy     String       @map("created_by") @db.Uuid
-  createdAt     DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt     DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id              String       @id @default(uuid()) @db.Uuid
+  patientId       String       @map("patient_id") @db.Uuid
+  visitDate       DateTime     @map("visit_date") @db.Date
+  status          VisitStatus  @default(DRAFT)
+  reasonForVisit  String       @default("") @map("reason_for_visit") @db.Text
+  symptoms        String       @default("") @db.Text
+  examFindings    String       @default("") @map("exam_findings") @db.Text
+  diagnosis       String       @default("") @db.Text
+  conclusion      String       @default("") @db.Text
+  recommendation  String       @default("") @db.Text
+  serviceFeeVnd   Int          @default(0) @map("service_fee_vnd")
+  createdBy       String       @map("created_by") @db.Uuid
+  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   patient       Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
   prescription  Prescription?

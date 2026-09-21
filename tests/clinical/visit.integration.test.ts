@@ -42,6 +42,31 @@ describe("Visit workspace clinical slice", () => {
     expect(JSON.stringify(audit.metadata)).not.toContain(patient.phoneRaw ?? "");
   });
 
+  it("lưu nội dung khám, phí dịch vụ và tính tổng phiếu từ phí cộng tổng toa", async () => {
+    const patient = await createTestPatient("Nguyễn Nội Dung", "0900000011");
+    const visit = await createVisit({ patientId: patient.id, visitDate: "2026-09-21", reasonForVisit: "Đau bụng", symptoms: "Đau âm ỉ vùng thượng vị", examFindings: "Ấn đau nhẹ", diagnosis: "Viêm dạ dày", conclusion: "Theo dõi đáp ứng điều trị", recommendation: "Tái khám khi triệu chứng tăng", serviceFeeVnd: 12000 }, doctorId, visitRepository, { idempotencyKey: "visit-clinical-content", today: "2026-09-21" });
+    expect(visit).toMatchObject({ reasonForVisit: "Đau bụng", symptoms: "Đau âm ỉ vùng thượng vị", examFindings: "Ấn đau nhẹ", diagnosis: "Viêm dạ dày", conclusion: "Theo dõi đáp ứng điều trị", recommendation: "Tái khám khi triệu chứng tăng", serviceFeeVnd: 12000, totalAmountVnd: 12000, prescription: { totalAmountVnd: 0 } });
+
+    const updated = await visitRepository.update(visit.id, { patientId: patient.id, visitDate: "2026-09-21", reasonForVisit: "Đau bụng sau ăn", symptoms: "Đau tăng sau bữa tối", examFindings: "Ấn đau nhẹ vùng thượng vị", diagnosis: "Viêm dạ dày cấp", conclusion: "Tiếp tục theo dõi", recommendation: "Ăn mềm, tái khám sau 2 ngày", serviceFeeVnd: 15000 }, doctorId);
+    expect(updated).toMatchObject({ reasonForVisit: "Đau bụng sau ăn", symptoms: "Đau tăng sau bữa tối", examFindings: "Ấn đau nhẹ vùng thượng vị", diagnosis: "Viêm dạ dày cấp", conclusion: "Tiếp tục theo dõi", recommendation: "Ăn mềm, tái khám sau 2 ngày", serviceFeeVnd: 15000, totalAmountVnd: 15000 });
+    await prisma.prescription.update({ where: { id: visit.prescription.id }, data: { totalAmountVnd: 3000 } });
+    const reopened = await getVisitRoute(new Request("http://localhost/api/clinical/visits/detail"), { params: Promise.resolve({ id: visit.id }) });
+    expect(await reopened.json()).toMatchObject({ item: { symptoms: "Đau tăng sau bữa tối", examFindings: "Ấn đau nhẹ vùng thượng vị", recommendation: "Ăn mềm, tái khám sau 2 ngày", serviceFeeVnd: 15000, prescription: { totalAmountVnd: 3000 }, totalAmountVnd: 18000 } });
+    const audit = await prisma.auditEvent.findFirstOrThrow({ where: { action: "VISIT_UPDATED", objectId: visit.id } });
+    expect(audit.metadata).toMatchObject({ fields: expect.arrayContaining(["reasonForVisit", "serviceFeeVnd"]) });
+    expect(JSON.stringify(audit.metadata)).not.toContain("Đau bụng sau ăn");
+    await expect(prisma.inventoryLedger.count()).resolves.toBe(0);
+    await expect(prisma.stockByLocation.count()).resolves.toBe(0);
+  });
+
+  it("từ chối phí dịch vụ âm, không nguyên và không theo bước 1.000 VND", async () => {
+    const patient = await createTestPatient("Nguyễn Kiểm Phí", "0900000012");
+    await expect(createVisit({ patientId: patient.id, serviceFeeVnd: -1000 }, doctorId, visitRepository, { idempotencyKey: "visit-negative-fee", today: "2026-09-21" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(createVisit({ patientId: patient.id, serviceFeeVnd: 1001 }, doctorId, visitRepository, { idempotencyKey: "visit-step-fee", today: "2026-09-21" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(createVisit({ patientId: patient.id, serviceFeeVnd: false }, doctorId, visitRepository, { idempotencyKey: "visit-boolean-fee", today: "2026-09-21" })).rejects.toMatchObject({ code: "VALIDATION_ERROR" });
+    await expect(prisma.visit.count()).resolves.toBe(0);
+  });
+
   it("mặc định ngày khám theo clinic clock và từ chối patient không tồn tại", async () => {
     const patient = await createTestPatient("Trần Văn Bình", "0900000002");
     const visit = await createVisit({ patientId: patient.id }, doctorId, visitRepository, { idempotencyKey: "visit-default-date", today: "2026-09-21" });
@@ -60,6 +85,7 @@ describe("Visit workspace clinical slice", () => {
     const patient = await createTestPatient();
     const first = await createVisit({ patientId: patient.id, visitDate: "2026-09-21" }, doctorId, visitRepository, { idempotencyKey: "visit-idempotent", today: "2026-09-21" });
     await expect(createVisit({ patientId: patient.id, visitDate: "2026-09-21" }, doctorId, visitRepository, { idempotencyKey: "visit-idempotent", today: "2026-09-21" })).resolves.toMatchObject({ id: first.id });
+    await expect(createVisit({ patientId: patient.id, visitDate: "2026-09-21", reasonForVisit: "Nội dung khác" }, doctorId, visitRepository, { idempotencyKey: "visit-idempotent", today: "2026-09-21" })).rejects.toMatchObject({ code: "CONFLICT" });
     await expect(createVisit({ patientId: patient.id, visitDate: "2026-09-22" }, doctorId, visitRepository, { idempotencyKey: "visit-idempotent", today: "2026-09-21" })).rejects.toMatchObject({ code: "CONFLICT" });
     await expect(prisma.visit.count()).resolves.toBe(1);
   });
@@ -93,21 +119,22 @@ describe("Visit workspace clinical slice", () => {
     expect((await listVisitsRoute(new Request("http://localhost/api/clinical/visits"))).status).toBe(401);
     mockedDoctor.mockResolvedValueOnce(null);
     expect((await createVisitRoute(new Request("http://localhost/api/clinical/visits", { method: "POST", body: "{}" }))).status).toBe(401);
-    const response = await createVisitRoute(new Request("http://localhost/api/clinical/visits", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "visit-api-1" }, body: JSON.stringify({ patientId: patient.id, visitDate: "2026-09-21" }) }));
+    const response = await createVisitRoute(new Request("http://localhost/api/clinical/visits", { method: "POST", headers: { "content-type": "application/json", "idempotency-key": "visit-api-1" }, body: JSON.stringify({ patientId: patient.id, visitDate: "2026-09-21", reasonForVisit: "Đau đầu", diagnosis: "Theo dõi", serviceFeeVnd: 9000 }) }));
     expect(response.status).toBe(201);
-    const created = (await response.json()) as { item: { id: string; visitDate: string; prescription: { status: string } } };
-    expect(created.item).toMatchObject({ visitDate: "2026-09-21", prescription: { status: "DRAFT" } });
-    const updateResponse = await updateVisitRoute(new Request("http://localhost/api/clinical/visits/detail", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ patientId: patient.id, visitDate: "2026-09-22" }) }), { params: Promise.resolve({ id: created.item.id }) });
+    const created = (await response.json()) as { item: { id: string; visitDate: string; reasonForVisit: string; serviceFeeVnd: number; totalAmountVnd: number; prescription: { status: string } } };
+    expect(created.item).toMatchObject({ visitDate: "2026-09-21", reasonForVisit: "Đau đầu", serviceFeeVnd: 9000, totalAmountVnd: 9000, prescription: { status: "DRAFT" } });
+    const updateResponse = await updateVisitRoute(new Request("http://localhost/api/clinical/visits/detail", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ patientId: patient.id, visitDate: "2026-09-22", symptoms: "Đau tăng về chiều", conclusion: "Theo dõi đáp ứng", serviceFeeVnd: 12000 }) }), { params: Promise.resolve({ id: created.item.id }) });
     expect(updateResponse.status).toBe(200);
-    expect(await updateResponse.json()).toMatchObject({ item: { id: created.item.id, visitDate: "2026-09-22" } });
+    expect(await updateResponse.json()).toMatchObject({ item: { id: created.item.id, visitDate: "2026-09-22", symptoms: "Đau tăng về chiều", serviceFeeVnd: 12000, totalAmountVnd: 12000 } });
     const updateAudit = await prisma.auditEvent.findFirstOrThrow({ where: { action: "VISIT_UPDATED", objectId: created.item.id } });
-    expect(updateAudit.metadata).toMatchObject({ fields: ["patientId", "visitDate"] });
+    expect(updateAudit.metadata).toMatchObject({ fields: expect.arrayContaining(["patientId", "visitDate", "symptoms", "conclusion", "serviceFeeVnd"]) });
     const listResponse = await listVisitsRoute(new Request("http://localhost/api/clinical/visits?search=Nguyễn"));
     expect(listResponse.status).toBe(200);
     expect(await listResponse.json()).toMatchObject({ total: 1, totalPages: 1, items: [{ id: created.item.id, visitDate: "2026-09-22", patient: { id: patient.id } }] });
     const detail = await getVisitRoute(new Request("http://localhost/api/clinical/visits/detail"), { params: Promise.resolve({ id: created.item.id }) });
     expect(detail.status).toBe(200);
-    expect(await detail.json()).toMatchObject({ item: { id: created.item.id, patient: { id: patient.id } } });
+    expect(await detail.json()).toMatchObject({ item: { id: created.item.id, patient: { id: patient.id }, reasonForVisit: "Đau đầu", symptoms: "Đau tăng về chiều", conclusion: "Theo dõi đáp ứng", serviceFeeVnd: 12000, totalAmountVnd: 12000 } });
+    expect((await getVisitRoute(new Request("http://localhost/api/clinical/visits/missing"), { params: Promise.resolve({ id: "00000000-0000-0000-0000-000000000000" }) })).status).toBe(404);
   });
 
   it("chỉnh sửa lượt khám chỉ cho draft và giữ error contract", async () => {
@@ -116,6 +143,12 @@ describe("Visit workspace clinical slice", () => {
     await prisma.visit.update({ where: { id: visit.id }, data: { status: "CONFIRMED" } });
     const confirmedResponse = await updateVisitRoute(new Request("http://localhost/api/clinical/visits/detail", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ patientId: patient.id, visitDate: "2026-09-22" }) }), { params: Promise.resolve({ id: visit.id }) });
     expect(confirmedResponse.status).toBe(409);
+    await expect(prisma.visit.findUniqueOrThrow({ where: { id: visit.id }, select: { visitDate: true, serviceFeeVnd: true } })).resolves.toMatchObject({ visitDate: new Date("2026-09-21T00:00:00.000Z"), serviceFeeVnd: 0 });
+
+    await prisma.visit.update({ where: { id: visit.id }, data: { status: "CANCELLED" } });
+    const cancelledResponse = await updateVisitRoute(new Request("http://localhost/api/clinical/visits/detail", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ patientId: patient.id, visitDate: "2026-09-22", serviceFeeVnd: 5000 }) }), { params: Promise.resolve({ id: visit.id }) });
+    expect(cancelledResponse.status).toBe(409);
+    await expect(prisma.visit.findUniqueOrThrow({ where: { id: visit.id }, select: { serviceFeeVnd: true } })).resolves.toMatchObject({ serviceFeeVnd: 0 });
 
     const invalidResponse = await updateVisitRoute(new Request("http://localhost/api/clinical/visits/detail", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ patientId: patient.id, visitDate: "not-a-date" }) }), { params: Promise.resolve({ id: visit.id }) });
     expect(invalidResponse.status).toBe(400);

@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
-import { parseVisitFilter, parseVisitId, parseVisitInput, parseVisitUpdateInput, VisitDomainError, visitRequestHash, type VisitFilter, type VisitInput, type VisitUpdateInput } from "../domain/visit-command";
+import { parseVisitFilter, parseVisitId, parseVisitInput, parseVisitUpdateInput, VisitDomainError, legacyVisitRequestHash, visitRequestHash, type VisitFilter, type VisitInput, type VisitUpdateInput } from "../domain/visit-command";
 
 export type VisitPatient = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: Date | null };
 export type VisitPrescription = { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmountVnd: number };
-export type VisitRecord = { id: string; patientId: string; visitDate: Date; status: "DRAFT" | "CONFIRMED" | "CANCELLED"; patient: VisitPatient; prescription: VisitPrescription };
+export type VisitClinicalFields = { reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; serviceFeeVnd: number };
+export type VisitRecord = { id: string; patientId: string; visitDate: Date; status: "DRAFT" | "CONFIRMED" | "CANCELLED"; patient: VisitPatient; prescription: VisitPrescription } & VisitClinicalFields & { totalAmountVnd: number };
 export type VisitListResult = { items: VisitRecord[]; page: number; pageSize: number; total: number; totalPages: number };
 
 export interface VisitRepository {
@@ -14,12 +15,12 @@ export interface VisitRepository {
   update(id: string, input: VisitUpdateInput, actorId: string): Promise<VisitRecord>;
 }
 
-function stableInput(input: VisitInput, visitDate: string) {
-  return JSON.stringify({ patientId: input.patientId, visitDate });
+export function requestHash(input: VisitInput, visitDate: string) {
+  return createHash("sha256").update(visitRequestHash(input, visitDate)).digest("hex");
 }
 
-export function requestHash(input: VisitInput, visitDate: string) {
-  return createHash("sha256").update(stableInput(input, visitDate)).digest("hex");
+function legacyRequestHash(input: VisitInput, visitDate: string) {
+  return createHash("sha256").update(legacyVisitRequestHash(input, visitDate)).digest("hex");
 }
 
 export async function listVisits(input: unknown, repository: VisitRepository) {
@@ -46,7 +47,7 @@ export async function createVisit(input: unknown, actorId: string, repository: V
   const hash = requestHash(parsed, visitDate);
   const existingRequest = await repository.findCreateRequest(idempotencyKey);
   if (existingRequest) {
-    if (existingRequest.requestHash !== hash) throw new VisitDomainError("CONFLICT", "Khóa idempotency đã được dùng cho dữ liệu khác.");
+    if (existingRequest.requestHash !== hash && existingRequest.requestHash !== legacyRequestHash(parsed, visitDate)) throw new VisitDomainError("CONFLICT", "Khóa idempotency đã được dùng cho dữ liệu khác.");
     return existingRequest.visit;
   }
   return repository.create(parsed, visitDate, actorId, idempotencyKey, hash);
