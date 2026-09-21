@@ -1,0 +1,48 @@
+import { parsePrescriptionLineId, parsePrescriptionLineInput, parseVisitIdForPrescription, type PrescriptionLineInput } from "../domain/prescription-command";
+import { PrescriptionDomainError } from "../domain/prescription-command";
+
+export type PrescriptionLineRecord = {
+  id: string;
+  prescriptionId: string;
+  medicineId: string;
+  quantityBase: number;
+  unitBaseSnapshot: "Hộp" | "Cái" | "Vỉ";
+  conversionUnitSnapshot: number;
+  unitPriceVndSnapshot: number;
+  lineAmountVnd: number;
+  createdAt: Date;
+  medicine: { id: string; name: string; active: boolean };
+};
+
+export type PrescriptionRecord = {
+  id: string;
+  visitId: string;
+  status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED";
+  totalAmountVnd: number;
+  lines: PrescriptionLineRecord[];
+};
+
+export interface PrescriptionRepository {
+  findByVisitId(visitId: string): Promise<PrescriptionRecord | null>;
+  createLine(visitId: string, input: PrescriptionLineInput, actorId: string): Promise<PrescriptionRecord>;
+  updateLine(visitId: string, lineId: string, input: PrescriptionLineInput, actorId: string): Promise<PrescriptionRecord>;
+  deleteLine(visitId: string, lineId: string, actorId: string): Promise<PrescriptionRecord>;
+}
+
+export async function getPrescription(visitId: string, repository: PrescriptionRepository) {
+  const prescription = await repository.findByVisitId(parseVisitIdForPrescription(visitId));
+  if (!prescription) throw new PrescriptionDomainError("NOT_FOUND", "Không tìm thấy toa thuốc của lượt khám.");
+  return prescription;
+}
+
+export async function createPrescriptionLine(visitId: string, input: unknown, actorId: string, repository: PrescriptionRepository) {
+  return repository.createLine(parseVisitIdForPrescription(visitId), parsePrescriptionLineInput(input), actorId);
+}
+
+export async function updatePrescriptionLine(visitId: string, lineId: string, input: unknown, actorId: string, repository: PrescriptionRepository) {
+  return repository.updateLine(parseVisitIdForPrescription(visitId), parsePrescriptionLineId(lineId), parsePrescriptionLineInput(input), actorId);
+}
+
+export async function deletePrescriptionLine(visitId: string, lineId: string, actorId: string, repository: PrescriptionRepository) {
+  return repository.deleteLine(parseVisitIdForPrescription(visitId), parsePrescriptionLineId(lineId), actorId);
+}

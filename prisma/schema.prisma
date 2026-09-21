@@ -195,8 +195,28 @@ model Prescription {
   updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   visit          Visit              @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  lines          PrescriptionLine[]
 
   @@map("prescriptions")
+}
+
+model PrescriptionLine {
+  id                    String           @id @default(uuid()) @db.Uuid
+  prescriptionId        String           @map("prescription_id") @db.Uuid
+  medicineId            String           @map("medicine_id") @db.Uuid
+  quantityBase          Int              @map("quantity_base")
+  unitBaseSnapshot      MedicineBaseUnit @map("unit_base_snapshot")
+  conversionUnitSnapshot Int             @map("conversion_unit_snapshot")
+  unitPriceVndSnapshot  Int              @map("unit_price_vnd_snapshot")
+  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+  medicine     Medicine     @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+
+  @@index([prescriptionId, createdAt, id], map: "prescription_lines_order_idx")
+  @@index([medicineId], map: "prescription_lines_medicine_idx")
+  @@map("prescription_lines")
 }
 
 model VisitCreateRequest {
@@ -243,6 +263,7 @@ model Medicine {
   countLines InventoryCountLine[]
   transferLines InventoryTransferLine[]
   dispatchLines InventoryDispatchLine[]
+  prescriptionLines PrescriptionLine[]
 
   @@index([active, name], map: "medicines_active_name_idx")
 
