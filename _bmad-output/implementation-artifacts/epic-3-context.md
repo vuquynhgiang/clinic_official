@@ -23,6 +23,7 @@ Bác sĩ có thể hoàn tất một lượt khám khép kín trên Web: tìm ho
 - Toa phải thuộc đúng lượt khám/version, hiển thị quy cách, liều dùng, hướng dẫn, số lượng, đơn giá và tạm tính. Số lượng phải quy đổi rõ về đơn vị cơ sở trước khi chốt; giá và hệ số được snapshot.
 - FEFO chỉ đề xuất lô còn hạn, hợp lệ và đủ tồn; có thể chia nhiều lô/vị trí, nêu phần thiếu và lý do ngoại lệ. Preview không ghi ledger. Phát thuốc V1 luôn do người dùng xác nhận thủ công.
 - Chốt phải nguyên tử: snapshot nội dung, patient revision/mẫu, toa, giá và tổng tiền; version đã chốt không sửa trực tiếp. Ảnh/tệp và PDF là dữ liệu riêng tư, chỉ truy cập sau xác thực.
+- Phân biệt rõ `Visit` và `Version`: mỗi lần bệnh nhân đến khám tạo một `Visit` mới; lần đầu là khám ban đầu, các Visit hoàn thành tiếp theo được đánh số tái khám. `Version` chỉ là bản chỉnh sửa kế tiếp của cùng một Visit sau khi bản trước đã chốt, không làm tăng số lần tái khám. Bản nháp được sửa trực tiếp; bản đã chốt bất biến và bản sửa phải tạo version kế nhiệm.
 - In/PDF phải do lệnh người dùng khởi tạo, preview trước khi in/tải, map đúng template và version; lỗi phải giữ dữ liệu, báo rõ và cho retry. Artifact lưu có trạng thái `PENDING`, `READY`, `FAILED` nếu có lưu file.
 - Đáp ứng responsive 360px–desktop, keyboard/focus và WCAG 2.2 AA; các mutation tồn/doanh thu phải atomic, idempotent, không tồn âm và có test PostgreSQL production-like. Thao tác chốt, phát, in/tải tài liệu và thay đổi hồ sơ phải audit theo actor/thời điểm/action/object, không log dữ liệu nhạy cảm.
 
@@ -30,6 +31,7 @@ Bác sĩ có thể hoàn tất một lượt khám khép kín trên Web: tìm ho
 
 - Dùng modular monolith ports-and-adapters: route/server action mỏng, application service điều phối, domain giữ invariant, Prisma/PostgreSQL chỉ ở adapter. Ownership chính là `clinical`, `prescription`, `inventory`, `revenue`, `documents` và audit boundary.
 - Tách state của visit, prescription và dispense: `DRAFT` sửa được; `CONFIRMED` bất biến; chỉnh sửa sau chốt tạo version mới có quan hệ kế nhiệm, không ghi đè version hoặc artifact cũ. Chốt toa đưa toa sang trạng thái chờ phát; phát là command riêng.
+- Số lần tái khám là thuộc tính dẫn xuất từ lịch sử các `Visit` đã hoàn thành của bệnh nhân; không đếm bản nháp và không đếm thêm khi tạo version. UI hiển thị riêng `Tái khám lần N` và `Version M` để tránh nhập nhằng.
 - `prescription` gọi application port của `inventory` để preview/dispense; không ghi trực tiếp `STOCK_BY_LOCATION`. Khi xác nhận phát, backend đọc lại và tính FEFO trong cùng transaction với ledger, số dư và idempotency result; cùng key/cùng payload trả kết quả cũ, payload khác bị conflict.
 - Dùng clinic clock `Asia/Ho_Chi_Minh`, lưu thời gian UTC, tiền là integer VND. Lịch sử dùng version/snapshot có chủ đích, không dùng cột dereference hoặc giá hiện tại để tái dựng dữ liệu cũ.
 - Tài liệu dùng document/template-renderer port; artifact gắn `visitVersionId` và template version, object storage private với signed access ngắn hạn. Không dùng AppSheet Bot/background trigger để tạo tài liệu hoặc tự động phát thuốc.
