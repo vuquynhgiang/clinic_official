@@ -125,6 +125,36 @@ describe("database constraints của inventory", () => {
     expect(await prisma.inventoryLedger.count()).toBe(1);
   });
 
+  it("trigger append-only chặn UPDATE và DELETE ledger dù bypass application", async () => {
+    const { medicine, location, lot } = await seedReferences();
+    const idempotencyKey = randomUUID();
+    await prisma.$executeRaw(Prisma.sql`
+      INSERT INTO "inventory_ledger" (
+        "id", "type", "location_id", "medicine_id", "lot_id", "qty_delta",
+        "idempotency_key", "request_hash", "performed_by"
+      ) VALUES (
+        gen_random_uuid(), 'NHAP'::"InventoryMovementType", ${location.id}::uuid,
+        ${medicine.id}::uuid, ${lot.id}::uuid, 5, ${idempotencyKey},
+        ${"b".repeat(64)}, 'constraint-test'
+      )
+    `);
+
+    await expect(
+      prisma.$executeRaw(Prisma.sql`UPDATE "inventory_ledger" SET "qty_delta" = 50 WHERE "idempotency_key" = ${idempotencyKey}`),
+    ).rejects.toThrow(/append-only/);
+    await expect(
+      prisma.inventoryLedger.update({ where: { idempotencyKey }, data: { reason: "sửa lịch sử" } }),
+    ).rejects.toThrow();
+    await expect(
+      prisma.$executeRaw(Prisma.sql`DELETE FROM "inventory_ledger" WHERE "idempotency_key" = ${idempotencyKey}`),
+    ).rejects.toThrow(/append-only/);
+    await expect(prisma.inventoryLedger.deleteMany()).rejects.toThrow();
+
+    const ledger = await prisma.inventoryLedger.findUniqueOrThrow({ where: { idempotencyKey } });
+    expect(ledger.qtyDelta).toBe(5);
+    expect(ledger.reason).toBeNull();
+  });
+
   it("CHECK chặn DIEU_CHINH có qty_delta bằng 0 dù bypass application", async () => {
     const { medicine, location, lot } = await seedReferences();
     const adjustment = await prisma.inventoryAdjustmentRequest.create({
