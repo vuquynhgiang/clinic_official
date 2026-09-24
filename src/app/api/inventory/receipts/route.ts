@@ -1,6 +1,7 @@
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
-import { InventoryReceiptInputError, parseDateOnly, parseInventoryReceiptInput, todayAtMidnight } from "@/server/inventory/application/inventory-receipt-input";
+import { InventoryReceiptInputError, parseDateOnly, parseInventoryReceiptInput } from "@/server/inventory/application/inventory-receipt-input";
+import { clinicTodayDate } from "@/shared/clinic-date";
 
 export const runtime = "nodejs";
 
@@ -9,9 +10,9 @@ function errorResponse(code: string, message: string, status: number) {
 }
 
 function receiptPrefix(date: Date) {
-  const day = String(date.getDate()).padStart(2, "0");
-  const month = String(date.getMonth() + 1).padStart(2, "0");
-  const year = String(date.getFullYear()).slice(-2);
+  const day = String(date.getUTCDate()).padStart(2, "0");
+  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
+  const year = String(date.getUTCFullYear()).slice(-2);
   return `NK${day}${month}${year}-`;
 }
 
@@ -23,7 +24,7 @@ async function nextReceiptCode(date: Date) {
 
 export async function GET(request: Request) {
   if (!(await getCurrentDoctor())) return errorResponse("UNAUTHORIZED", "Phiên đăng nhập đã hết hạn.", 401);
-  const date = parseDateOnly(new URL(request.url).searchParams.get("date") ?? undefined) ?? todayAtMidnight();
+  const date = parseDateOnly(new URL(request.url).searchParams.get("date") ?? undefined) ?? clinicTodayDate();
   const db = getPrismaClient();
   const [items, nextCode] = await Promise.all([
     db.inventoryReceipt.findMany({ include: { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } } }, orderBy: { createdAt: "desc" } }),

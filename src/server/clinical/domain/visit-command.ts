@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { clinicToday } from "@/shared/clinic-date";
 
 const VisitIdSchema = z.string().uuid("Mã lượt khám không hợp lệ.");
 const PatientIdSchema = z.string().uuid("Mã bệnh nhân không hợp lệ.");
@@ -108,7 +109,7 @@ export function parseVisitId(input: unknown): string {
 }
 
 export function clinicTodayIso(now = new Date()): string {
-  return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(now);
+  return clinicToday(now);
 }
 
 export function visitRequestHash(input: VisitInput, visitDate: string): string {

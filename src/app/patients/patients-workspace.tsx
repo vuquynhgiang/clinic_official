@@ -1,5 +1,6 @@
 "use client";
 
+import { clinicToday as clinicTodayIso } from "@/shared/clinic-date";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from "react";
 import { defaultPatientColumns, parsePatientColumnOrder, reorderPatientColumns, type PatientColumnKey } from "./patient-table-columns";
@@ -26,7 +27,6 @@ function readWidths() { if (typeof window === "undefined") return defaultColumnW
 function subscribeWidths(callback: () => void) { window.addEventListener("thclinic-patient-widths-change", callback); return () => window.removeEventListener("thclinic-patient-widths-change", callback); }
 function formatBirth(patient: Patient | Candidate) { return patient.birthDate ? new Date(patient.birthDate).toLocaleDateString("vi-VN") : "Chưa cập nhật"; }
 function formatCandidate(candidate: Candidate) { return `${candidate.fullName} · ${candidate.patientCode}${candidate.phoneRaw ? ` · ${candidate.phoneRaw}` : ""}`; }
-function clinicTodayIso() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()); }
 function formFromPatient(patient: Patient): FormState { return { fullName: patient.fullName, gender: patient.gender, birthDate: patient.birthDate ? new Date(patient.birthDate).toISOString().slice(0, 10) : "", birthYear: patient.birthYear ? String(patient.birthYear) : "", phoneRaw: patient.phoneRaw ?? "", address: patient.address ?? "", notes: patient.notes ?? "" }; }
 
 export function PatientsWorkspace({ initialItems, initialTotal, initialTotalPages, initialSelectedPatient }: { initialItems: Patient[]; initialTotal: number; initialTotalPages: number; initialSelectedPatient?: Patient | null }) {

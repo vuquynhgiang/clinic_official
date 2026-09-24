@@ -3,6 +3,7 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { postLedgerEntryInTransaction } from "./prisma-inventory-repository";
 import { dateValue, fingerprintInventoryDocument, type DocumentKind, type InventoryCountInput, type InventoryDispatchInput, type InventoryDocumentInput, type InventoryTransferInput } from "../domain/inventory-document-command";
 import { InventoryDocumentDomainError } from "../domain/inventory-document-command";
+import { clinicTodayDate } from "@/shared/clinic-date";
 
 type Transaction = Prisma.TransactionClient;
 type DocumentDatabase = PrismaClient | Transaction;
@@ -37,11 +38,6 @@ async function nextCode(transaction: DocumentDatabase, kind: DocumentKind, date:
       ? await transaction.inventoryTransferDocument.count({ where: { transferCode: { startsWith: prefix } } })
       : await transaction.inventoryDispatchDocument.count({ where: { dispatchCode: { startsWith: prefix } } });
   return `${prefix}${String(count + 1).padStart(3, "0")}`;
-}
-
-function clinicTodayDate() {
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
-  return new Date(`${today}T00:00:00.000Z`);
 }
 
 function inputDate(input: InventoryDocumentInput, kind: DocumentKind) { return dateValue(input, kind); }

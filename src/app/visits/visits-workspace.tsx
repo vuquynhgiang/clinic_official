@@ -1,5 +1,6 @@
 "use client";
 
+import { clinicToday as clinicTodayIso } from "@/shared/clinic-date";
 import { useCallback, useEffect, useRef, useState, type FocusEvent, type KeyboardEvent, type PointerEvent, type FormEvent } from "react";
 
 type VisitStatus = "DRAFT" | "CONFIRMED" | "CANCELLED";
@@ -30,7 +31,6 @@ const fefoColumns: FefoColumn[] = ["lot", "expiry", "location", "quantity"];
 const fefoColumnLabels: Record<FefoColumn, string> = { lot: "Lô", expiry: "Hạn dùng", location: "Vị trí", quantity: "Số lượng" };
 const fefoColumnWidths: Record<FefoColumn, number> = { lot: 170, expiry: 150, location: 150, quantity: 120 };
 
-function clinicTodayIso() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()); }
 function formatDate(value: string) { return new Intl.DateTimeFormat("vi-VN").format(new Date(`${value}T00:00:00`)); }
 function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 function clampWidth(value: number, fallback: number) { return Math.max(110, Math.min(480, Number.isFinite(value) ? value : fallback)); }

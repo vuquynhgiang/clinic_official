@@ -1,11 +1,10 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import { clinicTodayDate, dateOnlyToDate, isDateOnly } from "@/shared/clinic-date";
+
 const uuid = z.string().uuid().transform((value) => value.toLowerCase());
-const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}, "Ngày không tồn tại.");
+const dateOnly = z.string().refine(isDateOnly, "Ngày không tồn tại.");
 const positiveInt = z.number().int().min(1).max(2_147_483_647);
 const nonNegativeInt = z.number().int().min(0).max(2_147_483_647);
 
@@ -51,9 +50,9 @@ export function dateValue(input: InventoryDocumentInput, kind: DocumentKind) {
     : kind === "TRANSFER"
       ? (input as InventoryTransferInput).transferDate ?? input.date
       : (input as InventoryDispatchInput).dispatchDate ?? input.date;
-  const date = value ? new Date(`${value}T00:00:00.000Z`) : new Date();
-  if (Number.isNaN(date.getTime())) throw new InventoryDocumentDomainError("VALIDATION_ERROR", "Ngày phiếu không hợp lệ.");
-  return date;
+  if (!value) return clinicTodayDate();
+  if (!isDateOnly(value)) throw new InventoryDocumentDomainError("VALIDATION_ERROR", "Ngày phiếu không hợp lệ.");
+  return dateOnlyToDate(value);
 }
 
 export function fingerprintInventoryDocument(kind: DocumentKind, input: InventoryDocumentInput, actorId: string, idempotencyKey: string) {

@@ -1,3 +1,5 @@
+import { clinicTodayDate, dateOnlyToDate, isDateOnly } from "@/shared/clinic-date";
+
 export type InventoryReceiptLineInput = {
   medicineId: string;
   lotNumber: string;
@@ -21,20 +23,12 @@ export class InventoryReceiptInputError extends Error {
   }
 }
 
-export function todayAtMidnight(): Date {
-  const today = new Date();
-  return new Date(today.getFullYear(), today.getMonth(), today.getDate());
-}
-
 export function parseDateOnly(value: unknown): Date | null {
-  if (typeof value !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const [year, month, day] = value.split("-").map(Number);
-  const date = new Date(year, month - 1, day);
-  return Number.isNaN(date.getTime()) || date.getFullYear() !== year || date.getMonth() !== month - 1 || date.getDate() !== day ? null : date;
+  return isDateOnly(value) ? dateOnlyToDate(value) : null;
 }
 
 export function defaultLotNumber(date: Date): string {
-  return `${String(date.getDate()).padStart(2, "0")}${String(date.getMonth() + 1).padStart(2, "0")}${date.getFullYear()}`;
+  return `${String(date.getUTCDate()).padStart(2, "0")}${String(date.getUTCMonth() + 1).padStart(2, "0")}${date.getUTCFullYear()}`;
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -49,12 +43,12 @@ function parseInteger(value: unknown, field: string, minimum: number): number {
 export function parseInventoryReceiptInput(input: unknown): InventoryReceiptInput {
   if (!isRecord(input)) throw new InventoryReceiptInputError("Dữ liệu phiếu nhập không hợp lệ.");
   const receiptDateValue = input.receiptDate;
-  const receiptDate = receiptDateValue === undefined ? todayAtMidnight() : parseDateOnly(receiptDateValue);
+  const receiptDate = receiptDateValue === undefined ? clinicTodayDate() : parseDateOnly(receiptDateValue);
   const locationId = typeof input.locationId === "string" ? input.locationId.trim() : "";
   const rawLines = input.lines;
   if (!receiptDate || !locationId || !Array.isArray(rawLines) || rawLines.length === 0) throw new InventoryReceiptInputError("Cần ngày nhập, vị trí và ít nhất một detail thuốc.");
 
-  const today = todayAtMidnight();
+  const today = clinicTodayDate();
   const lines = rawLines.map((rawLine) => {
     if (!isRecord(rawLine)) throw new InventoryReceiptInputError("Detail thuốc không hợp lệ.");
     const medicineId = typeof rawLine.medicineId === "string" ? rawLine.medicineId.trim() : "";

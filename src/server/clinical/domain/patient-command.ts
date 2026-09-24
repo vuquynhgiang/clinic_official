@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { clinicToday, dateToDateOnly } from "@/shared/clinic-date";
 
 export const PatientGenderSchema = z.enum(["Nam", "Nữ", "Khác", "Chưa xác định"]);
 export const PatientInputSchema = z.object({
@@ -12,11 +13,10 @@ export const PatientInputSchema = z.object({
 }).superRefine((value, context) => {
   if (value.birthDate != null && value.birthYear != null) context.addIssue({ code: z.ZodIssueCode.custom, path: ["birthDate"], message: "Chỉ nhập ngày sinh hoặc năm sinh." });
   if (value.birthDate != null) {
-    const clinicToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
-    const birthDate = value.birthDate.toISOString().slice(0, 10);
-    if (birthDate > clinicToday) context.addIssue({ code: z.ZodIssueCode.custom, path: ["birthDate"], message: "Ngày sinh không được ở tương lai." });
+    const birthDate = dateToDateOnly(value.birthDate);
+    if (birthDate > clinicToday()) context.addIssue({ code: z.ZodIssueCode.custom, path: ["birthDate"], message: "Ngày sinh không được ở tương lai." });
   }
-  if (value.birthYear != null && (value.birthYear < 1900 || value.birthYear > Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric" }).format(new Date())))) context.addIssue({ code: z.ZodIssueCode.custom, path: ["birthYear"], message: "Năm sinh không hợp lệ." });
+  if (value.birthYear != null && (value.birthYear < 1900 || value.birthYear > Number(clinicToday().slice(0, 4)))) context.addIssue({ code: z.ZodIssueCode.custom, path: ["birthYear"], message: "Năm sinh không hợp lệ." });
 });
 
 export const PatientFilterSchema = z.object({

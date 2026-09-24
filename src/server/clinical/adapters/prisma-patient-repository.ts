@@ -2,6 +2,7 @@ import type { PrismaClient, PatientGender as PrismaPatientGender } from "@/gener
 import type { PatientRepository, PatientListResult, PatientRecord, PatientDuplicateCandidate } from "../application/patient-service";
 import { PatientDomainError, type PatientFilter, type PatientInput } from "../domain/patient-command";
 import { normalizePhone } from "../domain/patient-command";
+import { clinicTodayDate } from "@/shared/clinic-date";
 
 const genderToPrisma = { Nam: "MALE", Nữ: "FEMALE", Khác: "OTHER", "Chưa xác định": "UNKNOWN" } as const;
 const genderFromPrisma: Record<PrismaPatientGender, PatientRecord["gender"]> = { MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác", UNKNOWN: "Chưa xác định" };
@@ -16,8 +17,7 @@ function toCandidate(patient: Parameters<typeof toRecord>[0]): PatientDuplicateC
 function toData(input: PatientInput) { return { fullName: input.fullName, gender: genderToPrisma[input.gender], birthDate: input.birthDate ?? null, birthYear: input.birthYear ?? null, phoneRaw: input.phoneRaw ?? null, phoneNormalized: normalizePhone(input.phoneRaw), address: input.address ?? null, notes: input.notes ?? null }; }
 function dateCode(date: Date) { return `${String(date.getUTCFullYear()).slice(-2)}${String(date.getUTCMonth() + 1).padStart(2, "0")}${String(date.getUTCDate()).padStart(2, "0")}`; }
 function clinicSequenceDate(now = new Date()) {
-  const clinicDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(now);
-  return new Date(`${clinicDate}T00:00:00.000Z`);
+  return clinicTodayDate(now);
 }
 function phoneSearchVariants(value: string) {
   const compact = value.trim().replace(/[\s().-]/g, "");

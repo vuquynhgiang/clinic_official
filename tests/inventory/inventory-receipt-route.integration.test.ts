@@ -86,6 +86,16 @@ describe("Inventory receipt API", () => {
     expect(receipts.map((receipt) => receipt.receiptCode)).toEqual([`${prefix}001`, `${prefix}002`]);
   });
 
+  it("lưu đúng ngày nhập và hạn dùng client gửi, mã phiếu cùng ngày với ngày lưu", async () => {
+    const body = payload();
+    expect((await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(body) }))).status).toBe(201);
+    const receipt = await prisma.inventoryReceipt.findFirstOrThrow({ include: { lines: true } });
+    const [year, month, day] = body.receiptDate.split("-");
+    expect(receipt.receiptDate.toISOString().slice(0, 10)).toBe(body.receiptDate);
+    expect(receipt.lines[0].expiredDate.toISOString().slice(0, 10)).toBe(body.lines[0].expiredDate);
+    expect(receipt.receiptCode).toBe(`NK${day}${month}${year.slice(-2)}-001`);
+  });
+
   it("trả lỗi detail ngay và không ghi dữ liệu", async () => {
     const body = payload({ lines: [{ ...payload().lines[0], expiredDate: "2020-01-01", quantity: 0 }] });
     const response = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(body) }));

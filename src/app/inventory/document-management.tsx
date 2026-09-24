@@ -1,5 +1,6 @@
 "use client";
 
+import { clinicToday } from "@/shared/clinic-date";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { DetailPicker } from "./detail-picker";
 
@@ -16,7 +17,6 @@ const widths = { code: 160, date: 120, type: 160, reason: 280, lines: 100, statu
 
 function formatDate(value: string) { const date = new Date(value); return Number.isNaN(date.getTime()) ? "—" : date.toLocaleDateString("vi-VN", { timeZone: "Asia/Ho_Chi_Minh" }); }
 function formatNumber(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
-function clinicToday() { return new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()); }
 function statusClass(status: DocumentItem["status"]) { return status === "CONFIRMED" ? "is-active" : status === "CANCELLED" || status === "CLOSED" ? "is-inactive" : ""; }
 function readPreference(key: string, fallback: string[]) { try { const value = JSON.parse(window.localStorage.getItem(key) ?? "null") as unknown; return Array.isArray(value) && value.length === fallback.length && new Set(value).size === fallback.length && value.every((item) => fallback.includes(String(item))) ? value.map(String) : fallback; } catch { return fallback; } }
 function lineKey(line: Pick<DocumentLine, "locationId" | "sourceLocationId" | "medicineId" | "lotId">) { return `${line.locationId ?? line.sourceLocationId}:${line.medicineId}:${line.lotId}`; }

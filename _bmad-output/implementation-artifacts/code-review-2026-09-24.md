@@ -59,6 +59,8 @@ Bảng tóm tắt; chi tiết từng mục nằm ở các phần bên dưới.
 
 ### 2. Ngày phiếu nhập phụ thuộc timezone server — Nghiêm trọng (cần xác minh)
 
+> **Trạng thái:** đã sửa, chưa chạy vitest. Phiếu nhập dùng `src/shared/clinic-date.ts`. Đã thêm unit test `tests/shared/clinic-date.test.ts` và integration test đọc lại ngày từ DB trong `inventory-receipt-route.integration.test.ts`. Quy ước ngày giờ đã ghi vào AGENTS.md. Riêng `@default(now())` trên các cột `@db.Date` chưa đổi, vì code luôn truyền giá trị.
+
 **Hiện trạng:** Các hàm `todayAtMidnight()` và `parseDateOnly()` trong `inventory-receipt-input.ts` dựng ngày theo giờ local bằng `new Date(year, month - 1, day)`. Trong khi đó, các cột `receipt_date` và `expired_date` có kiểu `@db.Date`, và Prisma serialize `DateTime` theo UTC. Máy review đang ở UTC+7 (`Asia/Bangkok`).
 
 **Hệ quả dự kiến:**
@@ -98,6 +100,8 @@ Bảng tóm tắt; chi tiết từng mục nằm ở các phần bên dưới.
 - Thêm idempotency cho việc tạo phiếu nhập.
 
 ### 6. Ngày mặc định của phiếu kho lệch với preview — Trung bình
+
+> **Trạng thái:** đã sửa, chưa chạy vitest. `dateValue()` mặc định dùng `clinicTodayDate()`. Có unit test trong `tests/shared/clinic-date.test.ts`.
 
 **Hiện trạng:** Khi client không gửi ngày, `dateValue()` dùng `new Date()` (giờ hiện tại theo UTC). `codePrefix()` lấy ngày bằng `getUTC*`. Trong khi đó `list()` và `parseCodeDate()` preview mã theo ngày `Asia/Ho_Chi_Minh`.
 

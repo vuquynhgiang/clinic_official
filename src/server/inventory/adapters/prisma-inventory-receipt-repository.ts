@@ -4,7 +4,8 @@ import { InventoryReceiptDomainError } from "../domain/inventory-receipt-command
 import type { CloseReceiptResult, InventoryReceiptRepository, ReceiptFinalizeAction } from "../application/close-inventory-receipt";
 import { postLedgerEntryInTransaction } from "./prisma-inventory-repository";
 import type { UpdateInventoryReceiptRepository } from "../application/update-inventory-receipt";
-import { todayAtMidnight, type InventoryReceiptInput } from "../application/inventory-receipt-input";
+import type { InventoryReceiptInput } from "../application/inventory-receipt-input";
+import { clinicTodayDate } from "@/shared/clinic-date";
 
 export class PrismaInventoryReceiptRepository implements InventoryReceiptRepository, UpdateInventoryReceiptRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -38,7 +39,7 @@ export class PrismaInventoryReceiptRepository implements InventoryReceiptReposit
       for (const line of receipt.lines) {
         const medicine = medicineById.get(line.medicineId);
         if (!medicine?.active) throw new InventoryReceiptDomainError("CONFLICT", "Phiếu chứa thuốc đã ngừng sử dụng.");
-        if (line.quantity <= 0 || line.purchasePriceVnd < 0 || line.salePriceVnd < 0 || line.expiredDate < receipt.receiptDate || line.expiredDate < todayAtMidnight()) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Detail có số lượng, giá hoặc hạn dùng không hợp lệ hoặc đã hết hạn.");
+        if (line.quantity <= 0 || line.purchasePriceVnd < 0 || line.salePriceVnd < 0 || line.expiredDate < receipt.receiptDate || line.expiredDate < clinicTodayDate()) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Detail có số lượng, giá hoặc hạn dùng không hợp lệ hoặc đã hết hạn.");
         const lineKey = `${line.medicineId}:${line.lotNumber}:${line.expiredDate.getTime()}`;
         if (uniqueLineKeys.has(lineKey)) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Không được lặp thuốc và số lô trong cùng phiếu.");
         uniqueLineKeys.add(lineKey);

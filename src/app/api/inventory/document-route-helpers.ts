@@ -23,10 +23,8 @@ function parsePage(value: string | null, fallback: number, maximum: number) {
   return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= maximum ? parsed : null;
 }
 function parseCodeDate(value: string | null) {
-  if (!value) { const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date()); return new Date(`${today}T00:00:00.000Z`); }
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return date.toISOString().slice(0, 10) === value ? date : null;
+  if (!value) return clinicTodayDate();
+  return isDateOnly(value) ? dateOnlyToDate(value) : null;
 }
 
 export async function listDocuments(kind: DocumentKind, request: Request) {
@@ -103,3 +101,4 @@ export async function confirmDocument(kind: DocumentKind, id: string, request: R
   } catch (error) { return errorResponse(error, "Không thể xác nhận phiếu kho."); }
 }
 import { randomUUID } from "node:crypto";
+import { clinicTodayDate, dateOnlyToDate, isDateOnly } from "@/shared/clinic-date";
