@@ -83,3 +83,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-standardize-dashboard-and-clinic-section-ant-design.md`
   summary: Bổ sung regression UI cho flow đăng nhập, Dashboard, clinic route, đăng xuất và đăng nhập lại.
   evidence: Suite hiện tại không có coverage UI tương ứng; npm test còn bị chặn do Vitest không tìm thấy package vite.
+- source_spec: `_bmad-output/implementation-artifacts/spec-dashboard-visual-polish.md`
+  summary: Bổ sung UI regression cho Dashboard có session, redirect không session và nhãn ngày nghiệp vụ.
+  evidence: Thay đổi thêm wiring server-to-client cho clinicDateLabel nhưng suite hiện chưa có Dashboard render harness.
+- source_spec: `_bmad-output/implementation-artifacts/spec-dashboard-visual-polish.md`
+  summary: Chụp và xác nhận Dashboard sau chỉnh sửa ở desktop, mobile, light và dark mode.
+  evidence: Production build đạt nhưng Browser Antigravity không bridge sang phiên Codex nên chưa có visual verification sau thay đổi.

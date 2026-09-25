@@ -20,16 +20,16 @@ const dashboardItems = [
   { href: "/reports", icon: <DollarOutlined />, label: "Doanh thu hôm nay", description: "Chỉ tính lượt khám đã chốt.", linkLabel: "Mở báo cáo", primary: false },
 ] as const;
 
-export function DashboardContent({ displayName }: { displayName: string }) {
+export function DashboardContent({ displayName, clinicDateLabel }: { displayName: string; clinicDateLabel: string }) {
   return (
     <>
-      <Flex className="section-heading" justify="space-between" align="flex-start" gap={24} wrap>
+      <Flex className="section-heading dashboard-heading" justify="space-between" align="flex-start" gap={24} wrap>
         <div>
           <Text className="eyebrow">TỔNG QUAN HÔM NAY</Text>
           <Title level={1}>Dashboard</Title>
           <Paragraph className="muted">Xin chào, {displayName}. Đây là nơi bắt đầu ngày làm việc.</Paragraph>
         </div>
-        <Tag className="date-chip">19 tháng 09, 2026</Tag>
+        <Tag className="date-chip">{clinicDateLabel}</Tag>
       </Flex>
 
       <section aria-label="Tổng quan phòng khám">
@@ -50,22 +50,22 @@ export function DashboardContent({ displayName }: { displayName: string }) {
         </Row>
       </section>
 
-      <Row gutter={[16, 16]} style={{ marginTop: 20 }}>
-        <Col xs={24} lg={15}>
-          <Card className="panel" styles={{ body: { padding: 0 } }}>
-            <Flex className="panel-heading" justify="space-between" align="flex-start" gap={12}>
-              <div><Text className="eyebrow">CẦN XỬ LÝ</Text><Title level={2}>Công việc trong ngày</Title></div>
+      <Row className="dashboard-panels" gutter={[16, 16]}>
+        <Col className="dashboard-panel-column" xs={24} lg={15}>
+          <Card className="panel dashboard-panel" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 0 } }}>
+            <Flex className="panel-heading dashboard-panel-heading" justify="space-between" align="center" gap={12}>
+              <div><Text className="eyebrow">CẦN XỬ LÝ</Text><Title className="dashboard-panel-title" level={2}>Công việc trong ngày</Title></div>
               <Tag className="neutral-badge">0 mục</Tag>
             </Flex>
-            <Empty image={<CheckCircleOutlined />} description={<Space direction="vertical" size={4}><Text strong>Chưa có công việc</Text><Text type="secondary">Các việc cần xử lý sẽ xuất hiện ở đây.</Text></Space>} />
+            <Empty className="dashboard-empty" image={<CheckCircleOutlined />} description={<Space orientation="vertical" size={4}><Text strong>Chưa có công việc</Text><Text type="secondary">Các việc cần xử lý sẽ xuất hiện ở đây.</Text></Space>} />
           </Card>
         </Col>
-        <Col xs={24} lg={9}>
-          <Card className="panel clinic-note" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 0 } }}>
+        <Col className="dashboard-panel-column" xs={24} lg={9}>
+          <Card className="panel clinic-note dashboard-panel" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 0 } }}>
             <Text className="eyebrow">TH CLINIC</Text>
-            <Title level={2}>Nền tảng vận hành phòng khám</Title>
+            <Title className="dashboard-panel-title" level={2}>Nền tảng vận hành phòng khám</Title>
             <Paragraph>App shell đã sẵn sàng để kết nối các module nghiệp vụ theo từng epic.</Paragraph>
-            <Link href="/patients">Bắt đầu với hồ sơ bệnh nhân <RightOutlined aria-hidden="true" /></Link>
+            <Link className="dashboard-cta" href="/patients">Bắt đầu với hồ sơ bệnh nhân <RightOutlined aria-hidden="true" /></Link>
           </Card>
         </Col>
       </Row>
