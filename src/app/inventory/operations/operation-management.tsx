@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import { formatDateOnlyVi } from "@/shared/clinic-date";
 
 export type OperationStockOption = {
   id: string;
@@ -24,7 +25,6 @@ const operationTypeLabels: Record<Operation["operationType"], string> = actionLa
 
 function formatNumber(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 function formatDate(value: string) { return new Date(value).toLocaleString("vi-VN"); }
-function formatExpiry(value: string | null) { return value ? new Date(value).toLocaleDateString("vi-VN") : "—"; }
 function stockLabel(stock: OperationStockOption) { return stock.medicine.name + " · lô " + stock.lot.lotNumber + " · Tầng " + stock.location.level + " (" + stock.location.code + ") · còn " + formatNumber(stock.qtyOnHand); }
 function operationRef(stock: OperationStockOption) { return { locationId: stock.locationId, medicineId: stock.medicineId, lotId: stock.lotId }; }
 
@@ -119,7 +119,7 @@ export function OperationManagement({ stockOptions, locations, initialOperations
       <div className="form-group-grid operation-grid">
         <label className="field-wide">Sửa sai operation đã post (tùy chọn)<select value={correctionTargetId} onChange={(event) => { setCorrectionTargetId(event.target.value); invalidateReview(); }}><option value="">Tạo operation mới</option>{correctionCandidates.map((item) => <option key={item.id} value={item.id}>{actionLabels[item.operationType]} · {formatDate(item.createdAt)} · {item.reason}</option>)}</select></label>
         <label className="field-wide">Thuốc · lô · vị trí nguồn<select value={sourceId} onChange={(event) => { setSourceId(event.target.value); invalidateReview(); }}><option value="">Chọn dòng tồn</option>{stockOptions.map((item) => <option key={item.id} value={item.id}>{stockLabel(item)}</option>)}</select></label>
-        {source ? <p className="field-hint field-wide">Hạn dùng: {formatExpiry(source.lot.expiredDate)} · Tồn hiện tại: {formatNumber(source.qtyOnHand)} {source.medicine.unitBase}</p> : null}
+        {source ? <p className="field-hint field-wide">Hạn dùng: {formatDateOnlyVi(source.lot.expiredDate)} · Tồn hiện tại: {formatNumber(source.qtyOnHand)} {source.medicine.unitBase}</p> : null}
         {action === "TRANSFER" ? <label>Vị trí đích<select value={destinationId} onChange={(event) => { setDestinationId(event.target.value); invalidateReview(); }}><option value="">Chọn vị trí đích</option>{locations.map((item) => <option key={item.id} value={item.id}>Tầng {item.level} · {item.code}</option>)}</select></label> : null}
         <label>Số lượng (đơn vị cơ sở)<input type="number" min="1" step="1" value={quantity} onChange={(event) => { setQuantity(event.target.value); invalidateReview(); }} /></label>
         <label className="field-wide">Lý do bắt buộc<textarea value={reason} onChange={(event) => { setReason(event.target.value); invalidateReview(); }} rows={3} maxLength={2000} placeholder="Ví dụ: Chuyển thuốc lên tầng 2 / thuốc hết hạn / trả theo biên bản nhà cung cấp" /></label>

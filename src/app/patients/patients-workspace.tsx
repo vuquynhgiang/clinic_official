@@ -1,6 +1,6 @@
 "use client";
 
-import { clinicToday as clinicTodayIso } from "@/shared/clinic-date";
+import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
 import { useRouter } from "next/navigation";
 import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type DragEvent, type FormEvent, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent } from "react";
 import { defaultPatientColumns, parsePatientColumnOrder, reorderPatientColumns, type PatientColumnKey } from "./patient-table-columns";
@@ -25,7 +25,7 @@ function readColumns() { if (typeof window === "undefined") return defaultPatien
 function subscribeColumns(callback: () => void) { window.addEventListener("thclinic-patient-columns-change", callback); return () => window.removeEventListener("thclinic-patient-columns-change", callback); }
 function readWidths() { if (typeof window === "undefined") return defaultColumnWidths; const raw = window.localStorage.getItem(columnWidthStorageKey); if (raw === widthsSnapshotRaw) return widthsSnapshot; widthsSnapshotRaw = raw; try { const parsed = JSON.parse(raw ?? "null") as Partial<Record<PatientColumnKey, number>> | null; widthsSnapshot = Object.fromEntries(Object.keys(defaultColumnWidths).map((key) => [key, clampWidth(parsed?.[key as PatientColumnKey], defaultColumnWidths[key as PatientColumnKey])])) as Record<PatientColumnKey, number>; } catch { widthsSnapshot = defaultColumnWidths; } return widthsSnapshot; }
 function subscribeWidths(callback: () => void) { window.addEventListener("thclinic-patient-widths-change", callback); return () => window.removeEventListener("thclinic-patient-widths-change", callback); }
-function formatBirth(patient: Patient | Candidate) { return patient.birthDate ? new Date(patient.birthDate).toLocaleDateString("vi-VN") : "Chưa cập nhật"; }
+function formatBirth(patient: Patient | Candidate) { return patient.birthDate ? formatDateOnlyVi(patient.birthDate) : "Chưa cập nhật"; }
 function formatCandidate(candidate: Candidate) { return `${candidate.fullName} · ${candidate.patientCode}${candidate.phoneRaw ? ` · ${candidate.phoneRaw}` : ""}`; }
 function formFromPatient(patient: Patient): FormState { return { fullName: patient.fullName, gender: patient.gender, birthDate: patient.birthDate ? new Date(patient.birthDate).toISOString().slice(0, 10) : "", birthYear: patient.birthYear ? String(patient.birthYear) : "", phoneRaw: patient.phoneRaw ?? "", address: patient.address ?? "", notes: patient.notes ?? "" }; }
 

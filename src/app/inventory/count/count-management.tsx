@@ -1,6 +1,7 @@
 "use client";
 
 import { Fragment, useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { formatDateOnlyVi } from "@/shared/clinic-date";
 
 type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
 type CountRow = { scope: "location"; id: string; medicineId: string; lotId: string; locationId: string; qtyOnHand: number; updatedAt: string; medicine: { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean }; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: LocationOption; status: { medicineActive: boolean; locationActive: boolean } };
@@ -13,7 +14,6 @@ const countDefaultWidths: Record<string, number> = { select: 76, medicine: 240, 
 
 function keyOf(row: Pick<CountRow, "locationId" | "medicineId" | "lotId">) { return `${row.locationId}:${row.medicineId}:${row.lotId}`; }
 function formatNumber(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
-function formatDate(value: string | null) { return value ? new Date(value).toLocaleDateString("vi-VN") : "—"; }
 function signed(value: number) { return `${value > 0 ? "+" : ""}${formatNumber(value)}`; }
 function readPreference<T>(key: string, fallback: T): T { if (typeof window === "undefined") return fallback; try { const value = window.localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; } catch { return fallback; } }
 function writePreference(key: string, value: unknown) { try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* Không làm mất thao tác khi trình duyệt chặn storage. */ } }
@@ -113,7 +113,7 @@ export function CountManagement({ initialItems, initialTotal, initialTotalPages,
     if (column === "select") return <td><input type="checkbox" checked={Boolean(selectedItem) || isPreview} disabled={isPreview} onChange={(event) => updateSelection(row, event.target.checked)} aria-label={`Chọn ${row.medicine.name}, lô ${row.lot.lotNumber}`} /></td>;
     if (column === "medicine") return <td><strong>{row.medicine.name}</strong><small>{row.medicine.unitBase}</small></td>;
     if (column === "lot") return <td>{row.lot.lotNumber}</td>;
-    if (column === "expiry") return <td>{formatDate(row.lot.expiredDate)}</td>;
+    if (column === "expiry") return <td>{formatDateOnlyVi(row.lot.expiredDate)}</td>;
     if (column === "location") return <td><strong>Tầng {row.location.level}</strong><small>{row.location.code}</small></td>;
     if (column === "system") return <td>{formatNumber(previewItem?.systemQty ?? row.qtyOnHand)}</td>;
     if (column === "actual") return <td>{isPreview ? formatNumber(Number(actual)) : <input className="count-actual-input" type="number" min="0" step="1" value={selectedItem?.actualQty ?? ""} disabled={!selectedItem} onChange={(event) => updateActual(row, event.target.value)} aria-label={`Số thực tế của ${row.medicine.name}, lô ${row.lot.lotNumber}`} />}</td>;

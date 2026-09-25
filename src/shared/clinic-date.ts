@@ -33,9 +33,9 @@ export function dateToDateOnly(value: Date): string {
 }
 
 /** Hiển thị ngày lịch (chuỗi "YYYY-MM-DD" hoặc ISO 00:00 UTC) theo vi-VN, không bị lệch theo timezone trình duyệt. */
-export function formatDateOnlyVi(value: string): string {
-  const dateOnly = value.slice(0, 10);
-  return isDateOnly(dateOnly) ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC" }).format(dateOnlyToDate(dateOnly)) : "—";
+export function formatDateOnlyVi(value: string | null | undefined): string {
+  const dateOnly = value?.slice(0, 10);
+  return dateOnly && isDateOnly(dateOnly) ? new Intl.DateTimeFormat("vi-VN", { timeZone: "UTC" }).format(dateOnlyToDate(dateOnly)) : "—";
 }
 
 /** Ngày lịch hiện tại theo timezone phòng khám, dạng Date 00:00 UTC cho @db.Date. */

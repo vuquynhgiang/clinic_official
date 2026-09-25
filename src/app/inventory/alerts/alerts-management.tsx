@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { CLINIC_TIME_ZONE, formatDateOnlyVi } from "@/shared/clinic-date";
 
 type ExpiryAlert = { kind: "EXPIRY"; id: string; medicineId: string; medicineName: string; unitBase: "Hộp" | "Cái" | "Vỉ"; lotId: string; lotNumber: string; expiryDate: string; daysUntilExpiry: number; severity: "EXPIRED" | "TODAY" | "WITHIN_30" | "WITHIN_60" | "WITHIN_90"; severityLabel: string; qtyOnHand: number; locations: Array<{ id: string; code: string; qtyOnHand: number }>; acknowledged: boolean };
 type LowStockAlert = { kind: "LOW_STOCK"; id: string; medicineId: string; medicineName: string; unitBase: "Hộp" | "Cái" | "Vỉ"; qtyOnHand: number; reorderThreshold: number; medicineActive: boolean };
@@ -10,8 +11,6 @@ type AlertResult = { clinicDate: string; generatedAt: string; expiryAlerts: Expi
 const severityClass: Record<ExpiryAlert["severity"], string> = { EXPIRED: "is-danger", TODAY: "is-danger", WITHIN_30: "is-warning", WITHIN_60: "is-warning", WITHIN_90: "is-info" };
 
 function expiryText(days: number) { if (days < 0) return `Đã quá ${Math.abs(days)} ngày`; if (days === 0) return "Hết hạn hôm nay"; return `Còn ${days} ngày`; }
-const CLINIC_TIME_ZONE = "Asia/Ho_Chi_Minh";
-function formatDate(value: string) { return new Intl.DateTimeFormat("vi-VN", { timeZone: CLINIC_TIME_ZONE, dateStyle: "short" }).format(new Date(`${value}T00:00:00.000Z`)); }
 function formatTimestamp(value: string) { return new Intl.DateTimeFormat("vi-VN", { timeZone: CLINIC_TIME_ZONE, dateStyle: "short", timeStyle: "short" }).format(new Date(value)); }
 
 export function AlertsManagement({ initial, initialError = "" }: { initial: AlertResult | null; initialError?: string }) {
@@ -46,7 +45,7 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
   if (!result) return <div className="inventory-workspace alerts-page"><div className="workspace-toolbar"><div><p className="eyebrow">CẢNH BÁO TỒN KHO</p><h1>Hạn dùng và tồn thấp</h1><p className="field-hint">Không thể tải dữ liệu cảnh báo.</p></div><Link className="secondary-button" href="/reports">Báo cáo tồn</Link></div><p className="inline-error" role="alert">{error || "Không thể tải cảnh báo."}</p><button type="button" className="primary-button" onClick={() => void retryInitialQuery()} disabled={retrying}>{retrying ? "Đang thử lại…" : "Thử lại"}</button></div>;
 
   return <div className="inventory-workspace alerts-page">
-    <div className="workspace-toolbar"><div><p className="eyebrow">CẢNH BÁO TỒN KHO</p><h1>Hạn dùng và tồn thấp</h1><p className="field-hint">Ngày phòng khám: {formatDate(result.clinicDate)} · Cập nhật {formatTimestamp(result.generatedAt)}</p></div><Link className="secondary-button" href="/reports">Báo cáo tồn</Link></div>
+    <div className="workspace-toolbar"><div><p className="eyebrow">CẢNH BÁO TỒN KHO</p><h1>Hạn dùng và tồn thấp</h1><p className="field-hint">Ngày phòng khám: {formatDateOnlyVi(result.clinicDate)} · Cập nhật {formatTimestamp(result.generatedAt)}</p></div><Link className="secondary-button" href="/reports">Báo cáo tồn</Link></div>
     {error ? <p className="inline-error" role="alert">{error}</p> : null}
     <div className="alert-summary-grid"><div className="alert-summary-card"><span>Lô cần xử lý</span><strong>{result.expiryAlerts.length}</strong><small>Chỉ tính lô còn tồn và có hạn trong 90 ngày</small></div><div className="alert-summary-card"><span>Thuốc tồn thấp</span><strong>{result.lowStockAlerts.length}</strong><small>Tổng theo mọi lô và vị trí</small></div></div>
     <section className="medicine-table-panel">
@@ -58,7 +57,7 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
 
 function ExpiryTable({ items, acknowledging, onAcknowledge }: { items: ExpiryAlert[]; acknowledging: string; onAcknowledge: (alert: ExpiryAlert) => void }) {
   if (items.length === 0) return <div className="table-empty"><strong>Không có lô cần cảnh báo</strong><span>Khi có tồn và hạn dùng trong 90 ngày, dữ liệu sẽ xuất hiện ở đây.</span></div>;
-  return <div className="table-wrap"><table><caption className="sr-only">Cảnh báo hạn dùng</caption><thead><tr><th>Thuốc</th><th>Số lô</th><th>Hạn dùng</th><th>Trạng thái</th><th>Số lượng</th><th>Vị trí / thao tác</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td><strong>{item.medicineName}</strong><small>{item.unitBase}</small></td><td>{item.lotNumber}</td><td>{formatDate(item.expiryDate)}</td><td><span className={`status-badge ${severityClass[item.severity]}`}>{item.severityLabel}</span><small>{expiryText(item.daysUntilExpiry)}</small></td><td>{item.qtyOnHand}</td><td><div className="table-actions">{item.locations.map((location) => <Link key={location.id} className="icon-action" href={`/inventory/stock?medicineId=${item.medicineId}&lotId=${item.lotId}&locationId=${location.id}&openCard=1`} aria-label={`Mở tồn ${item.medicineName}, lô ${item.lotNumber}, vị trí ${location.code}`} title={`Mở ${location.code}`}>↗ {location.code}</Link>)}{item.acknowledged ? <span className="status-badge is-active">Đã xem</span> : <button type="button" className="secondary-button compact-button" onClick={() => onAcknowledge(item)} disabled={acknowledging === item.id}>{acknowledging === item.id ? "Đang lưu…" : "Đã xem"}</button>}</div></td></tr>)}</tbody></table></div>;
+  return <div className="table-wrap"><table><caption className="sr-only">Cảnh báo hạn dùng</caption><thead><tr><th>Thuốc</th><th>Số lô</th><th>Hạn dùng</th><th>Trạng thái</th><th>Số lượng</th><th>Vị trí / thao tác</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td><strong>{item.medicineName}</strong><small>{item.unitBase}</small></td><td>{item.lotNumber}</td><td>{formatDateOnlyVi(item.expiryDate)}</td><td><span className={`status-badge ${severityClass[item.severity]}`}>{item.severityLabel}</span><small>{expiryText(item.daysUntilExpiry)}</small></td><td>{item.qtyOnHand}</td><td><div className="table-actions">{item.locations.map((location) => <Link key={location.id} className="icon-action" href={`/inventory/stock?medicineId=${item.medicineId}&lotId=${item.lotId}&locationId=${location.id}&openCard=1`} aria-label={`Mở tồn ${item.medicineName}, lô ${item.lotNumber}, vị trí ${location.code}`} title={`Mở ${location.code}`}>↗ {location.code}</Link>)}{item.acknowledged ? <span className="status-badge is-active">Đã xem</span> : <button type="button" className="secondary-button compact-button" onClick={() => onAcknowledge(item)} disabled={acknowledging === item.id}>{acknowledging === item.id ? "Đang lưu…" : "Đã xem"}</button>}</div></td></tr>)}</tbody></table></div>;
 }
 
 function LowStockTable({ items }: { items: LowStockAlert[] }) {
