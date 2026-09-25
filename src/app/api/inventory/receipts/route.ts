@@ -1,6 +1,11 @@
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
-import { InventoryReceiptInputError, parseDateOnly, parseInventoryReceiptInput } from "@/server/inventory/application/inventory-receipt-input";
+import { createHash, randomUUID } from "node:crypto";
+import { InventoryReceiptInputError, parseDateOnly, parseInventoryReceiptInput, type InventoryReceiptInput } from "@/server/inventory/application/inventory-receipt-input";
+import { withTransactionRetry } from "@/server/inventory/application/post-ledger-entry";
+import { previewDocumentCode } from "@/server/inventory/adapters/document-code-sequence";
+import { PrismaInventoryReceiptRepository } from "@/server/inventory/adapters/prisma-inventory-receipt-repository";
+import { InventoryReceiptDomainError } from "@/server/inventory/domain/inventory-receipt-command";
 import { clinicTodayDate } from "@/shared/clinic-date";
 
 export const runtime = "nodejs";
@@ -9,17 +14,8 @@ function errorResponse(code: string, message: string, status: number) {
   return Response.json({ error: { code, message } }, { status });
 }
 
-function receiptPrefix(date: Date) {
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const year = String(date.getUTCFullYear()).slice(-2);
-  return `NK${day}${month}${year}-`;
-}
-
-async function nextReceiptCode(date: Date) {
-  const prefix = receiptPrefix(date);
-  const count = await getPrismaClient().inventoryReceipt.count({ where: { receiptCode: { startsWith: prefix } } });
-  return `${prefix}${String(count + 1).padStart(3, "0")}`;
+function receiptRequestHash(actorId: string, input: InventoryReceiptInput) {
+  return createHash("sha256").update(JSON.stringify([actorId, input])).digest("hex");
 }
 
 export async function GET(request: Request) {
@@ -28,7 +24,7 @@ export async function GET(request: Request) {
   const db = getPrismaClient();
   const [items, nextCode] = await Promise.all([
     db.inventoryReceipt.findMany({ include: { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } } }, orderBy: { createdAt: "desc" } }),
-    nextReceiptCode(date),
+    previewDocumentCode(db, "RECEIPT", date),
   ]);
   return Response.json({ items, nextReceiptCode: nextCode });
 }
@@ -47,16 +43,16 @@ export async function POST(request: Request) {
   ]);
   if (!location) return errorResponse("INVALID_LOCATION", "Vị trí không tồn tại hoặc đã ngưng sử dụng.", 400);
   if (new Set(medicines.map((medicine) => medicine.id)).size !== new Set(input.lines.map((line) => line.medicineId)).size) return errorResponse("INVALID_MEDICINE", "Detail chỉ được chọn thuốc đang sử dụng.", 400);
-  const receiptCode = await nextReceiptCode(input.receiptDate);
+  const createIdempotencyKey = request.headers.get("Idempotency-Key")?.trim() || randomUUID();
+  if (createIdempotencyKey.length > 100) return errorResponse("VALIDATION_ERROR", "Idempotency key tạo phiếu quá dài.", 400);
+  const createRequestHash = receiptRequestHash(doctor.id, input);
   try {
-    const item = await db.$transaction(async (tx) => {
-      const created = await tx.inventoryReceipt.create({ data: { receiptCode, receiptDate: input.receiptDate, locationId: input.locationId, notes: input.notes, lines: { create: input.lines } }, include: { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } } } });
-      await tx.auditEvent.create({ data: { actorId: doctor.id, action: "INVENTORY_RECEIPT_CREATED", objectType: "InventoryReceipt", objectId: created.id, metadata: { receiptCode: created.receiptCode, lineCount: input.lines.length } } });
-      return created;
-    });
-    return Response.json({ item }, { status: 201 });
+    const repository = new PrismaInventoryReceiptRepository(db);
+    const result = await withTransactionRetry(() => repository.createDraftReceipt(doctor.id, input, createIdempotencyKey, createRequestHash));
+    return Response.json({ item: result.item }, { status: result.replayed ? 200 : 201 });
   } catch (error) {
-    const duplicate = typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
-    return errorResponse(duplicate ? "DUPLICATE_RECEIPT" : "INTERNAL_ERROR", duplicate ? "Mã phiếu đã tồn tại, vui lòng dùng mã khác." : "Không thể tạo phiếu nhập kho.", duplicate ? 409 : 500);
+    if (error instanceof InventoryReceiptDomainError) return errorResponse("IDEMPOTENCY_CONFLICT", error.message, 409);
+    console.error("inventory_receipt_create_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
+    return errorResponse("INTERNAL_ERROR", "Không thể tạo phiếu nhập kho.", 500);
   }
 }

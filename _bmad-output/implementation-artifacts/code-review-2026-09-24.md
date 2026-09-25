@@ -76,6 +76,8 @@ Bảng tóm tắt; chi tiết từng mục nằm ở các phần bên dưới.
 
 ### 3. Phiếu kiểm kê/chuyển kho/xuất kho không retry — Nghiêm trọng
 
+> **Trạng thái:** đã sửa, chưa chạy vitest. Thêm `withTransactionRetry` trong `post-ledger-entry.ts`. Bốn thao tác ghi của `PrismaInventoryDocumentRepository` và thao tác sửa phiếu nhập đều retry.
+
 **Hiện trạng:** Ledger đơn lẻ, adjustment, operation và phiếu nhập đều có vòng retry 3 lần cho lỗi serialization. Riêng `PrismaInventoryDocumentRepository` (các hàm `create`, `update`, `cancel`, `confirm`) chạy Serializable nhưng không retry.
 
 **Rủi ro:** Khi hai người thao tác cùng lúc, lỗi `P2034` (serialization failure) hoặc `P2002` (trùng mã phiếu do `nextCode()` dùng `count + 1`) rơi xuống `errorResponse` và trả về `500 INTERNAL_ERROR`. Nếu lỗi xảy ra lúc xác nhận phiếu, người dùng sẽ không biết tồn kho đã được ghi hay chưa. Dữ liệu vẫn an toàn nhờ transaction rollback và idempotency.
@@ -84,11 +86,19 @@ Bảng tóm tắt; chi tiết từng mục nằm ở các phần bên dưới.
 
 ### 4. Retry phiếu nhập chưa đủ điều kiện — Nghiêm trọng
 
+> **Trạng thái:** đã sửa, chưa chạy vitest. `retryableInventoryReceiptTransaction` giờ gọi `isRetryableTransactionError`. Có unit test `tests/inventory/transaction-retry.test.ts`.
+
 **Hiện trạng:** `retryableInventoryReceiptTransaction()` chỉ nhận `P2002` và `P2034`. Hàm `isRetryableTransactionError()` trong `post-ledger-entry.ts` còn xử lý thêm `P2010` với `driverAdapterError.cause` là `TransactionWriteConflict` hoặc `40001`. Đây là dạng lỗi thực tế khi dùng `@prisma/adapter-pg`.
 
 **Đề xuất:** Thay hàm riêng bằng `isRetryableTransactionError`.
 
 ### 5. Cấp mã phiếu nhập ngoài transaction, tạo phiếu không idempotent — Trung bình
+
+> **Trạng thái:** đã sửa, chưa chạy vitest.
+> - Migration `20260924000027_document_code_sequences` thêm bảng `inventory_document_code_sequences`, seed từ các mã hiện có, và thêm cột idempotency cho `inventory_receipts`.
+> - Cả 4 loại phiếu cấp mã trong transaction tạo phiếu. Transaction tạo phiếu chạy Read Committed, để các request tạo đồng thời xếp hàng chờ lock dòng sequence thay vì lỗi serialization.
+> - Tạo phiếu nhập nhận `Idempotency-Key`, và UI gửi key này.
+> - Còn lại: khi sửa phiếu nháp sang ngày khác, mã cũ vẫn giữ prefix của ngày ban đầu. Cách xử lý này có từ trước.
 
 **Hiện trạng:**
 - `POST /api/inventory/receipts` gọi `nextReceiptCode()` trước `$transaction`. Hai request đồng thời nhận cùng mã, và request thứ hai bị trả lỗi 409 "Mã phiếu đã tồn tại, vui lòng dùng mã khác". Người dùng không thể tự chọn mã, vì mã do backend cấp.

@@ -6,6 +6,9 @@ import { postLedgerEntryInTransaction } from "./prisma-inventory-repository";
 import type { UpdateInventoryReceiptRepository } from "../application/update-inventory-receipt";
 import type { InventoryReceiptInput } from "../application/inventory-receipt-input";
 import { clinicTodayDate } from "@/shared/clinic-date";
+import { allocateDocumentCode } from "./document-code-sequence";
+
+const receiptInclude = { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } } } as const;
 
 export class PrismaInventoryReceiptRepository implements InventoryReceiptRepository, UpdateInventoryReceiptRepository {
   constructor(private readonly prisma: PrismaClient) {}
@@ -53,6 +56,21 @@ export class PrismaInventoryReceiptRepository implements InventoryReceiptReposit
       await tx.auditEvent.create({ data: { actorId, action: "INVENTORY_RECEIPT_CONFIRMED", objectType: "InventoryReceipt", objectId: receipt.id, metadata: { receiptCode: receipt.receiptCode, lineCount: receipt.lines.length, ledgerIds, inventoryRecorded: true } } });
       return { receiptId: receipt.id, status: "CONFIRMED", ledgerIds, replayed: false };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async createDraftReceipt(actorId: string, input: InventoryReceiptInput, createIdempotencyKey: string, createRequestHash: string) {
+    // Read Committed: cấp mã bằng INSERT ... ON CONFLICT DO UPDATE chờ lock thay vì lỗi serialization; phiếu nháp chưa ghi tồn kho.
+    return this.prisma.$transaction(async (tx) => {
+      const existing = await tx.inventoryReceipt.findUnique({ where: { createIdempotencyKey }, include: receiptInclude });
+      if (existing) {
+        if (existing.createRequestHash !== createRequestHash) throw new InventoryReceiptDomainError("CONFLICT", "Idempotency key đã được dùng cho một phiếu nhập khác.");
+        return { item: existing, replayed: true };
+      }
+      const receiptCode = await allocateDocumentCode(tx, "RECEIPT", input.receiptDate);
+      const item = await tx.inventoryReceipt.create({ data: { receiptCode, receiptDate: input.receiptDate, locationId: input.locationId, notes: input.notes, createIdempotencyKey, createRequestHash, lines: { create: input.lines } }, include: receiptInclude });
+      await tx.auditEvent.create({ data: { actorId, action: "INVENTORY_RECEIPT_CREATED", objectType: "InventoryReceipt", objectId: item.id, metadata: { receiptCode: item.receiptCode, lineCount: input.lines.length } } });
+      return { item, replayed: false };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
   }
 
   async updateDraftReceipt(receiptId: string, actorId: string, input: InventoryReceiptInput) {

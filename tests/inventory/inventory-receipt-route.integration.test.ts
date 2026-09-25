@@ -96,6 +96,27 @@ describe("Inventory receipt API", () => {
     expect(receipt.receiptCode).toBe(`NK${day}${month}${year.slice(-2)}-001`);
   });
 
+  it("retry tạo phiếu nhập cùng Idempotency-Key replay đúng phiếu, khác payload thì conflict", async () => {
+    const create = (body: unknown) => POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", headers: { "Idempotency-Key": "receipt-create-retry-1" }, body: JSON.stringify(body) }));
+    const first = await create(payload());
+    const second = await create(payload());
+    expect(first.status).toBe(201);
+    expect(second.status).toBe(200);
+    expect((await second.json() as { item: { id: string } }).item.id).toBe((await first.json() as { item: { id: string } }).item.id);
+    expect(await prisma.inventoryReceipt.count()).toBe(1);
+    const conflict = await create(payload({ notes: "Payload khác" }));
+    expect(conflict.status).toBe(409);
+    expect(await prisma.inventoryReceipt.count()).toBe(1);
+  });
+
+  it("tạo phiếu nhập đồng thời cấp mã tăng dần không trùng", async () => {
+    const responses = await Promise.all(Array.from({ length: 5 }, () => POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload()) }))));
+    expect(responses.map((response) => response.status)).toEqual([201, 201, 201, 201, 201]);
+    const codes = (await prisma.inventoryReceipt.findMany({ select: { receiptCode: true } })).map((receipt) => receipt.receiptCode).sort();
+    expect(new Set(codes).size).toBe(5);
+    expect(codes.map((code) => code.slice(-3))).toEqual(["001", "002", "003", "004", "005"]);
+  });
+
   it("trả lỗi detail ngay và không ghi dữ liệu", async () => {
     const body = payload({ lines: [{ ...payload().lines[0], expiredDate: "2020-01-01", quantity: 0 }] });
     const response = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(body) }));

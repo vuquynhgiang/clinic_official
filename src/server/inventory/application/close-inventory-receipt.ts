@@ -1,10 +1,11 @@
 import { InventoryReceiptDomainError } from "../domain/inventory-receipt-command";
+import { isRetryableTransactionError } from "./post-ledger-entry";
 
 export type ReceiptFinalizeAction = "CONFIRM" | "CLOSE";
 export type CloseReceiptResult = { receiptId: string; status: "CONFIRMED" | "CLOSED"; ledgerIds: string[]; replayed: boolean };
 export interface InventoryReceiptRepository { closeReceipt(receiptId: string, actorId: string, action: ReceiptFinalizeAction): Promise<CloseReceiptResult>; }
 
-export function retryableInventoryReceiptTransaction(error: unknown) { return typeof error === "object" && error !== null && "code" in error && (error.code === "P2002" || error.code === "P2034"); }
+export function retryableInventoryReceiptTransaction(error: unknown) { return isRetryableTransactionError(error); }
 
 export async function finalizeInventoryReceipt(receiptId: string, actorId: string, action: ReceiptFinalizeAction, repository: InventoryReceiptRepository) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(receiptId)) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Mã phiếu nhập kho không hợp lệ.");

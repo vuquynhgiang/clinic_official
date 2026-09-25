@@ -318,11 +318,20 @@ model InventoryReceipt {
   locationId  String                 @map("location_id") @db.Uuid
   notes       String?                @db.Text
   status      InventoryReceiptStatus @default(DRAFT)
+  createIdempotencyKey String?       @unique @map("create_idempotency_key") @db.VarChar(100)
+  createRequestHash    String?       @map("create_request_hash") @db.Char(64)
   createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
   location    Location               @relation(fields: [locationId], references: [id], onDelete: Restrict)
   lines       InventoryReceiptLine[]
   @@map("inventory_receipts")
+}
+
+model InventoryDocumentCodeSequence {
+  prefix     String @id @db.VarChar(20)
+  lastNumber Int    @map("last_number")
+
+  @@map("inventory_document_code_sequences")
 }
 
 model InventoryReceiptLine {
