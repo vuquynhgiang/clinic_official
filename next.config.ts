@@ -1,8 +1,23 @@
 import type { NextConfig } from "next";
+import { networkInterfaces } from "node:os";
+
+/** IPv4 LAN của máy hiện tại (bỏ loopback/interface nội bộ). Tự cập nhật theo mạng đang cắm, không cần sửa tay khi đổi Wi-Fi/mạng. */
+function lanIpv4Addresses(): string[] {
+  const addresses = Object.values(networkInterfaces())
+    .flat()
+    .filter((info): info is NonNullable<typeof info> => Boolean(info) && info!.family === "IPv4" && !info!.internal)
+    .map((info) => info!.address);
+  return [...new Set(addresses)];
+}
+
+const lanAddresses = lanIpv4Addresses();
+if (lanAddresses.length > 0) {
+  console.log(`  - LAN IPv4:     ${lanAddresses.join(", ")} (đã thêm vào allowedDevOrigins)`);
+}
 
 const nextConfig: NextConfig = {
   // Cho phép truy cập dev server (HMR) từ máy khác trong LAN, ví dụ khi test trên điện thoại/máy khác.
-  allowedDevOrigins: ["172.16.69.163"],
+  allowedDevOrigins: lanAddresses,
 };
 
 export default nextConfig;
