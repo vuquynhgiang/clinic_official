@@ -357,6 +357,11 @@ td strong, td small { display: block; } td small { max-width: 300px; margin-top:
 .medicine-name-cell { display: grid; gap: 1px; min-width: 0; }
 .medicine-name-cell .medicine-description { overflow: hidden; font-size: 12px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 720px) { .medicine-catalog-panel { padding: 16px; } }
+.profile-page { display: grid; gap: 20px; }
+.profile-heading { display: grid; gap: 4px; }
+.profile-heading h2 { margin: 0; }
+.profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
+@media (max-width: 767px) { .profile-grid { grid-template-columns: 1fr; } }
 .document-panel { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 16px 24px; }
 .document-expanded-card { margin: 16px 0; background: var(--muted-surface); }
 .document-eyebrow { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; }

@@ -10,7 +10,7 @@ import {
   type MenuProps,
 } from "antd";
 import {
-  HomeOutlined, UserAddOutlined, FileTextOutlined, InboxOutlined,
+  HomeOutlined, UserAddOutlined, UserOutlined, FileTextOutlined, InboxOutlined,
   BellOutlined, BarChartOutlined, LogoutOutlined, DownOutlined,
 } from "@ant-design/icons";
 
@@ -164,10 +164,11 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
             <Tooltip title={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}>
               <Switch checkedChildren="☀" unCheckedChildren="☾" checked={theme === "light"} onChange={toggleTheme} aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} />
             </Tooltip>
-            <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600 }}>
+            <Link href="/profile" aria-label="Mở hồ sơ cá nhân" style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600 }}>
               <Avatar size={30} style={{ background: "var(--avatar-bg)", color: "var(--primary-dark)", fontWeight: 700, fontSize: 12 }}>{displayName.slice(0, 1)}</Avatar>
               <span>{displayName}</span>
-            </div>
+              <UserOutlined />
+            </Link>
           </div>
         </Header>
         <Content style={{ padding: "32px 32px 64px", width: "100%" }}>
