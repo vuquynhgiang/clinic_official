@@ -33,6 +33,7 @@ function normalizeItem(kind: DocumentKind, item: DocumentItem): DocumentItem {
 }
 
 export function InventoryDocumentManagement({ kind, initialItems, initialTotal, initialTotalPages, initialNextCode, stockOptions, locations }: { kind: DocumentKind; initialItems: DocumentItem[]; initialTotal: number; initialTotalPages: number; initialNextCode: string; stockOptions: StockOption[]; locations: LocationOption[] }) {
+  void initialTotalPages;
   const route = kind === "COUNT" ? "count" : kind === "TRANSFER" ? "transfers" : "dispatch";
   const title = kind === "COUNT" ? "Kiểm kê" : kind === "TRANSFER" ? "Chuyển kho" : "Xuất kho";
   
