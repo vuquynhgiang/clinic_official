@@ -1,12 +1,14 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useEffect, useState } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
 import { App as AntdApp, ConfigProvider, theme as antdTheme } from "antd";
 import viVN from "antd/locale/vi_VN";
 
 type Theme = "light" | "dark";
 const themeStorageKey = "thclinic.theme";
+type ThemeContextValue = { theme: Theme; toggleTheme: () => void };
+const ThemeContext = createContext<ThemeContextValue | null>(null);
 
 function getTheme(): Theme {
   if (typeof window === "undefined") return "light";
@@ -22,6 +24,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("thclinic-theme-change", syncTheme);
   }, []);
   const isDark = currentTheme === "dark";
+  function toggleTheme() {
+    const next: Theme = currentTheme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    window.localStorage.setItem(themeStorageKey, next);
+    setCurrentTheme(next);
+    window.dispatchEvent(new Event("thclinic-theme-change"));
+  }
 
   return (
     <ConfigProvider
@@ -36,7 +45,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
         },
       }}
     >
-      <AntdApp>{children}</AntdApp>
+      <AntdApp><ThemeContext.Provider value={{ theme: currentTheme, toggleTheme }}>{children}</ThemeContext.Provider></AntdApp>
     </ConfigProvider>
   );
+}
+
+export function useTheme() {
+  const context = useContext(ThemeContext);
+  if (!context) throw new Error("useTheme must be used inside ThemeProvider");
+  return context;
 }
