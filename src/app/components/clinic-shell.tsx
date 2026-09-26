@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import {
   Layout, Menu, Avatar, Badge, Button, Popover, Spin, Typography, Switch,
   Tooltip,
@@ -56,11 +56,6 @@ function getTheme(): Theme {
   if (typeof window === "undefined") return "light";
   return window.localStorage.getItem(themeStorageKey) === "dark" ? "dark" : "light";
 }
-function subscribeTheme(callback: () => void) {
-  window.addEventListener("thclinic-theme-change", callback);
-  return () => window.removeEventListener("thclinic-theme-change", callback);
-}
-
 // --- Notification types ---
 type NotificationState = {
   total: number;
@@ -104,7 +99,14 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
   const [notifState, setNotifState] = useState<NotificationState | null>(null);
   const [notifError, setNotifError] = useState(false);
   const [notifLoading, setNotifLoading] = useState(false);
-  const theme = useSyncExternalStore(subscribeTheme, getTheme, () => "light" as Theme);
+  const [theme, setTheme] = useState<Theme>("light");
+
+  useEffect(() => {
+    const syncTheme = () => setTheme(getTheme());
+    syncTheme();
+    window.addEventListener("thclinic-theme-change", syncTheme);
+    return () => window.removeEventListener("thclinic-theme-change", syncTheme);
+  }, []);
 
   useEffect(() => {
     const timer = window.setTimeout(async () => {

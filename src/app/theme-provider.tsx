@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useSyncExternalStore } from "react";
+import { useEffect, useState } from "react";
 import { App as AntdApp, ConfigProvider, theme as antdTheme } from "antd";
 import viVN from "antd/locale/vi_VN";
 
@@ -13,13 +13,14 @@ function getTheme(): Theme {
   return window.localStorage.getItem(themeStorageKey) === "dark" ? "dark" : "light";
 }
 
-function subscribe(callback: () => void) {
-  window.addEventListener("thclinic-theme-change", callback);
-  return () => window.removeEventListener("thclinic-theme-change", callback);
-}
-
 export function ThemeProvider({ children }: { children: ReactNode }) {
-  const currentTheme = useSyncExternalStore(subscribe, getTheme, () => "light" as Theme);
+  const [currentTheme, setCurrentTheme] = useState<Theme>("light");
+  useEffect(() => {
+    const syncTheme = () => setCurrentTheme(getTheme());
+    syncTheme();
+    window.addEventListener("thclinic-theme-change", syncTheme);
+    return () => window.removeEventListener("thclinic-theme-change", syncTheme);
+  }, []);
   const isDark = currentTheme === "dark";
 
   return (
