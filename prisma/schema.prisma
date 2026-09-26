@@ -70,6 +70,7 @@ model Province {
   code      String   @unique @db.VarChar(20)
   name      String   @db.VarChar(200)
   wards     Ward[]
+  patients  Patient[]
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -83,6 +84,7 @@ model Ward {
   name       String   @db.VarChar(200)
   provinceId String   @map("province_id") @db.Uuid
   province   Province @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  patients   Patient[]
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -153,6 +155,8 @@ model Patient {
   phoneRaw        String?       @map("phone_raw") @db.VarChar(50)
   phoneNormalized String?       @map("phone_normalized") @db.VarChar(30)
   address         String?       @db.Text
+  provinceId      String?       @map("province_id") @db.Uuid
+  wardId          String?       @map("ward_id") @db.Uuid
   notes           String?       @db.Text
   active          Boolean       @default(true)
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -160,10 +164,14 @@ model Patient {
 
   createRequests PatientCreateRequest[]
   visits        Visit[]
+  province      Province?      @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  ward          Ward?          @relation(fields: [wardId], references: [id], onDelete: Restrict)
 
   @@index([fullName], map: "patients_full_name_idx")
   @@index([phoneNormalized], map: "patients_phone_normalized_idx")
   @@index([createdAt], map: "patients_created_at_idx")
+  @@index([provinceId], map: "patients_province_id_idx")
+  @@index([wardId], map: "patients_ward_id_idx")
   @@map("patients")
 }
 

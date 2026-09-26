@@ -10,6 +10,8 @@ export const PatientInputSchema = z.object({
   birthYear: z.preprocess((value) => value === "" || value === null ? null : value, z.coerce.number().int("Năm sinh phải là số nguyên.").nullable().optional()),
   phoneRaw: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().max(50, "Số điện thoại tối đa 50 ký tự.").nullable().optional()),
   address: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().trim().max(2000, "Địa chỉ tối đa 2.000 ký tự.").nullable().optional()),
+  provinceId: z.preprocess((value) => value === "" || value === null ? null : value, z.string().uuid("Tỉnh không hợp lệ.").nullable().optional()),
+  wardId: z.preprocess((value) => value === "" || value === null ? null : value, z.string().uuid("Xã/phường không hợp lệ.").nullable().optional()),
   notes: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().trim().max(4000, "Ghi chú tối đa 4.000 ký tự.").nullable().optional()),
 }).superRefine((value, context) => {
   if (value.birthDate != null && value.birthYear != null) context.addIssue({ code: z.ZodIssueCode.custom, path: ["birthDate"], message: "Chỉ nhập ngày sinh hoặc năm sinh." });

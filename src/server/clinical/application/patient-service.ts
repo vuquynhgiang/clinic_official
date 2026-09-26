@@ -10,6 +10,10 @@ export type PatientRecord = {
   birthYear: number | null;
   phoneRaw: string | null;
   address: string | null;
+  provinceId: string | null;
+  wardId: string | null;
+  province: { id: string; code: string; name: string } | null;
+  ward: { id: string; code: string; name: string } | null;
   notes: string | null;
   active: boolean;
   createdAt: Date;
@@ -28,7 +32,7 @@ export interface PatientRepository {
 }
 
 function stableInput(input: PatientInput) {
-  return JSON.stringify({ ...input, birthDate: input.birthDate?.toISOString() ?? null, phoneRaw: input.phoneRaw ?? null, address: input.address ?? null, notes: input.notes ?? null });
+  return JSON.stringify({ ...input, birthDate: input.birthDate?.toISOString() ?? null, phoneRaw: input.phoneRaw ?? null, address: input.address ?? null, provinceId: input.provinceId ?? null, wardId: input.wardId ?? null, notes: input.notes ?? null });
 }
 export function patientRequestHash(input: PatientInput) { return createHash("sha256").update(stableInput(input)).digest("hex"); }
 

@@ -30,13 +30,15 @@ type Patient = {
   gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định";
   birthDate: string | null; birthYear: number | null;
   phoneRaw: string | null; address: string | null; notes: string | null;
+  provinceId: string | null; wardId: string | null;
+  province: { id: string; name: string } | null; ward: { id: string; name: string } | null;
   active: boolean; createdAt: string; updatedAt: string;
 };
 type Candidate = Pick<Patient, "id" | "patientCode" | "fullName" | "gender" | "birthDate" | "birthYear" | "phoneRaw">;
 type FormValues = {
   fullName: string; gender: Patient["gender"];
   birthDate?: Dayjs | null; birthYear?: string | null;
-  phoneRaw?: string | null; address?: string | null; notes?: string | null;
+  phoneRaw?: string | null; address?: string | null; provinceId?: string | null; wardId?: string | null; notes?: string | null;
 };
 
 function formatBirth(patient: Pick<Patient, "birthDate" | "birthYear">) {
@@ -53,6 +55,8 @@ function buildPayload(values: FormValues, confirmDuplicate: boolean) {
     birthYear: values.birthYear ? Number(values.birthYear) : null,
     phoneRaw: values.phoneRaw || null,
     address: values.address || null,
+    provinceId: values.provinceId || null,
+    wardId: values.wardId || null,
     notes: values.notes || null,
     ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
   };
@@ -66,6 +70,8 @@ function patientToFormValues(patient: Patient): FormValues {
     birthYear: patient.birthYear ? String(patient.birthYear) : null,
     phoneRaw: patient.phoneRaw ?? "",
     address: patient.address ?? "",
+    provinceId: patient.provinceId ?? null,
+    wardId: patient.wardId ?? null,
     notes: patient.notes ?? "",
   };
 }
@@ -91,8 +97,24 @@ export function PatientsWorkspace({
   const [candidates, setCandidates] = useState<Candidate[]>([]);
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState("");
+  const [provinces, setProvinces] = useState<{ id: string; name: string }[]>([]);
+  const [wards, setWards] = useState<{ id: string; name: string }[]>([]);
   const requestRef = useRef(0);
   const PAGE_SIZE = 10;
+
+  useEffect(() => {
+    void apiFetch<{ items?: { id: string; name: string }[] }>("/api/addresses/provinces").then((result) => {
+      if (result.ok) setProvinces(result.data.items ?? []);
+    });
+  }, []);
+
+  const selectedProvinceId = Form.useWatch("provinceId", form);
+  useEffect(() => {
+    if (!selectedProvinceId) { setWards([]); return; }
+    void apiFetch<{ items?: { id: string; name: string }[] }>(`/api/addresses/provinces/${selectedProvinceId}/wards`).then((result) => {
+      if (result.ok) setWards(result.data.items ?? []);
+    });
+  }, [selectedProvinceId]);
 
   const load = useCallback(async (targetPage = page, targetSearch = submittedSearch) => {
     const requestId = ++requestRef.current;
@@ -377,6 +399,12 @@ export function PatientsWorkspace({
                 ]}
               >
                 <DatePicker style={{ width: "100%" }} format="DD/MM/YYYY" placeholder="Chọn ngày sinh" />
+              </Form.Item>
+              <Form.Item label="Tỉnh/Thành phố" name="provinceId">
+                <Select allowClear showSearch optionFilterProp="label" options={provinces.map((item) => ({ value: item.id, label: item.name }))} onChange={() => form.setFieldValue("wardId", null)} placeholder="Chọn tỉnh/thành phố" />
+              </Form.Item>
+              <Form.Item label="Xã/Phường" name="wardId">
+                <Select allowClear showSearch optionFilterProp="label" disabled={!selectedProvinceId} options={wards.map((item) => ({ value: item.id, label: item.name }))} placeholder="Chọn xã/phường" />
               </Form.Item>
               <Form.Item label="Địa chỉ" name="address">
                 <Input maxLength={2000} />
