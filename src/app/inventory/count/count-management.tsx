@@ -2,6 +2,7 @@
 
 import { Fragment, useRef, useState, type ChangeEvent } from "react";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
+import { generateUUID } from "@/app/uuid";
 import { ColumnHeader, useTableColumns } from "@/app/table-preferences";
 
 type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
@@ -108,7 +109,7 @@ export function CountManagement({ initialItems, initialTotal, initialTotalPages,
     setError(""); setSuccess("");
     try {
       const itemsPayload = buildItems();
-      const nextKey = globalThis.crypto.randomUUID();
+      const nextKey = generateUUID();
       const response = await fetch("/api/inventory/adjustments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "PREVIEW", idempotencyKey: nextKey, reason: reason.trim(), items: itemsPayload }) });
       const body = await response.json() as PreviewResult & { error?: { message?: string } };
       if (requestId !== previewRequestRef.current) return;

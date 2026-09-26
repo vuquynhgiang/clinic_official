@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
+import { generateUUID } from "@/app/uuid";
 import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Row, Select, Space, Table, Tag, Typography } from "antd";
 
 const { Text, Title } = Typography;
@@ -92,7 +93,7 @@ export function OperationManagement({ stockOptions, locations, initialOperations
         throw new Error("Chọn vị trí đích khác vị trí nguồn.");
       }
       if (!source) throw new Error("Vui lòng chọn dòng tồn nguồn.");
-      setIdempotencyKey((current) => current || globalThis.crypto.randomUUID()); 
+      setIdempotencyKey((current) => current || generateUUID()); 
       setReviewing(true); 
     } catch (caught) { 
       if (caught instanceof Error) setError(caught.message);

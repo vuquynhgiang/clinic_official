@@ -3,6 +3,7 @@
 import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
+import { generateUUID } from "@/app/uuid";
 import {
   Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography, Checkbox
 } from "antd";
@@ -59,7 +60,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, [load]);
 
   function openCreate() {
-    createKeyRef.current = globalThis.crypto.randomUUID();
+    createKeyRef.current = generateUUID();
     setEditingId(null); setError(""); setReceiptDate(clinicToday()); setLocationId(locations[0]?.id ?? ""); setNotes(""); setLines([]); setSelectedLineIndexes([]);
     form.setFieldsValue({ receiptDate: dayjs(clinicToday()), locationId: locations[0]?.id ?? "", notes: "" });
     setOpen(true);

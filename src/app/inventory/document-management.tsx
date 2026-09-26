@@ -1,6 +1,7 @@
 "use client";
 
 import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
+import { generateUUID } from "@/app/uuid";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { DetailPicker } from "./detail-picker";
 import {
@@ -87,7 +88,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
 
   function resetForm() {
     const today = clinicToday();
-    createKeyRef.current = globalThis.crypto.randomUUID();
+    createKeyRef.current = generateUUID();
     setEditingId(null);
     setFormCode(nextCode);
     setDraftLines([]);
@@ -159,7 +160,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
       
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (!editingId) {
-        createKeyRef.current ??= globalThis.crypto.randomUUID();
+        createKeyRef.current ??= generateUUID();
         headers["Idempotency-Key"] = createKeyRef.current;
       }
       
@@ -180,7 +181,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
     if (action === "confirm" && !window.confirm(`Xác nhận phiếu ${item.code} với ${item.lines.length} dòng? Sau khi xác nhận phiếu sẽ bị khóa và ghi nhận tồn kho.`)) return;
     setBusyId(item.id); setListError("");
     try {
-      const idempotencyKey = action === "confirm" ? (confirmKeysRef.current.get(item.id) ?? globalThis.crypto.randomUUID()) : undefined;
+      const idempotencyKey = action === "confirm" ? (confirmKeysRef.current.get(item.id) ?? generateUUID()) : undefined;
       if (idempotencyKey) confirmKeysRef.current.set(item.id, idempotencyKey);
       const response = await fetch(`/api/inventory/${route}/${item.id}/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: action === "confirm" ? JSON.stringify({ idempotencyKey }) : undefined });
       const body = await response.json();
