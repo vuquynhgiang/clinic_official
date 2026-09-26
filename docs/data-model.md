@@ -1,0 +1,126 @@
+# Mô hình dữ liệu
+
+Nguồn chuẩn là [`prisma/schema.prisma`](../prisma/schema.prisma) và các migration trong [`prisma/migrations/`](../prisma/migrations/). Các CHECK constraint, trigger và dữ liệu seed **chỉ có trong migration SQL**, không thể hiện trong schema Prisma.
+
+Quy ước chung:
+
+- Khóa chính là UUID (`gen_random_uuid()` hoặc `@default(uuid())`).
+- Cột thời điểm dùng `timestamptz(6)` (UTC). Cột ngày lịch dùng `date` (xem [development.md](development.md#ngày-giờ)).
+- Tiền tệ là số nguyên VND (`Int`).
+- Không xóa cứng dữ liệu nghiệp vụ. Thuốc và vị trí ngừng dùng bằng `active = false`; phiếu chuyển sang trạng thái `CANCELLED`/`CLOSED`.
+
+## Tổng quan quan hệ
+
+```text
+doctor_accounts ─┬─< auth_sessions
+                 ├─< audit_events
+                 └─< inventory_alert_acknowledgements >─ lots
+
+medicines ─┬─< medicine_specifications
+           ├─< lots ─┬─< stock_by_location >─ locations
+           │         └─< inventory_ledger    >─ locations
+           ├─< inventory_receipt_lines >─ inventory_receipts >─ locations
+           ├─< inventory_count_lines    >─ inventory_count_documents
+           ├─< inventory_transfer_lines >─ inventory_transfer_documents
+           ├─< inventory_dispatch_lines >─ inventory_dispatch_documents
+           └─< prescription_lines >─ prescriptions ─ clinical_visits >─ patients
+
+inventory_ledger >─ inventory_operation_requests   (chuyển/hủy/trả NCC/correction)
+inventory_ledger >─ inventory_adjustment_requests  (điều chỉnh, kiểm kê)
+```
+
+## Xác thực và audit
+
+| Bảng | Mục đích | Ghi chú |
+|---|---|---|
+| `doctor_accounts` | Tài khoản đăng nhập | `username` unique; `password_hash` dạng scrypt |
+| `auth_sessions` | Phiên đăng nhập | Chỉ lưu `token_hash` (SHA-256); `expires_at` trượt 30 phút; `revoked_at` khi đăng xuất hoặc hết hạn |
+| `audit_events` | Nhật ký thao tác | `action`, `object_type`, `object_id`, `metadata` JSON; `actor_id` là `SET NULL` khi xóa tài khoản |
+
+## Danh mục thuốc
+
+| Bảng | Mục đích | Ràng buộc đáng chú ý |
+|---|---|---|
+| `medicines` | Danh mục thuốc/vật tư | `barcode` unique; `unit_base` ∈ {Hộp, Cái, Vỉ}; `medicine_type` ∈ {Thuốc uống, Thuốc tiêm, Dụng cụ y tế}; giá và ngưỡng không âm; `conversion_unit >= 1`; đơn vị `Cái` bắt buộc `conversion_unit = 1` |
+| `medicine_specifications` | Lịch sử quy cách theo thời gian (barcode, đơn vị, quy đổi) | `effective_to > effective_from`; tra barcode theo thời điểm hiệu lực |
+
+`reorder_threshold > 0` bật cảnh báo tồn thấp cho thuốc đó.
+
+## Kho, lô và tồn
+
+| Bảng | Mục đích | Ràng buộc đáng chú ý |
+|---|---|---|
+| `locations` | Vị trí kệ/tầng | `code` unique; unique (`warehouse`, `shelf_code`, `level`); `level` từ 1 đến 4 |
+| `lots` | Lô thuốc | Unique (`medicine_id`, `lot_number`, `expired_date`); unique (`id`, `medicine_id`) để làm composite FK; `expired_date >= first_received_date` |
+| `stock_by_location` | **Số dư** theo (vị trí, thuốc, lô) | Unique bộ ba; `qty_on_hand >= 0`. Chỉ được cập nhật cùng transaction với ledger |
+| `inventory_ledger` | **Sổ biến động tồn**, append-only | Xem bên dưới |
+| `inventory_alert_acknowledgements` | Bác sĩ đánh dấu đã xem cảnh báo hạn dùng | Unique (`doctor_id`, `lot_id`, `severity`) |
+
+Các bảng tham chiếu lô (`inventory_ledger`, `stock_by_location`, các bảng line) dùng **composite FK** `(lot_id, medicine_id) → lots(id, medicine_id)`, để database không cho ghép lô với thuốc sai.
+
+### `inventory_ledger`
+
+| Cột | Ý nghĩa |
+|---|---|
+| `type` | `NHAP`, `XUAT`, `DIEU_CHINH`, `CHUYEN_VI_TRI`, `HUY`, `TRA_NHA_CUNG_CAP` |
+| `qty_delta` | Số lượng thay đổi theo đơn vị cơ sở, có dấu |
+| `idempotency_key` (unique), `request_hash` | Chống ghi trùng khi retry |
+| `performed_by` | Id bác sĩ (UUID dạng chuỗi). Endpoint legacy `/api/inventory/ledger` nhận giá trị do client gửi |
+| `adjustment_id` / `operation_id` | Liên kết tới request đã sinh ra dòng ledger |
+| `is_reversal` | Dòng đảo của correction |
+
+Ràng buộc ở database:
+
+- **Dấu của `qty_delta` theo loại:** `NHAP > 0`, `XUAT < 0`, `DIEU_CHINH` và `CHUYEN_VI_TRI` khác 0. `HUY`/`TRA_NHA_CUNG_CAP` phải âm, trừ khi là dòng đảo (`is_reversal = true`).
+- **`inventory_ledger_adjustment_fields_check` và `inventory_ledger_operation_fields_check`:** bắt buộc có liên kết request và `reason` phù hợp với từng loại biến động.
+- **Constraint trigger `inventory_operation_ledger_guard`:** loại biến động phải khớp `operation_type` của operation (ví dụ `HUY` chỉ thuộc `DISPOSE` hoặc `CORRECTION`).
+- **Trigger `inventory_ledger_append_only_guard`:** chặn mọi `UPDATE`/`DELETE`, báo lỗi `restrict_violation`. Trigger không chặn `TRUNCATE`; test dùng `TRUNCATE` để reset.
+
+## Phiếu kho
+
+| Bảng | Mã | Trạng thái |
+|---|---|---|
+| `inventory_receipts` + `inventory_receipt_lines` | `NKddMMyy-NNN` | `DRAFT` → `CONFIRMED` (ghi ledger nhập) hoặc `CLOSED` (đóng, không nhập) |
+| `inventory_count_documents` + `inventory_count_lines` | `KKddMMyy-NNN` | `DRAFT` → `CONFIRMED` hoặc `CANCELLED` |
+| `inventory_transfer_documents` + `inventory_transfer_lines` | `CKddMMyy-NNN` | `DRAFT` → `CONFIRMED` hoặc `CANCELLED` |
+| `inventory_dispatch_documents` + `inventory_dispatch_lines` | `XKddMMyy-NNN` | `DRAFT` → `CONFIRMED` hoặc `CANCELLED` |
+| `inventory_document_code_sequences` | Số cuối đã cấp theo prefix (vd. `NK240926-`) | Không có |
+
+Cột chung của phiếu kiểm kê/chuyển/xuất: `reason` (không rỗng), `create_idempotency_key` + `create_request_hash`, `confirm_idempotency_key` + `confirm_request_hash`, và `result` (JSON: `ledgerIds`, và `items` với phiếu kiểm kê). Phiếu chuyển và phiếu xuất còn có `operation_id` trỏ tới operation sinh ra khi xác nhận.
+
+Phiếu nhập có `create_idempotency_key`/`create_request_hash` cho phép NULL, vì phiếu tạo trước migration `20260924000027` chưa có key. CHECK bắt buộc hai cột cùng NULL hoặc cùng có giá trị.
+
+Ràng buộc line: số lượng > 0; mỗi phiếu không lặp dòng tồn (unique theo phiếu + vị trí + thuốc + lô); phiếu chuyển có nguồn ≠ đích; phiếu trả nhà cung cấp bắt buộc có `supplier_name`.
+
+## Request nghiệp vụ kho
+
+| Bảng | Mục đích |
+|---|---|
+| `inventory_adjustment_requests` | Một lần điều chỉnh tồn (qua API điều chỉnh hoặc xác nhận phiếu kiểm kê). `idempotency_key` unique; `result` lưu kết quả để replay |
+| `inventory_operation_requests` | Một lần chuyển vị trí, hủy, trả nhà cung cấp hoặc correction. `corrects_operation_id` unique: mỗi operation chỉ được sửa sai một lần; `reason` không rỗng |
+
+## Lâm sàng
+
+| Bảng | Mục đích | Ghi chú |
+|---|---|---|
+| `patients` | Hồ sơ bệnh nhân | `patient_code` dạng `BNyyMMdd-NNN`; `phone_normalized` phục vụ tìm kiếm và phát hiện trùng; `birth_year` là dữ liệu legacy (UI không hiển thị) |
+| `patient_code_sequences` | Số cuối đã cấp theo ngày | Khóa chính là `sequence_date` |
+| `patient_create_requests` | Idempotency khi tạo hồ sơ | |
+| `clinical_visits` | Lượt khám | `status` ∈ {DRAFT, CONFIRMED, CANCELLED}; nội dung khám dạng text; `service_fee_vnd >= 0` và chia hết cho 1.000 |
+| `visit_create_requests` | Idempotency khi tạo lượt khám | |
+| `prescriptions` | Toa thuốc, 1–1 với lượt khám | Tạo cùng lúc với lượt khám (DRAFT); `total_amount_vnd` được tính lại mỗi khi dòng toa thay đổi |
+| `prescription_lines` | Dòng toa thuốc | `quantity_base > 0`; snapshot đơn vị, quy đổi, đơn giá tại thời điểm kê |
+
+## Migration
+
+Migration đặt tên theo `YYYYMMDDNNNNNN_mo_ta`. Một số migration đáng chú ý:
+
+| Migration | Nội dung |
+|---|---|
+| `20260918000000_init_inventory` | Ledger, stock, lot, location, medicine ban đầu |
+| `20260920000016/17_operation_ledger_*` | Trigger kiểm tra loại biến động theo operation, ràng buộc dòng đảo |
+| `20260920000019_inventory_documents` | Phiếu kiểm kê/chuyển kho/xuất kho |
+| `20260924000026_inventory_ledger_append_only` | Trigger chặn UPDATE/DELETE ledger |
+| `20260924000027_document_code_sequences` | Bảng sequence mã phiếu (seed từ mã hiện có) và idempotency cho phiếu nhập |
+
+Hai migration `20260920000001_*` trùng timestamp; thứ tự chạy dựa trên phần tên phía sau. Không đổi tên migration đã deploy.
