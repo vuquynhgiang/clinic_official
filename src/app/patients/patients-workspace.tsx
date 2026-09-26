@@ -204,12 +204,7 @@ export function PatientsWorkspace({
     },
     {
       title: "Họ tên", dataIndex: "fullName", key: "fullName", width: 240,
-      render: (name: string, record: Patient) => (
-        <div>
-          <Text strong>{name}</Text>
-          {record.address && <div><Text type="secondary" style={{ fontSize: 12 }}>{record.address}</Text></div>}
-        </div>
-      ),
+      render: (name: string) => <Text strong>{name}</Text>,
     },
     { title: "Điện thoại", dataIndex: "phoneRaw", key: "phoneRaw", width: 160, render: (v: string | null) => v ?? "—" },
     { title: "Giới tính", dataIndex: "gender", key: "gender", width: 130 },

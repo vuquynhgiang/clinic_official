@@ -8,7 +8,7 @@ const genderToPrisma = { Nam: "MALE", Nữ: "FEMALE", Khác: "OTHER", "Chưa xá
 const genderFromPrisma: Record<PrismaPatientGender, PatientRecord["gender"]> = { MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác", UNKNOWN: "Chưa xác định" };
 
 function toRecord(patient: { id: string; patientCode: string; fullName: string; gender: PrismaPatientGender; birthDate: Date | null; birthYear: number | null; phoneRaw: string | null; address: string | null; provinceId: string | null; wardId: string | null; province?: { id: string; code: string; name: string } | null; ward?: { id: string; code: string; name: string } | null; notes: string | null; active: boolean; createdAt: Date; updatedAt: Date }): PatientRecord {
-  return { ...patient, gender: genderFromPrisma[patient.gender] };
+  return { ...patient, province: patient.province ?? null, ward: patient.ward ?? null, gender: genderFromPrisma[patient.gender] };
 }
 function toCandidate(patient: Parameters<typeof toRecord>[0]): PatientDuplicateCandidate {
   const record = toRecord(patient);
