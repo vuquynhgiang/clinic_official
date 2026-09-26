@@ -2,7 +2,7 @@
 
 import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
 import { generateUUID } from "@/app/uuid";
-import { Fragment, useEffect, useMemo, useRef, useState } from "react";
+import { useRef, useState } from "react";
 import { DetailPicker } from "./detail-picker";
 import {
   Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography
@@ -39,7 +39,6 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
   const [items, setItems] = useState(initialItems.map((item) => normalizeItem(kind, item)));
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(initialTotal);
-  const [totalPages, setTotalPages] = useState(Math.max(1, initialTotalPages));
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [expandedKeys, setExpandedKeys] = useState<readonly React.Key[]>([]);
@@ -72,7 +71,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
       if (!response.ok) throw new Error(body.error?.message ?? "Không thể tải danh sách phiếu.");
       if (body.nextCode) { setNextCode(body.nextCode); if (!editingId) setFormCode(body.nextCode); }
       setItems((body.items ?? []).map((item: unknown) => normalizeItem(kind, item as DocumentItem)));
-      setPage(body.page ?? targetPage); setTotal(body.total ?? 0); setTotalPages(Math.max(1, body.totalPages ?? 1)); setListError("");
+      setPage(body.page ?? targetPage); setTotal(body.total ?? 0); setListError("");
     } catch (caught) { setListError(caught instanceof Error ? caught.message : "Không thể tải danh sách phiếu."); }
   }
 
@@ -100,6 +99,11 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
     form.setFieldsValue({ date: dayjs(today), reason: "", dispatchType: "HUY", supplierName: "" });
     void loadNextCode(today);
     setOpen(true);
+  }
+
+  function closeForm() {
+    if ((draftLines.length > 0 || form.isFieldsTouched()) && !window.confirm("Bạn có muốn đóng phiếu và bỏ các thay đổi chưa lưu không?")) return;
+    setOpen(false);
   }
 
   function edit(item: DocumentItem) {
@@ -201,15 +205,15 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
     { title: "Trạng thái", dataIndex: "status", width: 140, render: (s: DocumentItem["status"]) => <Tag color={statusColors[s]}>{statusLabels[s]}</Tag> },
     { title: "Thao tác", width: 150, align: "center" as const, render: (_: unknown, r: DocumentItem) => r.status === "DRAFT" ? (
       <Space>
-        <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); edit(r); }} title="Sửa phiếu nháp" />
-        <Button type="text" icon={<CheckOutlined style={{ color: "#52c41a" }} />} onClick={(e) => { e.stopPropagation(); void transition(r, "confirm"); }} disabled={busyId === r.id} title="Xác nhận" />
-        <Button type="text" danger icon={<CloseOutlined />} onClick={(e) => { e.stopPropagation(); void transition(r, "cancel"); }} disabled={busyId === r.id} title="Hủy phiếu" />
+        <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); edit(r); }} title="Sửa phiếu nháp" aria-label={`Sửa phiếu ${r.code}`} />
+        <Button type="text" icon={<CheckOutlined className="document-confirm-icon" />} onClick={(e) => { e.stopPropagation(); void transition(r, "confirm"); }} disabled={busyId === r.id} title="Xác nhận" aria-label={`Xác nhận phiếu ${r.code}`} />
+        <Button type="text" danger icon={<CloseOutlined />} onClick={(e) => { e.stopPropagation(); void transition(r, "cancel"); }} disabled={busyId === r.id} title="Hủy phiếu" aria-label={`Hủy phiếu ${r.code}`} />
       </Space>
     ) : <Text type="secondary" style={{ fontSize: 12 }}>Đã khóa</Text> }
   ];
 
   const expandedRowRender = (record: DocumentItem) => (
-    <Card size="small" bordered={false} style={{ margin: "16px 0", background: "#fafafa" }}>
+    <Card size="small" bordered={false} className="document-expanded-card">
       <Table
         dataSource={record.lines}
         rowKey="id"
@@ -230,15 +234,15 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
     <div style={{ display: "grid", gap: 20 }}>
       {listError && <Alert type="error" message={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
       
-      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+      <div className="document-panel">
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>QUẢN LÝ KHO</p>
+            <p className="document-eyebrow">QUẢN LÝ KHO</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>{title}</Title>
             <Text type="secondary" style={{ fontSize: 13 }}>Phiếu nháp được chỉnh sửa hoặc hủy; phiếu đã xác nhận giữ nguyên lịch sử ledger.</Text>
           </div>
           <Space>
-            <Input id={`${route}-search`} value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); void load(1, search); }} placeholder="Tìm mã phiếu, lý do, thuốc" prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />} style={{ width: 300 }} allowClear />
+            <Input id={`${route}-search`} value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); void load(1, search); }} placeholder="Tìm mã phiếu, lý do, thuốc" prefix={<SearchOutlined className="document-search-icon" />} className="document-search-input" allowClear />
             <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); void load(1, search); }}>Tìm kiếm</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={resetForm}>Thêm mới</Button>
           </Space>
@@ -255,15 +259,15 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
         />
       </div>
 
-      <Modal open={open} title={editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`} onCancel={() => setOpen(false)} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width={1000} destroyOnHidden mask={{ closable: false }}>
+      <Modal open={open} title={editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`} onCancel={closeForm} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width="min(1000px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
         {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
         
         <Form form={form} layout="vertical">
           <Row gutter={16}>
-            <Col span={8}><Form.Item label="Mã phiếu"><Input value={formCode} readOnly /></Form.Item></Col>
-            <Col span={8}><Form.Item name="date" label="Ngày tạo" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} onChange={(d) => { if (!editingId && d) void loadNextCode(d.format("YYYY-MM-DD")); }} /></Form.Item></Col>
+            <Col xs={24} md={8}><Form.Item label="Mã phiếu"><Input value={formCode} readOnly /></Form.Item></Col>
+            <Col xs={24} md={8}><Form.Item name="date" label="Ngày tạo" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} onChange={(d) => { if (!editingId && d) void loadNextCode(d.format("YYYY-MM-DD")); }} /></Form.Item></Col>
             {kind === "DISPATCH" && (
-              <Col span={8}>
+              <Col xs={24} md={8}>
                 <Form.Item name="dispatchType" label="Loại xuất">
                   <Select onChange={(val) => form.setFieldsValue({ dispatchType: val })}>
                     <Select.Option value="HUY">Hủy thuốc</Select.Option>
@@ -278,11 +282,11 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
             {kind === "DISPATCH" && (
               <Form.Item noStyle shouldUpdate={(prev, curr) => prev.dispatchType !== curr.dispatchType}>
                 {({ getFieldValue }) => getFieldValue("dispatchType") === "TRA_NHA_CUNG_CAP" ? (
-                  <Col span={12}><Form.Item name="supplierName" label="Tên nhà cung cấp" rules={[{ required: true }]}><Input /></Form.Item></Col>
+                  <Col xs={24} md={12}><Form.Item name="supplierName" label="Tên nhà cung cấp" rules={[{ required: true }]}><Input /></Form.Item></Col>
                 ) : null}
               </Form.Item>
             )}
-            <Col span={kind === "DISPATCH" ? 12 : 24}><Form.Item name="reason" label="Lý do" rules={[{ required: true }]}><TextArea rows={2} maxLength={2000} /></Form.Item></Col>
+            <Col xs={24} md={kind === "DISPATCH" ? 12 : 24}><Form.Item name="reason" label="Lý do" rules={[{ required: true }]}><TextArea rows={2} maxLength={2000} /></Form.Item></Col>
           </Row>
 
           <Card title={`Detail ${kind === "COUNT" ? "tồn kho" : "thuốc"}`} size="small" extra={<Space>
@@ -296,16 +300,16 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
                 </Select>
               </Form.Item>
             )}
-            <Button type="primary" onClick={openDetailPicker} icon={<PlusOutlined />}>Thêm detail</Button>
+            <Button type="primary" onClick={openDetailPicker} icon={<PlusOutlined />}>Thêm thuốc</Button>
           </Space>} style={{ marginTop: 16 }}>
             {draftLines.length ? (
               <Table
-                dataSource={draftLines} rowKey="id" size="small" pagination={false} scroll={{ x: 800 }}
+                dataSource={draftLines} rowKey="id" size="small" pagination={false} locale={{ emptyText: "Chưa có thuốc trong phiếu" }} scroll={{ x: 800 }}
                 columns={[
                   { title: "Thuốc", render: (_: unknown, r: DocumentLine) => <><Text strong>{r.medicine.name}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.medicine.unitBase}</Text></>, width: 200 },
                   { title: "Lô / vị trí", render: (_: unknown, r: DocumentLine) => `${r.lot.lotNumber} · ${r.location?.code ?? r.sourceLocation?.code ?? "—"}`, width: 200 },
                   { title: kind === "COUNT" ? "Số thực tế" : "Số lượng", width: 120, render: (_: unknown, r: DocumentLine, i: number) => <InputNumber min={kind === "COUNT" ? 0 : 1} step={1} value={(kind === "COUNT" ? r.actualQty ?? 0 : r.quantity) as unknown as number} onChange={(val) => updateLine(i, Number(val || 0))} style={{ width: "100%" }} /> },
-                  { title: "Thao tác", width: 80, align: "center", render: (_: unknown, r: DocumentLine, i: number) => <Button type="text" danger icon={<DeleteOutlined />} onClick={() => removeLine(i)} /> }
+                  { title: "Thao tác", width: 80, align: "center", render: (_: unknown, r: DocumentLine, i: number) => <Button type="text" danger icon={<DeleteOutlined />} onClick={() => removeLine(i)} aria-label={`Xóa thuốc ${r.medicine.name}`} /> }
                 ]}
                 footer={kind === "COUNT" ? () => (
                   <Space orientation="vertical" style={{ width: "100%" }}>
@@ -314,7 +318,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
                   </Space>
                 ) : undefined}
               />
-            ) : <p style={{ textAlign: "center", color: "#8c8c8c" }}>Chưa có detail. Bấm &quot;Thêm detail&quot; để chọn từ tồn theo vị trí.</p>}
+            ) : <p className="document-empty-lines">Chưa có thuốc. Bấm &quot;Thêm thuốc&quot; để chọn từ tồn theo vị trí.</p>}
           </Card>
         </Form>
       </Modal>
