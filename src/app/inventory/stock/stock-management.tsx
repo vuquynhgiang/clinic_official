@@ -8,7 +8,7 @@ import { SearchOutlined, EyeOutlined, MedicineBoxOutlined } from "@ant-design/ic
 const { Text, Title } = Typography;
 
 type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
-type MedicineSummary = { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean; imageKey: string | null };
+type MedicineSummary = { id: string; barcode: string | null; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean; imageKey: string | null };
 type ProductStockItem = { scope: "product"; id: string; medicineId: string; qtyOnHand: number; updatedAt: string; medicine: MedicineSummary; status: { medicineActive: boolean } };
 type LocationStockItem = { scope: "location"; id: string; medicineId: string; lotId: string; locationId: string; qtyOnHand: number; updatedAt: string; medicine: MedicineSummary; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: LocationOption; status: { medicineActive: boolean; locationActive: boolean } };
 type StockItem = ProductStockItem | LocationStockItem;
@@ -128,7 +128,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
     const image = medicine.imageKey
       ? <Image width={36} height={36} preview src={`/api/medicines/${medicine.id}/image`} alt={`Ảnh ${medicine.name}`} style={{ objectFit: "cover", borderRadius: 6 }} />
       : <Flex align="center" justify="center" style={{ width: 36, height: 36, borderRadius: 6, color: "var(--muted)", background: "var(--muted-surface)", border: "1px solid var(--line)" }} aria-label="Chưa có ảnh thuốc"><MedicineBoxOutlined /></Flex>;
-    return <Space size={8} align="center">{image}<Text strong>{medicine.name}</Text></Space>;
+    return <Space size={8} align="center">{image}<div><Text strong>{medicine.name}</Text><br /><Text type="secondary" style={{ fontSize: 12 }}>Mã: {medicine.barcode || "—"}</Text></div></Space>;
   }
 
   const productColumns = [
