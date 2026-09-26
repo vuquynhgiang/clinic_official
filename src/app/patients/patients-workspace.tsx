@@ -217,7 +217,7 @@ export function PatientsWorkspace({
   return (
     <div style={{ display: "grid", gap: 20 }}>
       {error && !modalOpen && (
-        <Alert type="error" message={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />
+        <Alert type="error" title={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />
       )}
 
 
@@ -301,7 +301,7 @@ export function PatientsWorkspace({
         }
         destroyOnHidden
       >
-        {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
 
         {/* Duplicate warning */}
         {candidates.length > 0 && (
@@ -310,7 +310,7 @@ export function PatientsWorkspace({
             icon={<WarningOutlined />}
             showIcon
             style={{ marginBottom: 16 }}
-            message={editing ? "Thông tin cập nhật trùng hồ sơ khác" : "Phát hiện hồ sơ có khả năng trùng"}
+            title={editing ? "Thông tin cập nhật trùng hồ sơ khác" : "Phát hiện hồ sơ có khả năng trùng"}
             description={
               <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>

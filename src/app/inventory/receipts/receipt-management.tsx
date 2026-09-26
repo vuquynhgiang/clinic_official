@@ -160,7 +160,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
 
   return (
     <div className="receipt-workspace">
-      {listError && <Alert type="error" message={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
+      {listError && <Alert type="error" title={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
       
       <div className="receipt-panel">
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
@@ -188,7 +188,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
       </div>
 
       <Modal open={open} title={editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"} onCancel={closeCreate} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width="min(1000px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
-        {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         <Form form={form} layout="vertical">
           <Row gutter={16}>
             <Col xs={24} md={6}><Form.Item label="Mã phiếu"><Input value={code} disabled placeholder={editingId ? "" : "Hệ thống tự cấp"} /></Form.Item></Col>

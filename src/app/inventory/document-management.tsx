@@ -235,7 +235,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      {listError && <Alert type="error" message={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
+      {listError && <Alert type="error" title={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
       
       <div className="document-panel">
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
@@ -263,7 +263,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
       </div>
 
       <Modal open={open} title={editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`} onCancel={closeForm} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width="min(1000px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
-        {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         
         <Form form={form} layout="vertical">
           <Row gutter={16}>

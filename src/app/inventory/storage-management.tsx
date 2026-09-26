@@ -66,8 +66,8 @@ export function StorageManagement() {
   
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      {message && <Alert type="success" message={message} showIcon closable onClose={() => setMessage("")} />}
-      {error && <Alert type="error" message={error} showIcon closable onClose={() => setError("")} />}
+      {message && <Alert type="success" title={message} showIcon closable onClose={() => setMessage("")} />}
+      {error && <Alert type="error" title={error} showIcon closable onClose={() => setError("")} />}
 
       <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>

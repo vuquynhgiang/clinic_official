@@ -57,7 +57,7 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
           <Link href="/reports"><Button>Báo cáo tồn</Button></Link>
         </Flex>
         
-        {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         <Button type="primary" onClick={() => void retryInitialQuery()} loading={retrying}>Thử lại</Button>
       </div>
     </div>
@@ -99,7 +99,7 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      {error && <Alert type="error" message={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />}
+        {error && <Alert type="error" title={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />}
 
       <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>

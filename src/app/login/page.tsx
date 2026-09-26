@@ -46,7 +46,7 @@ export default function LoginPage() {
         <Text type="secondary" style={{ display: "block", marginBottom: 28 }}>
           Truy cập an toàn vào hồ sơ, kho thuốc và báo cáo.
         </Text>
-        {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         <Form layout="vertical" onFinish={onFinish} autoComplete="off">
           <Form.Item label="Tên đăng nhập" name="username" rules={[{ required: true, message: "Vui lòng nhập tên đăng nhập." }]}>
             <Input id="username" autoComplete="username" size="large" placeholder="Tên đăng nhập" />

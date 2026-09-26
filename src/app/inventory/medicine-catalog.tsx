@@ -180,7 +180,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
 
   return (
     <div className="medicine-catalog-page">
-      {listError && <Alert type="error" message={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
+      {listError && <Alert type="error" title={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
       
       <div className="medicine-catalog-panel">
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
@@ -213,7 +213,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
       </div>
 
       <Modal open={modalOpen} title={editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width="min(800px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }}>
-        {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         
         <Form form={form} layout="vertical">
           <Card title="Thông tin chung" size="small" bordered={false} style={{ background: "var(--muted-surface)", marginBottom: 16 }}>

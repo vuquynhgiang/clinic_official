@@ -328,7 +328,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      {error && !modalOpen && !detailOpen && <Alert type="error" message={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />}
+      {error && !modalOpen && !detailOpen && <Alert type="error" title={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />}
       
       <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: 24 }}>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
@@ -368,7 +368,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         onCancel={closeCreate} onOk={submitVisit} confirmLoading={saving} okText="Lưu phiếu" width="min(800px, calc(100vw - 32px))" destroyOnHidden
         styles={{ body: { maxHeight: "70vh", overflowX: "hidden", overflowY: "auto" } }}
       >
-        {modalError && <Alert type="error" message={modalError} showIcon style={{ marginBottom: 16 }} />}
+        {modalError && <Alert type="error" title={modalError} showIcon style={{ marginBottom: 16 }} />}
         <Form form={form} layout="vertical">
           <Row gutter={16}>
             <Col span={16}>
@@ -435,7 +435,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
                 {preview && (
                   <Alert
                     style={{ marginTop: 12 }} type={preview.fullyAvailable ? "success" : "warning"}
-                    message={preview.fullyAvailable ? "Đủ tồn theo FEFO" : `Thiếu ${preview.shortageBase} đơn vị cơ sở`}
+                    title={preview.fullyAvailable ? "Đủ tồn theo FEFO" : `Thiếu ${preview.shortageBase} đơn vị cơ sở`}
                     description={
                       <ul style={{ paddingLeft: 16, margin: 0 }}>
                         {preview.lines.map(l => (

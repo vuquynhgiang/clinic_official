@@ -83,7 +83,7 @@ export function StockReportManagement({ initial, initialError = "" }: { initial:
           </div>
         </Flex>
         
-        {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         <Button type="primary" onClick={() => void retryInitialQuery()} loading={loading}>Thử lại</Button>
       </div>
     </div>
@@ -183,7 +183,7 @@ export function StockReportManagement({ initial, initialError = "" }: { initial:
           </Form>
         </div>
         
-        {error && <Alert type="error" message={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 16 }} />}
+        {error && <Alert type="error" title={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 16 }} />}
 
         <Flex justify="space-between" align="center" style={{ marginBottom: 16, padding: "8px 16px", background: "#f0f5ff", borderRadius: 8, borderLeft: "4px solid #1677ff" }}>
           <Space size={24}>

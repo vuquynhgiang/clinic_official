@@ -186,8 +186,8 @@ export function OperationManagement({ stockOptions, locations, initialOperations
           </Space>
         </div>
 
-        {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
-        {success && <Alert type="success" message={success} showIcon style={{ marginBottom: 16 }} closable onClose={() => setSuccess("")} />}
+        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
+        {success && <Alert type="success" title={success} showIcon style={{ marginBottom: 16 }} closable onClose={() => setSuccess("")} />}
 
         <Form form={form} layout="vertical" initialValues={{ quantity: 1, action: "TRANSFER" }}>
           <Row gutter={16}>
