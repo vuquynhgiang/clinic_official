@@ -15,7 +15,7 @@ type MedicineSpecification = { id: string; medicineId: string; barcode: string |
 
 function formatVnd(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 
-export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages }: { initialItems: Medicine[]; initialTotal: number; initialTotalPages: number }) {
+export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: Medicine[]; initialTotal: number; initialTotalPages?: number }) {
   const router = useRouter();
   const [items, setItems] = useState<Medicine[]>(initialItems);
   const [search, setSearch] = useState("");
@@ -69,7 +69,7 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
     form.setFieldsValue({ medicineType: "Thuốc uống", unitBase: "Hộp", conversionUnit: 1, purchasePriceVnd: 0, priceVnd: 0, reorderThreshold: 0 });
     setSaleTouched(false); 
     setError(""); 
-    setModalOpen(true); 
+    setModalOpen(true);
   }
 
   async function loadSpecifications(id: string) { 
@@ -97,7 +97,7 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
     }); 
     setSaleTouched(true); 
     setError(""); 
-    setModalOpen(true); 
+    setModalOpen(true);
   }
 
   function resetForm() { setEditingId(null); form.resetFields(); setSaleTouched(false); setModalOpen(false); }
@@ -150,13 +150,13 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
     { title: "Đơn vị", dataIndex: "unitBase", width: 100 },
     { title: "Đơn vị quy đổi", width: 150, render: (_: unknown, r: Medicine) => `1 ${r.unitBase} = ${r.conversionUnit} cái` },
     { title: "Giá mua", dataIndex: "purchasePriceVnd", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
-    { title: "Giá bán", dataIndex: "priceVnd", width: 120, render: (v: number) => <Text strong style={{ color: "#cf1322" }}>{formatVnd(v)} ₫</Text> },
+    { title: "Giá bán", dataIndex: "priceVnd", width: 120, render: (v: number) => <Text strong className="medicine-price">{formatVnd(v)} ₫</Text> },
     { title: "Ngưỡng tồn", dataIndex: "reorderThreshold", width: 110, align: "right" as const },
     { title: "Trạng thái", dataIndex: "active", width: 120, render: (active: boolean) => <Tag color={active ? "green" : "default"}>{active ? "Đang dùng" : "Ngừng dùng"}</Tag> },
     { title: "Thao tác", width: 120, align: "center" as const, render: (_: unknown, r: Medicine) => (
       <Space>
-        <Button type="text" icon={<EditOutlined />} onClick={() => edit(r)} title="Sửa thuốc" />
-        {r.active && <Button type="text" danger icon={<StopOutlined />} onClick={() => void deactivate(r)} title="Ngừng dùng thuốc" />}
+        <Button type="text" icon={<EditOutlined />} onClick={() => edit(r)} title="Sửa thuốc" aria-label={`Sửa thuốc ${r.name}`} />
+        {r.active && <Button type="text" danger icon={<StopOutlined />} onClick={() => void deactivate(r)} title="Ngừng dùng thuốc" aria-label={`Ngừng dùng thuốc ${r.name}`} />}
       </Space>
     ) }
   ];
@@ -168,10 +168,10 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
   ];
 
   return (
-    <div style={{ display: "grid", gap: 20 }}>
+    <div className="medicine-catalog-page">
       {listError && <Alert type="error" message={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
       
-      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
+      <div className="medicine-catalog-panel">
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
             <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>DANH SÁCH</p>
@@ -193,21 +193,21 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
           dataSource={items}
           rowKey="id"
           loading={loading}
-          pagination={{ current: page, pageSize: 10, total, onChange: (p) => load(p), showSizeChanger: false, position: ["bottomCenter"] }}
+          pagination={{ current: page, pageSize: 10, total, onChange: (p) => load(p), showSizeChanger: false, placement: ["bottomCenter"] }}
           columns={columns}
           scroll={{ x: 1200 }}
         />
       </div>
 
-      <Modal open={modalOpen} title={editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width={800} destroyOnClose maskClosable={false}>
+      <Modal open={modalOpen} title={editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width="min(800px, calc(100vw - 32px))" destroyOnHidden forceRender maskClosable={false}>
         {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
         
         <Form form={form} layout="vertical">
           <Card title="Thông tin chung" size="small" bordered={false} style={{ background: "var(--muted-surface)", marginBottom: 16 }}>
             <Row gutter={16}>
-              <Col span={12}><Form.Item name="barcode" label="Mã thuốc"><Input placeholder="Quét barcode hoặc nhập tay" maxLength={100} /></Form.Item></Col>
-              <Col span={12}><Form.Item name="name" label="Tên thuốc" rules={[{ required: true, message: "Nhập tên thuốc" }]}><Input maxLength={200} /></Form.Item></Col>
-              <Col span={8}>
+              <Col xs={24} md={12}><Form.Item name="barcode" label="Mã thuốc"><Input placeholder="Quét barcode hoặc nhập tay" maxLength={100} /></Form.Item></Col>
+              <Col xs={24} md={12}><Form.Item name="name" label="Tên thuốc" rules={[{ required: true, message: "Nhập tên thuốc" }]}><Input maxLength={200} /></Form.Item></Col>
+              <Col xs={24} md={8}>
                 <Form.Item name="medicineType" label="Loại" rules={[{ required: true }]}>
                   <Select>
                     <Select.Option value="Thuốc uống">Thuốc uống</Select.Option>
@@ -216,7 +216,7 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
                   </Select>
                 </Form.Item>
               </Col>
-              <Col span={8}>
+              <Col xs={24} md={8}>
                 <Form.Item name="unitBase" label="Đơn vị cơ sở" rules={[{ required: true }]}>
                   <Select onChange={(val) => { if (val === "Cái") form.setFieldValue("conversionUnit", 1); }}>
                     <Select.Option value="Hộp">Hộp</Select.Option>
@@ -225,7 +225,7 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
                   </Select>
                 </Form.Item>
               </Col>
-              <Col span={8}>
+              <Col xs={24} md={8}>
                 <Form.Item name="conversionUnit" label="Đơn vị quy đổi" rules={[{ required: true }]}>
                   <InputNumber min={1} step={1} disabled={unitBaseValue === "Cái"} style={{ width: "100%" }} />
                 </Form.Item>
@@ -235,7 +235,7 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
           </Card>
 
           <Row gutter={16}>
-            <Col span={12}>
+            <Col xs={24} md={12}>
               <Card title="Thông tin giá" size="small" bordered={false} style={{ background: "var(--muted-surface)", height: "100%" }}>
                 <Form.Item name="purchasePriceVnd" label="Giá mua (VND)" rules={[{ required: true }]}>
                   <InputNumber min={0} step={1000} style={{ width: "100%" }} onChange={(val) => handlePurchasePriceChange(val)} />
@@ -245,7 +245,7 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
                 </Form.Item>
               </Card>
             </Col>
-            <Col span={12}>
+            <Col xs={24} md={12}>
               <Card title="Thông tin kho" size="small" bordered={false} style={{ background: "var(--muted-surface)", height: "100%" }}>
                 <Form.Item name="reorderThreshold" label="Ngưỡng tồn" rules={[{ required: true }]}>
                   <InputNumber min={0} step={1} style={{ width: "100%" }} />
@@ -256,7 +256,7 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
 
           {editingId && specifications.length > 0 && (
             <Card title="Lịch sử quy cách" size="small" bordered={false} style={{ background: "var(--muted-surface)", marginTop: 16 }}>
-              <Table dataSource={specifications} rowKey="id" size="small" columns={specColumns} pagination={false} />
+              <Table dataSource={specifications} rowKey="id" size="small" columns={specColumns} pagination={false} scroll={{ x: 520 }} />
             </Card>
           )}
         </Form>
