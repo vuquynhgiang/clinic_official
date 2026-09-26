@@ -300,10 +300,25 @@ model Medicine {
   transferLines InventoryTransferLine[]
   dispatchLines InventoryDispatchLine[]
   prescriptionLines PrescriptionLine[]
+  images           MedicineImage[]
 
   @@index([active, name], map: "medicines_active_name_idx")
 
   @@map("medicines")
+}
+
+model MedicineImage {
+  id             String   @id @default(uuid()) @db.Uuid
+  medicineId     String   @map("medicine_id") @db.Uuid
+  storageKey     String   @map("storage_key") @db.VarChar(500)
+  contentType    String   @map("content_type") @db.VarChar(100)
+  size           Int
+  isDefault      Boolean  @default(false) @map("is_default")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  medicine       Medicine @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+
+  @@index([medicineId, createdAt])
+  @@map("medicine_images")
 }
 
 model MedicineSpecification {
