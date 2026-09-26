@@ -8,6 +8,7 @@ import {
 import { EditOutlined, PlusOutlined, SearchOutlined, EyeOutlined, DeleteOutlined, SaveOutlined, CloseOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useTableColumns } from "@/app/table-preferences";
+import { generateUUID } from "@/app/uuid";
 
 const { Text, Title } = Typography;
 const { TextArea } = Input;
@@ -311,7 +312,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         recommendation: values.recommendation || "",
         serviceFeeVnd: values.serviceFeeVnd || 0,
       };
-      const reqKey = createRequestKey || crypto.randomUUID();
+      const reqKey = createRequestKey || generateUUID();
       const response = await fetch(editingVisit ? `/api/clinical/visits/${editingVisit.id}` : "/api/clinical/visits", {
         method: editingVisit ? "PUT" : "POST",
         headers: { "content-type": "application/json", ...(editingVisit ? {} : { "idempotency-key": reqKey }) },
