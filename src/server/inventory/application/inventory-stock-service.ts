@@ -15,7 +15,7 @@ export type StockRecord = {
   locationId: string;
   qtyOnHand: number;
   updatedAt: Date;
-  medicine: { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean };
+  medicine: { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean; imageKey: string | null };
   lot: { id: string; lotNumber: string; expiredDate: Date | null };
   location: { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
   status: StockStatus;
@@ -27,7 +27,7 @@ export type ProductStockRecord = {
   medicineId: string;
   qtyOnHand: number;
   updatedAt: Date;
-  medicine: { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean };
+  medicine: { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean; imageKey: string | null };
   status: ProductStockStatus;
 };
 

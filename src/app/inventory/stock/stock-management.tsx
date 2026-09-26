@@ -2,14 +2,15 @@
 
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
-import { Table, Tabs, Input, Select, Button, Tag, Space, Typography, Flex, Alert, Card } from "antd";
+import { Table, Tabs, Input, Select, Button, Tag, Space, Typography, Flex, Alert, Card, Image } from "antd";
 import { SearchOutlined, EyeOutlined } from "@ant-design/icons";
 
 const { Text, Title } = Typography;
 
 type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
-type ProductStockItem = { scope: "product"; id: string; medicineId: string; qtyOnHand: number; updatedAt: string; medicine: { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean }; status: { medicineActive: boolean } };
-type LocationStockItem = { scope: "location"; id: string; medicineId: string; lotId: string; locationId: string; qtyOnHand: number; updatedAt: string; medicine: { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean }; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: LocationOption; status: { medicineActive: boolean; locationActive: boolean } };
+type MedicineSummary = { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean; imageKey: string | null };
+type ProductStockItem = { scope: "product"; id: string; medicineId: string; qtyOnHand: number; updatedAt: string; medicine: MedicineSummary; status: { medicineActive: boolean } };
+type LocationStockItem = { scope: "location"; id: string; medicineId: string; lotId: string; locationId: string; qtyOnHand: number; updatedAt: string; medicine: MedicineSummary; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: LocationOption; status: { medicineActive: boolean; locationActive: boolean } };
 type StockItem = ProductStockItem | LocationStockItem;
 type CardEntry = { id: string; type: "NHAP" | "XUAT" | "DIEU_CHINH" | "CHUYEN_VI_TRI" | "HUY" | "TRA_NHA_CUNG_CAP"; medicineId: string; lotId: string; locationId: string; qtyDelta: number; reason: string | null; isReversal: boolean; performedBy: string; performedAt: string; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: LocationOption };
 type StockCard = { scope: "product" | "location"; stock: StockItem; items: CardEntry[]; page: number; pageSize: number; total: number; totalPages: number };
@@ -123,8 +124,12 @@ export function StockManagement({ initialItems, initialView = "product", initial
     );
   };
 
+  function medicineCell(medicine: MedicineSummary) {
+    return <Space size={8} align="center"><Image width={36} height={36} preview={medicine.imageKey ? true : false} fallback="/favicon.ico" src={medicine.imageKey ? `/api/medicines/${medicine.id}/image` : undefined} alt="" style={{ objectFit: "cover", borderRadius: 6, background: "var(--muted-surface)" }} /><Text strong>{medicine.name}</Text></Space>;
+  }
+
   const productColumns = [
-    { title: "Thuốc", width: 250, render: (_: unknown, r: ProductStockItem) => <Text strong>{r.medicine.name}</Text> },
+    { title: "Thuốc", width: 280, render: (_: unknown, r: ProductStockItem) => medicineCell(r.medicine) },
     { title: "Số lượng", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> },
     { title: "Đơn vị cơ sở", dataIndex: ["medicine", "unitBase"], width: 120 },
     { title: "Trạng thái", width: 150, render: (_: unknown, r: ProductStockItem) => r.status.medicineActive ? <Tag color="green">Đang dùng</Tag> : <Tag color="error">Thuốc ngừng dùng</Tag> },
@@ -132,7 +137,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
   ];
 
   const locationColumns = [
-    { title: "Thuốc", width: 250, render: (_: unknown, r: LocationStockItem) => <Text strong>{r.medicine.name}</Text> },
+    { title: "Thuốc", width: 280, render: (_: unknown, r: LocationStockItem) => medicineCell(r.medicine) },
     { title: "Số lô", dataIndex: ["lot", "lotNumber"], width: 120 },
     { title: "Hạn dùng", width: 120, render: (_: unknown, r: LocationStockItem) => r.lot?.expiredDate ? formatDateOnlyVi(r.lot.expiredDate) : "Không hạn" },
     { title: "Vị trí", width: 150, render: (_: unknown, r: LocationStockItem) => <><Text strong>Tầng {r.location.level}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.location.code}</Text></> },
