@@ -14,6 +14,7 @@ const { TextArea } = Input;
 type Medicine = { id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: "Hộp" | "Cái" | "Vỉ"; description: string | null; imageKey?: string | null; priceVnd: number; purchasePriceVnd: number; conversionUnit: number; reorderThreshold: number; active: boolean };
 type MedicineSpecification = { id: string; medicineId: string; barcode: string | null; unitBase: Medicine["unitBase"]; conversionUnit: number; effectiveFrom: string; effectiveTo: string | null };
 type MedicineImage = { id: string; isDefault: boolean; url: string; size?: number };
+type PendingImage = { file: File; previewUrl: string };
 
 function formatVnd(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 
@@ -35,7 +36,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   const [specifications, setSpecifications] = useState<MedicineSpecification[]>([]);
   const [saleTouched, setSaleTouched] = useState(false);
   const [images, setImages] = useState<MedicineImage[]>([]);
-  const [pendingFiles, setPendingFiles] = useState<File[]>([]);
+  const [pendingFiles, setPendingFiles] = useState<PendingImage[]>([]);
   const [pendingDeleteIds, setPendingDeleteIds] = useState<string[]>([]);
   const [pendingDefaultId, setPendingDefaultId] = useState<string | null>(null);
   
@@ -110,7 +111,8 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     setModalOpen(true);
   }
 
-  function resetForm() { setEditingId(null); setImages([]); setPendingFiles([]); setPendingDeleteIds([]); setPendingDefaultId(null); form.resetFields(); setSaleTouched(false); setModalOpen(false); }
+  function clearPendingPreviews() { pendingFiles.forEach((pending) => URL.revokeObjectURL(pending.previewUrl)); }
+  function resetForm() { clearPendingPreviews(); setEditingId(null); setImages([]); setPendingFiles([]); setPendingDeleteIds([]); setPendingDefaultId(null); form.resetFields(); setSaleTouched(false); setModalOpen(false); }
 
   async function loadImages(id: string) {
     const response = await fetch(`/api/medicines/${id}/images`);
@@ -146,7 +148,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
       else {
         const savedId = editingId ?? body.item?.id;
         if (savedId) {
-          for (const file of pendingFiles) { const data = new FormData(); data.append("image", file); const upload = await fetch(`/api/medicines/${savedId}/images`, { method: "POST", body: data }); if (!upload.ok) throw new Error("Không thể lưu một hoặc nhiều ảnh thuốc."); }
+          for (const pending of pendingFiles) { const data = new FormData(); data.append("image", pending.file); const upload = await fetch(`/api/medicines/${savedId}/images`, { method: "POST", body: data }); if (!upload.ok) throw new Error("Không thể lưu một hoặc nhiều ảnh thuốc."); }
           for (const imageId of pendingDeleteIds) await fetch(`/api/medicines/${savedId}/images/${imageId}`, { method: "DELETE" });
           if (pendingDefaultId) await fetch(`/api/medicines/${savedId}/images/${pendingDefaultId}`, { method: "PATCH" });
         }
@@ -166,7 +168,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     } catch { setListError("Không thể kết nối để ngừng sử dụng thuốc."); }
   }
 
-  async function uploadImage(file: File) { if (!editingId) return; if (pendingFiles.length + images.length - pendingDeleteIds.length >= 4) throw new Error("Mỗi thuốc chỉ được tối đa 4 ảnh."); setPendingFiles((current) => [...current, file]); }
+  async function uploadImage(file: File) { if (!editingId) return; if (pendingFiles.length + images.length - pendingDeleteIds.length >= 4) throw new Error("Mỗi thuốc chỉ được tối đa 4 ảnh."); setPendingFiles((current) => [...current, { file, previewUrl: URL.createObjectURL(file) }]); }
 
   async function deleteImage(imageId: string) { if (!await confirm({ title: "Xóa ảnh thuốc?", content: "Ảnh sẽ được xóa khi bạn bấm Lưu thuốc.", okText: "Xóa", cancelText: "Hủy", danger: true })) return; setPendingDeleteIds((current) => [...current, imageId]); }
   function setDefaultImage(imageId: string) { setPendingDefaultId(imageId); }
@@ -266,7 +268,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           </Card>
 
           <Row gutter={16}>
-            {editingId && <Col span={24}><Form.Item label={`Hình ảnh thuốc (${images.length - pendingDeleteIds.length + pendingFiles.length}/4)`}><Space wrap align="start">{images.filter((image) => !pendingDeleteIds.includes(image.id)).map((image) => <Card key={image.id} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} preview src={image.url} alt="Ảnh thuốc" /><Flex justify="space-between" align="center" style={{ marginTop: 6 }}><Button size="small" type={(pendingDefaultId === image.id || (!pendingDefaultId && image.isDefault)) ? "primary" : "text"} icon={<StarOutlined />} onClick={() => setDefaultImage(image.id)} aria-label="Đặt ảnh mặc định" title="Đặt làm ảnh mặc định" /><Button size="small" danger type="text" icon={<DeleteOutlined />} onClick={() => void deleteImage(image.id)} aria-label="Xóa ảnh" title="Xóa ảnh khi lưu" /></Flex></Card>)}{pendingFiles.map((file, index) => <Card key={`${file.name}-${index}`} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Text ellipsis style={{ display: "block", height: 80, paddingTop: 24 }}>{file.name}</Text><Text type="secondary" style={{ fontSize: 11 }}>Chờ lưu</Text></Card>)}{images.length - pendingDeleteIds.length + pendingFiles.length < 4 && <Upload accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button icon={<PlusOutlined />}>Thêm ảnh</Button></Upload>}</Space><Text type="secondary" style={{ display: "block", marginTop: 6 }}>Thay đổi ảnh chỉ được lưu khi bấm “Lưu thuốc”. Tối đa 4 ảnh · JPG, PNG, WebP · mỗi ảnh tối đa 5 MB</Text></Form.Item></Col>}
+            {editingId && <Col span={24}><Form.Item label={`Hình ảnh thuốc (${images.length - pendingDeleteIds.length + pendingFiles.length}/4)`}><Space wrap align="start">{images.filter((image) => !pendingDeleteIds.includes(image.id)).map((image) => <Card key={image.id} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} preview src={image.url} alt="Ảnh thuốc" /><Flex justify="space-between" align="center" style={{ marginTop: 6 }}><Button size="small" type={(pendingDefaultId === image.id || (!pendingDefaultId && image.isDefault)) ? "primary" : "text"} icon={<StarOutlined />} onClick={() => setDefaultImage(image.id)} aria-label="Đặt ảnh mặc định" title="Đặt làm ảnh mặc định" /><Button size="small" danger type="text" icon={<DeleteOutlined />} onClick={() => void deleteImage(image.id)} aria-label="Xóa ảnh" title="Xóa ảnh khi lưu" /></Flex></Card>)}{pendingFiles.map((pending, index) => <Card key={`${pending.file.name}-${index}`} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} preview src={pending.previewUrl} alt={`Ảnh mới ${pending.file.name}`} /><Text ellipsis style={{ display: "block", marginTop: 4 }}>{pending.file.name}</Text><Text type="secondary" style={{ fontSize: 11 }}>Chờ lưu</Text></Card>)}{images.length - pendingDeleteIds.length + pendingFiles.length < 4 && <Upload accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button icon={<PlusOutlined />}>Thêm ảnh</Button></Upload>}</Space><Text type="secondary" style={{ display: "block", marginTop: 6 }}>Thay đổi ảnh chỉ được lưu khi bấm “Lưu thuốc”. Tối đa 4 ảnh · JPG, PNG, WebP · mỗi ảnh tối đa 5 MB</Text></Form.Item></Col>}
             <Col xs={24} md={12}>
               <Card title="Thông tin giá" size="small" variant="borderless" style={{ background: "var(--muted-surface)", height: "100%" }}>
                 <Form.Item name="purchasePriceVnd" label="Giá mua (VND)" rules={[{ required: true }]}>
