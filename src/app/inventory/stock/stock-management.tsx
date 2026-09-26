@@ -143,7 +143,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
     { title: "Thuốc", width: 280, render: (_: unknown, r: LocationStockItem) => medicineCell(r.medicine) },
     { title: "Số lô", dataIndex: ["lot", "lotNumber"], width: 120 },
     { title: "Hạn dùng", width: 120, render: (_: unknown, r: LocationStockItem) => r.lot?.expiredDate ? formatDateOnlyVi(r.lot.expiredDate) : "Không hạn" },
-    { title: "Vị trí", width: 150, render: (_: unknown, r: LocationStockItem) => r.location ? <><Text strong>Tầng {r.location.level}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.location.code}</Text></> : <Text type="secondary">Chưa xác định</Text> },
+    { title: "Vị trí", width: 150, render: (_: unknown, r: LocationStockItem) => r.location ? <div style={{ lineHeight: 1.2 }}><Text strong style={{ display: "block", lineHeight: 1.25 }}>Tầng {r.location.level}</Text><Text type="secondary" style={{ display: "block", fontSize: 12, lineHeight: 1.2, marginTop: 2 }}>{r.location.code}</Text></div> : <Text type="secondary">Chưa xác định</Text> },
     { title: "Số lượng", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> },
     { title: "Đơn vị cơ sở", dataIndex: ["medicine", "unitBase"], width: 120 },
     { title: "Trạng thái", width: 150, render: (_: unknown, r: LocationStockItem) => {
