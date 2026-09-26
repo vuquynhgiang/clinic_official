@@ -31,8 +31,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     if (!allowedTypes.has(file.type)) return Response.json({ error: { message: "Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP." } }, { status: 400 });
     if (file.size > MAX_IMAGE_SIZE) return Response.json({ error: { message: "Ảnh tối đa 5 MB." } }, { status: 400 });
     const extension = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1];
-    const key = `medicines/${id}/image.${extension}`;
-    const actualKey = `${key}.${Date.now()}`;
+    const actualKey = `medicines/${id}/image-${Date.now()}.${extension}`;
     const storage = getFileStorage();
     await storage.put({ key: actualKey, body: Buffer.from(await file.arrayBuffer()), contentType: file.type });
     await prisma.medicine.update({ where: { id }, data: { imageKey: actualKey, imageContentType: file.type, imageSize: file.size } });
