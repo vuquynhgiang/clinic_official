@@ -348,6 +348,10 @@ td strong, td small { display: block; } td small { max-width: 300px; margin-top:
 .medicine-catalog-page { display: grid; gap: 20px; }
 .medicine-catalog-panel { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 16px 24px; }
 .medicine-price { color: var(--danger); }
+.medicine-catalog-table .ant-table-thead > tr > th,
+.medicine-catalog-table .ant-table-tbody > tr > td { padding: 7px 10px; }
+.medicine-catalog-table .ant-table-tbody > tr > td { line-height: 1.35; }
+.medicine-catalog-table .ant-table-tbody > tr > td .ant-typography { line-height: 1.35; }
 @media (max-width: 720px) { .medicine-catalog-panel { padding: 16px; } }
 [data-theme="dark"] .status-badge.is-danger { background: #4c2024; color: #ffaaa7; }[data-theme="dark"] .status-badge.is-warning { background: #4a3415; color: #ffd666; }[data-theme="dark"] .status-badge.is-info { background: #763a2e; color: #deb4ac; }
 @media (max-width: 1100px) { .report-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }

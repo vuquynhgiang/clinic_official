@@ -193,6 +193,8 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           dataSource={items}
           rowKey="id"
           loading={loading}
+          size="small"
+          className="medicine-catalog-table"
           pagination={{ current: page, pageSize: 10, total, onChange: (p) => load(p), showSizeChanger: false, placement: ["bottomCenter"] }}
           columns={columns}
           scroll={{ x: 1200 }}
