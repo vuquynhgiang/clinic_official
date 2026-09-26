@@ -154,7 +154,7 @@ export function OperationManagement({ stockOptions, locations, initialOperations
     { title: "Người thực hiện", dataIndex: "performedByName", width: 160 },
     { title: "Số ledger", dataIndex: "ledgerCount", width: 100, align: "right" as const },
     { title: "Tham chiếu", width: 160, render: (_: unknown, r: Operation) => (
-      <Space direction="vertical" size={0}>
+      <Space orientation="vertical" size={0}>
         <Text code>{r.id.slice(0, 8)}</Text>
         {r.correctsOperationId && <Text type="secondary" style={{ fontSize: 12 }}>Sửa {r.correctsOperationId.slice(0, 8)}</Text>}
       </Space>

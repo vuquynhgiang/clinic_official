@@ -308,7 +308,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
                   { title: "Thao tác", width: 80, align: "center", render: (_: unknown, r: DocumentLine, i: number) => <Button type="text" danger icon={<DeleteOutlined />} onClick={() => removeLine(i)} /> }
                 ]}
                 footer={kind === "COUNT" ? () => (
-                  <Space direction="vertical" style={{ width: "100%" }}>
+                  <Space orientation="vertical" style={{ width: "100%" }}>
                     <Text strong>Preview chênh lệch</Text>
                     {draftLines.map((line) => <Text key={line.id} style={{ display: "block" }}>{line.medicine.name}: {formatNumber((line.actualQty ?? 0) - (line.expectedQty ?? 0))}</Text>)}
                   </Space>

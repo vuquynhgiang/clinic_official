@@ -18,7 +18,7 @@ export function DetailPicker({ route, stockOptions, selectedIds, search, onSearc
     { title: "Thuốc", dataIndex: ["medicine", "name"], width: 220, render: (v: string) => <Text strong>{v}</Text> },
     { title: "Số lô", dataIndex: ["lot", "lotNumber"], width: 140 },
     { title: "Hạn dùng", width: 130, render: (_: unknown, r: StockOption) => formatDateOnlyVi(r.lot.expiredDate) },
-    { title: "Vị trí", width: 180, render: (_: unknown, r: StockOption) => <Space direction="vertical" size={0}><Text strong>Tầng {r.location.level}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.location.code}</Text></Space> },
+    { title: "Vị trí", width: 180, render: (_: unknown, r: StockOption) => <Space orientation="vertical" size={0}><Text strong>Tầng {r.location.level}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.location.code}</Text></Space> },
     { title: "Đơn vị cơ sở", dataIndex: ["medicine", "unitBase"], width: 120 },
     { title: "Tồn hiện tại", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> }
   ];

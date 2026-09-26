@@ -90,10 +90,10 @@ export function StockReportManagement({ initial, initialError = "" }: { initial:
   );
 
   const columns = [
-    { title: "Thuốc", width: 220, render: (_: unknown, r: ReportItem) => <Space direction="vertical" size={0}><Text strong>{r.medicineName}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.unitBase}</Text></Space> },
+    { title: "Thuốc", width: 220, render: (_: unknown, r: ReportItem) => <Space orientation="vertical" size={0}><Text strong>{r.medicineName}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.unitBase}</Text></Space> },
     { title: "Số lô", dataIndex: "lotNumber", width: 140 },
     { title: "Hạn dùng", width: 140, render: (_: unknown, r: ReportItem) => (
-      <Space direction="vertical" size={0}>
+      <Space orientation="vertical" size={0}>
         <Text>{formatDateOnlyVi(r.expiryDate)}</Text>
         {r.daysUntilExpiry !== null && (
           <Text type="secondary" style={{ fontSize: 12 }}>
@@ -102,7 +102,7 @@ export function StockReportManagement({ initial, initialError = "" }: { initial:
         )}
       </Space>
     ) },
-    { title: "Vị trí", width: 160, render: (_: unknown, r: ReportItem) => <Space direction="vertical" size={0}><Text strong>{r.locationCode}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.locationActive ? "Đang hoạt động" : "Đã ngừng dùng"}</Text></Space> },
+    { title: "Vị trí", width: 160, render: (_: unknown, r: ReportItem) => <Space orientation="vertical" size={0}><Text strong>{r.locationCode}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.locationActive ? "Đang hoạt động" : "Đã ngừng dùng"}</Text></Space> },
     { title: "Số lượng", dataIndex: "qtyOnHand", width: 100, align: "right" as const },
     { title: "Trạng thái", width: 130, render: (_: unknown, r: ReportItem) => <Tag color={statusColor(r.status)}>{statusLabel(r.status)}</Tag> },
     { title: "Cập nhật", dataIndex: "updatedAt", width: 150, render: (v: string) => formatTimestamp(v) },

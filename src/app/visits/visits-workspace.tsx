@@ -451,7 +451,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         onCancel={() => setDetailOpen(false)} footer={<Button onClick={() => setDetailOpen(false)}>Đóng</Button>} width={800}
       >
         {detailLoading ? <p>Đang tải...</p> : selectedVisit && (
-          <Space direction="vertical" style={{ width: "100%" }} size="large">
+          <Space orientation="vertical" style={{ width: "100%" }} size="large">
             <Descriptions bordered size="small" column={2}>
               <Descriptions.Item label="Ngày khám">{formatDateOnlyVi(selectedVisit.visitDate)}</Descriptions.Item>
               <Descriptions.Item label="Trạng thái"><Tag color={selectedVisit.status === "DRAFT" ? "warning" : "green"}>{statusLabel(selectedVisit.status)}</Tag></Descriptions.Item>
