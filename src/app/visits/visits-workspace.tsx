@@ -64,8 +64,11 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   const [lineSaving, setLineSaving] = useState(false);
   const [preview, setPreview] = useState<FefoPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
   
   const [form] = Form.useForm();
+
+  useEffect(() => { setHydrated(true); }, []);
   
   const listRequestRef = useRef(0);
   const patientSearchRequestRef = useRef(0);
@@ -353,7 +356,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         />
       </div>
 
-      <Modal
+      {hydrated && <Modal
         className="visit-edit-modal"
         open={modalOpen} title={editingVisit ? "Chỉnh sửa lượt khám" : "Tạo phiếu khám nháp"}
         onCancel={closeCreate} onOk={submitVisit} confirmLoading={saving} okText="Lưu phiếu" width="min(800px, calc(100vw - 32px))" destroyOnHidden forceRender
@@ -440,7 +443,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
             )}
           </Card>
         )}
-      </Modal>
+      </Modal>}
 
       <Modal
         className="visit-detail-modal"
