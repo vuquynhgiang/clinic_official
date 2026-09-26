@@ -5,6 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore, type ReactNode } from "react";
 import {
   Layout, Menu, Avatar, Badge, Button, Popover, Spin, Typography, Switch,
+  Tooltip,
   type MenuProps,
 } from "antd";
 import {
@@ -76,18 +77,18 @@ function NotificationContent({ state, error, loading, onClose }: {
   return (
     <div style={{ display: "grid", gap: 6, width: 320 }}>
       {state.expiryAlerts.slice(0, 5).map((a) => (
-        <Link key={a.id} href="/reports?tab=stock" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "#fafafa" }}>
+          <Link key={a.id} href="/reports?tab=stock" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
           <Text strong style={{ fontSize: 13 }}>{a.medicineName}</Text>
           <Text type="secondary" style={{ fontSize: 12 }}>Lô {a.lotNumber} · {a.severityLabel}</Text>
         </Link>
       ))}
       {state.lowStockAlerts.slice(0, 5).map((a) => (
-        <Link key={a.id} href="/reports?tab=stock" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "#fafafa" }}>
+        <Link key={a.id} href="/reports?tab=stock" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
           <Text strong style={{ fontSize: 13 }}>{a.medicineName}</Text>
           <Text type="secondary" style={{ fontSize: 12 }}>Tồn {a.qtyOnHand} / ngưỡng {a.reorderThreshold}</Text>
         </Link>
       ))}
-      <Link href="/reports?tab=stock" onClick={onClose} style={{ borderTop: "1px solid #f0f0f0", paddingTop: 10, marginTop: 4, fontSize: 13, fontWeight: 700, color: "#315B8C" }}>
+      <Link href="/reports?tab=stock" onClick={onClose} style={{ borderTop: "1px solid var(--line)", paddingTop: 10, marginTop: 4, fontSize: 13, fontWeight: 700, color: "var(--primary-dark)" }}>
         Xem báo cáo tồn →
       </Link>
     </div>
@@ -139,7 +140,7 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
     <Layout style={{ minHeight: "100vh" }}>
       <Sider
         collapsible collapsed={collapsed} onCollapse={setCollapsed} width={248} trigger={null}
-        style={{ background: "#2C2222", position: "fixed", insetBlock: 0, left: 0, zIndex: 20, overflowY: "auto" }}
+        style={{ background: "var(--sidebar)", position: "fixed", insetBlock: 0, left: 0, zIndex: 20, overflowY: "auto" }}
       >
         <Link href="/" aria-label="TH Clinic, về Dashboard" style={{ display: "flex", alignItems: "center", gap: 11, padding: collapsed ? "16px 0" : "16px 20px", justifyContent: collapsed ? "center" : "flex-start" }}>
           <div style={{ display: "grid", width: 34, height: 34, placeItems: "center", flexShrink: 0, borderRadius: 8, background: "#b65947", color: "#fff", fontFamily: '"Fira Code", monospace', fontSize: 12, fontWeight: 700 }}>TH</div>
@@ -152,7 +153,7 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
         </Link>
         <Menu mode="inline" theme="dark" selectedKeys={[active]} defaultOpenKeys={openKeys} items={mainItems} style={{ background: "transparent", border: "none" }} />
         <div style={{ borderTop: "1px solid #ffffff1f", padding: collapsed ? "12px 8px" : "12px 16px", display: "flex", alignItems: "center", gap: 10, marginTop: "auto" }}>
-          <Avatar style={{ background: "#f9f2f0", color: "#315B8C", fontWeight: 700, flexShrink: 0 }}>{displayName.slice(0, 1)}</Avatar>
+          <Avatar style={{ background: "var(--avatar-bg)", color: "var(--primary-dark)", fontWeight: 700, flexShrink: 0 }}>{displayName.slice(0, 1)}</Avatar>
           {!collapsed && (
             <div style={{ flex: 1, overflow: "hidden" }}>
               <div style={{ color: "#fff", fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayName}</div>
@@ -164,7 +165,7 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
       </Sider>
 
       <Layout style={{ marginLeft: collapsed ? 80 : 248, transition: "margin-left 0.2s" }}>
-        <Header style={{ display: "flex", alignItems: "center", gap: 16, padding: "0 32px", background: "#fff", borderBottom: "1px solid #f0f0f0", position: "sticky", top: 0, zIndex: 10 }}>
+        <Header style={{ display: "flex", alignItems: "center", gap: 16, padding: "0 32px", background: "var(--surface)", borderBottom: "1px solid var(--line)", position: "sticky", top: 0, zIndex: 10 }}>
           <Button type="text" icon={<DownOutlined rotate={collapsed ? -90 : 90} />} onClick={() => setCollapsed((c) => !c)} aria-label={collapsed ? "Mở sidebar" : "Thu sidebar"} style={{ fontSize: 16 }} />
           <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#8c8c8c", fontSize: 13 }}>
             <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#52c41a", boxShadow: "0 0 0 3px #dcfce7", display: "inline-block" }} />
@@ -176,9 +177,11 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
                 <Button shape="circle" icon={<BellOutlined />} aria-label="Thông báo tồn kho" />
               </Badge>
             </Popover>
-            <Switch checkedChildren="☀" unCheckedChildren="☾" checked={theme === "light"} onChange={toggleTheme} aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} />
+            <Tooltip title={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"}>
+              <Switch checkedChildren="☀" unCheckedChildren="☾" checked={theme === "light"} onChange={toggleTheme} aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} />
+            </Tooltip>
             <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, fontWeight: 600 }}>
-              <Avatar size={30} style={{ background: "#f9f2f0", color: "#315B8C", fontWeight: 700, fontSize: 12 }}>{displayName.slice(0, 1)}</Avatar>
+              <Avatar size={30} style={{ background: "var(--avatar-bg)", color: "var(--primary-dark)", fontWeight: 700, fontSize: 12 }}>{displayName.slice(0, 1)}</Avatar>
               <span>{displayName}</span>
             </div>
           </div>
