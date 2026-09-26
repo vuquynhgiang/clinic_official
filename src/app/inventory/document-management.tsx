@@ -255,7 +255,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
         />
       </div>
 
-      <Modal open={open} title={editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`} onCancel={() => setOpen(false)} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width={1000} destroyOnClose maskClosable={false}>
+      <Modal open={open} title={editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`} onCancel={() => setOpen(false)} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width={1000} destroyOnHidden mask={{ closable: false }}>
         {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
         
         <Form form={form} layout="vertical">
