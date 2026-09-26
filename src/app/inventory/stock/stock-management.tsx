@@ -3,7 +3,7 @@
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { Table, Tabs, Input, Select, Button, Tag, Space, Typography, Flex, Alert, Card, Image } from "antd";
-import { SearchOutlined, EyeOutlined } from "@ant-design/icons";
+import { SearchOutlined, EyeOutlined, MedicineBoxOutlined } from "@ant-design/icons";
 
 const { Text, Title } = Typography;
 
@@ -125,7 +125,10 @@ export function StockManagement({ initialItems, initialView = "product", initial
   };
 
   function medicineCell(medicine: MedicineSummary) {
-    return <Space size={8} align="center"><Image width={36} height={36} preview={medicine.imageKey ? true : false} fallback="/favicon.ico" src={medicine.imageKey ? `/api/medicines/${medicine.id}/image` : undefined} alt="" style={{ objectFit: "cover", borderRadius: 6, background: "var(--muted-surface)" }} /><Text strong>{medicine.name}</Text></Space>;
+    const image = medicine.imageKey
+      ? <Image width={36} height={36} preview src={`/api/medicines/${medicine.id}/image`} alt={`Ảnh ${medicine.name}`} style={{ objectFit: "cover", borderRadius: 6 }} />
+      : <Flex align="center" justify="center" style={{ width: 36, height: 36, borderRadius: 6, color: "var(--muted)", background: "var(--muted-surface)", border: "1px solid var(--line)" }} aria-label="Chưa có ảnh thuốc"><MedicineBoxOutlined /></Flex>;
+    return <Space size={8} align="center">{image}<Text strong>{medicine.name}</Text></Space>;
   }
 
   const productColumns = [
