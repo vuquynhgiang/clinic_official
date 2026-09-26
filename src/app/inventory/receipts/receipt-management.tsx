@@ -187,7 +187,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
         />
       </div>
 
-      <Modal open={open} title={editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"} onCancel={closeCreate} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width="min(1000px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
+      <Modal open={open} title={editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"} onCancel={closeCreate} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width="min(1000px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         <Form form={form} layout="vertical">
           <Row gutter={16}>

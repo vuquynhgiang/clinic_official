@@ -317,6 +317,7 @@ export function PatientsWorkspace({
           </div>
         }
         destroyOnHidden
+        forceRender
       >
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
 

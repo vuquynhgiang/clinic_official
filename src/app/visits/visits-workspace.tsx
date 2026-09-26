@@ -365,7 +365,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
       <Modal
         className="visit-edit-modal"
         open={modalOpen} title={editingVisit ? "Chỉnh sửa lượt khám" : "Tạo phiếu khám nháp"}
-        onCancel={closeCreate} onOk={submitVisit} confirmLoading={saving} okText="Lưu phiếu" width="min(800px, calc(100vw - 32px))" destroyOnHidden
+        onCancel={closeCreate} onOk={submitVisit} confirmLoading={saving} okText="Lưu phiếu" width="min(800px, calc(100vw - 32px))" destroyOnHidden forceRender
         styles={{ body: { maxHeight: "70vh", overflowX: "hidden", overflowY: "auto" } }}
       >
         {modalError && <Alert type="error" title={modalError} showIcon style={{ marginBottom: 16 }} />}
