@@ -134,7 +134,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
   const locationColumns = [
     { title: "Thuốc", width: 250, render: (_: unknown, r: LocationStockItem) => <><Text strong>{r.medicine.name}</Text>{!r.medicine.active && <><br/><Tag color="error">Thuốc ngừng dùng</Tag></>}</> },
     { title: "Số lô", dataIndex: ["lot", "lotNumber"], width: 120 },
-    { title: "Hạn dùng", width: 120, render: (_: unknown, r: LocationStockItem) => formatDateOnlyVi(r.lot.expiredDate) },
+    { title: "Hạn dùng", width: 120, render: (_: unknown, r: LocationStockItem) => r.lot?.expiredDate ? formatDateOnlyVi(r.lot.expiredDate) : "Không hạn" },
     { title: "Vị trí", width: 150, render: (_: unknown, r: LocationStockItem) => <><Text strong>Tầng {r.location.level}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.location.code}</Text></> },
     { title: "Số lượng", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> },
     { title: "Đơn vị cơ sở", dataIndex: ["medicine", "unitBase"], width: 120 },
