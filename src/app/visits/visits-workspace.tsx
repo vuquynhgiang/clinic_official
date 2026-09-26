@@ -353,7 +353,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
 
       <Modal
         open={modalOpen} title={editingVisit ? "Chỉnh sửa lượt khám" : "Tạo phiếu khám nháp"}
-        onCancel={closeCreate} onOk={submitVisit} confirmLoading={saving} okText="Lưu phiếu" width={800} destroyOnClose
+        onCancel={closeCreate} onOk={submitVisit} confirmLoading={saving} okText="Lưu phiếu" width={800} destroyOnHidden
       >
         {modalError && <Alert type="error" message={modalError} showIcon style={{ marginBottom: 16 }} />}
         <Form form={form} layout="vertical">
