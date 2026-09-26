@@ -352,7 +352,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           onRow={(record) => ({ onClick: () => openDetail(record), style: { cursor: "pointer" } })}
           columns={[
             { title: "Ngày khám", dataIndex: "visitDate", width: 120, render: (v) => formatDateOnlyVi(v) },
-            { title: "Bệnh nhân", width: 240, render: (_, r) => <div><Text strong>{r.patient.fullName}</Text><br/><Text type="secondary" style={{fontSize: 12}}>{r.patient.patientCode} {r.patient.phoneRaw ? `· ${r.patient.phoneRaw}` : ""}</Text></div> },
+            { title: "Bệnh nhân", width: 240, render: (_, r) => <div className="visit-patient-cell"><Text strong>{r.patient.fullName}</Text><Text type="secondary" className="visit-patient-meta">{r.patient.patientCode} {r.patient.phoneRaw ? `· ${r.patient.phoneRaw}` : ""}</Text></div> },
             { title: "Trạng thái", dataIndex: "status", width: 120, render: (s) => <Tag color={s === "DRAFT" ? "warning" : s === "CONFIRMED" ? "green" : "default"}>{statusLabel(s)}</Tag> },
             { title: "Toa thuốc", width: 120, render: (_, r) => <Tag>{r.prescription.status === "DRAFT" ? "Nháp" : r.prescription.status}</Tag> },
             { title: "Tổng tiền", width: 120, align: "right", render: (_, r) => <Text strong>{formatMoney(totalFor(r))} ₫</Text> },

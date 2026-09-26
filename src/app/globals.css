@@ -267,6 +267,8 @@ td strong, td small { display: block; } td small { max-width: 300px; margin-top:
 .visit-table { min-width: 920px; }
 .visit-table td strong { display: block; }
 .visit-table td small { display: block; margin-top: 4px; color: var(--muted); }
+.visit-patient-cell { display: grid; gap: 1px; min-width: 0; }
+.visit-patient-meta { font-size: 12px; line-height: 1.2; }
 .visit-table tbody tr { cursor: pointer; }
 .visit-table tbody tr.is-selected td { background: var(--muted-surface); }
 .visit-workspace-panel { display: grid; gap: 20px; border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 24px; }
