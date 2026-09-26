@@ -6,6 +6,7 @@ import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-com
 import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography } from "antd";
 import { PlusOutlined, SearchOutlined, EditOutlined, StopOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
+import { useConfirm } from "@/app/confirm";
 
 const { Text, Title } = Typography;
 const { TextArea } = Input;
@@ -36,6 +37,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   const latestRequestRef = useRef(0);
   const latestSpecificationRequestRef = useRef(0);
   const [form] = Form.useForm();
+  const confirm = useConfirm();
 
   const unitBaseValue = Form.useWatch("unitBase", form);
 
@@ -135,7 +137,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   }
 
   async function deactivate(item: Medicine) {
-    if (!window.confirm(`Ngừng sử dụng thuốc "${item.name}"? Thuốc vẫn giữ trong lịch sử.`)) return;
+    if (!await confirm({ title: "Ngừng sử dụng thuốc?", content: `Thuốc "${item.name}" sẽ được giữ trong lịch sử nhưng không còn dùng cho nghiệp vụ mới.`, okText: "Ngừng sử dụng", cancelText: "Hủy", danger: true })) return;
     try {
       const response = await fetch("/api/medicines", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: item.id, active: false }) });
       if (!response.ok) { const body = await response.json() as { error?: { message?: string } }; setListError(body.error?.message ?? "Không thể ngừng sử dụng thuốc."); return; }

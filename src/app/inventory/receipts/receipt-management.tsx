@@ -9,6 +9,7 @@ import {
 } from "antd";
 import { PlusOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
+import { useConfirm } from "@/app/confirm";
 
 const { Text, Title } = Typography;
 
@@ -45,6 +46,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   const [loading, setLoading] = useState(false);
 
   const [form] = Form.useForm();
+  const confirm = useConfirm();
 
   const load = useCallback(async (date = receiptDate) => {
     setLoading(true);
@@ -74,8 +76,8 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
 
   function updateLine(index: number, changes: Partial<ReceiptLine>) { setLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...changes } : line)); }
   function openPicker() { setSelectedMedicineIds(lines.map((line) => line.medicineId)); setPickerSearch(""); setPickerOpen(true); }
-  function closeCreate() {
-    if ((lines.length > 0 || form.isFieldsTouched()) && !window.confirm("Bạn có muốn đóng phiếu và bỏ các thay đổi chưa lưu không?")) return;
+  async function closeCreate() {
+    if ((lines.length > 0 || form.isFieldsTouched()) && !await confirm({ title: "Bỏ thay đổi chưa lưu?", content: "Các dữ liệu đang nhập sẽ bị mất.", okText: "Đóng phiếu", cancelText: "Tiếp tục nhập", danger: true })) return;
     setOpen(false);
   }
   function confirmPicker() { setLines(selectedMedicineIds.map((id) => lines.find((line) => line.medicineId === id) ?? defaultLine(medicines.find((medicine) => medicine.id === id)))); setSelectedLineIndexes([]); setPickerOpen(false); }
@@ -84,7 +86,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
 
   async function finalizeReceipt(item: ReceiptItem, action: "CONFIRM" | "CLOSE") {
     const message = action === "CONFIRM" ? `Xác nhận phiếu ${item.receiptCode} và ghi nhận nhập kho?` : `Đóng phiếu ${item.receiptCode} mà không ghi nhận nhập kho?`;
-    if (!window.confirm(message)) return;
+    if (!await confirm({ title: action === "CONFIRM" ? "Xác nhận phiếu nhập kho?" : "Đóng phiếu nhập kho?", content: message, okText: action === "CONFIRM" ? "Xác nhận" : "Đóng phiếu", cancelText: "Hủy", danger: action === "CLOSE" })) return;
     setListError(""); setClosingId(item.id);
     try {
       const result = await apiFetch(`/api/inventory/receipts/${item.id}/close`, { body: { action } });

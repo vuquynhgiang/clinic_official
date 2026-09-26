@@ -9,6 +9,7 @@ import {
 } from "antd";
 import { PlusOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
+import { useConfirm } from "@/app/confirm";
 
 const { Text, Title } = Typography;
 const { TextArea } = Input;
@@ -62,6 +63,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
   const previewRequestRef = useRef(0);
   
   const [form] = Form.useForm();
+  const confirm = useConfirm();
 
   async function load(targetPage = page, searchValue = submittedSearch) {
     try {
@@ -102,8 +104,8 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
     setOpen(true);
   }
 
-  function closeForm() {
-    if ((draftLines.length > 0 || form.isFieldsTouched()) && !window.confirm("Bạn có muốn đóng phiếu và bỏ các thay đổi chưa lưu không?")) return;
+  async function closeForm() {
+    if ((draftLines.length > 0 || form.isFieldsTouched()) && !await confirm({ title: "Bỏ thay đổi chưa lưu?", content: "Các dữ liệu đang nhập sẽ bị mất.", okText: "Đóng phiếu", cancelText: "Tiếp tục nhập", danger: true })) return;
     setOpen(false);
   }
 
@@ -182,8 +184,8 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
   }
 
   async function transition(item: DocumentItem, action: "confirm" | "cancel") {
-    if (action === "cancel" && !window.confirm(`Hủy phiếu ${item.code}? Phiếu nháp hủy sẽ không tạo ledger.`)) return;
-    if (action === "confirm" && !window.confirm(`Xác nhận phiếu ${item.code} với ${item.lines.length} dòng? Sau khi xác nhận phiếu sẽ bị khóa và ghi nhận tồn kho.`)) return;
+    if (action === "cancel" && !await confirm({ title: `Hủy phiếu ${item.code}?`, content: "Phiếu nháp bị hủy sẽ không tạo ledger.", okText: "Hủy phiếu", cancelText: "Giữ lại", danger: true })) return;
+    if (action === "confirm" && !await confirm({ title: `Xác nhận phiếu ${item.code}?`, content: `Phiếu có ${item.lines.length} dòng và sẽ bị khóa sau khi ghi nhận tồn kho.`, okText: "Xác nhận", cancelText: "Kiểm tra lại" })) return;
     setBusyId(item.id); setListError("");
     try {
       const idempotencyKey = action === "confirm" ? (confirmKeysRef.current.get(item.id) ?? generateUUID()) : undefined;
