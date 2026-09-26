@@ -74,6 +74,10 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
 
   function updateLine(index: number, changes: Partial<ReceiptLine>) { setLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...changes } : line)); }
   function openPicker() { setSelectedMedicineIds(lines.map((line) => line.medicineId)); setPickerSearch(""); setPickerOpen(true); }
+  function closeCreate() {
+    if ((lines.length > 0 || form.isFieldsTouched()) && !window.confirm("Bạn có muốn đóng phiếu và bỏ các thay đổi chưa lưu không?")) return;
+    setOpen(false);
+  }
   function confirmPicker() { setLines(selectedMedicineIds.map((id) => lines.find((line) => line.medicineId === id) ?? defaultLine(medicines.find((medicine) => medicine.id === id)))); setSelectedLineIndexes([]); setPickerOpen(false); }
   function removeSelectedLines() { setLines((current) => current.filter((_, index) => !selectedLineIndexes.includes(index))); setSelectedLineIndexes([]); }
   function changePurchase(index: number, value: string) { updateLine(index, { purchasePriceVnd: value, salePriceVnd: String(Math.round((Number(value) || 0) * 1.2)) }); }
@@ -125,9 +129,9 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
     { title: "Trạng thái", dataIndex: "status", width: 120, render: (s: string) => <Tag color={s === "DRAFT" ? "warning" : s === "CONFIRMED" ? "green" : "default"}>{s === "DRAFT" ? "Nháp" : s === "CONFIRMED" ? "Đã xác nhận" : "Đã đóng"}</Tag> },
     { title: "Thao tác", width: 120, align: "center" as const, render: (_: unknown, r: ReceiptItem) => r.status === "DRAFT" ? (
       <Space>
-        <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); openEdit(r); }} title="Sửa phiếu nháp" />
-        <Button type="text" icon={<CheckOutlined className="receipt-confirm-icon" />} onClick={(e) => { e.stopPropagation(); void finalizeReceipt(r, "CONFIRM"); }} disabled={closingId === r.id} title="Xác nhận" />
-        <Button type="text" danger icon={<CloseOutlined />} onClick={(e) => { e.stopPropagation(); void finalizeReceipt(r, "CLOSE"); }} disabled={closingId === r.id} title="Đóng phiếu" />
+        <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); openEdit(r); }} title="Sửa phiếu nháp" aria-label={`Sửa phiếu ${r.receiptCode}`} />
+        <Button type="text" icon={<CheckOutlined className="receipt-confirm-icon" />} onClick={(e) => { e.stopPropagation(); void finalizeReceipt(r, "CONFIRM"); }} disabled={closingId === r.id} title="Xác nhận" aria-label={`Xác nhận phiếu ${r.receiptCode}`} />
+        <Button type="text" danger icon={<CloseOutlined />} onClick={(e) => { e.stopPropagation(); void finalizeReceipt(r, "CLOSE"); }} disabled={closingId === r.id} title="Đóng phiếu" aria-label={`Đóng phiếu ${r.receiptCode}`} />
       </Space>
     ) : <Text type="secondary" style={{ fontSize: 12 }}>Đã khóa</Text> }
   ];
@@ -181,19 +185,19 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
         />
       </div>
 
-      <Modal open={open} title={editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"} onCancel={() => setOpen(false)} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width="min(1000px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
+      <Modal open={open} title={editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"} onCancel={closeCreate} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width="min(1000px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
         {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
         <Form form={form} layout="vertical">
           <Row gutter={16}>
-            <Col span={6}><Form.Item label="Mã phiếu"><Input value={code} disabled placeholder={editingId ? "" : "Hệ thống tự cấp"} /></Form.Item></Col>
-            <Col span={6}><Form.Item name="locationId" label="Vị trí kệ" rules={[{ required: true }]}><Select>{locations.map((item) => <Select.Option key={item.id} value={item.id}>Tầng {item.level}</Select.Option>)}</Select></Form.Item></Col>
-            <Col span={6}><Form.Item name="receiptDate" label="Ngày nhập kho" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} /></Form.Item></Col>
-            <Col span={6}><Form.Item name="notes" label="Ghi chú nhập"><Input placeholder="Nhập ghi chú nếu có" /></Form.Item></Col>
+            <Col xs={24} md={6}><Form.Item label="Mã phiếu"><Input value={code} disabled placeholder={editingId ? "" : "Hệ thống tự cấp"} /></Form.Item></Col>
+            <Col xs={24} md={6}><Form.Item name="locationId" label="Vị trí kệ" rules={[{ required: true }]}><Select>{locations.map((item) => <Select.Option key={item.id} value={item.id}>Tầng {item.level}</Select.Option>)}</Select></Form.Item></Col>
+            <Col xs={24} md={6}><Form.Item name="receiptDate" label="Ngày nhập kho" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} /></Form.Item></Col>
+            <Col xs={24} md={6}><Form.Item name="notes" label="Ghi chú nhập"><Input placeholder="Nhập ghi chú nếu có" /></Form.Item></Col>
           </Row>
         </Form>
-        <Card title="Chi tiết thuốc nhập" size="small" extra={<Space><Button type="primary" onClick={openPicker} icon={<PlusOutlined />}>Thêm detail</Button><Button danger disabled={selectedLineIndexes.length === 0} onClick={removeSelectedLines} icon={<DeleteOutlined />}>Xoá detail đã chọn</Button></Space>} style={{ marginTop: 16 }}>
+        <Card title="Chi tiết thuốc nhập" size="small" extra={<Space><Button type="primary" onClick={openPicker} icon={<PlusOutlined />}>Thêm thuốc</Button><Button danger disabled={selectedLineIndexes.length === 0} onClick={removeSelectedLines} icon={<DeleteOutlined />}>Xóa thuốc đã chọn</Button></Space>} style={{ marginTop: 16 }}>
           <Table
-            dataSource={lines} rowKey="medicineId" size="small" pagination={false} scroll={{ x: 800 }}
+            dataSource={lines} rowKey="medicineId" size="small" pagination={false} locale={{ emptyText: "Chưa có thuốc trong phiếu nhập" }} scroll={{ x: 800 }}
             rowSelection={{ selectedRowKeys: selectedLineIndexes.map((index) => lines[index]?.medicineId).filter(Boolean), onChange: (selectedRowKeys) => setSelectedLineIndexes((selectedRowKeys as string[]).map((medicineId) => lines.findIndex((line) => line.medicineId === medicineId)).filter((index) => index >= 0)) }}
             columns={[
               { title: "Thuốc", render: (_: unknown, r: ReceiptLine) => medicines.find((item) => item.id === r.medicineId)?.name ?? "—", width: 200 },
