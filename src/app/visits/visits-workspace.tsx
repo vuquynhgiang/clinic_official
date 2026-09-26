@@ -292,7 +292,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
       if (!selectedPatient && !editingVisit) { setModalError("Hãy chọn một bệnh nhân."); return; }
       setSaving(true); setModalError("");
       const payload = {
-        patientId: editingVisit ? undefined : selectedPatient!.id,
+        patientId: selectedPatient?.id ?? editingVisit?.patientId,
         visitDate: values.visitDate.format("YYYY-MM-DD"),
         reasonForVisit: values.reasonForVisit || "",
         symptoms: values.symptoms || "",
