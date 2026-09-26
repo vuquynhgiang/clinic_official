@@ -65,6 +65,31 @@ model DoctorAccount {
   @@map("doctor_accounts")
 }
 
+model Province {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(20)
+  name      String   @db.VarChar(200)
+  wards     Ward[]
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([name])
+  @@map("provinces")
+}
+
+model Ward {
+  id         String   @id @default(uuid()) @db.Uuid
+  code       String   @unique @db.VarChar(30)
+  name       String   @db.VarChar(200)
+  provinceId String   @map("province_id") @db.Uuid
+  province   Province @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([provinceId, name])
+  @@map("wards")
+}
+
 model AuthSession {
   id             String        @id @default(uuid()) @db.Uuid
   doctorId       String        @map("doctor_id") @db.Uuid
