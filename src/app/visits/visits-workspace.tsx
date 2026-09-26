@@ -347,7 +347,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           dataSource={items}
           rowKey="id"
           loading={loading}
-          pagination={{ current: page, total, pageSize: 10, onChange: (p) => load(p, submittedSearch), showSizeChanger: false, position: ["bottomCenter"] }}
+          pagination={{ current: page, total, pageSize: 10, onChange: (p) => load(p, submittedSearch), showSizeChanger: false, placement: ["bottomCenter"] }}
           onRow={(record) => ({ onClick: () => openDetail(record), style: { cursor: "pointer" } })}
           columns={[
             { title: "Ngày khám", dataIndex: "visitDate", width: 120, render: (v) => formatDateOnlyVi(v) },
