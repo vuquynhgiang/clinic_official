@@ -18,23 +18,30 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 }
 
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
-  const doctor = await getCurrentDoctor();
-  if (!doctor) return Response.json({ error: { message: "Vui lòng đăng nhập lại." } }, { status: 401 });
-  const { id } = await context.params;
-  const medicine = await getPrismaClient().medicine.findUnique({ where: { id }, select: { id: true, imageKey: true } });
-  if (!medicine) return Response.json({ error: { message: "Không tìm thấy thuốc." } }, { status: 404 });
-  const form = await request.formData();
-  const file = form.get("image");
-  if (!(file instanceof File)) return Response.json({ error: { message: "Vui lòng chọn ảnh." } }, { status: 400 });
-  if (!allowedTypes.has(file.type)) return Response.json({ error: { message: "Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP." } }, { status: 400 });
-  if (file.size > MAX_IMAGE_SIZE) return Response.json({ error: { message: "Ảnh tối đa 5 MB." } }, { status: 400 });
-  const extension = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1];
-  const key = `medicines/${id}/image.${extension}`;
-  const storage = getFileStorage();
-  await storage.put({ key, body: Buffer.from(await file.arrayBuffer()), contentType: file.type });
-  if (medicine.imageKey && medicine.imageKey !== key) await storage.delete(medicine.imageKey);
-  await getPrismaClient().medicine.update({ where: { id }, data: { imageKey: key, imageContentType: file.type, imageSize: file.size } });
-  return Response.json({ imageKey: key, imageUrl: storage.getPublicUrl?.(key) ?? null });
+  try {
+    const doctor = await getCurrentDoctor();
+    if (!doctor) return Response.json({ error: { message: "Vui lòng đăng nhập lại." } }, { status: 401 });
+    const { id } = await context.params;
+    const prisma = getPrismaClient();
+    const medicine = await prisma.medicine.findUnique({ where: { id }, select: { id: true, imageKey: true } });
+    if (!medicine) return Response.json({ error: { message: "Không tìm thấy thuốc." } }, { status: 404 });
+    const form = await request.formData();
+    const file = form.get("image");
+    if (!(file instanceof File)) return Response.json({ error: { message: "Vui lòng chọn ảnh." } }, { status: 400 });
+    if (!allowedTypes.has(file.type)) return Response.json({ error: { message: "Chỉ hỗ trợ ảnh JPG, PNG hoặc WebP." } }, { status: 400 });
+    if (file.size > MAX_IMAGE_SIZE) return Response.json({ error: { message: "Ảnh tối đa 5 MB." } }, { status: 400 });
+    const extension = file.type === "image/jpeg" ? "jpg" : file.type.split("/")[1];
+    const key = `medicines/${id}/image.${extension}`;
+    const actualKey = `${key}.${Date.now()}`;
+    const storage = getFileStorage();
+    await storage.put({ key: actualKey, body: Buffer.from(await file.arrayBuffer()), contentType: file.type });
+    await prisma.medicine.update({ where: { id }, data: { imageKey: actualKey, imageContentType: file.type, imageSize: file.size } });
+    if (medicine.imageKey) await storage.delete(medicine.imageKey);
+    return Response.json({ imageKey: actualKey, imageUrl: storage.getPublicUrl?.(actualKey) ?? null });
+  } catch (error) {
+    console.error("medicine_image_upload_failed", error);
+    return Response.json({ error: { message: "Không thể lưu ảnh thuốc. Kiểm tra migration và thư mục lưu trữ." } }, { status: 500 });
+  }
 }
 
 export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {

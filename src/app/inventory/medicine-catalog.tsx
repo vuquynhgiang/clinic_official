@@ -149,7 +149,9 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     if (!editingId) return;
     const formData = new FormData(); formData.append("image", file);
     const response = await fetch(`/api/medicines/${editingId}/image`, { method: "POST", body: formData });
-    const body = await response.json() as { error?: { message?: string } };
+    const raw = await response.text();
+    let body: { error?: { message?: string } } = {};
+    try { body = raw ? JSON.parse(raw) as typeof body : {}; } catch { /* handled by fallback below */ }
     if (!response.ok) throw new Error(body.error?.message ?? "Không thể tải ảnh thuốc.");
     await load();
   }
