@@ -1,7 +1,7 @@
 "use client";
 
 import { App } from "antd";
-import type { ReactNode } from "react";
+import { createElement, type ReactNode } from "react";
 import {
   CheckCircleOutlined,
   CloseCircleOutlined,
@@ -33,10 +33,10 @@ export function useToast() {
   const { message } = App.useApp();
 
   return {
-    success: (input: ToastInput) => message.success(withIcon(input, <CheckCircleOutlined />)),
-    error: (input: ToastInput) => message.error(withIcon(input, <CloseCircleOutlined />)),
-    warning: (input: ToastInput) => message.warning(withIcon(input, <WarningOutlined />)),
-    info: (input: ToastInput) => message.info(withIcon(input, <InfoCircleOutlined />)),
-    loading: (input: ToastInput) => message.loading(withIcon(input, <LoadingOutlined spin />)),
+    success: (input: ToastInput) => message.success(withIcon(input, createElement(CheckCircleOutlined))),
+    error: (input: ToastInput) => message.error(withIcon(input, createElement(CloseCircleOutlined))),
+    warning: (input: ToastInput) => message.warning(withIcon(input, createElement(WarningOutlined))),
+    info: (input: ToastInput) => message.info(withIcon(input, createElement(InfoCircleOutlined))),
+    loading: (input: ToastInput) => message.loading(withIcon(input, createElement(LoadingOutlined, { spin: true }))),
   };
 }
