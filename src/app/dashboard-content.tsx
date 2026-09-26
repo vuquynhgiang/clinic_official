@@ -20,18 +20,9 @@ const dashboardItems = [
   { href: "/reports", icon: <DollarOutlined />, label: "Doanh thu hôm nay", description: "Chỉ tính lượt khám đã chốt.", linkLabel: "Mở báo cáo", primary: false },
 ] as const;
 
-export function DashboardContent({ displayName, clinicDateLabel }: { displayName: string; clinicDateLabel: string }) {
+export function DashboardContent() {
   return (
     <>
-      <Flex className="section-heading dashboard-heading" justify="space-between" align="flex-start" gap={24} wrap>
-        <div>
-          <Text className="eyebrow">TỔNG QUAN HÔM NAY</Text>
-          <Title level={1}>Dashboard</Title>
-          <Paragraph className="muted">Xin chào, {displayName}. Đây là nơi bắt đầu ngày làm việc.</Paragraph>
-        </div>
-        <Tag className="date-chip">{clinicDateLabel}</Tag>
-      </Flex>
-
       <section aria-label="Tổng quan phòng khám">
         <Row gutter={[16, 16]}>
           {dashboardItems.map((item) => (
