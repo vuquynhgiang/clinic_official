@@ -14,18 +14,27 @@ export default function LoginPage() {
   async function onFinish(values: { username: string; password: string }) {
     setBusy(true);
     setError("");
-    const response = await fetch("/api/auth/login", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify(values),
-    });
-    if (!response.ok) {
-      setError("Tên đăng nhập hoặc mật khẩu không hợp lệ.");
+    try {
+      const response = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(values),
+      });
+      if (response.status === 429) {
+        setError("Bạn đã thử đăng nhập quá nhiều lần. Vui lòng thử lại sau ít phút.");
+        return;
+      }
+      if (!response.ok) {
+        setError(response.status >= 500 ? "Hệ thống đăng nhập đang gặp sự cố. Vui lòng thử lại sau." : "Tên đăng nhập hoặc mật khẩu không hợp lệ.");
+        return;
+      }
+      router.push("/");
+      router.refresh();
+    } catch {
+      setError("Không thể kết nối đến máy chủ. Kiểm tra mạng rồi thử lại.");
+    } finally {
       setBusy(false);
-      return;
     }
-    router.push("/");
-    router.refresh();
   }
 
   return (
