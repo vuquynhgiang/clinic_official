@@ -145,7 +145,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
 
   const columns = [
     { title: "Mã thuốc", dataIndex: "barcode", width: 120, render: (v: string) => <Text strong>{v || "—"}</Text> },
-    { title: "Tên thuốc", width: 220, render: (_: unknown, r: Medicine) => <><Text strong>{r.name}</Text>{r.description && <><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.description}</Text></>}</> },
+    { title: "Tên thuốc", width: 220, render: (_: unknown, r: Medicine) => <div className="medicine-name-cell"><Text strong>{r.name}</Text>{r.description && <Text type="secondary" className="medicine-description">{r.description}</Text>}</div> },
     { title: "Loại", dataIndex: "medicineType", width: 130 },
     { title: "Đơn vị", dataIndex: "unitBase", width: 100 },
     { title: "Đơn vị quy đổi", width: 150, render: (_: unknown, r: Medicine) => `1 ${r.unitBase} = ${r.conversionUnit} cái` },

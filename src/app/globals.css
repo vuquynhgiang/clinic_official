@@ -352,6 +352,8 @@ td strong, td small { display: block; } td small { max-width: 300px; margin-top:
 .medicine-catalog-table .ant-table-tbody > tr > td { padding: 7px 10px; }
 .medicine-catalog-table .ant-table-tbody > tr > td { line-height: 1.35; }
 .medicine-catalog-table .ant-table-tbody > tr > td .ant-typography { line-height: 1.35; }
+.medicine-name-cell { display: grid; gap: 1px; min-width: 0; }
+.medicine-name-cell .medicine-description { overflow: hidden; font-size: 12px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 720px) { .medicine-catalog-panel { padding: 16px; } }
 [data-theme="dark"] .status-badge.is-danger { background: #4c2024; color: #ffaaa7; }[data-theme="dark"] .status-badge.is-warning { background: #4a3415; color: #ffd666; }[data-theme="dark"] .status-badge.is-info { background: #763a2e; color: #deb4ac; }
 @media (max-width: 1100px) { .report-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
