@@ -365,6 +365,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
       <Modal
         open={modalOpen} title={editingVisit ? "Chỉnh sửa lượt khám" : "Tạo phiếu khám nháp"}
         onCancel={closeCreate} onOk={submitVisit} confirmLoading={saving} okText="Lưu phiếu" width={800} destroyOnHidden
+        styles={{ body: { maxHeight: "70vh", overflowX: "hidden", overflowY: "auto" } }}
       >
         {modalError && <Alert type="error" message={modalError} showIcon style={{ marginBottom: 16 }} />}
         <Form form={form} layout="vertical">
@@ -401,7 +402,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           <Card title="Toa thuốc" size="small" style={{ marginTop: 16 }}>
             {prescriptionLoading ? <p>Đang tải toa...</p> : (
               <>
-                <Flex gap={8} style={{ marginBottom: 12 }}>
+                <Flex gap={8} wrap style={{ marginBottom: 12 }}>
                   <Select
                     showSearch placeholder="Chọn thuốc" optionFilterProp="label"
                     value={lineMedicineId || undefined} onChange={setLineMedicineId} style={{ flex: 1 }}
@@ -412,6 +413,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
                 </Flex>
                 <Table
                   dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small"
+                  scroll={{ x: 650 }}
                   columns={[
                     { title: "Thuốc", render: (_, r) => editingLineId === r.id ? <Select showSearch optionFilterProp="label" value={editingLineMedicineId} onChange={setEditingLineMedicineId} style={{width: "100%"}} options={medicines.map(m => ({label: m.name, value: m.id}))}/> : r.medicine.name },
                     { title: "SL", width: 80, render: (_, r) => editingLineId === r.id ? <InputNumber min={1} value={editingLineQuantity} onChange={setEditingLineQuantity} style={{width: 60}} /> : r.quantityBase },
