@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
-import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography, Upload } from "antd";
+import { Alert, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography, Upload } from "antd";
 import { PlusOutlined, SearchOutlined, EditOutlined, StopOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
@@ -157,6 +157,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   }
 
   const columns = [
+    { title: "Ảnh", width: 64, render: (_: unknown, r: Medicine) => r.imageKey ? <Image width={36} height={36} style={{ objectFit: "cover", borderRadius: 6 }} preview src={`/api/medicines/${r.id}/image`} alt={`Ảnh ${r.name}`} /> : <Text type="secondary">—</Text> },
     { title: "Mã thuốc", dataIndex: "barcode", width: 120, render: (v: string) => <Text strong>{v || "—"}</Text> },
     { title: "Tên thuốc", width: 220, render: (_: unknown, r: Medicine) => <div className="medicine-name-cell"><Text strong>{r.name}</Text>{r.description && <Text type="secondary" className="medicine-description">{r.description}</Text>}</div> },
     { title: "Loại", dataIndex: "medicineType", width: 130 },
@@ -250,7 +251,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           </Card>
 
           <Row gutter={16}>
-            {editingId && <Col span={24}><Form.Item label="Hình ảnh thuốc"><Upload accept="image/jpeg,image/png,image/webp" maxCount={1} showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button>Chọn ảnh (JPG, PNG, WebP · tối đa 5 MB)</Button></Upload></Form.Item></Col>}
+            {editingId && <Col span={24}><Form.Item label="Hình ảnh thuốc"><Space align="start">{items.find((item) => item.id === editingId)?.imageKey ? <Image width={96} height={96} style={{ objectFit: "cover", borderRadius: 8 }} src={`/api/medicines/${editingId}/image`} alt="Ảnh thuốc hiện tại" /> : null}<Upload accept="image/jpeg,image/png,image/webp" maxCount={1} showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button>Chọn ảnh (JPG, PNG, WebP · tối đa 5 MB)</Button></Upload></Space></Form.Item></Col>}
             <Col xs={24} md={12}>
               <Card title="Thông tin giá" size="small" variant="borderless" style={{ background: "var(--muted-surface)", height: "100%" }}>
                 <Form.Item name="purchasePriceVnd" label="Giá mua (VND)" rules={[{ required: true }]}>
