@@ -193,8 +193,8 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
         </Form>
         <Card title="Chi tiết thuốc nhập" size="small" extra={<Space><Button type="primary" onClick={openPicker} icon={<PlusOutlined />}>Thêm detail</Button><Button danger disabled={selectedLineIndexes.length === 0} onClick={removeSelectedLines} icon={<DeleteOutlined />}>Xoá detail đã chọn</Button></Space>} style={{ marginTop: 16 }}>
           <Table
-            dataSource={lines} rowKey={(r, i) => `${r.medicineId}-${i}`} size="small" pagination={false} scroll={{ x: 800 }}
-            rowSelection={{ selectedRowKeys: selectedLineIndexes, onChange: (selectedRowKeys) => setSelectedLineIndexes(selectedRowKeys as number[]) }}
+            dataSource={lines} rowKey="medicineId" size="small" pagination={false} scroll={{ x: 800 }}
+            rowSelection={{ selectedRowKeys: selectedLineIndexes.map((index) => lines[index]?.medicineId).filter(Boolean), onChange: (selectedRowKeys) => setSelectedLineIndexes((selectedRowKeys as string[]).map((medicineId) => lines.findIndex((line) => line.medicineId === medicineId)).filter((index) => index >= 0)) }}
             columns={[
               { title: "Thuốc", render: (_: unknown, r: ReceiptLine) => medicines.find((item) => item.id === r.medicineId)?.name ?? "—", width: 200 },
               { title: "Số lượng", width: 100, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={1} value={r.quantity as unknown as number} onChange={(val) => updateLine(i, { quantity: String(val || 1) })} style={{ width: "100%" }} /> },
