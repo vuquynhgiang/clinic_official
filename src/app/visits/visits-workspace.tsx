@@ -363,6 +363,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
       </div>
 
       <Modal
+        className="visit-edit-modal"
         open={modalOpen} title={editingVisit ? "Chỉnh sửa lượt khám" : "Tạo phiếu khám nháp"}
         onCancel={closeCreate} onOk={submitVisit} confirmLoading={saving} okText="Lưu phiếu" width={800} destroyOnHidden
         styles={{ body: { maxHeight: "70vh", overflowX: "hidden", overflowY: "auto" } }}
@@ -411,24 +412,26 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
                   <InputNumber min={1} value={lineQuantity} onChange={setLineQuantity} style={{ width: 100 }} />
                   <Button type="primary" icon={<PlusOutlined />} onClick={addPrescriptionLine} loading={lineSaving} disabled={!lineMedicineId}>Thêm</Button>
                 </Flex>
-                <Table
-                  dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small"
-                  scroll={{ x: 650 }}
-                  columns={[
+                <div className="visit-prescription-table">
+                  <Table
+                    dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small"
+                    scroll={{ x: 650 }}
+                    columns={[
                     { title: "Thuốc", render: (_, r) => editingLineId === r.id ? <Select showSearch optionFilterProp="label" value={editingLineMedicineId} onChange={setEditingLineMedicineId} style={{width: "100%"}} options={medicines.map(m => ({label: m.name, value: m.id}))}/> : r.medicine.name },
                     { title: "SL", width: 80, render: (_, r) => editingLineId === r.id ? <InputNumber min={1} value={editingLineQuantity} onChange={setEditingLineQuantity} style={{width: 60}} /> : r.quantityBase },
                     { title: "Quy cách", width: 100, render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` },
                     { title: "Đơn giá", width: 100, align: "right", render: (_, r) => formatMoney(r.unitPriceVndSnapshot) },
                     { title: "Thành tiền", width: 100, align: "right", render: (_, r) => formatMoney(r.lineAmountVnd) },
                     { title: "", width: 100, align: "center", render: (_, r) => editingLineId === r.id ? <Space><Button type="text" icon={<SaveOutlined/>} onClick={savePrescriptionLine} loading={lineSaving} /><Button type="text" icon={<CloseOutlined/>} onClick={() => setEditingLineId(null)} /></Space> : <Space><Button type="text" icon={<EditOutlined/>} onClick={() => { setEditingLineId(r.id); setEditingLineMedicineId(r.medicineId); setEditingLineQuantity(r.quantityBase); }} disabled={lineSaving}/><Button type="text" danger icon={<DeleteOutlined/>} onClick={() => removePrescriptionLine(r.id)} disabled={lineSaving}/></Space> }
-                  ]}
-                  footer={() => (
-                    <Flex justify="space-between" align="center">
-                      <Button onClick={() => checkPrescriptionStock(editingVisit.id)} loading={previewLoading}>Kiểm tra tồn</Button>
-                      <Text strong>Tổng toa: {formatMoney(prescription?.totalAmountVnd || 0)} ₫</Text>
-                    </Flex>
-                  )}
-                />
+                    ]}
+                    footer={() => (
+                      <Flex justify="space-between" align="center" wrap>
+                        <Button onClick={() => checkPrescriptionStock(editingVisit.id)} loading={previewLoading}>Kiểm tra tồn</Button>
+                        <Text strong>Tổng toa: {formatMoney(prescription?.totalAmountVnd || 0)} ₫</Text>
+                      </Flex>
+                    )}
+                  />
+                </div>
                 {preview && (
                   <Alert
                     style={{ marginTop: 12 }} type={preview.fullyAvailable ? "success" : "warning"}
