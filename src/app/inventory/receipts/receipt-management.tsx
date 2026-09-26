@@ -118,6 +118,11 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   const filteredItems = items.filter((item) => `${item.receiptCode} ${item.location.code} ${item.lines.map((line) => line.medicine.name).join(" ")}`.toLocaleLowerCase().includes(submittedSearch.trim().toLocaleLowerCase()));
   const filteredMedicines = medicines.filter((medicine) => (medicine.name ?? "").toLocaleLowerCase().includes(pickerSearch.trim().toLocaleLowerCase()));
 
+  useEffect(() => {
+    const pageCount = Math.max(1, Math.ceil(filteredItems.length / 10));
+    if (page > pageCount) setPage(pageCount);
+  }, [filteredItems.length, page]);
+
   const listColumns = [
     { title: "Mã phiếu", dataIndex: "receiptCode", width: 150, render: (v: string) => <Text strong>{v}</Text> },
     { title: "Ngày nhập", dataIndex: "receiptDate", width: 120, render: (v: string) => formatDateOnlyVi(v) },
@@ -182,7 +187,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
         />
       </div>
 
-      <Modal open={open} title={editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"} onCancel={() => setOpen(false)} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width={1000} destroyOnHidden forceRender maskClosable={false}>
+      <Modal open={open} title={editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"} onCancel={() => setOpen(false)} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width="min(1000px, calc(100vw - 32px))" destroyOnHidden forceRender maskClosable={false} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
         {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
         <Form form={form} layout="vertical">
           <Row gutter={16}>
@@ -209,7 +214,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
         </Card>
       </Modal>
 
-      <Modal open={pickerOpen} title="Chọn thuốc đang sử dụng" onCancel={() => setPickerOpen(false)} onOk={confirmPicker} okText="OK" width={800} destroyOnHidden maskClosable={false}>
+      <Modal open={pickerOpen} title="Chọn thuốc đang sử dụng" onCancel={() => setPickerOpen(false)} onOk={confirmPicker} okText="OK" width="min(800px, calc(100vw - 32px))" destroyOnHidden maskClosable={false} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
         <Input placeholder="Tìm theo tên thuốc" value={pickerSearch} onChange={e => setPickerSearch(e.target.value)} prefix={<SearchOutlined />} style={{ marginBottom: 16 }} />
         <Table
           dataSource={filteredMedicines} rowKey="id" size="small" scroll={{ y: 400 }} pagination={false}
