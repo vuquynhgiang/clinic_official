@@ -63,10 +63,10 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
   
   const [form] = Form.useForm();
 
-  async function load(targetPage = page) {
+  async function load(targetPage = page, searchValue = submittedSearch) {
     try {
       const query = new URLSearchParams({ page: String(targetPage), pageSize: "20" });
-      if (submittedSearch.trim()) query.set("search", submittedSearch.trim());
+      if (searchValue.trim()) query.set("search", searchValue.trim());
       const response = await fetch(`/api/inventory/${route}?${query.toString()}`);
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message ?? "Không thể tải danh sách phiếu.");
@@ -238,8 +238,8 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
             <Text type="secondary" style={{ fontSize: 13 }}>Phiếu nháp được chỉnh sửa hoặc hủy; phiếu đã xác nhận giữ nguyên lịch sử ledger.</Text>
           </div>
           <Space>
-            <Input id={`${route}-search`} value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); load(1); }} placeholder="Tìm mã phiếu, lý do, thuốc" prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />} style={{ width: 300 }} allowClear />
-            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); load(1); }}>Tìm kiếm</Button>
+            <Input id={`${route}-search`} value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); void load(1, search); }} placeholder="Tìm mã phiếu, lý do, thuốc" prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />} style={{ width: 300 }} allowClear />
+            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); void load(1, search); }}>Tìm kiếm</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={resetForm}>Thêm mới</Button>
           </Space>
         </Flex>
@@ -247,7 +247,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
         <Table
           dataSource={items}
           rowKey="id"
-          pagination={{ current: page, pageSize: 20, total, onChange: (p) => load(p), showSizeChanger: false, position: ["bottomCenter"] }}
+          pagination={{ current: page, pageSize: 20, total, onChange: (p) => load(p), showSizeChanger: false, placement: ["bottomCenter"] }}
           columns={listColumns}
           expandable={{ expandedRowRender, expandedRowKeys: expandedKeys, onExpand: (expanded, record) => setExpandedKeys(expanded ? [record.id] : []) }}
           scroll={{ x: 1000 }}
