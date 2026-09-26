@@ -18,7 +18,11 @@ function getTheme(): Theme {
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [currentTheme, setCurrentTheme] = useState<Theme>("light");
   useEffect(() => {
-    const syncTheme = () => setCurrentTheme(getTheme());
+    const syncTheme = () => {
+      const next = getTheme();
+      document.documentElement.dataset.theme = next;
+      setCurrentTheme(next);
+    };
     syncTheme();
     window.addEventListener("thclinic-theme-change", syncTheme);
     return () => window.removeEventListener("thclinic-theme-change", syncTheme);
