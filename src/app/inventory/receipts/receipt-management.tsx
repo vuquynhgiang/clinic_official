@@ -174,7 +174,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
           dataSource={filteredItems}
           rowKey="id"
           loading={loading}
-          pagination={{ current: page, pageSize: 10, onChange: (p) => setPage(p), showSizeChanger: false, position: ["bottomCenter"] }}
+          pagination={{ current: page, pageSize: 10, onChange: (p) => setPage(p), showSizeChanger: false, placement: ["bottomCenter"] }}
           columns={listColumns}
           expandable={{ expandedRowRender, expandedRowKeys: expandedKeys, onExpand: (expanded, record) => setExpandedKeys(expanded ? [record.id] : []) }}
           scroll={{ x: 900 }}
@@ -182,7 +182,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
         />
       </div>
 
-      <Modal open={open} title={editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"} onCancel={() => setOpen(false)} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width={1000} destroyOnClose maskClosable={false}>
+      <Modal open={open} title={editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"} onCancel={() => setOpen(false)} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width={1000} destroyOnHidden forceRender maskClosable={false}>
         {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
         <Form form={form} layout="vertical">
           <Row gutter={16}>
@@ -209,7 +209,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
         </Card>
       </Modal>
 
-      <Modal open={pickerOpen} title="Chọn thuốc đang sử dụng" onCancel={() => setPickerOpen(false)} onOk={confirmPicker} okText="OK" width={800} destroyOnClose maskClosable={false}>
+      <Modal open={pickerOpen} title="Chọn thuốc đang sử dụng" onCancel={() => setPickerOpen(false)} onOk={confirmPicker} okText="OK" width={800} destroyOnHidden maskClosable={false}>
         <Input placeholder="Tìm theo tên thuốc" value={pickerSearch} onChange={e => setPickerSearch(e.target.value)} prefix={<SearchOutlined />} style={{ marginBottom: 16 }} />
         <Table
           dataSource={filteredMedicines} rowKey="id" size="small" scroll={{ y: 400 }} pagination={false}
