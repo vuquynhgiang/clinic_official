@@ -15,7 +15,7 @@ const { Paragraph, Text, Title } = Typography;
 
 const dashboardItems = [
   { href: "/visits", icon: <FileTextOutlined />, label: "Lượt khám hôm nay", description: "Thông tin sẽ cập nhật khi Epic 3 được triển khai.", linkLabel: "Mở phiếu khám", primary: true },
-  { href: "/inventory", icon: <MedicineBoxOutlined />, label: "Thuốc sắp hết hạn", description: "FEFO và cảnh báo hạn dùng sẽ nối vào Epic 2.", linkLabel: "Mở kho thuốc", primary: false },
+  { href: "/inventory/medicines", icon: <MedicineBoxOutlined />, label: "Thuốc sắp hết hạn", description: "FEFO và cảnh báo hạn dùng sẽ nối vào Epic 2.", linkLabel: "Mở danh mục thuốc", primary: false },
   { href: "/reminders", icon: <CalendarOutlined />, label: "Lịch tái khám", description: "Nhắc hẹn trước 2 ngày sẽ nối vào Epic 5.", linkLabel: "Xem nhắc hẹn", primary: false },
   { href: "/reports", icon: <DollarOutlined />, label: "Doanh thu hôm nay", description: "Chỉ tính lượt khám đã chốt.", linkLabel: "Mở báo cáo", primary: false },
 ] as const;

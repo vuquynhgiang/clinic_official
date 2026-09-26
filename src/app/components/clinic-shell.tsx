@@ -25,6 +25,7 @@ const mainItems: MenuProps["items"] = [
   {
     key: "/inventory", icon: <InboxOutlined />, label: "Quản lý kho",
     children: [
+      { key: "/inventory/medicines", label: <Link href="/inventory/medicines">Danh mục thuốc</Link> },
       { key: "/inventory/stock", label: <Link href="/inventory/stock">Tồn kho</Link> },
       { key: "/inventory/count", label: <Link href="/inventory/count">Kiểm kê</Link> },
       { key: "/inventory/operations", label: <Link href="/inventory/operations">Chuyển kho</Link> },
@@ -38,7 +39,7 @@ const mainItems: MenuProps["items"] = [
 
 function selectedKey(pathname: string): string {
   if (pathname === "/") return "/";
-  const inventorySubs = ["/inventory/stock", "/inventory/count", "/inventory/operations", "/inventory/receipts", "/inventory/dispatch"];
+  const inventorySubs = ["/inventory/medicines", "/inventory/stock", "/inventory/count", "/inventory/operations", "/inventory/receipts", "/inventory/dispatch"];
   const sub = inventorySubs.find((s) => pathname === s || pathname.startsWith(s + "/"));
   if (sub) return sub;
   const top = ["/patients", "/visits", "/inventory", "/reminders", "/reports"];
