@@ -452,8 +452,10 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
       </Modal>
 
       <Modal
+        className="visit-detail-modal"
         open={detailOpen} title={`Chi tiết lượt khám - ${selectedVisit?.patient.fullName || ""}`}
         onCancel={() => setDetailOpen(false)} footer={<Button onClick={() => setDetailOpen(false)}>Đóng</Button>} width={800}
+        styles={{ body: { maxHeight: "70vh", overflowX: "hidden", overflowY: "auto" } }}
       >
         {detailLoading ? <p>Đang tải...</p> : selectedVisit && (
           <Space orientation="vertical" style={{ width: "100%" }} size="large">
@@ -468,7 +470,9 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
             </Descriptions>
             
             <Card title="Toa thuốc" size="small">
-              <Table dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small" columns={[{ title: "Thuốc", dataIndex: ["medicine", "name"] }, { title: "SL", dataIndex: "quantityBase" }, { title: "Quy cách", render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` }, { title: "Thành tiền", align: "right", render: (_, r) => formatMoney(r.lineAmountVnd) }]} footer={() => <Text strong style={{ float: "right" }}>Tổng toa: {formatMoney(prescription?.totalAmountVnd || 0)} ₫</Text>} />
+              <div className="visit-prescription-table">
+                <Table dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small" scroll={{ x: 560 }} columns={[{ title: "Thuốc", dataIndex: ["medicine", "name"] }, { title: "SL", dataIndex: "quantityBase" }, { title: "Quy cách", render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` }, { title: "Thành tiền", align: "right", render: (_, r) => formatMoney(r.lineAmountVnd) }]} footer={() => <Text strong style={{ float: "right" }}>Tổng toa: {formatMoney(prescription?.totalAmountVnd || 0)} ₫</Text>} />
+              </div>
             </Card>
 
             <Row gutter={16}>

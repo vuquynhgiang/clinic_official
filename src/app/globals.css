@@ -359,6 +359,8 @@ td strong, td small { display: block; } td small { max-width: 300px; margin-top:
 .visits-table .ant-table-tbody .ant-typography { line-height: 1.35; }
 .visit-edit-modal { max-width: calc(100vw - 32px); }
 .visit-edit-modal .ant-modal-content, .visit-edit-modal .ant-modal-body { max-width: 100%; min-width: 0; }
+.visit-detail-modal { max-width: calc(100vw - 32px); }
+.visit-detail-modal .ant-modal-content, .visit-detail-modal .ant-modal-body { max-width: 100%; min-width: 0; }
 .visit-prescription-table { width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; }
 .visit-prescription-table .ant-table-wrapper { max-width: 100%; }
 
