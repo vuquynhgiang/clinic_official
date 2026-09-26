@@ -107,7 +107,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
 
   const expandedRowRender = () => {
     return (
-      <Card size="small" title="Lịch sử biến động" bordered={false} style={{ margin: "16px 0", background: "var(--muted-surface)" }}>
+      <Card size="small" title="Lịch sử biến động" variant="borderless" style={{ margin: "16px 0", background: "var(--muted-surface)" }}>
         {cardError ? <Alert type="error" title={cardError} showIcon /> : (
           <Table
             dataSource={card?.items || []}

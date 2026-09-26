@@ -218,7 +218,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         
         <Form form={form} layout="vertical">
-          <Card title="Thông tin chung" size="small" bordered={false} style={{ background: "var(--muted-surface)", marginBottom: 16 }}>
+          <Card title="Thông tin chung" size="small" variant="borderless" style={{ background: "var(--muted-surface)", marginBottom: 16 }}>
             <Row gutter={16}>
               <Col xs={24} md={12}><Form.Item name="barcode" label="Mã thuốc"><Input placeholder="Quét barcode hoặc nhập tay" maxLength={100} /></Form.Item></Col>
               <Col xs={24} md={12}><Form.Item name="name" label="Tên thuốc" rules={[{ required: true, message: "Nhập tên thuốc" }]}><Input maxLength={200} /></Form.Item></Col>
@@ -252,7 +252,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           <Row gutter={16}>
             {editingId && <Col span={24}><Form.Item label="Hình ảnh thuốc"><Upload accept="image/jpeg,image/png,image/webp" maxCount={1} showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button>Chọn ảnh (JPG, PNG, WebP · tối đa 5 MB)</Button></Upload></Form.Item></Col>}
             <Col xs={24} md={12}>
-              <Card title="Thông tin giá" size="small" bordered={false} style={{ background: "var(--muted-surface)", height: "100%" }}>
+              <Card title="Thông tin giá" size="small" variant="borderless" style={{ background: "var(--muted-surface)", height: "100%" }}>
                 <Form.Item name="purchasePriceVnd" label="Giá mua (VND)" rules={[{ required: true }]}>
                   <InputNumber min={0} step={1000} style={{ width: "100%" }} onChange={(val) => handlePurchasePriceChange(val)} />
                 </Form.Item>
@@ -262,7 +262,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
               </Card>
             </Col>
             <Col xs={24} md={12}>
-              <Card title="Thông tin kho" size="small" bordered={false} style={{ background: "var(--muted-surface)", height: "100%" }}>
+              <Card title="Thông tin kho" size="small" variant="borderless" style={{ background: "var(--muted-surface)", height: "100%" }}>
                 <Form.Item name="reorderThreshold" label="Ngưỡng tồn" rules={[{ required: true }]}>
                   <InputNumber min={0} step={1} style={{ width: "100%" }} />
                 </Form.Item>
@@ -271,7 +271,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           </Row>
 
           {editingId && specifications.length > 0 && (
-            <Card title="Lịch sử quy cách" size="small" bordered={false} style={{ background: "var(--muted-surface)", marginTop: 16 }}>
+            <Card title="Lịch sử quy cách" size="small" variant="borderless" style={{ background: "var(--muted-surface)", marginTop: 16 }}>
               <Table dataSource={specifications} rowKey="id" size="small" columns={specColumns} pagination={false} scroll={{ x: 520 }} />
             </Card>
           )}

@@ -113,7 +113,7 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
 
         <Row gutter={16} style={{ marginBottom: 24 }}>
           <Col span={12}>
-            <Card size="small" bordered={false} style={{ background: "#fff2f0", borderLeft: "4px solid #ff4d4f" }}>
+            <Card size="small" variant="borderless" style={{ background: "#fff2f0", borderLeft: "4px solid #ff4d4f" }}>
               <Space align="start">
                 <ExclamationCircleOutlined style={{ color: "#ff4d4f", fontSize: 24, marginTop: 4 }} />
                 <div>
@@ -125,7 +125,7 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
             </Card>
           </Col>
           <Col span={12}>
-            <Card size="small" bordered={false} style={{ background: "#fffbe6", borderLeft: "4px solid #faad14" }}>
+            <Card size="small" variant="borderless" style={{ background: "#fffbe6", borderLeft: "4px solid #faad14" }}>
               <Space align="start">
                 <WarningOutlined style={{ color: "#faad14", fontSize: 24, marginTop: 4 }} />
                 <div>

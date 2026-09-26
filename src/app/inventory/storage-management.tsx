@@ -80,7 +80,7 @@ export function StorageManagement() {
 
         <Row gutter={24}>
           <Col span={12}>
-            <Card title="Kho chính · Kệ A" bordered={false} size="small" style={{ background: "var(--muted-surface)" }}>
+            <Card title="Kho chính · Kệ A" variant="borderless" size="small" style={{ background: "var(--muted-surface)" }}>
               {locations.length > 0 ? (
                 <Space size={[8, 16]} wrap>
                   {locations.map((location) => (
@@ -93,7 +93,7 @@ export function StorageManagement() {
             </Card>
           </Col>
           <Col span={12}>
-            <Card title="Thêm lô thuốc mới" bordered={false} size="small" style={{ background: "var(--muted-surface)" }}>
+            <Card title="Thêm lô thuốc mới" variant="borderless" size="small" style={{ background: "var(--muted-surface)" }}>
               <Form form={form} layout="vertical">
                 <Form.Item name="medicineId" label="Thuốc" rules={[{ required: true, message: "Chọn thuốc" }]}>
                   <Select showSearch optionFilterProp="children">

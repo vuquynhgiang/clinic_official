@@ -139,7 +139,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   ];
 
   const expandedRowRender = (record: ReceiptItem) => (
-    <Card size="small" bordered={false} className="receipt-expanded-card">
+    <Card size="small" variant="borderless" className="receipt-expanded-card">
       <Table
         dataSource={record.lines}
         rowKey="id"

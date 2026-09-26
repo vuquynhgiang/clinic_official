@@ -216,7 +216,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
   ];
 
   const expandedRowRender = (record: DocumentItem) => (
-    <Card size="small" bordered={false} className="document-expanded-card">
+    <Card size="small" variant="borderless" className="document-expanded-card">
       <Table
         dataSource={record.lines}
         rowKey="id"
