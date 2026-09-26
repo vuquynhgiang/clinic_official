@@ -171,10 +171,10 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
     <div style={{ display: "grid", gap: 20 }}>
       {listError && <Alert type="error" message={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
       
-      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>DANH SÁCH</p>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>DANH SÁCH</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Thuốc đang quản lý <Tag color="blue" style={{ marginLeft: 8 }}>{total} thuốc</Tag></Title>
           </div>
           <Space>
@@ -183,7 +183,7 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
               <Select.Option value="active">Đang dùng</Select.Option>
               <Select.Option value="inactive">Ngừng dùng</Select.Option>
             </Select>
-            <Input id="medicine-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); }} placeholder="Tìm theo tên thuốc" prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />} style={{ width: 300 }} allowClear />
+            <Input id="medicine-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); }} placeholder="Tìm theo tên thuốc" prefix={<SearchOutlined style={{ color: "var(--muted)" }} />} style={{ width: 300 }} allowClear />
             <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); }}>Tìm kiếm</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Thêm mới</Button>
           </Space>
@@ -203,7 +203,7 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
         {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
         
         <Form form={form} layout="vertical">
-          <Card title="Thông tin chung" size="small" bordered={false} style={{ background: "#fafafa", marginBottom: 16 }}>
+          <Card title="Thông tin chung" size="small" bordered={false} style={{ background: "var(--muted-surface)", marginBottom: 16 }}>
             <Row gutter={16}>
               <Col span={12}><Form.Item name="barcode" label="Mã thuốc"><Input placeholder="Quét barcode hoặc nhập tay" maxLength={100} /></Form.Item></Col>
               <Col span={12}><Form.Item name="name" label="Tên thuốc" rules={[{ required: true, message: "Nhập tên thuốc" }]}><Input maxLength={200} /></Form.Item></Col>
@@ -236,7 +236,7 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
 
           <Row gutter={16}>
             <Col span={12}>
-              <Card title="Thông tin giá" size="small" bordered={false} style={{ background: "#fafafa", height: "100%" }}>
+              <Card title="Thông tin giá" size="small" bordered={false} style={{ background: "var(--muted-surface)", height: "100%" }}>
                 <Form.Item name="purchasePriceVnd" label="Giá mua (VND)" rules={[{ required: true }]}>
                   <InputNumber min={0} step={1000} style={{ width: "100%" }} onChange={(val) => handlePurchasePriceChange(val)} />
                 </Form.Item>
@@ -246,7 +246,7 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
               </Card>
             </Col>
             <Col span={12}>
-              <Card title="Thông tin kho" size="small" bordered={false} style={{ background: "#fafafa", height: "100%" }}>
+              <Card title="Thông tin kho" size="small" bordered={false} style={{ background: "var(--muted-surface)", height: "100%" }}>
                 <Form.Item name="reorderThreshold" label="Ngưỡng tồn" rules={[{ required: true }]}>
                   <InputNumber min={0} step={1} style={{ width: "100%" }} />
                 </Form.Item>
@@ -255,7 +255,7 @@ export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages 
           </Row>
 
           {editingId && specifications.length > 0 && (
-            <Card title="Lịch sử quy cách" size="small" bordered={false} style={{ background: "#fafafa", marginTop: 16 }}>
+            <Card title="Lịch sử quy cách" size="small" bordered={false} style={{ background: "var(--muted-surface)", marginTop: 16 }}>
               <Table dataSource={specifications} rowKey="id" size="small" columns={specColumns} pagination={false} />
             </Card>
           )}

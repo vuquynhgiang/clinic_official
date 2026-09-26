@@ -167,7 +167,7 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
       <Layout style={{ marginLeft: collapsed ? 80 : 248, transition: "margin-left 0.2s" }}>
         <Header style={{ display: "flex", alignItems: "center", gap: 16, padding: "0 32px", background: "var(--surface)", borderBottom: "1px solid var(--line)", position: "sticky", top: 0, zIndex: 10 }}>
           <Button type="text" icon={<DownOutlined rotate={collapsed ? -90 : 90} />} onClick={() => setCollapsed((c) => !c)} aria-label={collapsed ? "Mở sidebar" : "Thu sidebar"} style={{ fontSize: 16 }} />
-          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#8c8c8c", fontSize: 13 }}>
+          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--muted)", fontSize: 13 }}>
             <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#52c41a", boxShadow: "0 0 0 3px #dcfce7", display: "inline-block" }} />
             Phòng khám đang hoạt động
           </div>

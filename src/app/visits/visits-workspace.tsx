@@ -320,14 +320,14 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     <div style={{ display: "grid", gap: 20 }}>
       {error && !modalOpen && !detailOpen && <Alert type="error" message={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />}
       
-      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: 24 }}>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: 24 }}>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Danh sách lượt khám</Title>
             <Text type="secondary" style={{ fontSize: 13 }}>Mỗi lượt khám có toa thuốc nháp riêng, không trộn dữ liệu.</Text>
           </div>
           <Space>
-            <Input id="visit-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); load(1, search); }} placeholder="Mã hồ sơ, tên hoặc SĐT" prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />} style={{ width: 300 }} allowClear />
+            <Input id="visit-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); load(1, search); }} placeholder="Mã hồ sơ, tên hoặc SĐT" prefix={<SearchOutlined style={{ color: "var(--muted)" }} />} style={{ width: 300 }} allowClear />
             <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); load(1, search); }}>Tìm kiếm</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Lượt khám mới</Button>
           </Space>

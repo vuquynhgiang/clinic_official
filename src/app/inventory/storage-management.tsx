@@ -69,10 +69,10 @@ export function StorageManagement() {
       {message && <Alert type="success" message={message} showIcon closable onClose={() => setMessage("")} />}
       {error && <Alert type="error" message={error} showIcon closable onClose={() => setError("")} />}
 
-      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>KHO & LÔ</p>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>KHO & LÔ</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Vị trí và lô thuốc</Title>
           </div>
           <Button type="primary" icon={<DatabaseOutlined />} onClick={() => void initialize()} loading={loading}>Khởi tạo 4 tầng</Button>
@@ -80,7 +80,7 @@ export function StorageManagement() {
 
         <Row gutter={24}>
           <Col span={12}>
-            <Card title="Kho chính · Kệ A" bordered={false} size="small" style={{ background: "#fafafa" }}>
+            <Card title="Kho chính · Kệ A" bordered={false} size="small" style={{ background: "var(--muted-surface)" }}>
               {locations.length > 0 ? (
                 <Space size={[8, 16]} wrap>
                   {locations.map((location) => (
@@ -93,7 +93,7 @@ export function StorageManagement() {
             </Card>
           </Col>
           <Col span={12}>
-            <Card title="Thêm lô thuốc mới" bordered={false} size="small" style={{ background: "#fafafa" }}>
+            <Card title="Thêm lô thuốc mới" bordered={false} size="small" style={{ background: "var(--muted-surface)" }}>
               <Form form={form} layout="vertical">
                 <Form.Item name="medicineId" label="Thuốc" rules={[{ required: true, message: "Chọn thuốc" }]}>
                   <Select showSearch optionFilterProp="children">

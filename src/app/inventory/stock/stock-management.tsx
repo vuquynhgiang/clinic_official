@@ -98,7 +98,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
 
   const cardColumns = [
     { title: "Thời gian", dataIndex: "performedAt", width: 150, render: (v: string) => formatDateTime(v) },
-    { title: "Loại biến động", width: 180, render: (_: unknown, r: CardEntry) => <><Tag color={movementColor(r.type, r.isReversal, r.qtyDelta)}>{movementLabel(r.type, r.isReversal, r.qtyDelta)}</Tag>{r.reason && <div style={{ fontSize: 12, marginTop: 4, color: "#8c8c8c" }}>{r.reason}</div>}</> },
+    { title: "Loại biến động", width: 180, render: (_: unknown, r: CardEntry) => <><Tag color={movementColor(r.type, r.isReversal, r.qtyDelta)}>{movementLabel(r.type, r.isReversal, r.qtyDelta)}</Tag>{r.reason && <div style={{ fontSize: 12, marginTop: 4, color: "var(--muted)" }}>{r.reason}</div>}</> },
     { title: "Số lô", width: 150, render: (_: unknown, r: CardEntry) => <><Text strong>{r.lot.lotNumber}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{formatDateOnlyVi(r.lot.expiredDate)}</Text></> },
     { title: "Vị trí", width: 150, render: (_: unknown, r: CardEntry) => <><Text strong>Tầng {r.location.level}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.location.code}</Text></> },
     { title: "Số lượng", width: 120, align: "right" as const, render: (_: unknown, r: CardEntry) => <Text strong type={r.qtyDelta > 0 ? "success" : r.qtyDelta < 0 ? "danger" : undefined}>{r.qtyDelta > 0 ? "+" : ""}{formatNumber(r.qtyDelta)}</Text> },
@@ -107,7 +107,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
 
   const expandedRowRender = () => {
     return (
-      <Card size="small" title="Lịch sử biến động" bordered={false} style={{ margin: "16px 0", background: "#fafafa" }}>
+      <Card size="small" title="Lịch sử biến động" bordered={false} style={{ margin: "16px 0", background: "var(--muted-surface)" }}>
         {cardError ? <Alert type="error" message={cardError} showIcon /> : (
           <Table
             dataSource={card?.items || []}
@@ -151,7 +151,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
     <div style={{ display: "grid", gap: 20 }}>
       {error && <Alert type="error" message={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />}
       
-      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
         <Tabs
           activeKey={view}
           onChange={(key) => { setView(key as View); setExpandedKeys([]); setSelectedItem(null); setPage(1); load(key as View, 1, submittedSearch, key === "location" ? locationId : ""); }}
@@ -174,7 +174,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
                 options={[{ label: "Tất cả vị trí", value: "" }, ...locations.map(loc => ({ label: `Tầng ${loc.level} · ${loc.code}${loc.active ? "" : " (Ngừng)"}`, value: loc.id }))]}
               />
             )}
-            <Input id="stock-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); load(view, 1, search, view === "location" ? locationId : ""); }} placeholder={view === "product" ? "Tìm theo tên thuốc" : "Tìm thuốc, số lô, tầng"} prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />} style={{ width: 300 }} allowClear />
+            <Input id="stock-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); load(view, 1, search, view === "location" ? locationId : ""); }} placeholder={view === "product" ? "Tìm theo tên thuốc" : "Tìm thuốc, số lô, tầng"} prefix={<SearchOutlined style={{ color: "var(--muted)" }} />} style={{ width: 300 }} allowClear />
             <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); load(view, 1, search, view === "location" ? locationId : ""); }}>Tìm kiếm</Button>
           </Space>
         </Flex>

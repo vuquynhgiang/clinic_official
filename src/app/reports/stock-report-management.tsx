@@ -74,10 +74,10 @@ export function StockReportManagement({ initial, initialError = "" }: { initial:
 
   if (!result) return (
     <div style={{ display: "grid", gap: 20 }}>
-      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>BÁO CÁO TỒN KHO</p>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>BÁO CÁO TỒN KHO</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Tồn hiện tại và thẻ kho</Title>
             <Text type="secondary">Không thể tải dữ liệu báo cáo.</Text>
           </div>
@@ -115,17 +115,17 @@ export function StockReportManagement({ initial, initialError = "" }: { initial:
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>BÁO CÁO TỒN KHO</p>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>BÁO CÁO TỒN KHO</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Tồn hiện tại và thẻ kho</Title>
             <Text type="secondary">Ngày phòng khám: {formatDateOnlyVi(result.clinicDate)} · Tạo lúc {formatTimestamp(result.generatedAt)}</Text>
           </div>
           <Button type="primary" icon={<ExportOutlined />} onClick={() => void exportCsv()} loading={exporting}>Xuất CSV</Button>
         </Flex>
 
-        <div style={{ background: "#fafafa", padding: 16, borderRadius: 8, marginBottom: 20 }}>
+        <div style={{ background: "var(--muted-surface)", padding: 16, borderRadius: 8, marginBottom: 20 }}>
           <Form layout="vertical">
             <Row gutter={16}>
               <Col span={6}>

@@ -177,7 +177,7 @@ export function PatientsWorkspace({
     {
       title: "Mã hồ sơ", dataIndex: "patientCode", key: "patientCode", width: 160,
       render: (code: string) => (
-        <Text style={{ fontFamily: '"Fira Code", monospace', fontWeight: 600, color: "#315B8C" }}>{code}</Text>
+        <Text style={{ fontFamily: '"Fira Code", monospace', fontWeight: 600, color: "var(--primary-dark)" }}>{code}</Text>
       ),
     },
     {
@@ -222,7 +222,7 @@ export function PatientsWorkspace({
 
 
       {/* Table card */}
-      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: 24 }}>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: 24 }}>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
             <Typography.Title level={2} style={{ margin: 0, fontSize: 20 }}>Danh sách hồ sơ</Typography.Title>
@@ -238,7 +238,7 @@ export function PatientsWorkspace({
               onChange={(e) => setSearch(e.target.value)}
               onPressEnter={() => { setSubmittedSearch(search); void load(1, search); }}
               placeholder="Mã hồ sơ, tên hoặc SĐT"
-              prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />}
+              prefix={<SearchOutlined style={{ color: "var(--muted)" }} />}
               style={{ width: 300 }}
               allowClear
             />
@@ -336,7 +336,7 @@ export function PatientsWorkspace({
         )}
 
         <Form form={form} layout="vertical" onFinish={onFinish} disabled={saving}>
-          <fieldset style={{ border: "1px solid #f0f0f0", borderRadius: 8, padding: "16px 18px", margin: "0 0 16px" }}>
+          <fieldset style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "16px 18px", margin: "0 0 16px" }}>
             <legend style={{ padding: "0 8px", fontSize: 15, fontWeight: 700 }}>Thông tin bệnh nhân</legend>
             <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0 16px" }}>
               {/* Row 1: Mã hồ sơ, Họ tên, Giới tính */}
@@ -344,7 +344,7 @@ export function PatientsWorkspace({
                 <Input
                   value={editing?.patientCode ?? "Backend cấp khi lưu"}
                   readOnly
-                  style={{ background: "#f5f5f5", fontFamily: '"Fira Code", monospace', color: "#8c8c8c" }}
+                  style={{ background: "var(--muted-surface)", fontFamily: '"Fira Code", monospace', color: "var(--muted)" }}
                 />
               </Form.Item>
               <Form.Item
