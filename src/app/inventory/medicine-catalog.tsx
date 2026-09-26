@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
-import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography, Upload } from "antd";
 import { PlusOutlined, SearchOutlined, EditOutlined, StopOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
@@ -11,7 +11,7 @@ import { useConfirm } from "@/app/confirm";
 const { Text, Title } = Typography;
 const { TextArea } = Input;
 
-type Medicine = { id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: "Hộp" | "Cái" | "Vỉ"; description: string | null; priceVnd: number; purchasePriceVnd: number; conversionUnit: number; reorderThreshold: number; active: boolean };
+type Medicine = { id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: "Hộp" | "Cái" | "Vỉ"; description: string | null; imageKey?: string | null; priceVnd: number; purchasePriceVnd: number; conversionUnit: number; reorderThreshold: number; active: boolean };
 type MedicineSpecification = { id: string; medicineId: string; barcode: string | null; unitBase: Medicine["unitBase"]; conversionUnit: number; effectiveFrom: string; effectiveTo: string | null };
 
 function formatVnd(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
@@ -145,6 +145,15 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     } catch { setListError("Không thể kết nối để ngừng sử dụng thuốc."); }
   }
 
+  async function uploadImage(file: File) {
+    if (!editingId) return;
+    const formData = new FormData(); formData.append("image", file);
+    const response = await fetch(`/api/medicines/${editingId}/image`, { method: "POST", body: formData });
+    const body = await response.json() as { error?: { message?: string } };
+    if (!response.ok) throw new Error(body.error?.message ?? "Không thể tải ảnh thuốc.");
+    await load();
+  }
+
   const columns = [
     { title: "Mã thuốc", dataIndex: "barcode", width: 120, render: (v: string) => <Text strong>{v || "—"}</Text> },
     { title: "Tên thuốc", width: 220, render: (_: unknown, r: Medicine) => <div className="medicine-name-cell"><Text strong>{r.name}</Text>{r.description && <Text type="secondary" className="medicine-description">{r.description}</Text>}</div> },
@@ -239,6 +248,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           </Card>
 
           <Row gutter={16}>
+            {editingId && <Col span={24}><Form.Item label="Hình ảnh thuốc"><Upload accept="image/jpeg,image/png,image/webp" maxCount={1} showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button>Chọn ảnh (JPG, PNG, WebP · tối đa 5 MB)</Button></Upload></Form.Item></Col>}
             <Col xs={24} md={12}>
               <Card title="Thông tin giá" size="small" bordered={false} style={{ background: "var(--muted-surface)", height: "100%" }}>
                 <Form.Item name="purchasePriceVnd" label="Giá mua (VND)" rules={[{ required: true }]}>

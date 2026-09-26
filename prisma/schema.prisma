@@ -249,6 +249,9 @@ model Medicine {
   medicineType     MedicineType @default(ORAL) @map("medicine_type")
   unitBase         MedicineBaseUnit @map("unit_base")
   description      String?  @db.Text
+  imageKey         String?  @map("image_key") @db.VarChar(500)
+  imageContentType String?  @map("image_content_type") @db.VarChar(100)
+  imageSize        Int?     @map("image_size")
   priceVnd         Int      @default(0) @map("price_vnd")
   purchasePriceVnd Int      @default(0) @map("purchase_price_vnd")
   conversionUnit   Int      @default(1) @map("conversion_unit")
