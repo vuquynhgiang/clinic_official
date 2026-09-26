@@ -36,7 +36,7 @@ export function DashboardContent({ displayName, clinicDateLabel }: { displayName
         <Row gutter={[16, 16]}>
           {dashboardItems.map((item) => (
             <Col key={item.href} xs={24} sm={12} xl={6}>
-              <Card className={`overview-card${item.primary ? " overview-card-primary" : ""}`} styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 0 } }}>
+              <Card className={`overview-card${item.primary ? " overview-card-primary" : ""}`} styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
                 <Space className="card-label" size={9}>
                   <span className="card-icon" aria-hidden="true">{item.icon}</span>
                   <span>{item.label}</span>
@@ -52,7 +52,7 @@ export function DashboardContent({ displayName, clinicDateLabel }: { displayName
 
       <Row className="dashboard-panels" gutter={[16, 16]}>
         <Col className="dashboard-panel-column" xs={24} lg={15}>
-          <Card className="panel dashboard-panel" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 0 } }}>
+          <Card className="panel dashboard-panel" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
             <Flex className="panel-heading dashboard-panel-heading" justify="space-between" align="center" gap={12}>
               <div><Text className="eyebrow">CẦN XỬ LÝ</Text><Title className="dashboard-panel-title" level={2}>Công việc trong ngày</Title></div>
               <Tag className="neutral-badge">0 mục</Tag>
@@ -61,7 +61,7 @@ export function DashboardContent({ displayName, clinicDateLabel }: { displayName
           </Card>
         </Col>
         <Col className="dashboard-panel-column" xs={24} lg={9}>
-          <Card className="panel clinic-note dashboard-panel" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 0 } }}>
+          <Card className="panel clinic-note dashboard-panel" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
             <Text className="eyebrow">TH CLINIC</Text>
             <Title className="dashboard-panel-title" level={2}>Nền tảng vận hành phòng khám</Title>
             <Paragraph>App shell đã sẵn sàng để kết nối các module nghiệp vụ theo từng epic.</Paragraph>
