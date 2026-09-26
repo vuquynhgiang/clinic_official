@@ -183,7 +183,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
           dataSource={items}
           rowKey="id"
           loading={loading}
-          pagination={{ current: page, total, pageSize: 10, onChange: (p) => load(view, p, submittedSearch, view === "location" ? locationId : ""), showSizeChanger: false, position: ["bottomCenter"] }}
+          pagination={{ current: page, total, pageSize: 10, onChange: (p) => load(view, p, submittedSearch, view === "location" ? locationId : ""), showSizeChanger: false, placement: ["bottomCenter"] }}
           columns={(view === "product" ? productColumns : locationColumns) as never[]}
           expandable={{
             expandedRowRender,

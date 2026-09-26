@@ -149,7 +149,7 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
                   dataSource={result.expiryAlerts}
                   rowKey="id"
                   columns={expiryColumns}
-                  pagination={{ pageSize: 10, showSizeChanger: false, position: ["bottomCenter"] }}
+                  pagination={{ pageSize: 10, showSizeChanger: false, placement: ["bottomCenter"] }}
                   locale={{ emptyText: "Không có lô cần cảnh báo. Khi có tồn và hạn dùng trong 90 ngày, dữ liệu sẽ xuất hiện ở đây." }}
                   scroll={{ x: 800 }}
                 />
@@ -163,7 +163,7 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
                   dataSource={result.lowStockAlerts}
                   rowKey="id"
                   columns={lowStockColumns}
-                  pagination={{ pageSize: 10, showSizeChanger: false, position: ["bottomCenter"] }}
+                  pagination={{ pageSize: 10, showSizeChanger: false, placement: ["bottomCenter"] }}
                   locale={{ emptyText: "Không có thuốc tồn thấp. Ngưỡng tồn bằng 0 không tạo cảnh báo." }}
                   scroll={{ x: 800 }}
                 />

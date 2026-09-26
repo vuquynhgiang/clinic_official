@@ -204,7 +204,7 @@ export function StockReportManagement({ initial, initialError = "" }: { initial:
             total: result.totalRows,
             onChange: (p) => void load(p),
             showSizeChanger: false,
-            position: ["bottomCenter"]
+            placement: ["bottomCenter"]
           }}
           scroll={{ x: 1000 }}
           locale={{ emptyText: "Không có dòng tồn phù hợp. Thử đổi bộ lọc hoặc quét lại mã vị trí đang hoạt động." }}

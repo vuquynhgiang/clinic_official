@@ -272,7 +272,7 @@ export function OperationManagement({ stockOptions, locations, initialOperations
           dataSource={operations}
           rowKey="id"
           columns={columns}
-          pagination={{ pageSize: 10, showSizeChanger: false, position: ["bottomCenter"] }}
+          pagination={{ pageSize: 10, showSizeChanger: false, placement: ["bottomCenter"] }}
           scroll={{ x: 800 }}
           locale={{ emptyText: "Chưa có operation 2.7 nào." }}
         />
