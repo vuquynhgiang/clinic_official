@@ -18,6 +18,7 @@ export async function POST(request: Request): Promise<Response> {
     if (error instanceof AuthError || error instanceof z.ZodError) {
       return Response.json({ error: { code: "AUTH_ERROR", message: "Tên đăng nhập hoặc mật khẩu không hợp lệ." } }, { status: 401 });
     }
+    console.error("auth_login_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
     return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể đăng nhập lúc này." } }, { status: 500 });
   }
 }

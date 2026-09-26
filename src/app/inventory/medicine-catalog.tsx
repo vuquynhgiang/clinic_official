@@ -1,106 +1,266 @@
 "use client";
 
-import { FormEvent, Fragment, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
-import { defaultMedicineColumns, type MedicineColumnKey } from "./medicine-table-columns";
-import { ColumnHeader, useTableColumns } from "@/app/table-preferences";
+import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography } from "antd";
+import { PlusOutlined, SearchOutlined, EditOutlined, StopOutlined } from "@ant-design/icons";
+import dayjs from "dayjs";
+
+const { Text, Title } = Typography;
+const { TextArea } = Input;
 
 type Medicine = { id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: "Hộp" | "Cái" | "Vỉ"; description: string | null; priceVnd: number; purchasePriceVnd: number; conversionUnit: number; reorderThreshold: number; active: boolean };
 type MedicineSpecification = { id: string; medicineId: string; barcode: string | null; unitBase: Medicine["unitBase"]; conversionUnit: number; effectiveFrom: string; effectiveTo: string | null };
-type FormState = { barcode: string; name: string; medicineType: Medicine["medicineType"]; unitBase: Medicine["unitBase"]; description: string; priceVnd: string; purchasePriceVnd: string; conversionUnit: string; reorderThreshold: string };
-const columnLabels: Record<MedicineColumnKey, string> = { barcode: "Mã thuốc", name: "Tên thuốc", type: "Loại", unit: "Đơn vị", conversion: "Đơn vị quy đổi", purchase: "Giá mua", sale: "Giá bán", reorder: "Ngưỡng tồn", status: "Trạng thái", actions: "Thao tác" };
-const defaultColumnWidths: Record<MedicineColumnKey, number> = { barcode: 150, name: 180, type: 130, unit: 100, conversion: 150, purchase: 120, sale: 120, reorder: 110, status: 120, actions: 120 };
-const emptyForm: FormState = { barcode: "", name: "", medicineType: "Thuốc uống", unitBase: "Hộp", description: "", priceVnd: "0", purchasePriceVnd: "0", conversionUnit: "1", reorderThreshold: "0" };
 
 function formatVnd(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 
 export function MedicineCatalog({ initialItems, initialTotal, initialTotalPages }: { initialItems: Medicine[]; initialTotal: number; initialTotalPages: number }) {
   const router = useRouter();
-  const preferences = useTableColumns("thclinic.medicine-catalog", defaultMedicineColumns, defaultColumnWidths);
   const [items, setItems] = useState<Medicine[]>(initialItems);
   const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
   const [active, setActive] = useState("all");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(initialTotal);
-  const [totalPages, setTotalPages] = useState(initialTotalPages);
-  const [form, setForm] = useState<FormState>(emptyForm);
+  
   const [editingId, setEditingId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [listError, setListError] = useState("");
   const [specifications, setSpecifications] = useState<MedicineSpecification[]>([]);
   const [saleTouched, setSaleTouched] = useState(false);
+  
   const latestRequestRef = useRef(0);
   const latestSpecificationRequestRef = useRef(0);
+  const [form] = Form.useForm();
+
+  const unitBaseValue = Form.useWatch("unitBase", form);
 
   async function load(targetPage = page) {
     const requestId = ++latestRequestRef.current;
     setLoading(true);
     try {
       const params = new URLSearchParams({ active, page: String(targetPage), pageSize: "10" });
-      if (search.trim()) params.set("search", search.trim());
+      if (submittedSearch.trim()) params.set("search", submittedSearch.trim());
       const response = await fetch(`/api/medicines?${params}`);
       if (requestId !== latestRequestRef.current) return;
       if (response.status === 401) { router.push("/login"); return; }
       const body = await response.json() as { items?: Medicine[]; page?: number; total?: number; totalPages?: number; error?: { message?: string } };
-      if (!response.ok) setError(body.error?.message ?? "Không thể tải danh mục thuốc.");
+      if (!response.ok) setListError(body.error?.message ?? "Không thể tải danh mục thuốc.");
       else {
         const resolvedTotalPages = Math.max(1, body.totalPages ?? 1);
         if (targetPage > resolvedTotalPages) { await load(resolvedTotalPages); return; }
-        setItems(body.items ?? []); setPage(Math.min(body.page ?? targetPage, resolvedTotalPages)); setTotal(body.total ?? 0); setTotalPages(resolvedTotalPages); setError("");
+        setItems(body.items ?? []); setPage(Math.min(body.page ?? targetPage, resolvedTotalPages)); setTotal(body.total ?? 0); setListError("");
       }
-    } catch { setError("Không thể kết nối để tải danh mục thuốc."); }
+    } catch { setListError("Không thể kết nối để tải danh mục thuốc."); }
     finally { if (requestId === latestRequestRef.current) setLoading(false); }
   }
 
-  function openCreate() { setEditingId(null); setSpecifications([]); setForm(emptyForm); setSaleTouched(false); setError(""); setModalOpen(true); }
-  async function loadSpecifications(id: string) { const requestId = ++latestSpecificationRequestRef.current; try { const response = await fetch(`/api/medicines/specifications?medicineId=${encodeURIComponent(id)}`); const body = await response.json() as { items?: MedicineSpecification[] }; if (requestId === latestSpecificationRequestRef.current && response.ok) setSpecifications(body.items ?? []); } catch { if (requestId === latestSpecificationRequestRef.current) setSpecifications([]); } }
-  function edit(item: Medicine) { setEditingId(item.id); void loadSpecifications(item.id); setForm({ barcode: item.barcode ?? "", name: item.name, medicineType: item.medicineType, unitBase: item.unitBase, description: item.description ?? "", priceVnd: String(item.priceVnd), purchasePriceVnd: String(item.purchasePriceVnd), conversionUnit: String(item.conversionUnit), reorderThreshold: String(item.reorderThreshold) }); setSaleTouched(true); setError(""); setModalOpen(true); }
-  function resetForm() { setEditingId(null); setForm(emptyForm); setSaleTouched(false); setModalOpen(false); }
-  function updatePurchasePrice(value: string) { setForm((current) => ({ ...current, purchasePriceVnd: value, priceVnd: saleTouched ? current.priceVnd : String(calculateDefaultSalePrice(Number(value) || 0)) })); }
+  // Trigger load when search/active changes
+  useEffect(() => { load(1); }, [submittedSearch, active]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault(); setSaving(true); setError("");
-    const payload = { barcode: form.barcode || null, name: form.name, medicineType: form.medicineType, unitBase: form.unitBase, description: form.description || null, priceVnd: Number(form.priceVnd), purchasePriceVnd: Number(form.purchasePriceVnd), conversionUnit: Number(form.conversionUnit), reorderThreshold: Number(form.reorderThreshold) };
+  function openCreate() { 
+    setEditingId(null); 
+    setSpecifications([]); 
+    form.resetFields();
+    form.setFieldsValue({ medicineType: "Thuốc uống", unitBase: "Hộp", conversionUnit: 1, purchasePriceVnd: 0, priceVnd: 0, reorderThreshold: 0 });
+    setSaleTouched(false); 
+    setError(""); 
+    setModalOpen(true); 
+  }
+
+  async function loadSpecifications(id: string) { 
+    const requestId = ++latestSpecificationRequestRef.current; 
+    try { 
+      const response = await fetch(`/api/medicines/specifications?medicineId=${encodeURIComponent(id)}`); 
+      const body = await response.json() as { items?: MedicineSpecification[] }; 
+      if (requestId === latestSpecificationRequestRef.current && response.ok) setSpecifications(body.items ?? []); 
+    } catch { if (requestId === latestSpecificationRequestRef.current) setSpecifications([]); } 
+  }
+
+  function edit(item: Medicine) { 
+    setEditingId(item.id); 
+    void loadSpecifications(item.id); 
+    form.setFieldsValue({ 
+      barcode: item.barcode ?? "", 
+      name: item.name, 
+      medicineType: item.medicineType, 
+      unitBase: item.unitBase, 
+      description: item.description ?? "", 
+      priceVnd: item.priceVnd, 
+      purchasePriceVnd: item.purchasePriceVnd, 
+      conversionUnit: item.conversionUnit, 
+      reorderThreshold: item.reorderThreshold 
+    }); 
+    setSaleTouched(true); 
+    setError(""); 
+    setModalOpen(true); 
+  }
+
+  function resetForm() { setEditingId(null); form.resetFields(); setSaleTouched(false); setModalOpen(false); }
+
+  function handlePurchasePriceChange(value: number | null) {
+    if (!value) value = 0;
+    if (!saleTouched) {
+      form.setFieldValue("priceVnd", calculateDefaultSalePrice(value));
+    }
+  }
+
+  async function submit() {
     try {
+      const values = await form.validateFields();
+      setSaving(true); setError("");
+      const payload = { 
+        barcode: values.barcode || null, 
+        name: values.name, 
+        medicineType: values.medicineType, 
+        unitBase: values.unitBase, 
+        description: values.description || null, 
+        priceVnd: Number(values.priceVnd), 
+        purchasePriceVnd: Number(values.purchasePriceVnd), 
+        conversionUnit: Number(values.conversionUnit), 
+        reorderThreshold: Number(values.reorderThreshold) 
+      };
+      
       const response = await fetch("/api/medicines", { method: editingId ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(editingId ? { ...payload, id: editingId } : payload) });
       const body = await response.json() as { error?: { message?: string } };
       if (!response.ok) setError(body.error?.message ?? "Không thể lưu thuốc.");
       else { resetForm(); await load(); }
-    } catch { setError("Không thể kết nối để lưu thuốc."); }
-    finally { setSaving(false); }
+    } catch (e) {
+      if (e instanceof Error) setError(e.message);
+    } finally { setSaving(false); }
   }
 
   async function deactivate(item: Medicine) {
-    if (!window.confirm(`Ngừng sử dụng thuốc “${item.name}”? Thuốc vẫn giữ trong lịch sử.`)) return;
+    if (!window.confirm(`Ngừng sử dụng thuốc "${item.name}"? Thuốc vẫn giữ trong lịch sử.`)) return;
     try {
       const response = await fetch("/api/medicines", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: item.id, active: false }) });
-      if (!response.ok) { const body = await response.json() as { error?: { message?: string } }; setError(body.error?.message ?? "Không thể ngừng sử dụng thuốc."); return; }
+      if (!response.ok) { const body = await response.json() as { error?: { message?: string } }; setListError(body.error?.message ?? "Không thể ngừng sử dụng thuốc."); return; }
       await load();
-    } catch { setError("Không thể kết nối để ngừng sử dụng thuốc."); }
+    } catch { setListError("Không thể kết nối để ngừng sử dụng thuốc."); }
   }
 
-  function renderPagination() { return <div className="table-pagination" aria-label="Phân trang danh sách thuốc"><span>Hiển thị {items.length} / {total} thuốc</span><div><button type="button" className="secondary-button compact-button" onClick={() => void load(page - 1)} disabled={page <= 1 || loading}>Trước</button><span className="page-indicator">Trang {page} / {totalPages}</span><button type="button" className="secondary-button compact-button" onClick={() => void load(page + 1)} disabled={page >= totalPages || loading}>Sau</button></div></div>; }
+  const columns = [
+    { title: "Mã thuốc", dataIndex: "barcode", width: 120, render: (v: string) => <Text strong>{v || "—"}</Text> },
+    { title: "Tên thuốc", width: 220, render: (_: unknown, r: Medicine) => <><Text strong>{r.name}</Text>{r.description && <><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.description}</Text></>}</> },
+    { title: "Loại", dataIndex: "medicineType", width: 130 },
+    { title: "Đơn vị", dataIndex: "unitBase", width: 100 },
+    { title: "Đơn vị quy đổi", width: 150, render: (_: unknown, r: Medicine) => `1 ${r.unitBase} = ${r.conversionUnit} cái` },
+    { title: "Giá mua", dataIndex: "purchasePriceVnd", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
+    { title: "Giá bán", dataIndex: "priceVnd", width: 120, render: (v: number) => <Text strong style={{ color: "#cf1322" }}>{formatVnd(v)} ₫</Text> },
+    { title: "Ngưỡng tồn", dataIndex: "reorderThreshold", width: 110, align: "right" as const },
+    { title: "Trạng thái", dataIndex: "active", width: 120, render: (active: boolean) => <Tag color={active ? "green" : "default"}>{active ? "Đang dùng" : "Ngừng dùng"}</Tag> },
+    { title: "Thao tác", width: 120, align: "center" as const, render: (_: unknown, r: Medicine) => (
+      <Space>
+        <Button type="text" icon={<EditOutlined />} onClick={() => edit(r)} title="Sửa thuốc" />
+        {r.active && <Button type="text" danger icon={<StopOutlined />} onClick={() => void deactivate(r)} title="Ngừng dùng thuốc" />}
+      </Space>
+    ) }
+  ];
 
-  function renderCell(item: Medicine, column: MedicineColumnKey) {
-    if (column === "barcode") return <td>{item.barcode ?? "—"}</td>;
-    if (column === "name") return <td><strong>{item.name}</strong>{item.description ? <small>{item.description}</small> : null}</td>;
-    if (column === "type") return <td>{item.medicineType}</td>;
-    if (column === "unit") return <td>{item.unitBase}</td>;
-    if (column === "conversion") return <td>1 {item.unitBase} = {item.conversionUnit} cái</td>;
-    if (column === "purchase") return <td>{formatVnd(item.purchasePriceVnd)} ₫</td>;
-    if (column === "sale") return <td>{formatVnd(item.priceVnd)} ₫</td>;
-    if (column === "reorder") return <td>{item.reorderThreshold}</td>;
-    if (column === "status") return <td><span className={`status-badge ${item.active ? "is-active" : "is-inactive"}`}>{item.active ? "Đang dùng" : "Ngừng dùng"}</span></td>;
-    return <td className="row-actions"><button type="button" className="icon-button" aria-label={`Sửa ${item.name}`} title={`Sửa ${item.name}`} onClick={() => edit(item)}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 16.5-.7 3.7 3.7-.7L18.5 8a2.1 2.1 0 0 0-3-3L4 16.5Z"/><path d="m14 6 4 4M13 20h7"/></svg></button>{item.active ? <button type="button" className="icon-button danger-button" aria-label={`Ngừng dùng ${item.name}`} title={`Ngừng dùng ${item.name}`} onClick={() => void deactivate(item)}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M12 3v8M6.7 6.7a7.5 7.5 0 1 0 10.6 0"/></svg></button> : null}</td>;
-  }
+  const specColumns = [
+    { title: "Barcode", dataIndex: "barcode", render: (v: string) => v || <Text type="secondary">Không có</Text> },
+    { title: "Quy cách", render: (_: unknown, r: MedicineSpecification) => `${r.unitBase} × ${r.conversionUnit}` },
+    { title: "Hiệu lực", render: (_: unknown, r: MedicineSpecification) => `${dayjs(r.effectiveFrom).format("DD/MM/YYYY")} – ${r.effectiveTo ? dayjs(r.effectiveTo).format("DD/MM/YYYY") : "Đang hiệu lực"}` }
+  ];
 
-  return <div className="medicine-page">
-    {error && !modalOpen ? <p className="inline-error" role="alert">{error}</p> : null}
-    {modalOpen ? <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) resetForm(); }}><section className="medicine-modal" role="dialog" aria-modal="true" aria-labelledby="medicine-form-title" tabIndex={-1} onKeyDown={(event) => { if (event.key === "Escape") resetForm(); }}><div className="panel-heading"><div><p className="eyebrow">{editingId ? "CẬP NHẬT" : "THÊM MỚI"}</p><h2 id="medicine-form-title">{editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"}</h2></div><button type="button" className="modal-close" aria-label="Đóng" onClick={resetForm}>×</button></div>{error ? <p className="modal-error" role="alert">{error}</p> : null}<form className="medicine-form" onSubmit={submit}><fieldset className="form-group"><legend>Thông tin chung</legend><div className="form-group-grid"><label>Mã thuốc<input value={form.barcode} onChange={(event) => setForm({ ...form, barcode: event.target.value })} maxLength={100} placeholder="Quét barcode hoặc nhập tay" /></label><label>Tên thuốc<input autoFocus value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} required maxLength={200} /></label><label>Loại<select value={form.medicineType} onChange={(event) => setForm({ ...form, medicineType: event.target.value as Medicine["medicineType"] })}><option>Thuốc uống</option><option>Thuốc tiêm</option><option>Dụng cụ y tế</option></select></label><label className="field-wide">Hoạt chất / Mô tả<textarea value={form.description} onChange={(event) => setForm({ ...form, description: event.target.value })} maxLength={2000} rows={2} /></label><label>Đơn vị cơ sở<select value={form.unitBase} onChange={(event) => setForm({ ...form, unitBase: event.target.value as Medicine["unitBase"], conversionUnit: event.target.value === "Cái" ? "1" : form.conversionUnit })}><option>Hộp</option><option>Cái</option><option>Vỉ</option></select></label><label>Đơn vị quy đổi<input type="number" min="1" step="1" value={form.conversionUnit} disabled={form.unitBase === "Cái"} onChange={(event) => setForm({ ...form, conversionUnit: event.target.value })} /></label></div></fieldset><fieldset className="form-group"><legend>Thông tin giá</legend><div className="form-group-grid"><label>Giá mua (VND)<input type="number" min="0" step="1000" value={form.purchasePriceVnd} onChange={(event) => updatePurchasePrice(event.target.value)} required /></label><label>Giá bán (VND)<input type="number" min="0" step="1" value={form.priceVnd} onChange={(event) => { setSaleTouched(true); setForm({ ...form, priceVnd: event.target.value }); }} required /></label></div></fieldset><fieldset className="form-group"><legend>Thông tin kho</legend><div className="form-group-grid"><label>Ngưỡng tồn<input type="number" min="0" step="1" value={form.reorderThreshold} onChange={(event) => setForm({ ...form, reorderThreshold: event.target.value })} required /></label></div></fieldset>{editingId && specifications.length > 0 ? <fieldset className="form-group"><legend>Lịch sử quy cách</legend><div className="specification-history">{specifications.map((specification) => <div key={specification.id} className="specification-row"><span>{specification.barcode ?? "Không có barcode"}</span><span>{specification.unitBase} × {specification.conversionUnit}</span><span>{new Date(specification.effectiveFrom).toLocaleDateString("vi-VN")} – {specification.effectiveTo ? new Date(specification.effectiveTo).toLocaleDateString("vi-VN") : "Đang hiệu lực"}</span></div>)}</div></fieldset> : null}<div className="form-actions"><button type="submit" disabled={saving}>{saving ? "Đang lưu…" : editingId ? "Lưu thay đổi" : "Thêm thuốc"}</button><button type="button" className="secondary-button" onClick={resetForm}>Hủy</button></div></form></section></div> : null}
-    <div className="medicine-page-actions"><span className="coming-badge">{total} thuốc đang quản lý</span><button type="button" className="primary-button" onClick={openCreate}>Thêm mới</button></div>
-    <section className="medicine-table-panel" aria-labelledby="medicine-list-title"><div className="table-toolbar"><div><p className="eyebrow">DANH SÁCH</p><h2 id="medicine-list-title">Thuốc đang quản lý</h2></div><div className="table-filters"><label className="sr-only" htmlFor="medicine-search">Tìm thuốc</label><input id="medicine-search" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void load(1); }} placeholder="Tìm theo tên thuốc" /><select aria-label="Lọc trạng thái" value={active} onChange={(event) => setActive(event.target.value)}><option value="all">Tất cả</option><option value="active">Đang dùng</option><option value="inactive">Ngừng dùng</option></select><button type="button" className="search-button" onClick={() => void load(1)}>Tìm kiếm</button></div></div>{loading ? <div className="table-empty">Đang tải danh mục thuốc…</div> : items.length === 0 ? <div className="table-empty"><strong>Chưa có thuốc phù hợp</strong><span>Thử đổi bộ lọc hoặc thêm thuốc mới.</span>{renderPagination()}</div> : <div className="table-wrap"><table><colgroup>{preferences.columns.map((column) => <col key={column} style={{ width: preferences.widths[column] }} />)}</colgroup><thead><tr>{preferences.columns.map((column) => <ColumnHeader key={column} column={column} label={columnLabels[column]} preferences={preferences} />)}</tr></thead><tbody>{items.map((item) => <tr key={item.id}>{preferences.columns.map((column) => <Fragment key={column}>{renderCell(item, column)}</Fragment>)}</tr>)}</tbody></table><p className="table-hint">Kéo tiêu đề để đổi vị trí; kéo mép phải tiêu đề để chỉnh độ rộng.</p>{renderPagination()}</div>}</section>
-  </div>;
+  return (
+    <div style={{ display: "grid", gap: 20 }}>
+      {listError && <Alert type="error" message={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
+      
+      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+        <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
+          <div>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>DANH SÁCH</p>
+            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Thuốc đang quản lý <Tag color="blue" style={{ marginLeft: 8 }}>{total} thuốc</Tag></Title>
+          </div>
+          <Space>
+            <Select value={active} onChange={(val) => setActive(val)} style={{ width: 140 }}>
+              <Select.Option value="all">Tất cả</Select.Option>
+              <Select.Option value="active">Đang dùng</Select.Option>
+              <Select.Option value="inactive">Ngừng dùng</Select.Option>
+            </Select>
+            <Input id="medicine-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); }} placeholder="Tìm theo tên thuốc" prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />} style={{ width: 300 }} allowClear />
+            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); }}>Tìm kiếm</Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Thêm mới</Button>
+          </Space>
+        </Flex>
+
+        <Table
+          dataSource={items}
+          rowKey="id"
+          loading={loading}
+          pagination={{ current: page, pageSize: 10, total, onChange: (p) => load(p), showSizeChanger: false, position: ["bottomCenter"] }}
+          columns={columns}
+          scroll={{ x: 1200 }}
+        />
+      </div>
+
+      <Modal open={modalOpen} title={editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width={800} destroyOnClose maskClosable={false}>
+        {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+        
+        <Form form={form} layout="vertical">
+          <Card title="Thông tin chung" size="small" bordered={false} style={{ background: "#fafafa", marginBottom: 16 }}>
+            <Row gutter={16}>
+              <Col span={12}><Form.Item name="barcode" label="Mã thuốc"><Input placeholder="Quét barcode hoặc nhập tay" maxLength={100} /></Form.Item></Col>
+              <Col span={12}><Form.Item name="name" label="Tên thuốc" rules={[{ required: true, message: "Nhập tên thuốc" }]}><Input maxLength={200} /></Form.Item></Col>
+              <Col span={8}>
+                <Form.Item name="medicineType" label="Loại" rules={[{ required: true }]}>
+                  <Select>
+                    <Select.Option value="Thuốc uống">Thuốc uống</Select.Option>
+                    <Select.Option value="Thuốc tiêm">Thuốc tiêm</Select.Option>
+                    <Select.Option value="Dụng cụ y tế">Dụng cụ y tế</Select.Option>
+                  </Select>
+                </Form.Item>
+              </Col>
+              <Col span={8}>
+                <Form.Item name="unitBase" label="Đơn vị cơ sở" rules={[{ required: true }]}>
+                  <Select onChange={(val) => { if (val === "Cái") form.setFieldValue("conversionUnit", 1); }}>
+                    <Select.Option value="Hộp">Hộp</Select.Option>
+                    <Select.Option value="Cái">Cái</Select.Option>
+                    <Select.Option value="Vỉ">Vỉ</Select.Option>
+                  </Select>
+                </Form.Item>
+              </Col>
+              <Col span={8}>
+                <Form.Item name="conversionUnit" label="Đơn vị quy đổi" rules={[{ required: true }]}>
+                  <InputNumber min={1} step={1} disabled={unitBaseValue === "Cái"} style={{ width: "100%" }} />
+                </Form.Item>
+              </Col>
+              <Col span={24}><Form.Item name="description" label="Hoạt chất / Mô tả"><TextArea rows={2} maxLength={2000} /></Form.Item></Col>
+            </Row>
+          </Card>
+
+          <Row gutter={16}>
+            <Col span={12}>
+              <Card title="Thông tin giá" size="small" bordered={false} style={{ background: "#fafafa", height: "100%" }}>
+                <Form.Item name="purchasePriceVnd" label="Giá mua (VND)" rules={[{ required: true }]}>
+                  <InputNumber min={0} step={1000} style={{ width: "100%" }} onChange={(val) => handlePurchasePriceChange(val)} />
+                </Form.Item>
+                <Form.Item name="priceVnd" label="Giá bán (VND)" rules={[{ required: true }]}>
+                  <InputNumber min={0} step={1000} style={{ width: "100%" }} onChange={() => setSaleTouched(true)} />
+                </Form.Item>
+              </Card>
+            </Col>
+            <Col span={12}>
+              <Card title="Thông tin kho" size="small" bordered={false} style={{ background: "#fafafa", height: "100%" }}>
+                <Form.Item name="reorderThreshold" label="Ngưỡng tồn" rules={[{ required: true }]}>
+                  <InputNumber min={0} step={1} style={{ width: "100%" }} />
+                </Form.Item>
+              </Card>
+            </Col>
+          </Row>
+
+          {editingId && specifications.length > 0 && (
+            <Card title="Lịch sử quy cách" size="small" bordered={false} style={{ background: "#fafafa", marginTop: 16 }}>
+              <Table dataSource={specifications} rowKey="id" size="small" columns={specColumns} pagination={false} />
+            </Card>
+          )}
+        </Form>
+      </Modal>
+    </div>
+  );
 }

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { clinicToday, dateToDateOnly } from "@/shared/clinic-date";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 export const PatientGenderSchema = z.enum(["Nam", "Nữ", "Khác", "Chưa xác định"]);
 export const PatientInputSchema = z.object({
@@ -42,10 +43,9 @@ export function normalizePhone(value: string | null | undefined): string | null 
   return compact;
 }
 
-export class PatientDomainError extends Error {
-  constructor(readonly code: "VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT" | "DUPLICATE_CANDIDATES", message: string, readonly candidates?: unknown[]) {
-    super(message);
-    this.name = "PatientDomainError";
+export class PatientDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT" | "DUPLICATE_CANDIDATES">("PatientDomainError") {
+  constructor(code: "VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT" | "DUPLICATE_CANDIDATES", message: string, readonly candidates?: unknown[]) {
+    super(code, message, candidates ? { candidates } : undefined);
   }
 }
 

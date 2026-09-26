@@ -3,13 +3,13 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { listStockReport, stockReportToCsv } from "@/server/inventory/application/inventory-report-service";
 import { PrismaInventoryReportRepository } from "@/server/inventory/adapters/prisma-inventory-report-repository";
 import { InventoryReportDomainError } from "@/server/inventory/domain/inventory-report-command";
+import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
 
 function errorResponse(error: unknown): Response {
-  if (error instanceof InventoryReportDomainError) return Response.json({ error: { code: error.code, message: error.message } }, { status: error.code === "NOT_FOUND" ? 404 : 400 });
-  console.error("inventory_stock_report_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
-  return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể tải báo cáo tồn kho." } }, { status: 500 });
+  if (error instanceof InventoryReportDomainError) return domainErrorResponse(error);
+  return internalErrorResponse("inventory_stock_report_unhandled_error", error, "Không thể tải báo cáo tồn kho.");
 }
 
 export async function GET(request: Request): Promise<Response> {

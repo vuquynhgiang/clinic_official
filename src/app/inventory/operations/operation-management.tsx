@@ -1,8 +1,13 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
+import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Row, Select, Space, Table, Tag, Typography } from "antd";
+
+const { Text, Title } = Typography;
+const { TextArea } = Input;
+const { Option } = Select;
 
 export type OperationStockOption = {
   id: string;
@@ -30,51 +35,68 @@ function operationRef(stock: OperationStockOption) { return { locationId: stock.
 
 export function OperationManagement({ stockOptions, locations, initialOperations }: Props) {
   const [action, setAction] = useState<Action>("TRANSFER");
-  const [sourceId, setSourceId] = useState(stockOptions[0]?.id ?? "");
-  const [destinationId, setDestinationId] = useState("");
-  const [quantity, setQuantity] = useState("1");
-  const [reason, setReason] = useState("");
-  const [correctionTargetId, setCorrectionTargetId] = useState("");
-  const [idempotencyKey, setIdempotencyKey] = useState("");
   const [operations, setOperations] = useState(initialOperations);
   const [reviewing, setReviewing] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
+  const [idempotencyKey, setIdempotencyKey] = useState("");
+  
+  const [form] = Form.useForm();
   const router = useRouter();
+
+  // Watch fields
+  const sourceId = Form.useWatch("sourceId", form);
+  const destinationId = Form.useWatch("destinationId", form);
+  const quantity = Form.useWatch("quantity", form);
+  const correctionTargetId = Form.useWatch("correctionTargetId", form);
 
   const source = stockOptions.find((item) => item.id === sourceId);
   const selectedTarget = operations.find((item) => item.id === correctionTargetId);
   const correctionCandidates = operations.filter((item) => item.operationType !== "CORRECTION" && !operations.some((correction) => correction.correctsOperationId === item.id));
+  
   const availableQuantity = source?.qtyOnHand ?? 0;
   const parsedQuantity = Number(quantity);
-  const validQuantity = Number.isInteger(parsedQuantity) && parsedQuantity > 0 && (Boolean(correctionTargetId) || parsedQuantity <= availableQuantity);
   const destination = locations.find((location) => location.id === destinationId);
   const destinationConflict = action === "TRANSFER" && Boolean(source && destinationId === source.locationId);
+
+  // Re-validate fields when source/destination changes
+  useEffect(() => {
+    if (sourceId) {
+      form.validateFields(["quantity", "destinationId"]).catch(() => {});
+    }
+  }, [sourceId, destinationId, form]);
 
   function invalidateReview() {
     setReviewing(false); setIdempotencyKey("");
   }
 
   function resetForm() {
-    setQuantity("1"); setReason(""); setCorrectionTargetId(""); setIdempotencyKey(""); setReviewing(false);
+    form.resetFields();
+    form.setFieldsValue({ quantity: 1, action: "TRANSFER" });
+    setAction("TRANSFER");
+    setIdempotencyKey(""); setReviewing(false);
   }
 
   function chooseAction(nextAction: Action) {
-    setAction(nextAction); setCorrectionTargetId(""); invalidateReview(); setError(""); setSuccess("");
+    setAction(nextAction); 
+    form.setFieldValue("correctionTargetId", undefined);
+    invalidateReview(); setError(""); setSuccess("");
   }
 
-  function validate() {
-    if (!source) throw new Error("Chọn một dòng tồn nguồn đang hoạt động.");
-    if (!reason.trim()) throw new Error("Lý do là bắt buộc.");
-    if (!validQuantity) throw new Error("Số lượng phải là số nguyên dương và không vượt quá " + formatNumber(availableQuantity) + ".");
-    if (action === "TRANSFER" && (!destination || destinationConflict)) throw new Error("Chọn vị trí đích khác vị trí nguồn.");
-    if (correctionTargetId && !selectedTarget) throw new Error("Operation sửa sai không còn tồn tại.");
-  }
-
-  function review() {
+  async function review() {
     setError(""); setSuccess("");
-    try { validate(); setIdempotencyKey((current) => current || globalThis.crypto.randomUUID()); setReviewing(true); } catch (caught) { setError(caught instanceof Error ? caught.message : "Dữ liệu xử lý kho không hợp lệ."); }
+    try {
+      await form.validateFields();
+      if (action === "TRANSFER" && destinationConflict) {
+        throw new Error("Chọn vị trí đích khác vị trí nguồn.");
+      }
+      if (!source) throw new Error("Vui lòng chọn dòng tồn nguồn.");
+      setIdempotencyKey((current) => current || globalThis.crypto.randomUUID()); 
+      setReviewing(true); 
+    } catch (caught) { 
+      if (caught instanceof Error) setError(caught.message);
+    }
   }
 
   async function loadOperations() {
@@ -88,21 +110,34 @@ export function OperationManagement({ stockOptions, locations, initialOperations
     if (submitting) return;
     setSubmitting(true); setError(""); setSuccess("");
     try {
-      validate();
+      const values = await form.validateFields();
       if (!source) return;
+      
+      const reason = (values.reason || "").trim();
+      const qty = Number(values.quantity);
+      const destId = values.destinationId;
+      const targetId = values.correctionTargetId;
+
       const replacement = action === "TRANSFER"
-        ? { action, source: operationRef(source), destination: { locationId: destinationId, medicineId: source.medicineId, lotId: source.lotId }, quantity: parsedQuantity }
-        : { action, source: operationRef(source), quantity: parsedQuantity };
-      const input = correctionTargetId
-        ? { action: "CORRECTION", idempotencyKey, operationId: correctionTargetId, reason: reason.trim(), replacement }
-        : { ...replacement, idempotencyKey, reason: reason.trim() };
+        ? { action, source: operationRef(source), destination: { locationId: destId, medicineId: source.medicineId, lotId: source.lotId }, quantity: qty }
+        : { action, source: operationRef(source), quantity: qty };
+      
+      const input = targetId
+        ? { action: "CORRECTION", idempotencyKey, operationId: targetId, reason: reason, replacement }
+        : { ...replacement, idempotencyKey, reason: reason };
+        
       const response = await fetch("/api/inventory/operations", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(input) });
       const body = await response.json() as { replayed?: boolean; ledgers?: Array<unknown>; error?: { message?: string } };
+      
       if (!response.ok) { setError(body.error?.message ?? "Không thể xác nhận xử lý kho."); return; }
+      
       setSuccess(body.replayed ? "Lệnh đã được xử lý trước đó; hệ thống đã replay kết quả." : "Đã ghi nhận " + (body.ledgers?.length ?? 0) + " bút toán kho trong cùng operation.");
       resetForm(); await loadOperations(); router.refresh();
-    } catch (caught) { setError(caught instanceof Error ? caught.message : "Không thể xác nhận xử lý kho."); }
-    finally { setSubmitting(false); }
+    } catch (caught) { 
+      if (caught instanceof Error) setError(caught.message);
+    } finally { 
+      setSubmitting(false); 
+    }
   }
 
   const summaryText = useMemo(() => {
@@ -111,21 +146,136 @@ export function OperationManagement({ stockOptions, locations, initialOperations
     return actionLabels[action] + " " + formatNumber(parsedQuantity) + " " + source.medicine.unitBase + " của " + source.medicine.name + ", lô " + source.lot.lotNumber + ", tại tầng " + source.location.level + " " + targetText + ".";
   }, [action, destination, parsedQuantity, source]);
 
-  return <div className="operations-page">
-    <section className="medicine-table-panel operation-form-panel" aria-labelledby="operation-form-title">
-      <div className="table-toolbar"><div><p className="eyebrow">QUẢN LÝ KHO</p><h1 id="operation-form-title">Xử lý kho</h1></div><span className="coming-badge">Append-only</span></div>
-      <div className="operation-tabs" role="tablist" aria-label="Loại xử lý kho">{(["TRANSFER", "DISPOSE", "SUPPLIER_RETURN"] as Action[]).map((item) => <button type="button" role="tab" aria-selected={action === item} key={item} className={"stock-tab" + (action === item ? " is-active" : "")} onClick={() => chooseAction(item)}>{actionLabels[item]}</button>)}</div>
-      {error ? <p className="inline-error" role="alert">{error}</p> : null}{success ? <p className="inline-success" role="status">{success}</p> : null}
-      <div className="form-group-grid operation-grid">
-        <label className="field-wide">Sửa sai operation đã post (tùy chọn)<select value={correctionTargetId} onChange={(event) => { setCorrectionTargetId(event.target.value); invalidateReview(); }}><option value="">Tạo operation mới</option>{correctionCandidates.map((item) => <option key={item.id} value={item.id}>{actionLabels[item.operationType]} · {formatDate(item.createdAt)} · {item.reason}</option>)}</select></label>
-        <label className="field-wide">Thuốc · lô · vị trí nguồn<select value={sourceId} onChange={(event) => { setSourceId(event.target.value); invalidateReview(); }}><option value="">Chọn dòng tồn</option>{stockOptions.map((item) => <option key={item.id} value={item.id}>{stockLabel(item)}</option>)}</select></label>
-        {source ? <p className="field-hint field-wide">Hạn dùng: {formatDateOnlyVi(source.lot.expiredDate)} · Tồn hiện tại: {formatNumber(source.qtyOnHand)} {source.medicine.unitBase}</p> : null}
-        {action === "TRANSFER" ? <label>Vị trí đích<select value={destinationId} onChange={(event) => { setDestinationId(event.target.value); invalidateReview(); }}><option value="">Chọn vị trí đích</option>{locations.map((item) => <option key={item.id} value={item.id}>Tầng {item.level} · {item.code}</option>)}</select></label> : null}
-        <label>Số lượng (đơn vị cơ sở)<input type="number" min="1" step="1" value={quantity} onChange={(event) => { setQuantity(event.target.value); invalidateReview(); }} /></label>
-        <label className="field-wide">Lý do bắt buộc<textarea value={reason} onChange={(event) => { setReason(event.target.value); invalidateReview(); }} rows={3} maxLength={2000} placeholder="Ví dụ: Chuyển thuốc lên tầng 2 / thuốc hết hạn / trả theo biên bản nhà cung cấp" /></label>
+  const columns = [
+    { title: "Thời gian", dataIndex: "createdAt", width: 170, render: (v: string) => formatDate(v) },
+    { title: "Loại", dataIndex: "operationType", width: 140, render: (v: Operation["operationType"]) => <Tag color={v === "CORRECTION" ? "orange" : v === "DISPOSE" || v === "SUPPLIER_RETURN" ? "red" : "blue"}>{operationTypeLabels[v]}</Tag> },
+    { title: "Lý do", dataIndex: "reason" },
+    { title: "Người thực hiện", dataIndex: "performedByName", width: 160 },
+    { title: "Số ledger", dataIndex: "ledgerCount", width: 100, align: "right" as const },
+    { title: "Tham chiếu", width: 160, render: (_: unknown, r: Operation) => (
+      <Space direction="vertical" size={0}>
+        <Text code>{r.id.slice(0, 8)}</Text>
+        {r.correctsOperationId && <Text type="secondary" style={{ fontSize: 12 }}>Sửa {r.correctsOperationId.slice(0, 8)}</Text>}
+      </Space>
+    ) }
+  ];
+
+  return (
+    <div style={{ display: "grid", gap: 20 }}>
+      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+        <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
+          <div>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>QUẢN LÝ KHO</p>
+            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Xử lý kho</Title>
+          </div>
+          <Tag color="cyan" style={{ margin: 0 }}>Append-only</Tag>
+        </Flex>
+        
+        <div style={{ marginBottom: 20 }}>
+          <Space>
+            {(["TRANSFER", "DISPOSE", "SUPPLIER_RETURN"] as Action[]).map((item) => (
+              <Button 
+                key={item} 
+                type={action === item ? "primary" : "default"} 
+                onClick={() => chooseAction(item)}
+              >
+                {actionLabels[item]}
+              </Button>
+            ))}
+          </Space>
+        </div>
+
+        {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+        {success && <Alert type="success" message={success} showIcon style={{ marginBottom: 16 }} closable onClose={() => setSuccess("")} />}
+
+        <Form form={form} layout="vertical" initialValues={{ quantity: 1, action: "TRANSFER" }}>
+          <Row gutter={16}>
+            <Col span={24}>
+              <Form.Item name="correctionTargetId" label="Sửa sai operation đã post (tùy chọn)">
+                <Select placeholder="Tạo operation mới" allowClear onChange={invalidateReview} optionFilterProp="children" showSearch>
+                  {correctionCandidates.map((item) => (
+                    <Option key={item.id} value={item.id}>{actionLabels[item.operationType]} · {formatDate(item.createdAt)} · {item.reason}</Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+            
+            <Col span={24}>
+              <Form.Item name="sourceId" label="Thuốc · lô · vị trí nguồn" rules={[{ required: true, message: "Chọn dòng tồn nguồn" }]} extra={source ? `Hạn dùng: ${formatDateOnlyVi(source.lot.expiredDate)} · Tồn hiện tại: ${formatNumber(source.qtyOnHand)} ${source.medicine.unitBase}` : undefined}>
+                <Select placeholder="Chọn dòng tồn" onChange={invalidateReview} optionFilterProp="children" showSearch>
+                  {stockOptions.map((item) => (
+                    <Option key={item.id} value={item.id}>{stockLabel(item)}</Option>
+                  ))}
+                </Select>
+              </Form.Item>
+            </Col>
+
+            {action === "TRANSFER" && (
+              <Col span={12}>
+                <Form.Item name="destinationId" label="Vị trí đích" rules={[{ required: true, message: "Chọn vị trí đích" }]} validateStatus={destinationConflict ? "error" : ""} help={destinationConflict ? "Vị trí đích phải khác vị trí nguồn" : ""}>
+                  <Select placeholder="Chọn vị trí đích" onChange={invalidateReview} optionFilterProp="children" showSearch>
+                    {locations.map((item) => (
+                      <Option key={item.id} value={item.id}>Tầng {item.level} · {item.code}</Option>
+                    ))}
+                  </Select>
+                </Form.Item>
+              </Col>
+            )}
+            
+            <Col span={action === "TRANSFER" ? 12 : 24}>
+              <Form.Item name="quantity" label="Số lượng (đơn vị cơ sở)" rules={[{ required: true, message: "Nhập số lượng" }, { type: "number", min: 1, message: "Lớn hơn 0" }, { validator: async (_, val) => { if (!correctionTargetId && val > availableQuantity) throw new Error(`Không vượt quá ${formatNumber(availableQuantity)}`); } }]}>
+                <InputNumber min={1} step={1} style={{ width: "100%" }} onChange={invalidateReview} />
+              </Form.Item>
+            </Col>
+
+            <Col span={24}>
+              <Form.Item name="reason" label="Lý do bắt buộc" rules={[{ required: true, message: "Nhập lý do xử lý kho" }]}>
+                <TextArea rows={3} maxLength={2000} placeholder="Ví dụ: Chuyển thuốc lên tầng 2 / thuốc hết hạn / trả theo biên bản nhà cung cấp" onChange={invalidateReview} />
+              </Form.Item>
+            </Col>
+          </Row>
+
+          {reviewing ? (
+            <Card type="inner" title={<><Text type="secondary" style={{ fontSize: 12 }}>TÓM TẮT TRƯỚC XÁC NHẬN</Text></>} style={{ background: "#fafafa" }}>
+              {selectedTarget && (
+                <div style={{ marginBottom: 12 }}>
+                  <Text strong>Operation gốc: {actionLabels[selectedTarget.operationType]} · {formatDate(selectedTarget.createdAt)}</Text>
+                  <br />
+                  <Text>Hệ thống sẽ reverse toàn bộ {selectedTarget.ledgerCount} ledger của operation gốc, sau đó ghi replacement:</Text>
+                </div>
+              )}
+              <Title level={5} style={{ marginTop: 0 }}>{summaryText}</Title>
+              <Text type="secondary" style={{ display: "block", marginBottom: 16 }}>Hệ thống sẽ ghi ledger và số dư trong cùng transaction. Ledger cũ không bị sửa hoặc xóa.</Text>
+              
+              <Space>
+                <Button type="primary" onClick={() => void confirm()} loading={submitting}>Xác nhận xử lý kho</Button>
+                <Button onClick={() => setReviewing(false)} disabled={submitting}>Quay lại chỉnh sửa</Button>
+              </Space>
+            </Card>
+          ) : (
+            <Button type="primary" onClick={() => void review()}>Xem tóm tắt</Button>
+          )}
+        </Form>
       </div>
-      {reviewing ? <div className="operation-review" role="region" aria-label="Tóm tắt xử lý kho"><p className="eyebrow">TÓM TẮT TRƯỚC XÁC NHẬN</p>{selectedTarget ? <><strong>Operation gốc: {actionLabels[selectedTarget.operationType]} · {formatDate(selectedTarget.createdAt)}</strong><span>Hệ thống sẽ reverse toàn bộ {selectedTarget.ledgerCount} ledger của operation gốc, sau đó ghi replacement:</span></> : null}<strong>{summaryText}</strong><p className="table-hint">Hệ thống sẽ ghi ledger và số dư trong cùng transaction. Ledger cũ không bị sửa hoặc xóa.</p><div className="form-actions"><button type="button" className="primary-button" onClick={() => void confirm()} disabled={submitting}>{submitting ? "Đang ghi nhận…" : "Xác nhận xử lý kho"}</button><button type="button" className="secondary-button" onClick={() => setReviewing(false)} disabled={submitting}>Quay lại chỉnh sửa</button></div></div> : <button type="button" className="primary-button" onClick={review}>Xem tóm tắt</button>}
-    </section>
-    <section className="medicine-table-panel" aria-labelledby="operation-history-title"><div className="table-toolbar"><div><p className="eyebrow">AUDIT TRAIL</p><h2 id="operation-history-title">Lịch sử xử lý kho</h2></div><span className="field-hint">Mỗi operation có tham chiếu chung cho các ledger</span></div>{operations.length === 0 ? <div className="table-empty">Chưa có operation 2.7 nào.</div> : <div className="table-wrap"><table><thead><tr><th>Thời gian</th><th>Loại</th><th>Lý do</th><th>Người thực hiện</th><th>Số ledger</th><th>Tham chiếu</th></tr></thead><tbody>{operations.map((item) => <tr key={item.id}><td>{formatDate(item.createdAt)}</td><td><span className={"status-badge " + (item.operationType === "CORRECTION" ? "is-adjustment" : item.operationType === "DISPOSE" || item.operationType === "SUPPLIER_RETURN" ? "is-inactive" : "is-active")}>{operationTypeLabels[item.operationType]}</span></td><td>{item.reason}</td><td>{item.performedByName}</td><td>{item.ledgerCount}</td><td><code>{item.id.slice(0, 8)}</code>{item.correctsOperationId ? <small>Sửa {item.correctsOperationId.slice(0, 8)}</small> : null}</td></tr>)}</tbody></table></div>}</section>
-  </div>;
+
+      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+        <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
+          <div>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>AUDIT TRAIL</p>
+            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Lịch sử xử lý kho</Title>
+          </div>
+          <Text type="secondary">Mỗi operation có tham chiếu chung cho các ledger</Text>
+        </Flex>
+
+        <Table
+          dataSource={operations}
+          rowKey="id"
+          columns={columns}
+          pagination={{ pageSize: 10, showSizeChanger: false, position: ["bottomCenter"] }}
+          scroll={{ x: 800 }}
+          locale={{ emptyText: "Chưa có operation 2.7 nào." }}
+        />
+      </div>
+    </div>
+  );
 }

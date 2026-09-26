@@ -3,22 +3,25 @@
 import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
 import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { DetailPicker } from "./detail-picker";
-import { ColumnHeader, useTableColumns } from "@/app/table-preferences";
+import {
+  Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography
+} from "antd";
+import { PlusOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
+import dayjs from "dayjs";
+
+const { Text, Title } = Typography;
+const { TextArea } = Input;
 
 export type DocumentKind = "COUNT" | "TRANSFER" | "DISPATCH";
 export type StockOption = { id: string; locationId: string; medicineId: string; lotId: string; qtyOnHand: number; medicine: { id: string; name: string; unitBase: string }; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: { id: string; code: string; level: number } };
 export type DocumentLine = { id: string; locationId?: string; sourceLocationId?: string; destinationLocationId?: string; medicineId: string; lotId: string; expectedQty?: number; actualQty?: number; quantity: number; medicine: { id: string; name: string; unitBase: string }; lot: { id: string; lotNumber: string; expiredDate: string | null }; location?: { id: string; code: string; level: number }; sourceLocation?: { id: string; code: string; level: number }; destinationLocation?: { id: string; code: string; level: number } };
 export type DocumentItem = { id: string; code: string; date: string; reason: string; status: "DRAFT" | "CONFIRMED" | "CLOSED" | "CANCELLED"; dispatchType?: "HUY" | "TRA_NHA_CUNG_CAP"; supplierName?: string | null; lines: DocumentLine[] };
 export type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
-type DocumentColumn = "code" | "date" | "type" | "reason" | "lines" | "status" | "actions";
 
 const statusLabels = { DRAFT: "Nháp", CONFIRMED: "Đã xác nhận", CLOSED: "Đã khóa", CANCELLED: "Đã hủy" } as const;
-const defaultColumns: Record<DocumentKind, DocumentColumn[]> = { COUNT: ["code", "date", "reason", "lines", "status", "actions"], TRANSFER: ["code", "date", "reason", "lines", "status", "actions"], DISPATCH: ["code", "date", "type", "reason", "lines", "status", "actions"] };
-const labels: Record<DocumentColumn, string> = { code: "Mã phiếu", date: "Ngày tạo", type: "Loại xuất", reason: "Lý do", lines: "Số dòng", status: "Trạng thái", actions: "Thao tác" };
-const widths: Record<DocumentColumn, number> = { code: 160, date: 120, type: 160, reason: 280, lines: 100, status: 140, actions: 180 };
+const statusColors = { DRAFT: "warning", CONFIRMED: "green", CLOSED: "default", CANCELLED: "error" } as const;
 
 function formatNumber(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
-function statusClass(status: DocumentItem["status"]) { return status === "CONFIRMED" ? "is-active" : status === "CANCELLED" || status === "CLOSED" ? "is-inactive" : ""; }
 function lineKey(line: Pick<DocumentLine, "locationId" | "sourceLocationId" | "medicineId" | "lotId">) { return `${line.locationId ?? line.sourceLocationId}:${line.medicineId}:${line.lotId}`; }
 
 function normalizeItem(kind: DocumentKind, item: DocumentItem): DocumentItem {
@@ -31,42 +34,291 @@ function normalizeItem(kind: DocumentKind, item: DocumentItem): DocumentItem {
 export function InventoryDocumentManagement({ kind, initialItems, initialTotal, initialTotalPages, initialNextCode, stockOptions, locations }: { kind: DocumentKind; initialItems: DocumentItem[]; initialTotal: number; initialTotalPages: number; initialNextCode: string; stockOptions: StockOption[]; locations: LocationOption[] }) {
   const route = kind === "COUNT" ? "count" : kind === "TRANSFER" ? "transfers" : "dispatch";
   const title = kind === "COUNT" ? "Kiểm kê" : kind === "TRANSFER" ? "Chuyển kho" : "Xuất kho";
-  const columns = defaultColumns[kind];
+  
   const [items, setItems] = useState(initialItems.map((item) => normalizeItem(kind, item)));
-  const [page, setPage] = useState(1); const [total, setTotal] = useState(initialTotal); const [totalPages, setTotalPages] = useState(Math.max(1, initialTotalPages));
+  const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(initialTotal);
+  const [totalPages, setTotalPages] = useState(Math.max(1, initialTotalPages));
   const [search, setSearch] = useState("");
-  const preferences = useTableColumns(`thclinic.inventory-documents.${route}`, columns, widths);
-  const [expandedId, setExpandedId] = useState<string | null>(null); const [open, setOpen] = useState(false); const modalCloseRef = useRef<HTMLButtonElement>(null); const confirmKeysRef = useRef(new Map<string, string>()); const createKeyRef = useRef<string | null>(null);
-  const [editingId, setEditingId] = useState<string | null>(null); const [date, setDate] = useState(clinicToday); const [formCode, setFormCode] = useState(initialNextCode); const [nextCode, setNextCode] = useState(initialNextCode); const [reason, setReason] = useState("");
-  const [dispatchType, setDispatchType] = useState<"HUY" | "TRA_NHA_CUNG_CAP">("HUY"); const [supplierName, setSupplierName] = useState(""); const [draftLines, setDraftLines] = useState<DocumentLine[]>([]); const [destinationId, setDestinationId] = useState(""); const [error, setError] = useState(""); const [listError, setListError] = useState(""); const [busyId, setBusyId] = useState<string | null>(null);
-  const [detailPickerOpen, setDetailPickerOpen] = useState(false); const [selectedStockIds, setSelectedStockIds] = useState<string[]>([]); const [detailSearch, setDetailSearch] = useState(""); const previewRequestRef = useRef(0);
+  const [submittedSearch, setSubmittedSearch] = useState("");
+  const [expandedKeys, setExpandedKeys] = useState<readonly React.Key[]>([]);
+  const [open, setOpen] = useState(false);
+  const confirmKeysRef = useRef(new Map<string, string>());
+  const createKeyRef = useRef<string | null>(null);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  
+  const [formCode, setFormCode] = useState(initialNextCode);
+  const [nextCode, setNextCode] = useState(initialNextCode);
+  const [draftLines, setDraftLines] = useState<DocumentLine[]>([]);
+  const [destinationId, setDestinationId] = useState("");
+  const [error, setError] = useState("");
+  const [listError, setListError] = useState("");
+  const [busyId, setBusyId] = useState<string | null>(null);
+  
+  const [detailPickerOpen, setDetailPickerOpen] = useState(false);
+  const [selectedStockIds, setSelectedStockIds] = useState<string[]>([]);
+  const [detailSearch, setDetailSearch] = useState("");
+  const previewRequestRef = useRef(0);
+  
+  const [form] = Form.useForm();
 
-  useEffect(() => { if (!open) return; modalCloseRef.current?.focus(); function closeOnEscape(event: KeyboardEvent) { if (event.key !== "Escape") return; if (detailPickerOpen) { setDetailPickerOpen(false); return; } setOpen(false); } document.addEventListener("keydown", closeOnEscape); return () => document.removeEventListener("keydown", closeOnEscape); }, [open, detailPickerOpen]);
-
-  async function load(targetPage = page) { try { const query = new URLSearchParams({ page: String(targetPage), pageSize: "20" }); if (search.trim()) query.set("search", search.trim()); const response = await fetch(`/api/inventory/${route}?${query.toString()}`); const body = await response.json() as { items?: DocumentItem[]; page?: number; total?: number; totalPages?: number; nextCode?: string; error?: { message?: string } }; if (!response.ok) throw new Error(body.error?.message ?? "Không thể tải danh sách phiếu."); if (body.nextCode) { setNextCode(body.nextCode); if (!editingId) setFormCode(body.nextCode); } setItems((body.items ?? []).map((item) => normalizeItem(kind, item))); setPage(body.page ?? targetPage); setTotal(body.total ?? 0); setTotalPages(Math.max(1, body.totalPages ?? 1)); setListError(""); } catch (caught) { setListError(caught instanceof Error ? caught.message : "Không thể tải danh sách phiếu."); } }
-  async function loadNextCode(targetDate: string) { const requestId = ++previewRequestRef.current; try { const response = await fetch(`/api/inventory/${route}?page=1&pageSize=1&date=${encodeURIComponent(targetDate)}`); const body = await response.json() as { nextCode?: string }; if (requestId !== previewRequestRef.current) return; if (response.ok && body.nextCode) { setNextCode(body.nextCode); if (!editingId) setFormCode(body.nextCode); } } catch { /* A preview code is recoverable. */ } }
-  function resetForm() { const today = clinicToday(); createKeyRef.current = globalThis.crypto.randomUUID(); setEditingId(null); setFormCode(nextCode); setDate(today); void loadNextCode(today); setReason(""); setDispatchType("HUY"); setSupplierName(""); setDraftLines([]); setSelectedStockIds([]); setDetailSearch(""); setDestinationId(""); setError(""); setOpen(true); }
-  function edit(item: DocumentItem) { createKeyRef.current = null; setEditingId(item.id); setFormCode(item.code); setDate(item.date ? item.date.slice(0, 10) : clinicToday()); setReason(item.reason); setDispatchType(item.dispatchType ?? "HUY"); setSupplierName(item.supplierName ?? ""); setDestinationId(item.lines.find((line) => line.destinationLocationId)?.destinationLocationId ?? ""); setDraftLines(item.lines.map((line) => ({ ...line }))); setSelectedStockIds([]); setDetailSearch(""); setError(""); setOpen(true); }
-
-  function updateLine(index: number, value: number) { setDraftLines((current) => current.map((line, lineIndex) => lineIndex === index ? kind === "COUNT" ? { ...line, actualQty: value, quantity: value } : { ...line, quantity: value } : line)); }
-  function removeLine(index: number) { setDraftLines((current) => current.filter((_, lineIndex) => lineIndex !== index)); }
-  function openDetailPicker() { setSelectedStockIds(draftLines.map((line) => stockOptions.find((stock) => lineKey(line) === lineKey(stock))?.id).filter((id): id is string => Boolean(id))); setDetailSearch(""); setDetailPickerOpen(true); }
-  function toggleSelectedStock(id: string) { setSelectedStockIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]); }
-  function confirmDetailPicker() { const selected = selectedStockIds.map((id) => stockOptions.find((stock) => stock.id === id)).filter((stock): stock is StockOption => Boolean(stock)); const preserved = draftLines.filter((line) => !stockOptions.some((stock) => lineKey(line) === lineKey(stock))); const nextLines = selected.map((stock) => { const existing = draftLines.find((line) => lineKey(line) === lineKey(stock)); if (existing) return { ...existing, ...(kind === "TRANSFER" && destinationId ? { destinationLocationId: destinationId, destinationLocation: locations.find((location) => location.id === destinationId) } : {}) }; if (kind === "COUNT") return { id: `new-${stock.id}`, locationId: stock.locationId, medicineId: stock.medicineId, lotId: stock.lotId, expectedQty: stock.qtyOnHand, actualQty: stock.qtyOnHand, quantity: stock.qtyOnHand, medicine: stock.medicine, lot: stock.lot, location: stock.location }; if (kind === "TRANSFER") return { id: `new-${stock.id}-${destinationId || "pending"}`, sourceLocationId: stock.locationId, destinationLocationId: destinationId || undefined, medicineId: stock.medicineId, lotId: stock.lotId, quantity: 1, medicine: stock.medicine, lot: stock.lot, sourceLocation: stock.location, destinationLocation: locations.find((location) => location.id === destinationId) }; return { id: `new-${stock.id}`, locationId: stock.locationId, medicineId: stock.medicineId, lotId: stock.lotId, quantity: 1, medicine: stock.medicine, lot: stock.lot, location: stock.location }; }); setDraftLines([...preserved, ...nextLines]); setDetailPickerOpen(false); setError(""); }
-
-  async function save(event: React.FormEvent<HTMLFormElement>) { event.preventDefault(); if (!reason.trim() || draftLines.length === 0) { setError("Cần nhập lý do và ít nhất một detail."); return; } if (kind === "TRANSFER" && draftLines.some((line) => !(line.destinationLocationId ?? destinationId))) { setError("Chọn vị trí đích trước khi lưu phiếu chuyển kho."); return; } const lines = draftLines.map((line) => kind === "COUNT" ? { locationId: line.locationId, medicineId: line.medicineId, lotId: line.lotId, actualQty: Number(line.actualQty) } : kind === "TRANSFER" ? { sourceLocationId: line.sourceLocationId, destinationLocationId: line.destinationLocationId ?? destinationId, medicineId: line.medicineId, lotId: line.lotId, quantity: Number(line.quantity) } : { locationId: line.locationId, medicineId: line.medicineId, lotId: line.lotId, quantity: Number(line.quantity) }); const payload = kind === "DISPATCH" ? { date, dispatchType, supplierName, reason, lines } : { date, reason, lines }; try { const headers: Record<string, string> = { "content-type": "application/json" }; if (!editingId) { createKeyRef.current ??= globalThis.crypto.randomUUID(); headers["Idempotency-Key"] = createKeyRef.current; } const response = await fetch(editingId ? `/api/inventory/${route}/${editingId}` : `/api/inventory/${route}`, { method: editingId ? "PATCH" : "POST", headers, body: JSON.stringify(payload) }); const body = await response.json() as { error?: { message?: string } }; if (!response.ok) throw new Error(body.error?.message ?? "Không thể lưu phiếu."); setOpen(false); await load(editingId ? page : 1); } catch (caught) { setError(caught instanceof Error ? caught.message : "Không thể lưu phiếu."); } }
-  async function transition(item: DocumentItem, action: "confirm" | "cancel") { if (action === "cancel" && !window.confirm(`Hủy phiếu ${item.code}? Phiếu nháp hủy sẽ không tạo ledger.`)) return; if (action === "confirm" && !window.confirm(`Xác nhận phiếu ${item.code} với ${item.lines.length} dòng? Sau khi xác nhận phiếu sẽ bị khóa và ghi nhận tồn kho.`)) return; setBusyId(item.id); setListError(""); try { const idempotencyKey = action === "confirm" ? (confirmKeysRef.current.get(item.id) ?? globalThis.crypto.randomUUID()) : undefined; if (idempotencyKey) confirmKeysRef.current.set(item.id, idempotencyKey); const response = await fetch(`/api/inventory/${route}/${item.id}/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: action === "confirm" ? JSON.stringify({ idempotencyKey }) : undefined }); const body = await response.json() as { error?: { message?: string } }; if (!response.ok) throw new Error(body.error?.message ?? "Không thể xử lý phiếu."); if (action === "confirm") confirmKeysRef.current.delete(item.id); await load(page); } catch (caught) { setListError(caught instanceof Error ? caught.message : "Không thể xử lý phiếu."); } finally { setBusyId(null); } }
-
-  const visibleItems = useMemo(() => items.filter((item) => `${item.code} ${item.reason} ${item.lines.map((line) => line.medicine.name).join(" ")}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())), [items, search]);
-
-  function renderCell(item: DocumentItem, column: string) {
-    if (column === "code") return <td><strong>{item.code}</strong></td>; if (column === "date") return <td>{formatDateOnlyVi(item.date)}</td>; if (column === "type") return <td>{item.dispatchType === "HUY" ? "Hủy thuốc" : "Trả nhà cung cấp"}</td>; if (column === "reason") return <td>{item.reason}{item.supplierName ? <small>Nhà cung cấp: {item.supplierName}</small> : null}</td>; if (column === "lines") return <td>{item.lines.length} dòng</td>; if (column === "status") return <td><span className={`status-badge ${statusClass(item.status)}`}>{statusLabels[item.status]}</span></td>;
-    return <td className="row-actions">{item.status === "DRAFT" ? <><button type="button" className="icon-button" aria-label={`Sửa ${item.code}`} title="Sửa phiếu nháp" onClick={(event) => { event.stopPropagation(); edit(item); }}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m4 16.5-.7 3.7 3.7-.7L18.5 8a2.1 2.1 0 0 0-3-3L4 16.5Z" /><path d="m14 6 4 4M13 20h7" /></svg></button><button type="button" className="icon-button" aria-label={`Xác nhận ${item.code}`} title="Xác nhận phiếu" onClick={(event) => { event.stopPropagation(); void transition(item, "confirm"); }} disabled={busyId === item.id}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 4 4L19 6" /></svg></button><button type="button" className="icon-button danger-button" aria-label={`Hủy ${item.code}`} title="Hủy phiếu nháp" onClick={(event) => { event.stopPropagation(); void transition(item, "cancel"); }} disabled={busyId === item.id}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button></> : <span className="table-hint">Đã khóa</span>}</td>;
+  async function load(targetPage = page) {
+    try {
+      const query = new URLSearchParams({ page: String(targetPage), pageSize: "20" });
+      if (submittedSearch.trim()) query.set("search", submittedSearch.trim());
+      const response = await fetch(`/api/inventory/${route}?${query.toString()}`);
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error?.message ?? "Không thể tải danh sách phiếu.");
+      if (body.nextCode) { setNextCode(body.nextCode); if (!editingId) setFormCode(body.nextCode); }
+      setItems((body.items ?? []).map((item: unknown) => normalizeItem(kind, item as DocumentItem)));
+      setPage(body.page ?? targetPage); setTotal(body.total ?? 0); setTotalPages(Math.max(1, body.totalPages ?? 1)); setListError("");
+    } catch (caught) { setListError(caught instanceof Error ? caught.message : "Không thể tải danh sách phiếu."); }
   }
-  function renderDetail(item: DocumentItem) { return <tr className="receipt-expanded-row"><td colSpan={columns.length}><div className="table-wrap"><table><thead><tr><th>Thuốc</th><th>Lô</th><th>Vị trí / đích</th><th>Số lượng</th><th>Chi tiết</th></tr></thead><tbody>{item.lines.map((line) => <tr key={line.id}><td><strong>{line.medicine.name}</strong><small>{line.medicine.unitBase}</small></td><td>{line.lot.lotNumber}<small>{line.lot.expiredDate ? formatDateOnlyVi(line.lot.expiredDate) : "Không hạn"}</small></td><td>{kind === "TRANSFER" ? `${line.sourceLocation?.code ?? "—"} → ${line.destinationLocation?.code ?? "—"}` : line.location?.code ?? "—"}</td><td>{kind === "COUNT" ? <><span>Hệ thống {formatNumber(line.expectedQty ?? 0)}</span><small>Thực tế {formatNumber(line.actualQty ?? 0)} · Δ {formatNumber((line.actualQty ?? 0) - (line.expectedQty ?? 0))}</small></> : formatNumber(line.quantity)}</td><td>{kind === "COUNT" ? `Chênh lệch ${formatNumber((line.actualQty ?? 0) - (line.expectedQty ?? 0))}` : "—"}</td></tr>)}</tbody></table></div></td></tr>; }
 
-  return <div className="inventory-workspace document-workspace"><div className="workspace-toolbar"><div><p className="eyebrow">QUẢN LÝ KHO</p><h1>{title}</h1><p className="field-hint">Phiếu nháp được chỉnh sửa hoặc hủy; phiếu đã xác nhận giữ nguyên lịch sử ledger.</p></div><button type="button" className="primary-button" onClick={resetForm}>Thêm mới</button></div><section className="medicine-table-panel"><div className="table-toolbar"><div><h2>Danh sách phiếu {title.toLocaleLowerCase()}</h2></div><div className="table-filters"><label className="sr-only" htmlFor={`${route}-search`}>Tìm phiếu</label><input id={`${route}-search`} value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Tìm mã phiếu, lý do, thuốc" /><button type="button" className="search-button" onClick={() => void load(1)}>Tìm kiếm</button></div></div>{listError ? <p className="inline-error" role="alert">{listError}</p> : null}{visibleItems.length ? <div className="table-wrap"><table><colgroup>{preferences.columns.map((column) => <col key={column} style={{ width: preferences.widths[column] }} />)}</colgroup><thead><tr>{preferences.columns.map((column) => <ColumnHeader key={column} column={column} label={labels[column]} preferences={preferences} />)}</tr></thead><tbody>{visibleItems.map((item) => <Fragment key={item.id}><tr tabIndex={0} onKeyDown={(event) => { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); setExpandedId((current) => current === item.id ? null : item.id); } }} onClick={() => setExpandedId((current) => current === item.id ? null : item.id)} aria-expanded={expandedId === item.id}>{preferences.columns.map((column) => <Fragment key={column}>{renderCell(item, column)}</Fragment>)}</tr>{expandedId === item.id ? renderDetail(item) : null}</Fragment>)}</tbody></table><p className="table-hint">Bấm dòng để mở detail; kéo tiêu đề để đổi vị trí cột; kéo mép phải để đổi độ rộng.</p><div className="table-pagination"><span>Hiển thị {visibleItems.length} / {total} phiếu</span><div><button type="button" className="secondary-button compact-button" onClick={() => void load(page - 1)} disabled={page <= 1}>Trước</button><span className="page-indicator">Trang {page} / {totalPages}</span><button type="button" className="secondary-button compact-button" onClick={() => void load(page + 1)} disabled={page >= totalPages}>Sau</button></div></div></div> : <div className="table-empty"><strong>{items.length ? "Không có phiếu phù hợp." : `Chưa có phiếu ${title.toLocaleLowerCase()}.`}</strong></div>}</section>
-    {open ? <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}><section className="medicine-modal document-modal" role="dialog" aria-modal="true" aria-labelledby={`${route}-form-title`}><div className="panel-heading"><div><p className="eyebrow">{editingId ? "CẬP NHẬT" : "THÊM MỚI"}</p><h2 id={`${route}-form-title`}>{editingId ? `Sửa phiếu ${title.toLocaleLowerCase()}` : `Thêm phiếu ${title.toLocaleLowerCase()}`}</h2></div><button ref={modalCloseRef} type="button" className="modal-close" aria-label="Đóng" onClick={() => setOpen(false)}>×</button></div>{error ? <p className="modal-error" role="alert">{error}</p> : null}<form className="medicine-form" onSubmit={save}><fieldset className="form-group"><legend>Thông tin phiếu</legend><div className="form-group-grid"><label>Mã phiếu<input value={formCode} readOnly aria-readonly="true" /></label><label>Ngày tạo<input type="date" value={date} onChange={(event) => { setDate(event.target.value); if (!editingId) void loadNextCode(event.target.value); }} required /></label>{kind === "DISPATCH" ? <label>Loại xuất<select value={dispatchType} onChange={(event) => setDispatchType(event.target.value as "HUY" | "TRA_NHA_CUNG_CAP")}><option value="HUY">Hủy thuốc</option><option value="TRA_NHA_CUNG_CAP">Trả nhà cung cấp</option></select></label> : null}{kind === "DISPATCH" && dispatchType === "TRA_NHA_CUNG_CAP" ? <label>Tên nhà cung cấp<input value={supplierName} onChange={(event) => setSupplierName(event.target.value)} required /></label> : null}<label className="field-wide">Lý do<textarea value={reason} onChange={(event) => setReason(event.target.value)} rows={2} maxLength={2000} required /></label></div></fieldset><fieldset className="form-group"><legend>Detail {kind === "COUNT" ? "tồn kho" : "thuốc"}</legend><div className="form-group-grid document-detail-toolbar">{kind === "TRANSFER" ? <label>Vị trí đích<select value={destinationId} onChange={(event) => { const value = event.target.value; setDestinationId(value); setDraftLines((current) => current.map((line) => ({ ...line, destinationLocationId: value || undefined, destinationLocation: locations.find((location) => location.id === value) }))); }}><option value="">Chọn vị trí đích</option>{locations.map((location) => <option key={location.id} value={location.id}>Tầng {location.level} · {location.code}</option>)}</select></label> : null}<button type="button" className="secondary-button" onClick={openDetailPicker}>Thêm detail</button><span className="field-hint">{draftLines.length ? `Đã chọn ${draftLines.length} detail` : "Chọn từ tồn theo vị trí"}</span></div>{draftLines.length ? <div className="table-wrap document-detail-editor"><table><thead><tr><th>Thuốc</th><th>Lô / vị trí</th><th>{kind === "COUNT" ? "Số thực tế" : "Số lượng"}</th><th>Thao tác</th></tr></thead><tbody>{draftLines.map((line, index) => <tr key={line.id}><td>{line.medicine.name}<small>{line.medicine.unitBase}</small></td><td>{line.lot.lotNumber} · {line.location?.code ?? line.sourceLocation?.code ?? "—"}</td><td><input type="number" min={kind === "COUNT" ? 0 : 1} step="1" value={kind === "COUNT" ? line.actualQty ?? 0 : line.quantity} onChange={(event) => updateLine(index, Number(event.target.value))} aria-label={`${kind === "COUNT" ? "Số thực tế" : "Số lượng"} ${line.medicine.name}`} /></td><td><button type="button" className="icon-button danger-button" aria-label={`Xóa detail ${line.medicine.name}`} title="Xóa detail" onClick={() => removeLine(index)}><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg></button></td></tr>)}</tbody></table></div> : <p className="table-empty">Chưa có detail. Bấm Thêm detail để chọn từ tồn theo vị trí.</p>}{kind === "COUNT" && draftLines.length ? <div className="document-preview"><strong>Preview chênh lệch</strong>{draftLines.map((line) => <span key={line.id}>{line.medicine.name}: {formatNumber((line.actualQty ?? 0) - (line.expectedQty ?? 0))}</span>)}</div> : null}</fieldset><div className="form-actions"><button type="submit" className="primary-button" disabled={!draftLines.length}>{editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"}</button><button type="button" className="secondary-button" onClick={() => setOpen(false)}>Hủy</button></div></form></section></div> : null}
-    {detailPickerOpen ? <DetailPicker route={route} stockOptions={stockOptions} selectedIds={selectedStockIds} search={detailSearch} onSearchChange={setDetailSearch} onToggle={toggleSelectedStock} onConfirm={confirmDetailPicker} onClose={() => setDetailPickerOpen(false)} /> : null}
-  </div>;
+  async function loadNextCode(targetDate: string) {
+    const requestId = ++previewRequestRef.current;
+    try {
+      const response = await fetch(`/api/inventory/${route}?page=1&pageSize=1&date=${encodeURIComponent(targetDate)}`);
+      const body = await response.json();
+      if (requestId !== previewRequestRef.current) return;
+      if (response.ok && body.nextCode) { setNextCode(body.nextCode); if (!editingId) setFormCode(body.nextCode); }
+    } catch { /* IGNORE */ }
+  }
+
+  function resetForm() {
+    const today = clinicToday();
+    createKeyRef.current = globalThis.crypto.randomUUID();
+    setEditingId(null);
+    setFormCode(nextCode);
+    setDraftLines([]);
+    setSelectedStockIds([]);
+    setDetailSearch("");
+    setDestinationId("");
+    setError("");
+    form.resetFields();
+    form.setFieldsValue({ date: dayjs(today), reason: "", dispatchType: "HUY", supplierName: "" });
+    void loadNextCode(today);
+    setOpen(true);
+  }
+
+  function edit(item: DocumentItem) {
+    createKeyRef.current = null;
+    setEditingId(item.id);
+    setFormCode(item.code);
+    setDraftLines(item.lines.map((line) => ({ ...line })));
+    setSelectedStockIds([]);
+    setDetailSearch("");
+    setError("");
+    const locId = item.lines.find((line) => line.destinationLocationId)?.destinationLocationId ?? "";
+    setDestinationId(locId);
+    form.setFieldsValue({
+      date: dayjs(item.date ? item.date.slice(0, 10) : clinicToday()),
+      reason: item.reason,
+      dispatchType: item.dispatchType ?? "HUY",
+      supplierName: item.supplierName ?? "",
+      destinationId: locId
+    });
+    setOpen(true);
+  }
+
+  function updateLine(index: number, value: number) {
+    setDraftLines((current) => current.map((line, lineIndex) => lineIndex === index ? kind === "COUNT" ? { ...line, actualQty: value, quantity: value } : { ...line, quantity: value } : line));
+  }
+
+  function removeLine(index: number) { setDraftLines((current) => current.filter((_, lineIndex) => lineIndex !== index)); }
+
+  function openDetailPicker() {
+    setSelectedStockIds(draftLines.map((line) => stockOptions.find((stock) => lineKey(line) === lineKey(stock))?.id).filter((id): id is string => Boolean(id)));
+    setDetailSearch("");
+    setDetailPickerOpen(true);
+  }
+
+  function confirmDetailPicker() {
+    const selected = selectedStockIds.map((id) => stockOptions.find((stock) => stock.id === id)).filter((stock): stock is StockOption => Boolean(stock));
+    const preserved = draftLines.filter((line) => !stockOptions.some((stock) => lineKey(line) === lineKey(stock)));
+    const nextLines = selected.map((stock) => {
+      const existing = draftLines.find((line) => lineKey(line) === lineKey(stock));
+      if (existing) return { ...existing, ...(kind === "TRANSFER" && destinationId ? { destinationLocationId: destinationId, destinationLocation: locations.find((l) => l.id === destinationId) } : {}) };
+      if (kind === "COUNT") return { id: `new-${stock.id}`, locationId: stock.locationId, medicineId: stock.medicineId, lotId: stock.lotId, expectedQty: stock.qtyOnHand, actualQty: stock.qtyOnHand, quantity: stock.qtyOnHand, medicine: stock.medicine, lot: stock.lot, location: stock.location };
+      if (kind === "TRANSFER") return { id: `new-${stock.id}-${destinationId || "pending"}`, sourceLocationId: stock.locationId, destinationLocationId: destinationId || undefined, medicineId: stock.medicineId, lotId: stock.lotId, quantity: 1, medicine: stock.medicine, lot: stock.lot, sourceLocation: stock.location, destinationLocation: locations.find((l) => l.id === destinationId) };
+      return { id: `new-${stock.id}`, locationId: stock.locationId, medicineId: stock.medicineId, lotId: stock.lotId, quantity: 1, medicine: stock.medicine, lot: stock.lot, location: stock.location };
+    });
+    setDraftLines([...preserved, ...nextLines]);
+    setDetailPickerOpen(false);
+    setError("");
+  }
+
+  async function save() {
+    try {
+      const values = await form.validateFields();
+      if (!values.reason?.trim() || draftLines.length === 0) { setError("Cần nhập lý do và ít nhất một detail."); return; }
+      if (kind === "TRANSFER" && draftLines.some((line) => !(line.destinationLocationId ?? destinationId))) { setError("Chọn vị trí đích trước khi lưu phiếu chuyển kho."); return; }
+      
+      const lines = draftLines.map((line) => kind === "COUNT" ? { locationId: line.locationId, medicineId: line.medicineId, lotId: line.lotId, actualQty: Number(line.actualQty) } : kind === "TRANSFER" ? { sourceLocationId: line.sourceLocationId, destinationLocationId: line.destinationLocationId ?? destinationId, medicineId: line.medicineId, lotId: line.lotId, quantity: Number(line.quantity) } : { locationId: line.locationId, medicineId: line.medicineId, lotId: line.lotId, quantity: Number(line.quantity) });
+      const payload = kind === "DISPATCH" ? { date: values.date.format("YYYY-MM-DD"), dispatchType: values.dispatchType, supplierName: values.supplierName, reason: values.reason, lines } : { date: values.date.format("YYYY-MM-DD"), reason: values.reason, lines };
+      
+      const headers: Record<string, string> = { "content-type": "application/json" };
+      if (!editingId) {
+        createKeyRef.current ??= globalThis.crypto.randomUUID();
+        headers["Idempotency-Key"] = createKeyRef.current;
+      }
+      
+      const response = await fetch(editingId ? `/api/inventory/${route}/${editingId}` : `/api/inventory/${route}`, { method: editingId ? "PATCH" : "POST", headers, body: JSON.stringify(payload) });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error?.message ?? "Không thể lưu phiếu.");
+      setOpen(false);
+      await load(editingId ? page : 1);
+    } catch (caught) {
+      if (caught instanceof Error) setError(caught.message);
+      else if (typeof caught === "object" && caught !== null && "errorFields" in caught) { /* validateFields error, do nothing */ }
+      else setError("Không thể lưu phiếu.");
+    }
+  }
+
+  async function transition(item: DocumentItem, action: "confirm" | "cancel") {
+    if (action === "cancel" && !window.confirm(`Hủy phiếu ${item.code}? Phiếu nháp hủy sẽ không tạo ledger.`)) return;
+    if (action === "confirm" && !window.confirm(`Xác nhận phiếu ${item.code} với ${item.lines.length} dòng? Sau khi xác nhận phiếu sẽ bị khóa và ghi nhận tồn kho.`)) return;
+    setBusyId(item.id); setListError("");
+    try {
+      const idempotencyKey = action === "confirm" ? (confirmKeysRef.current.get(item.id) ?? globalThis.crypto.randomUUID()) : undefined;
+      if (idempotencyKey) confirmKeysRef.current.set(item.id, idempotencyKey);
+      const response = await fetch(`/api/inventory/${route}/${item.id}/${action}`, { method: "POST", headers: { "content-type": "application/json" }, body: action === "confirm" ? JSON.stringify({ idempotencyKey }) : undefined });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error?.message ?? "Không thể xử lý phiếu.");
+      if (action === "confirm") confirmKeysRef.current.delete(item.id);
+      await load(page);
+    } catch (caught) { setListError(caught instanceof Error ? caught.message : "Không thể xử lý phiếu."); }
+    finally { setBusyId(null); }
+  }
+
+  const listColumns = [
+    { title: "Mã phiếu", dataIndex: "code", width: 150, render: (v: string) => <Text strong>{v}</Text> },
+    { title: "Ngày tạo", dataIndex: "date", width: 120, render: (v: string) => formatDateOnlyVi(v) },
+    ...(kind === "DISPATCH" ? [{ title: "Loại xuất", dataIndex: "dispatchType", width: 150, render: (v: string) => v === "HUY" ? "Hủy thuốc" : "Trả nhà cung cấp" }] : []),
+    { title: "Lý do", width: 250, render: (_: unknown, r: DocumentItem) => <><Text>{r.reason}</Text>{r.supplierName && <><br/><Text type="secondary" style={{ fontSize: 12 }}>Nhà cung cấp: {r.supplierName}</Text></>}</> },
+    { title: "Số dòng", width: 100, render: (_: unknown, r: DocumentItem) => `${r.lines.length} dòng` },
+    { title: "Trạng thái", dataIndex: "status", width: 140, render: (s: DocumentItem["status"]) => <Tag color={statusColors[s]}>{statusLabels[s]}</Tag> },
+    { title: "Thao tác", width: 150, align: "center" as const, render: (_: unknown, r: DocumentItem) => r.status === "DRAFT" ? (
+      <Space>
+        <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); edit(r); }} title="Sửa phiếu nháp" />
+        <Button type="text" icon={<CheckOutlined style={{ color: "#52c41a" }} />} onClick={(e) => { e.stopPropagation(); void transition(r, "confirm"); }} disabled={busyId === r.id} title="Xác nhận" />
+        <Button type="text" danger icon={<CloseOutlined />} onClick={(e) => { e.stopPropagation(); void transition(r, "cancel"); }} disabled={busyId === r.id} title="Hủy phiếu" />
+      </Space>
+    ) : <Text type="secondary" style={{ fontSize: 12 }}>Đã khóa</Text> }
+  ];
+
+  const expandedRowRender = (record: DocumentItem) => (
+    <Card size="small" bordered={false} style={{ margin: "16px 0", background: "#fafafa" }}>
+      <Table
+        dataSource={record.lines}
+        rowKey="id"
+        pagination={false}
+        size="small"
+        columns={[
+          { title: "Thuốc", width: 200, render: (_: unknown, r: DocumentLine) => <><Text strong>{r.medicine.name}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.medicine.unitBase}</Text></> },
+          { title: "Lô", width: 150, render: (_: unknown, r: DocumentLine) => <><Text strong>{r.lot.lotNumber}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.lot.expiredDate ? formatDateOnlyVi(r.lot.expiredDate) : "Không hạn"}</Text></> },
+          { title: "Vị trí / đích", width: 150, render: (_: unknown, r: DocumentLine) => kind === "TRANSFER" ? `${r.sourceLocation?.code ?? "—"} → ${r.destinationLocation?.code ?? "—"}` : r.location?.code ?? "—" },
+          { title: "Số lượng", width: 150, render: (_: unknown, r: DocumentLine) => kind === "COUNT" ? <><Text>Hệ thống {formatNumber(r.expectedQty ?? 0)}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>Thực tế {formatNumber(r.actualQty ?? 0)} · Δ {formatNumber((r.actualQty ?? 0) - (r.expectedQty ?? 0))}</Text></> : <Text strong>{formatNumber(r.quantity)}</Text> },
+          ...(kind === "COUNT" ? [{ title: "Chi tiết", width: 150, render: (_: unknown, r: DocumentLine) => `Chênh lệch ${formatNumber((r.actualQty ?? 0) - (r.expectedQty ?? 0))}` }] : [])
+        ]}
+      />
+    </Card>
+  );
+
+  return (
+    <div style={{ display: "grid", gap: 20 }}>
+      {listError && <Alert type="error" message={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
+      
+      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+        <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
+          <div>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>QUẢN LÝ KHO</p>
+            <Title level={2} style={{ margin: 0, fontSize: 20 }}>{title}</Title>
+            <Text type="secondary" style={{ fontSize: 13 }}>Phiếu nháp được chỉnh sửa hoặc hủy; phiếu đã xác nhận giữ nguyên lịch sử ledger.</Text>
+          </div>
+          <Space>
+            <Input id={`${route}-search`} value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); load(1); }} placeholder="Tìm mã phiếu, lý do, thuốc" prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />} style={{ width: 300 }} allowClear />
+            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); load(1); }}>Tìm kiếm</Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={resetForm}>Thêm mới</Button>
+          </Space>
+        </Flex>
+
+        <Table
+          dataSource={items}
+          rowKey="id"
+          pagination={{ current: page, pageSize: 20, total, onChange: (p) => load(p), showSizeChanger: false, position: ["bottomCenter"] }}
+          columns={listColumns}
+          expandable={{ expandedRowRender, expandedRowKeys: expandedKeys, onExpand: (expanded, record) => setExpandedKeys(expanded ? [record.id] : []) }}
+          scroll={{ x: 1000 }}
+          onRow={(record) => ({ onClick: () => setExpandedKeys(expandedKeys.includes(record.id) ? [] : [record.id]), style: { cursor: "pointer" } })}
+        />
+      </div>
+
+      <Modal open={open} title={editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`} onCancel={() => setOpen(false)} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width={1000} destroyOnClose maskClosable={false}>
+        {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+        
+        <Form form={form} layout="vertical">
+          <Row gutter={16}>
+            <Col span={8}><Form.Item label="Mã phiếu"><Input value={formCode} readOnly /></Form.Item></Col>
+            <Col span={8}><Form.Item name="date" label="Ngày tạo" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} onChange={(d) => { if (!editingId && d) void loadNextCode(d.format("YYYY-MM-DD")); }} /></Form.Item></Col>
+            {kind === "DISPATCH" && (
+              <Col span={8}>
+                <Form.Item name="dispatchType" label="Loại xuất">
+                  <Select onChange={(val) => form.setFieldsValue({ dispatchType: val })}>
+                    <Select.Option value="HUY">Hủy thuốc</Select.Option>
+                    <Select.Option value="TRA_NHA_CUNG_CAP">Trả nhà cung cấp</Select.Option>
+                  </Select>
+                </Form.Item>
+              </Col>
+            )}
+          </Row>
+          
+          <Row gutter={16}>
+            {kind === "DISPATCH" && (
+              <Form.Item noStyle shouldUpdate={(prev, curr) => prev.dispatchType !== curr.dispatchType}>
+                {({ getFieldValue }) => getFieldValue("dispatchType") === "TRA_NHA_CUNG_CAP" ? (
+                  <Col span={12}><Form.Item name="supplierName" label="Tên nhà cung cấp" rules={[{ required: true }]}><Input /></Form.Item></Col>
+                ) : null}
+              </Form.Item>
+            )}
+            <Col span={kind === "DISPATCH" ? 12 : 24}><Form.Item name="reason" label="Lý do" rules={[{ required: true }]}><TextArea rows={2} maxLength={2000} /></Form.Item></Col>
+          </Row>
+
+          <Card title={`Detail ${kind === "COUNT" ? "tồn kho" : "thuốc"}`} size="small" extra={<Space>
+            {kind === "TRANSFER" && (
+              <Form.Item name="destinationId" noStyle>
+                <Select placeholder="Chọn vị trí đích" style={{ width: 200 }} onChange={(val) => {
+                  setDestinationId(val);
+                  setDraftLines((current) => current.map((line) => ({ ...line, destinationLocationId: val || undefined, destinationLocation: locations.find((l) => l.id === val) })));
+                }}>
+                  {locations.map((loc) => <Select.Option key={loc.id} value={loc.id}>Tầng {loc.level} · {loc.code}</Select.Option>)}
+                </Select>
+              </Form.Item>
+            )}
+            <Button type="primary" onClick={openDetailPicker} icon={<PlusOutlined />}>Thêm detail</Button>
+          </Space>} style={{ marginTop: 16 }}>
+            {draftLines.length ? (
+              <Table
+                dataSource={draftLines} rowKey="id" size="small" pagination={false} scroll={{ x: 800 }}
+                columns={[
+                  { title: "Thuốc", render: (_: unknown, r: DocumentLine) => <><Text strong>{r.medicine.name}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.medicine.unitBase}</Text></>, width: 200 },
+                  { title: "Lô / vị trí", render: (_: unknown, r: DocumentLine) => `${r.lot.lotNumber} · ${r.location?.code ?? r.sourceLocation?.code ?? "—"}`, width: 200 },
+                  { title: kind === "COUNT" ? "Số thực tế" : "Số lượng", width: 120, render: (_: unknown, r: DocumentLine, i: number) => <InputNumber min={kind === "COUNT" ? 0 : 1} step={1} value={(kind === "COUNT" ? r.actualQty ?? 0 : r.quantity) as unknown as number} onChange={(val) => updateLine(i, Number(val || 0))} style={{ width: "100%" }} /> },
+                  { title: "Thao tác", width: 80, align: "center", render: (_: unknown, r: DocumentLine, i: number) => <Button type="text" danger icon={<DeleteOutlined />} onClick={() => removeLine(i)} /> }
+                ]}
+                footer={kind === "COUNT" ? () => (
+                  <Space direction="vertical" style={{ width: "100%" }}>
+                    <Text strong>Preview chênh lệch</Text>
+                    {draftLines.map((line) => <Text key={line.id} style={{ display: "block" }}>{line.medicine.name}: {formatNumber((line.actualQty ?? 0) - (line.expectedQty ?? 0))}</Text>)}
+                  </Space>
+                ) : undefined}
+              />
+            ) : <p style={{ textAlign: "center", color: "#8c8c8c" }}>Chưa có detail. Bấm &quot;Thêm detail&quot; để chọn từ tồn theo vị trí.</p>}
+          </Card>
+        </Form>
+      </Modal>
+
+      {detailPickerOpen && <DetailPicker route={route} stockOptions={stockOptions} selectedIds={selectedStockIds} search={detailSearch} onSearchChange={setDetailSearch} onToggle={(id) => setSelectedStockIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])} onConfirm={confirmDetailPicker} onClose={() => setDetailPickerOpen(false)} />}
+    </div>
+  );
 }

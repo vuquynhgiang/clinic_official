@@ -3,13 +3,13 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { getStockCard } from "@/server/inventory/application/inventory-stock-service";
 import { PrismaInventoryStockRepository } from "@/server/inventory/adapters/prisma-inventory-stock-repository";
 import { InventoryStockDomainError } from "@/server/inventory/domain/inventory-stock-command";
+import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
 
 function errorResponse(error: unknown): Response {
-  if (error instanceof InventoryStockDomainError) return Response.json({ error: { code: error.code, message: error.message } }, { status: error.code === "NOT_FOUND" ? 404 : 400 });
-  console.error("inventory_stock_card_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
-  return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể tải thẻ kho." } }, { status: 500 });
+  if (error instanceof InventoryStockDomainError) return domainErrorResponse(error);
+  return internalErrorResponse("inventory_stock_card_unhandled_error", error, "Không thể tải thẻ kho.");
 }
 
 export async function GET(request: Request): Promise<Response> {

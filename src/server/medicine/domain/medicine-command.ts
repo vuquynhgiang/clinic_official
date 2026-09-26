@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 export const MedicineBaseUnitSchema = z.enum(["Hộp", "Cái", "Vỉ"]);
 export const MedicineTypeSchema = z.enum(["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"]);
@@ -44,9 +45,4 @@ export type MedicineInput = z.infer<typeof MedicineInputSchema>;
 export type MedicineSpecificationInput = z.infer<typeof MedicineSpecificationInputSchema>;
 export type MedicineFilter = z.infer<typeof MedicineFilterSchema>;
 
-export class MedicineDomainError extends Error {
-  constructor(readonly code: "VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT", message: string) {
-    super(message);
-    this.name = "MedicineDomainError";
-  }
-}
+export class MedicineDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT">("MedicineDomainError") {}

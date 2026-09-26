@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 const adjustmentItemSchema = z.object({
   locationId: z.string().uuid().transform((value) => value.toLowerCase()),
@@ -31,12 +32,7 @@ const adjustmentCommandSchema = z.object({
 export type InventoryAdjustmentCommand = z.infer<typeof adjustmentCommandSchema>;
 export type InventoryAdjustmentItem = InventoryAdjustmentCommand["items"][number];
 
-export class InventoryAdjustmentDomainError extends Error {
-  constructor(readonly code: "VALIDATION_ERROR" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_CONFLICT" | "STALE_STOCK" | "NOT_FOUND", message: string) {
-    super(message);
-    this.name = "InventoryAdjustmentDomainError";
-  }
-}
+export class InventoryAdjustmentDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_CONFLICT" | "STALE_STOCK" | "NOT_FOUND">("InventoryAdjustmentDomainError") {}
 
 export function parseInventoryAdjustmentCommand(input: unknown): InventoryAdjustmentCommand {
   const result = adjustmentCommandSchema.safeParse(input);

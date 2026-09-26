@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 const uuid = z.string().uuid().transform((value) => value.toLowerCase());
 const dateOnly = z.string()
@@ -37,12 +38,7 @@ export function clinicDayEndUtc(dateOnlyValue: string): Date {
   return new Date(clinicDayStartUtc(dateOnlyValue).getTime() + CLINIC_DAY_MS);
 }
 
-export class InventoryReportDomainError extends Error {
-  constructor(readonly code: "VALIDATION_ERROR" | "NOT_FOUND", message: string) {
-    super(message);
-    this.name = "InventoryReportDomainError";
-  }
-}
+export class InventoryReportDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND">("InventoryReportDomainError") {}
 
 export function parseLocationReference(value: string | undefined): string | undefined {
   if (!value) return undefined;

@@ -2,7 +2,10 @@
 
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
-import { ColumnHeader, useTableColumns } from "@/app/table-preferences";
+import { Table, Tabs, Input, Select, Button, Tag, Space, Typography, Flex, Alert, Card } from "antd";
+import { SearchOutlined, EyeOutlined } from "@ant-design/icons";
+
+const { Text, Title } = Typography;
 
 type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
 type ProductStockItem = { scope: "product"; id: string; medicineId: string; qtyOnHand: number; updatedAt: string; medicine: { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean }; status: { medicineActive: boolean } };
@@ -11,45 +14,30 @@ type StockItem = ProductStockItem | LocationStockItem;
 type CardEntry = { id: string; type: "NHAP" | "XUAT" | "DIEU_CHINH" | "CHUYEN_VI_TRI" | "HUY" | "TRA_NHA_CUNG_CAP"; medicineId: string; lotId: string; locationId: string; qtyDelta: number; reason: string | null; isReversal: boolean; performedBy: string; performedAt: string; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: LocationOption };
 type StockCard = { scope: "product" | "location"; stock: StockItem; items: CardEntry[]; page: number; pageSize: number; total: number; totalPages: number };
 type View = "product" | "location";
-type StockColumn = "medicine" | "quantity" | "unit" | "status" | "actions" | "lot" | "expiry" | "location";
-type CardColumn = "time" | "type" | "lot" | "location" | "quantity" | "performer";
-type Column = StockColumn | CardColumn;
-
-// productPreferences và locationPreferences dùng cùng kiểu cột (StockColumn) vì hiển thị chung qua
-// biến `preferences` theo view hiện tại; mỗi view chỉ dùng tập con cột phù hợp với nó.
-const productColumns: StockColumn[] = ["medicine", "quantity", "unit", "status", "actions"];
-const locationColumns: StockColumn[] = ["medicine", "lot", "expiry", "location", "unit", "quantity", "status", "actions"];
-const cardColumns: CardColumn[] = ["time", "type", "lot", "location", "quantity", "performer"];
-const labels: Record<Column, string> = { medicine: "Thuốc", lot: "Số lô", expiry: "Hạn dùng", location: "Vị trí", unit: "Đơn vị cơ sở", quantity: "Số lượng", status: "Trạng thái", actions: "Thao tác", time: "Thời gian", type: "Loại biến động", performer: "Tên" };
-const stockDefaultWidths: Record<StockColumn, number> = { medicine: 220, lot: 150, expiry: 130, location: 180, unit: 130, quantity: 110, status: 190, actions: 110 };
-const productDefaultWidths: Record<StockColumn, number> = { ...stockDefaultWidths, medicine: 300, quantity: 150, unit: 150, status: 230, actions: 120 };
-const locationDefaultWidths: Record<StockColumn, number> = stockDefaultWidths;
-const cardDefaultWidths: Record<CardColumn, number> = { time: 180, type: 150, lot: 190, location: 180, quantity: 140, performer: 180 };
 
 function formatDateTime(value: string) { return new Date(value).toLocaleString("vi-VN"); }
 function formatNumber(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 function movementLabel(type: CardEntry["type"], isReversal: boolean, qtyDelta: number) { if (isReversal) return type === "CHUYEN_VI_TRI" ? "Hoàn tác chuyển vị trí" : type === "HUY" ? "Hoàn tác hủy thuốc" : "Hoàn tác trả nhà cung cấp"; return type === "NHAP" ? "Nhập (+)" : type === "XUAT" ? "Xuất (-)" : type === "DIEU_CHINH" ? "Điều chỉnh (+/-)" : type === "CHUYEN_VI_TRI" ? `Chuyển vị trí (${qtyDelta > 0 ? "+" : "-"})` : type === "HUY" ? "Hủy thuốc (-)" : "Trả nhà cung cấp (-)"; }
-function movementClass(type: CardEntry["type"], isReversal: boolean, qtyDelta: number) { if (isReversal) return "is-adjustment"; if (type === "DIEU_CHINH") return "is-adjustment"; return qtyDelta > 0 ? "is-active" : "is-inactive"; }
-function productStatusLabels(item: ProductStockItem) { return item.status.medicineActive ? [] : ["Thuốc ngừng dùng"]; }
-function locationStatusLabels(item: LocationStockItem) { const result: string[] = []; if (!item.status.medicineActive) result.push("Thuốc ngừng dùng"); if (!item.status.locationActive) result.push("Vị trí ngừng dùng"); return result; }
+function movementColor(type: CardEntry["type"], isReversal: boolean, qtyDelta: number) { if (isReversal || type === "DIEU_CHINH") return "warning"; return qtyDelta > 0 ? "success" : "error"; }
 
 export function StockManagement({ initialItems, initialView = "product", initialSearch = "", initialOpenCard = false, initialLocationId = "", initialTotal, initialTotalPages, locations }: { initialItems: StockItem[]; initialView?: View; initialSearch?: string; initialOpenCard?: boolean; initialLocationId?: string; initialTotal: number; initialTotalPages: number; locations: LocationOption[] }) {
   const [view, setView] = useState<View>(initialView);
   const [items, setItems] = useState<StockItem[]>(initialItems);
   const [search, setSearch] = useState(initialSearch);
+  const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
   const [locationId, setLocationId] = useState(initialLocationId);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(initialTotal);
   const [totalPages, setTotalPages] = useState(initialTotalPages);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
-  const [selected, setSelected] = useState<StockItem | null>(null);
+  
+  const [expandedKeys, setExpandedKeys] = useState<readonly React.Key[]>([]);
+  const [selectedItem, setSelectedItem] = useState<StockItem | null>(null);
   const [card, setCard] = useState<StockCard | null>(null);
   const [cardLoading, setCardLoading] = useState(false);
   const [cardError, setCardError] = useState("");
-  const productPreferences = useTableColumns("thclinic.stock.product", productColumns, productDefaultWidths);
-  const locationPreferences = useTableColumns("thclinic.stock.location", locationColumns, locationDefaultWidths);
-  const cardPreferences = useTableColumns("thclinic.stock.card", cardColumns, cardDefaultWidths);
+  
   const cardRequestRef = useRef(0);
   const stockRequestRef = useRef(0);
 
@@ -61,7 +49,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
       if (targetSearch.trim()) params.set("search", targetSearch.trim());
       if (targetView === "location" && targetLocationId) params.set("locationId", targetLocationId);
       const response = await fetch(`/api/inventory/stock?${params}`);
-      const body = await response.json() as { items?: StockItem[]; page?: number; total?: number; totalPages?: number; error?: { message?: string } };
+      const body = await response.json();
       if (requestId !== stockRequestRef.current) return;
       if (!response.ok) { setError(body.error?.message ?? "Không thể tải tồn kho."); return; }
       const resolvedTotalPages = Math.max(1, body.totalPages ?? 1);
@@ -71,14 +59,18 @@ export function StockManagement({ initialItems, initialView = "product", initial
     finally { if (requestId === stockRequestRef.current) setLoading(false); }
   }
 
-  async function openProductCard(item: ProductStockItem, targetPage = 1) {
-    if (targetPage === 1 && selected?.medicineId === item.medicineId && (card || cardLoading)) { closeCard(); return; }
+  async function loadCard(item: StockItem, targetPage = 1) {
     const requestId = ++cardRequestRef.current;
-    setSelected(item); if (targetPage === 1) setCard(null); setCardError(""); setCardLoading(true);
+    if (targetPage === 1) setCard(null); setCardError(""); setCardLoading(true);
     try {
-      const params = new URLSearchParams({ medicineId: item.medicineId, page: String(targetPage), pageSize: "20" });
+      const params = new URLSearchParams({ medicineId: item.medicineId, page: String(targetPage), pageSize: "10" });
+      if (item.scope === "location") {
+        const locItem = item as LocationStockItem;
+        params.set("lotId", locItem.lotId);
+        params.set("locationId", locItem.locationId);
+      }
       const response = await fetch(`/api/inventory/stock/card?${params}`);
-      const body = await response.json() as StockCard & { error?: { message?: string } };
+      const body = await response.json();
       if (requestId !== cardRequestRef.current) return;
       if (!response.ok) { setCardError(body.error?.message ?? "Không thể tải thẻ kho."); return; }
       setCard(body); setCardError("");
@@ -86,55 +78,122 @@ export function StockManagement({ initialItems, initialView = "product", initial
     finally { if (requestId === cardRequestRef.current) setCardLoading(false); }
   }
 
-  async function openLocationCard(item: LocationStockItem, targetPage = 1) {
-    if (targetPage === 1 && selected?.id === item.id && (card || cardLoading)) { closeCard(); return; }
-    const requestId = ++cardRequestRef.current;
-    setSelected(item); if (targetPage === 1) setCard(null); setCardError(""); setCardLoading(true);
-    try {
-      const params = new URLSearchParams({ medicineId: item.medicineId, lotId: item.lotId, locationId: item.locationId, page: String(targetPage), pageSize: "20" });
-      const response = await fetch(`/api/inventory/stock/card?${params}`);
-      const body = await response.json() as StockCard & { error?: { message?: string } };
-      if (requestId !== cardRequestRef.current) return;
-      if (!response.ok) { setCardError(body.error?.message ?? "Không thể tải thẻ kho."); return; }
-      setCard(body); setCardError("");
-    } catch { if (requestId === cardRequestRef.current) setCardError("Không thể kết nối để tải thẻ kho."); }
-    finally { if (requestId === cardRequestRef.current) setCardLoading(false); }
+  function toggleCard(item: StockItem) {
+    const isExpanded = expandedKeys.includes(item.id);
+    if (isExpanded) {
+      setExpandedKeys([]); setSelectedItem(null); setCard(null);
+    } else {
+      setExpandedKeys([item.id]); setSelectedItem(item); loadCard(item, 1);
+    }
   }
-
-  function closeCard() { cardRequestRef.current += 1; setSelected(null); setCard(null); setCardError(""); setCardLoading(false); }
-  function selectView(nextView: View) { if (nextView === view) return; closeCard(); setView(nextView); setPage(1); void load(nextView, 1, search, nextView === "location" ? locationId : ""); }
-  function selectLocation(nextLocationId: string) { setLocationId(nextLocationId); setPage(1); void load("location", 1, search, nextLocationId); }
-  function selectWithKeyboard(event: KeyboardEvent<HTMLTableRowElement>, item: ProductStockItem) { if (event.key === "Enter" || event.key === " ") { event.preventDefault(); void openProductCard(item); } }
-  function renderPagination() { return <div className="table-pagination"><span>Hiển thị {items.length} / {total} dòng</span><div><button type="button" className="secondary-button compact-button" onClick={() => void load(view, page - 1)} disabled={page <= 1 || loading}>Trước</button><span className="page-indicator">Trang {page} / {totalPages}</span><button type="button" className="secondary-button compact-button" onClick={() => void load(view, page + 1)} disabled={page >= totalPages || loading}>Sau</button></div></div>; }
-  function renderProductCell(item: ProductStockItem, column: Column) { if (column === "medicine") return <td><strong>{item.medicine.name}</strong>{!item.medicine.active ? <small>Thuốc ngừng dùng</small> : null}</td>; if (column === "quantity") return <td><strong>{formatNumber(item.qtyOnHand)}</strong></td>; if (column === "unit") return <td>{item.medicine.unitBase}</td>; if (column === "status") return <td>{productStatusLabels(item).length ? <span className="status-badge is-inactive">Thuốc ngừng dùng</span> : <span className="status-badge is-active">Đang dùng</span>}</td>; return <td className="row-actions"><button type="button" className="icon-button" aria-label={`${selected?.medicineId === item.medicineId && (card || cardLoading) ? "Đóng" : "Xem"} thẻ kho ${item.medicine.name}`} title={selected?.medicineId === item.medicineId && (card || cardLoading) ? "Đóng thẻ kho" : "Xem thẻ kho"} onClick={(event) => { event.stopPropagation(); void openProductCard(item); }}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4z" /><path d="M8 9h8M8 13h8M8 17h4" /></svg></button></td>; }
-  function renderLocationCell(item: LocationStockItem, column: Column) { if (column === "medicine") return <td><strong>{item.medicine.name}</strong>{!item.medicine.active ? <small>Thuốc ngừng dùng</small> : null}</td>; if (column === "lot") return <td>{item.lot.lotNumber}</td>; if (column === "expiry") return <td>{formatDateOnlyVi(item.lot.expiredDate)}</td>; if (column === "location") return <td><strong>Tầng {item.location.level}</strong><small>{item.location.code}</small></td>; if (column === "unit") return <td>{item.medicine.unitBase}</td>; if (column === "quantity") return <td><strong>{formatNumber(item.qtyOnHand)}</strong></td>; if (column === "actions") return <td className="row-actions"><button type="button" className="icon-button" aria-label={`${selected?.id === item.id && (card || cardLoading) ? "Đóng" : "Xem"} thẻ kho ${item.medicine.name} ${item.lot.lotNumber}`} title={selected?.id === item.id && (card || cardLoading) ? "Đóng thẻ kho" : "Xem thẻ kho"} onClick={(event) => { event.stopPropagation(); void openLocationCard(item); }}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M4 5h16v14H4z" /><path d="M8 9h8M8 13h8M8 17h4" /></svg></button></td>; const statuses = locationStatusLabels(item); return <td>{statuses.length ? statuses.map((label) => <span key={label} className="status-badge is-inactive">{label}</span>) : <span className="status-badge is-active">Đang dùng</span>}</td>; }
-  function renderCardCell(item: StockItem, entry: CardEntry, column: Column) { if (column === "time") return <td>{formatDateTime(entry.performedAt)}</td>; if (column === "type") return <td><span className={`status-badge ${movementClass(entry.type, entry.isReversal, entry.qtyDelta)}`}>{movementLabel(entry.type, entry.isReversal, entry.qtyDelta)}</span>{entry.reason ? <small>Lý do: {entry.reason}</small> : null}</td>; if (column === "lot") return <td><strong>{entry.lot.lotNumber}</strong><small>{formatDateOnlyVi(entry.lot.expiredDate)}</small></td>; if (column === "location") return <td><strong>Tầng {entry.location.level}</strong><small>{entry.location.code}</small></td>; if (column === "quantity") return <td>{entry.qtyDelta > 0 ? "+" : ""}{formatNumber(entry.qtyDelta)} {item.medicine.unitBase}</td>; return <td>{entry.performedBy}</td>; }
-  function renderProductCard(item: ProductStockItem) { return <tr className="stock-card-inline-row"><td colSpan={productPreferences.columns.length}><div className="stock-card-inline" role="region" aria-label={`Lịch sử xuất nhập ${item.medicine.name}`}>{cardLoading ? <div className="table-empty">Đang tải lịch sử {item.medicine.name}…</div> : cardError ? <p className="inline-error" role="alert">Không thể tải lịch sử {item.medicine.name}. {cardError}</p> : card ? card.items.length === 0 ? <div className="table-empty"><strong>Chưa có bút toán</strong><span>{item.medicine.name} chưa có lịch sử biến động trong ledger.</span></div> : <div className="table-wrap"><table className="stock-card-table"><caption className="sr-only">Lịch sử xuất nhập {item.medicine.name}</caption><colgroup>{cardPreferences.columns.map((column) => <col key={column} style={{ width: cardPreferences.widths[column] }} />)}</colgroup><thead><tr>{cardPreferences.columns.map((column) => <ColumnHeader key={column} column={column} label={labels[column]} preferences={cardPreferences} />)}</tr></thead><tbody>{card.items.map((entry) => <tr key={entry.id}>{cardPreferences.columns.map((column) => <Fragment key={column}>{renderCardCell(item, entry, column)}</Fragment>)}</tr>)}</tbody></table><p className="table-hint">Thẻ kho chỉ đọc ledger append-only của toàn bộ thuốc.</p>{card.totalPages > 1 ? <div className="table-pagination"><span>Hiển thị {card.items.length} / {card.total} bút toán</span><div><button type="button" className="secondary-button compact-button" onClick={() => void openProductCard(item, card.page - 1)} disabled={card.page <= 1 || cardLoading}>Trước</button><span className="page-indicator">Trang {card.page} / {card.totalPages}</span><button type="button" className="secondary-button compact-button" onClick={() => void openProductCard(item, card.page + 1)} disabled={card.page >= card.totalPages || cardLoading}>Sau</button></div></div> : null}</div> : null}</div></td></tr>; }
-  function renderLocationCard(item: LocationStockItem) { return <tr className="stock-card-inline-row"><td colSpan={locationPreferences.columns.length}><div className="stock-card-inline" role="region" aria-label={`Lịch sử xuất nhập ${item.medicine.name}, lô ${item.lot.lotNumber}, ${item.location.code}`}>{cardLoading ? <div className="table-empty">Đang tải lịch sử…</div> : cardError ? <p className="inline-error" role="alert">Không thể tải lịch sử. {cardError}</p> : card ? card.items.length === 0 ? <div className="table-empty"><strong>Chưa có bút toán</strong><span>Chưa có lịch sử biến động cho dòng tồn này.</span></div> : <div className="table-wrap"><table className="stock-card-table"><caption className="sr-only">Lịch sử xuất nhập</caption><colgroup>{cardPreferences.columns.map((column) => <col key={column} style={{ width: cardPreferences.widths[column] }} />)}</colgroup><thead><tr>{cardPreferences.columns.map((column) => <ColumnHeader key={column} column={column} label={labels[column]} preferences={cardPreferences} />)}</tr></thead><tbody>{card.items.map((entry) => <tr key={entry.id}>{cardPreferences.columns.map((column) => <Fragment key={column}>{renderCardCell(item, entry, column)}</Fragment>)}</tr>)}</tbody></table><p className="table-hint">Thẻ kho chỉ đọc ledger append-only của dòng tồn này.</p>{card.totalPages > 1 ? <div className="table-pagination"><span>Hiển thị {card.items.length} / {card.total} bút toán</span><div><button type="button" className="secondary-button compact-button" onClick={() => void openLocationCard(item, card.page - 1)} disabled={card.page <= 1 || cardLoading}>Trước</button><span className="page-indicator">Trang {card.page} / {card.totalPages}</span><button type="button" className="secondary-button compact-button" onClick={() => void openLocationCard(item, card.page + 1)} disabled={card.page >= card.totalPages || cardLoading}>Sau</button></div></div> : null}</div> : null}</div></td></tr>; }
 
   useEffect(() => {
     if (!initialOpenCard) return;
     const timer = window.setTimeout(() => {
-      if (initialView === "location") {
-        const item = initialItems.find((candidate): candidate is LocationStockItem => candidate.scope === "location");
-        if (item) void openLocationCard(item);
-      } else {
-        const item = initialItems.find((candidate): candidate is ProductStockItem => candidate.scope === "product");
-        if (item) void openProductCard(item);
-      }
+      const item = initialItems.find(candidate => candidate.scope === initialView);
+      if (item) toggleCard(item);
     }, 0);
-    // Deep-link auto-open chỉ chạy một lần khi màn hình được mount.
     return () => window.clearTimeout(timer);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const preferences = view === "product" ? productPreferences : locationPreferences;
-  return <div className="stock-page">
-    {error ? <p className="inline-error" role="alert">{error}</p> : null}
-    <section className="medicine-table-panel" aria-labelledby="stock-list-title">
-      <div className="stock-tabs" role="tablist" aria-label="Phạm vi tồn kho"><button type="button" role="tab" aria-selected={view === "product"} className={`stock-tab${view === "product" ? " is-active" : ""}`} onClick={() => selectView("product")}>Tồn theo sản phẩm</button><button type="button" role="tab" aria-selected={view === "location"} className={`stock-tab${view === "location" ? " is-active" : ""}`} onClick={() => selectView("location")}>Tồn theo vị trí</button></div>
-      <div className="table-toolbar"><div><p className="eyebrow">{view === "product" ? "TỔNG HỢP SẢN PHẨM" : "CHI TIẾT VỊ TRÍ"}</p><h2 id="stock-list-title">{view === "product" ? "Tổng tồn theo thuốc" : "Số dư theo lô và vị trí"}</h2></div><div className="table-filters"><label className="sr-only" htmlFor="stock-search">Tìm tồn kho</label><input id="stock-search" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") void load(view, 1); }} placeholder={view === "product" ? "Tìm theo tên thuốc" : "Tìm thuốc, số lô, tầng"} />{view === "location" ? <><label className="sr-only" htmlFor="stock-location">Lọc vị trí</label><select id="stock-location" value={locationId} onChange={(event) => selectLocation(event.target.value)}><option value="">Tất cả vị trí</option>{locations.map((location) => <option key={location.id} value={location.id}>Tầng {location.level} · {location.code}{location.active ? "" : " · Ngừng dùng"}</option>)}</select></> : null}<button type="button" className="search-button" onClick={() => void load(view, 1)}>Tìm kiếm</button></div></div>
-      {loading ? <div className="table-empty">Đang tải tồn kho…</div> : items.length === 0 ? <div className="table-empty"><strong>Không có dòng tồn phù hợp</strong><span>Thử đổi bộ lọc để xem dữ liệu khác.</span>{renderPagination()}</div> : <div className="table-wrap"><table><colgroup>{preferences.columns.map((column) => <col key={column} style={{ width: preferences.widths[column] }} />)}</colgroup><thead><tr>{preferences.columns.map((column) => <ColumnHeader key={column} column={column} label={labels[column]} preferences={preferences} />)}</tr></thead><tbody>{view === "product" ? items.map((rawItem) => { const item = rawItem as ProductStockItem; return <Fragment key={item.id}><tr tabIndex={0} aria-selected={selected?.id === item.id} aria-expanded={selected?.id === item.id && Boolean(card || cardLoading)} className={selected?.id === item.id ? "is-selected" : ""} onClick={() => void openProductCard(item)} onKeyDown={(event) => selectWithKeyboard(event, item)}>{preferences.columns.map((column) => <Fragment key={column}>{renderProductCell(item, column)}</Fragment>)}</tr>{selected?.id === item.id ? renderProductCard(item) : null}</Fragment>; }) : items.map((rawItem) => { const item = rawItem as LocationStockItem; return <Fragment key={item.id}><tr>{preferences.columns.map((column) => <Fragment key={column}>{renderLocationCell(item, column)}</Fragment>)}</tr>{selected?.id === item.id ? renderLocationCard(item) : null}</Fragment>; })}</tbody></table><p className="table-hint">{view === "product" ? "Chọn dòng hoặc nút thẻ kho để mở/đóng lịch sử toàn bộ sản phẩm." : "Chọn biểu tượng thẻ kho để mở/đóng lịch sử dòng tồn."}</p>{renderPagination()}</div>}
-    </section>
-  </div>;
+  const cardColumns = [
+    { title: "Thời gian", dataIndex: "performedAt", width: 150, render: (v: string) => formatDateTime(v) },
+    { title: "Loại biến động", width: 180, render: (_: unknown, r: CardEntry) => <><Tag color={movementColor(r.type, r.isReversal, r.qtyDelta)}>{movementLabel(r.type, r.isReversal, r.qtyDelta)}</Tag>{r.reason && <div style={{ fontSize: 12, marginTop: 4, color: "#8c8c8c" }}>{r.reason}</div>}</> },
+    { title: "Số lô", width: 150, render: (_: unknown, r: CardEntry) => <><Text strong>{r.lot.lotNumber}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{formatDateOnlyVi(r.lot.expiredDate)}</Text></> },
+    { title: "Vị trí", width: 150, render: (_: unknown, r: CardEntry) => <><Text strong>Tầng {r.location.level}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.location.code}</Text></> },
+    { title: "Số lượng", width: 120, align: "right" as const, render: (_: unknown, r: CardEntry) => <Text strong type={r.qtyDelta > 0 ? "success" : r.qtyDelta < 0 ? "danger" : undefined}>{r.qtyDelta > 0 ? "+" : ""}{formatNumber(r.qtyDelta)}</Text> },
+    { title: "Người thực hiện", dataIndex: "performedBy", width: 150 },
+  ];
+
+  const expandedRowRender = () => {
+    return (
+      <Card size="small" title="Lịch sử biến động" bordered={false} style={{ margin: "16px 0", background: "#fafafa" }}>
+        {cardError ? <Alert type="error" message={cardError} showIcon /> : (
+          <Table
+            dataSource={card?.items || []}
+            rowKey="id"
+            columns={cardColumns}
+            pagination={card ? { current: card.page, total: card.total, pageSize: card.pageSize, onChange: (p) => loadCard(selectedItem!, p), showSizeChanger: false } : false}
+            loading={cardLoading}
+            size="small"
+            scroll={{ x: 800 }}
+          />
+        )}
+      </Card>
+    );
+  };
+
+  const productColumns = [
+    { title: "Thuốc", width: 250, render: (_: unknown, r: ProductStockItem) => <><Text strong>{r.medicine.name}</Text>{!r.medicine.active && <><br/><Tag color="error">Thuốc ngừng dùng</Tag></>}</> },
+    { title: "Số lượng", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> },
+    { title: "Đơn vị cơ sở", dataIndex: ["medicine", "unitBase"], width: 120 },
+    { title: "Trạng thái", width: 150, render: (_: unknown, r: ProductStockItem) => r.status.medicineActive ? <Tag color="green">Đang dùng</Tag> : <Tag color="error">Thuốc ngừng dùng</Tag> },
+    { title: "Thao tác", width: 100, align: "center" as const, render: (_: unknown, r: ProductStockItem) => <Button type="text" icon={<EyeOutlined />} onClick={(e) => { e.stopPropagation(); toggleCard(r); }} /> }
+  ];
+
+  const locationColumns = [
+    { title: "Thuốc", width: 250, render: (_: unknown, r: LocationStockItem) => <><Text strong>{r.medicine.name}</Text>{!r.medicine.active && <><br/><Tag color="error">Thuốc ngừng dùng</Tag></>}</> },
+    { title: "Số lô", dataIndex: ["lot", "lotNumber"], width: 120 },
+    { title: "Hạn dùng", width: 120, render: (_: unknown, r: LocationStockItem) => formatDateOnlyVi(r.lot.expiredDate) },
+    { title: "Vị trí", width: 150, render: (_: unknown, r: LocationStockItem) => <><Text strong>Tầng {r.location.level}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.location.code}</Text></> },
+    { title: "Số lượng", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> },
+    { title: "Đơn vị cơ sở", dataIndex: ["medicine", "unitBase"], width: 120 },
+    { title: "Trạng thái", width: 150, render: (_: unknown, r: LocationStockItem) => {
+        const inactive = [];
+        if (!r.status.medicineActive) inactive.push("Thuốc ngừng dùng");
+        if (!r.status.locationActive) inactive.push("Vị trí ngừng dùng");
+        return inactive.length ? inactive.map(msg => <Tag color="error" key={msg} style={{ display: "block", marginBottom: 2 }}>{msg}</Tag>) : <Tag color="green">Đang dùng</Tag>;
+    } },
+    { title: "Thao tác", width: 100, align: "center" as const, render: (_: unknown, r: LocationStockItem) => <Button type="text" icon={<EyeOutlined />} onClick={(e) => { e.stopPropagation(); toggleCard(r); }} /> }
+  ];
+
+  return (
+    <div style={{ display: "grid", gap: 20 }}>
+      {error && <Alert type="error" message={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />}
+      
+      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+        <Tabs
+          activeKey={view}
+          onChange={(key) => { setView(key as View); setExpandedKeys([]); setSelectedItem(null); setPage(1); load(key as View, 1, submittedSearch, key === "location" ? locationId : ""); }}
+          items={[
+            { key: "product", label: "Tồn theo sản phẩm" },
+            { key: "location", label: "Tồn theo vị trí" }
+          ]}
+        />
+        
+        <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20, marginTop: 8 }} wrap>
+          <div>
+            <Title level={2} style={{ margin: 0, fontSize: 20 }}>{view === "product" ? "Tổng tồn theo thuốc" : "Số dư theo lô và vị trí"}</Title>
+          </div>
+          <Space>
+            {view === "location" && (
+              <Select
+                value={locationId}
+                onChange={(val) => { setLocationId(val); setExpandedKeys([]); setPage(1); load("location", 1, submittedSearch, val); }}
+                style={{ width: 200 }}
+                options={[{ label: "Tất cả vị trí", value: "" }, ...locations.map(loc => ({ label: `Tầng ${loc.level} · ${loc.code}${loc.active ? "" : " (Ngừng)"}`, value: loc.id }))]}
+              />
+            )}
+            <Input id="stock-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); load(view, 1, search, view === "location" ? locationId : ""); }} placeholder={view === "product" ? "Tìm theo tên thuốc" : "Tìm thuốc, số lô, tầng"} prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />} style={{ width: 300 }} allowClear />
+            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); load(view, 1, search, view === "location" ? locationId : ""); }}>Tìm kiếm</Button>
+          </Space>
+        </Flex>
+
+        <Table
+          dataSource={items}
+          rowKey="id"
+          loading={loading}
+          pagination={{ current: page, total, pageSize: 10, onChange: (p) => load(view, p, submittedSearch, view === "location" ? locationId : ""), showSizeChanger: false, position: ["bottomCenter"] }}
+          columns={(view === "product" ? productColumns : locationColumns) as never[]}
+          expandable={{
+            expandedRowRender,
+            expandedRowKeys: expandedKeys,
+            onExpand: (_, record) => toggleCard(record),
+            expandIcon: () => null // Hide the default + icon since we use the Eye action button
+          }}
+          scroll={{ x: 1000 }}
+        />
+      </div>
+    </div>
+  );
 }

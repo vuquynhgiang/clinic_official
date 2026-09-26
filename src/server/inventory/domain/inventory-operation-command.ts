@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 const stockRefSchema = z.object({
   locationId: z.string().uuid().transform((value) => value.toLowerCase()),
@@ -73,15 +74,7 @@ export type InventoryOperationReplacement = z.infer<typeof replacementSchema>;
 export type InventoryStockRef = z.infer<typeof stockRefSchema>;
 export type InventoryOperationAction = InventoryOperationCommand["action"];
 
-export class InventoryOperationDomainError extends Error {
-  constructor(
-    public readonly code: "VALIDATION_ERROR" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_CONFLICT" | "NOT_FOUND" | "INACTIVE_REFERENCE" | "OPERATION_CONFLICT",
-    message: string,
-  ) {
-    super(message);
-    this.name = "InventoryOperationDomainError";
-  }
-}
+export class InventoryOperationDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_CONFLICT" | "NOT_FOUND" | "INACTIVE_REFERENCE" | "OPERATION_CONFLICT">("InventoryOperationDomainError") {}
 
 export function parseInventoryOperationCommand(input: unknown): InventoryOperationCommand {
   const result = operationCommandSchema.safeParse(input);

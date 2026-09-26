@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { z } from "zod";
 
 import { clinicTodayDate, dateOnlyToDate, isDateOnly } from "@/shared/clinic-date";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 const uuid = z.string().uuid().transform((value) => value.toLowerCase());
 const dateOnly = z.string().refine(isDateOnly, "Ngày không tồn tại.");
@@ -22,12 +23,7 @@ export type InventoryTransferInput = z.infer<typeof transferInput>;
 export type InventoryDispatchInput = z.infer<typeof dispatchInput>;
 export type InventoryDocumentInput = InventoryCountInput | InventoryTransferInput | InventoryDispatchInput;
 
-export class InventoryDocumentDomainError extends Error {
-  constructor(public readonly code: "VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT" | "STALE_STOCK" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_CONFLICT", message: string) {
-    super(message);
-    this.name = "InventoryDocumentDomainError";
-  }
-}
+export class InventoryDocumentDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT" | "STALE_STOCK" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_CONFLICT">("InventoryDocumentDomainError") {}
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);

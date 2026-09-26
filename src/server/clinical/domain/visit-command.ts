@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { clinicToday } from "@/shared/clinic-date";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 const VisitIdSchema = z.string().uuid("Mã lượt khám không hợp lệ.");
 const PatientIdSchema = z.string().uuid("Mã bệnh nhân không hợp lệ.");
@@ -77,12 +78,7 @@ export type VisitInput = z.infer<typeof VisitInputSchema>;
 export type VisitUpdateInput = z.infer<typeof VisitUpdateInputSchema>;
 export type VisitFilter = z.infer<typeof VisitFilterSchema>;
 
-export class VisitDomainError extends Error {
-  constructor(readonly code: "VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT", message: string) {
-    super(message);
-    this.name = "VisitDomainError";
-  }
-}
+export class VisitDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT">("VisitDomainError") {}
 
 export function parseVisitInput(input: unknown): VisitInput {
   const result = VisitInputSchema.safeParse(input);

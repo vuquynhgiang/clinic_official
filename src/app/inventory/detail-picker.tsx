@@ -1,24 +1,85 @@
 "use client";
 
-import { Fragment, useMemo } from "react";
+import { useMemo } from "react";
 import type { StockOption } from "./document-management";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
-import { ColumnHeader, useTableColumns } from "@/app/table-preferences";
+import { Button, Input, Modal, Table, Typography, Space } from "antd";
+import { SearchOutlined } from "@ant-design/icons";
 
-type Column = "select" | "medicine" | "lot" | "expiry" | "location" | "unit" | "quantity";
-const defaultOrder: Column[] = ["select", "medicine", "lot", "expiry", "location", "unit", "quantity"];
-const labels: Record<Column, string> = { select: "Chọn", medicine: "Thuốc", lot: "Số lô", expiry: "Hạn dùng", location: "Vị trí", unit: "Đơn vị cơ sở", quantity: "Tồn hiện tại" };
-const defaultWidths: Record<Column, number> = { select: 70, medicine: 240, lot: 140, expiry: 130, location: 190, unit: 130, quantity: 130 };
+const { Text } = Typography;
 
 function formatNumber(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 
 export function DetailPicker({ route, stockOptions, selectedIds, search, onSearchChange, onToggle, onConfirm, onClose }: { route: string; stockOptions: StockOption[]; selectedIds: string[]; search: string; onSearchChange: (value: string) => void; onToggle: (id: string) => void; onConfirm: () => void; onClose: () => void }) {
-  const preferences = useTableColumns(`thclinic.inventory-detail-picker.${route}`, defaultOrder, defaultWidths);
+  
   const visible = useMemo(() => stockOptions.filter((stock) => (route === "count" || stock.qtyOnHand > 0) && `${stock.medicine.name} ${stock.lot.lotNumber} ${stock.location.code} tầng ${stock.location.level}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase())), [route, search, stockOptions]);
-  const allVisibleSelected = visible.length > 0 && visible.every((stock) => selectedIds.includes(stock.id));
+  
+  const columns = [
+    { title: "Thuốc", dataIndex: ["medicine", "name"], width: 220, render: (v: string) => <Text strong>{v}</Text> },
+    { title: "Số lô", dataIndex: ["lot", "lotNumber"], width: 140 },
+    { title: "Hạn dùng", width: 130, render: (_: unknown, r: StockOption) => formatDateOnlyVi(r.lot.expiredDate) },
+    { title: "Vị trí", width: 180, render: (_: unknown, r: StockOption) => <Space direction="vertical" size={0}><Text strong>Tầng {r.location.level}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.location.code}</Text></Space> },
+    { title: "Đơn vị cơ sở", dataIndex: ["medicine", "unitBase"], width: 120 },
+    { title: "Tồn hiện tại", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> }
+  ];
 
-  function toggleAll() { visible.forEach((stock) => { const checked = selectedIds.includes(stock.id); if (allVisibleSelected && checked) onToggle(stock.id); else if (!allVisibleSelected && !checked) onToggle(stock.id); }); }
-  function cell(stock: StockOption, column: Column) { if (column === "select") return <td><input type="checkbox" checked={selectedIds.includes(stock.id)} onChange={() => onToggle(stock.id)} aria-label={`Chọn ${stock.medicine.name}, lô ${stock.lot.lotNumber}, ${stock.location.code}`} /></td>; if (column === "medicine") return <td><strong>{stock.medicine.name}</strong></td>; if (column === "lot") return <td>{stock.lot.lotNumber}</td>; if (column === "expiry") return <td>{formatDateOnlyVi(stock.lot.expiredDate)}</td>; if (column === "location") return <td><strong>Tầng {stock.location.level}</strong><small>{stock.location.code}</small></td>; if (column === "unit") return <td>{stock.medicine.unitBase}</td>; return <td><strong>{formatNumber(stock.qtyOnHand)}</strong></td>; }
+  const rowSelection = {
+    selectedRowKeys: selectedIds,
+    onChange: (newSelectedRowKeys: React.Key[]) => {
+      // Find diff between newSelectedRowKeys and selectedIds
+      const keysStr = newSelectedRowKeys.map(String);
+      const added = keysStr.filter(k => !selectedIds.includes(k));
+      const removed = selectedIds.filter(k => !keysStr.includes(k));
+      
+      // We trigger onToggle for each added or removed
+      added.forEach(id => onToggle(id));
+      removed.forEach(id => onToggle(id));
+    },
+    preserveSelectedRowKeys: true,
+  };
 
-  return <div className="modal-backdrop detail-picker-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}><section className="medicine-modal detail-picker-modal" role="dialog" aria-modal="true" aria-labelledby={`${route}-detail-picker-title`}><div className="panel-heading"><div><p className="eyebrow">CHỌN DETAIL</p><h2 id={`${route}-detail-picker-title`}>Chọn dòng tồn theo vị trí</h2><p className="field-hint">Chọn một hoặc nhiều dòng tồn, sau đó bấm OK để đưa vào phiếu.</p></div><button type="button" className="modal-close" aria-label="Đóng popup chọn detail" onClick={onClose}>×</button></div><div className="table-toolbar detail-picker-toolbar"><label className="field-wide">Tìm thuốc, số lô hoặc vị trí<input value={search} onChange={(event) => onSearchChange(event.target.value)} autoFocus placeholder="Tìm theo tên thuốc, số lô, tầng" /></label><span className="field-hint">Đã chọn {selectedIds.length} dòng</span></div>{visible.length ? <div className="table-wrap detail-picker-table"><table><colgroup>{preferences.columns.map((column) => <col key={column} style={{ width: preferences.widths[column] }} />)}</colgroup><thead><tr>{preferences.columns.map((column) => column === "select" ? <th key="select"><input type="checkbox" checked={allVisibleSelected} onChange={toggleAll} aria-label="Chọn tất cả dòng đang hiển thị" /></th> : <ColumnHeader key={column} column={column} label={labels[column]} preferences={preferences} />)}</tr></thead><tbody>{visible.map((stock) => <tr key={stock.id} className={selectedIds.includes(stock.id) ? "is-selected" : ""}>{preferences.columns.map((column) => <Fragment key={column}>{cell(stock, column)}</Fragment>)}</tr>)}</tbody></table></div> : <div className="table-empty">Không có dòng tồn phù hợp.</div>}<div className="form-actions"><button type="button" className="primary-button" onClick={onConfirm} disabled={!selectedIds.length}>OK, thêm {selectedIds.length || ""} detail</button><button type="button" className="secondary-button" onClick={onClose}>Hủy</button></div></section></div>;
+  return (
+    <Modal
+      open={true}
+      title="Chọn dòng tồn theo vị trí"
+      onCancel={onClose}
+      width={1000}
+      footer={[
+        <Text type="secondary" key="hint" style={{ float: "left", lineHeight: "32px" }}>
+          Đã chọn {selectedIds.length} dòng
+        </Text>,
+        <Button key="cancel" onClick={onClose}>
+          Hủy
+        </Button>,
+        <Button key="submit" type="primary" onClick={onConfirm} disabled={!selectedIds.length}>
+          OK, thêm {selectedIds.length || ""} detail
+        </Button>,
+      ]}
+      destroyOnClose
+    >
+      <div style={{ marginBottom: 16, marginTop: 8 }}>
+        <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>
+          Chọn một hoặc nhiều dòng tồn, sau đó bấm OK để đưa vào phiếu.
+        </Text>
+        <Input
+          value={search}
+          onChange={(event) => onSearchChange(event.target.value)}
+          placeholder="Tìm theo tên thuốc, số lô, tầng"
+          prefix={<SearchOutlined />}
+          autoFocus
+          allowClear
+        />
+      </div>
+      
+      <Table
+        rowSelection={rowSelection}
+        columns={columns}
+        dataSource={visible}
+        rowKey="id"
+        size="small"
+        pagination={false}
+        scroll={{ y: 400 }}
+      />
+    </Modal>
+  );
 }

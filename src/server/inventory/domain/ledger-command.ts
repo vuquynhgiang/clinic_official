@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 export const inventoryErrorCodes = [
   "VALIDATION_ERROR",
@@ -10,15 +11,7 @@ export const inventoryErrorCodes = [
 
 export type InventoryErrorCode = (typeof inventoryErrorCodes)[number];
 
-export class InventoryDomainError extends Error {
-  constructor(
-    public readonly code: InventoryErrorCode,
-    message: string,
-  ) {
-    super(message);
-    this.name = "InventoryDomainError";
-  }
-}
+export class InventoryDomainError extends createDomainErrorClass<InventoryErrorCode>("InventoryDomainError") {}
 
 const ledgerCommandSchema = z
   .object({

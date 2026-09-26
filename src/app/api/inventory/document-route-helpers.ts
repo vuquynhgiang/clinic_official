@@ -2,17 +2,11 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { PrismaInventoryDocumentRepository } from "@/server/inventory/adapters/prisma-inventory-document-repository";
 import { InventoryDocumentDomainError, parseInventoryDocumentInput, type DocumentKind } from "@/server/inventory/domain/inventory-document-command";
-
-function statusFor(error: InventoryDocumentDomainError) {
-  if (error.code === "NOT_FOUND") return 404;
-  if (error.code === "CONFLICT" || error.code === "STALE_STOCK" || error.code === "INSUFFICIENT_STOCK" || error.code === "IDEMPOTENCY_CONFLICT") return 409;
-  return 400;
-}
+import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 
 function errorResponse(error: unknown, fallback: string) {
-  if (error instanceof InventoryDocumentDomainError) return Response.json({ error: { code: error.code, message: error.message } }, { status: statusFor(error) });
-  console.error("inventory_document_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
-  return Response.json({ error: { code: "INTERNAL_ERROR", message: fallback } }, { status: 500 });
+  if (error instanceof InventoryDocumentDomainError) return domainErrorResponse(error);
+  return internalErrorResponse("inventory_document_unhandled_error", error, fallback);
 }
 
 function productionWriteBlocked() { return process.env.NODE_ENV === "production" ? Response.json({ error: { code: "INTERNAL_ERROR", message: "Nghiệp vụ phiếu kho chưa được phép ghi ở production." } }, { status: 500 }) : null; }

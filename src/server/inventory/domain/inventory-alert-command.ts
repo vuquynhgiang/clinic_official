@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { CLINIC_TIME_ZONE, clinicToday, dateToDateOnly } from "@/shared/clinic-date";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 export { CLINIC_TIME_ZONE };
 
@@ -22,12 +23,7 @@ export const alertSeverityLabel: Record<InventoryAlertSeverity, string> = {
   WITHIN_90: "Còn hạn ≤ 90 ngày",
 };
 
-export class InventoryAlertDomainError extends Error {
-  constructor(readonly code: "VALIDATION_ERROR" | "NOT_FOUND" | "INTERNAL_ERROR", message: string) {
-    super(message);
-    this.name = "InventoryAlertDomainError";
-  }
-}
+export class InventoryAlertDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "INTERNAL_ERROR">("InventoryAlertDomainError") {}
 
 export function clinicDateFor(value = new Date(), timeZone = CLINIC_TIME_ZONE): string {
   return clinicToday(value, timeZone);

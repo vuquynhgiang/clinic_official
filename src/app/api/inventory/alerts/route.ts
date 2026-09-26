@@ -3,13 +3,13 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { acknowledgeInventoryAlert, listInventoryAlerts } from "@/server/inventory/application/inventory-alert-service";
 import { PrismaInventoryAlertRepository } from "@/server/inventory/adapters/prisma-inventory-alert-repository";
 import { InventoryAlertDomainError } from "@/server/inventory/domain/inventory-alert-command";
+import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
 
 function errorResponse(error: unknown): Response {
-  if (error instanceof InventoryAlertDomainError) return Response.json({ error: { code: error.code, message: error.message } }, { status: error.code === "NOT_FOUND" ? 404 : 400 });
-  console.error("inventory_alerts_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
-  return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể tải cảnh báo tồn kho." } }, { status: 500 });
+  if (error instanceof InventoryAlertDomainError) return domainErrorResponse(error);
+  return internalErrorResponse("inventory_alerts_unhandled_error", error, "Không thể tải cảnh báo tồn kho.");
 }
 
 export async function GET(): Promise<Response> {

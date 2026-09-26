@@ -1,20 +1,24 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { Button, Card, Form, Input, Alert, Typography } from "antd";
+
+const { Title, Text } = Typography;
 
 export default function LoginPage() {
   const router = useRouter();
-  const [username, setUsername] = useState("");
-  const [password, setPassword] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function onFinish(values: { username: string; password: string }) {
     setBusy(true);
     setError("");
-    const response = await fetch("/api/auth/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ username, password }) });
+    const response = await fetch("/api/auth/login", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(values),
+    });
     if (!response.ok) {
       setError("Tên đăng nhập hoặc mật khẩu không hợp lệ.");
       setBusy(false);
@@ -25,20 +29,38 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="login-page">
-      <section className="login-card" aria-labelledby="login-title">
-        <p className="eyebrow">TH CLINIC</p>
-        <h1 id="login-title">Đăng nhập phòng khám</h1>
-        <p className="muted">Truy cập an toàn vào hồ sơ, kho thuốc và báo cáo.</p>
-        <form onSubmit={submit}>
-          <label htmlFor="username">Tên đăng nhập</label>
-          <input id="username" name="username" value={username} onChange={(event) => setUsername(event.target.value)} autoComplete="username" required />
-          <label htmlFor="password">Mật khẩu</label>
-          <input id="password" name="password" type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete="current-password" required />
-          {error ? <p className="form-error" role="alert">{error}</p> : null}
-          <button type="submit" disabled={busy}>{busy ? "Đang xác thực…" : "Đăng nhập"}</button>
-        </form>
-      </section>
+    <main
+      style={{
+        minHeight: "100vh",
+        display: "grid",
+        placeItems: "center",
+        padding: 24,
+        background: "linear-gradient(135deg, #f9f2f0, #f5f5f5 55%, #f6ffed)",
+      }}
+    >
+      <Card style={{ width: "min(100%, 420px)", borderRadius: 16 }} styles={{ body: { padding: 40 } }}>
+        <Text style={{ display: "block", marginBottom: 8, color: "#b65947", fontFamily: '"Fira Code", monospace', fontSize: 11, fontWeight: 700, letterSpacing: "0.13em" }}>
+          TH CLINIC
+        </Text>
+        <Title level={2} style={{ marginTop: 0, marginBottom: 4 }}>Đăng nhập phòng khám</Title>
+        <Text type="secondary" style={{ display: "block", marginBottom: 28 }}>
+          Truy cập an toàn vào hồ sơ, kho thuốc và báo cáo.
+        </Text>
+        {error && <Alert type="error" message={error} showIcon style={{ marginBottom: 16 }} />}
+        <Form layout="vertical" onFinish={onFinish} autoComplete="off">
+          <Form.Item label="Tên đăng nhập" name="username" rules={[{ required: true, message: "Vui lòng nhập tên đăng nhập." }]}>
+            <Input id="username" autoComplete="username" size="large" placeholder="Tên đăng nhập" />
+          </Form.Item>
+          <Form.Item label="Mật khẩu" name="password" rules={[{ required: true, message: "Vui lòng nhập mật khẩu." }]}>
+            <Input.Password id="password" autoComplete="current-password" size="large" placeholder="Mật khẩu" />
+          </Form.Item>
+          <Form.Item style={{ marginBottom: 0, marginTop: 8 }}>
+            <Button type="primary" htmlType="submit" loading={busy} size="large" block>
+              {busy ? "Đang xác thực…" : "Đăng nhập"}
+            </Button>
+          </Form.Item>
+        </Form>
+      </Card>
     </main>
   );
 }

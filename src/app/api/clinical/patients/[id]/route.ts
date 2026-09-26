@@ -3,16 +3,13 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPatient, updatePatient } from "@/server/clinical/application/patient-service";
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
 import { PatientDomainError } from "@/server/clinical/domain/patient-command";
+import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
 
 function errorResponse(error: unknown): Response {
-  if (error instanceof PatientDomainError) {
-    const status = error.code === "NOT_FOUND" ? 404 : error.code === "CONFLICT" ? 409 : 400;
-    return Response.json({ error: { code: error.code, message: error.message, ...(error.candidates ? { candidates: error.candidates } : {}) } }, { status });
-  }
-  console.error("clinical_patient_detail_api_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
-  return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể xử lý hồ sơ bệnh nhân." } }, { status: 500 });
+  if (error instanceof PatientDomainError) return domainErrorResponse(error);
+  return internalErrorResponse("clinical_patient_detail_api_unhandled_error", error, "Không thể xử lý hồ sơ bệnh nhân.");
 }
 
 type RouteContext = { params: Promise<{ id: string }> };

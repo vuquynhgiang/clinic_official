@@ -3,9 +3,10 @@ import { finalizeInventoryReceipt } from "@/server/inventory/application/close-i
 import { PrismaInventoryReceiptRepository } from "@/server/inventory/adapters/prisma-inventory-receipt-repository";
 import { InventoryReceiptDomainError } from "@/server/inventory/domain/inventory-receipt-command";
 import { getPrismaClient } from "@/server/db/prisma";
+import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
-function failure(error: unknown) { if (error instanceof InventoryReceiptDomainError) return Response.json({ error: { code: error.code, message: error.message } }, { status: error.code === "NOT_FOUND" ? 404 : error.code === "CONFLICT" ? 409 : 400 }); console.error("inventory_receipt_close_unhandled_error", { errorName: error instanceof Error ? error.name : "Unknown" }); return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể đóng phiếu nhập kho." } }, { status: 500 }); }
+function failure(error: unknown) { if (error instanceof InventoryReceiptDomainError) return domainErrorResponse(error); return internalErrorResponse("inventory_receipt_close_unhandled_error", error, "Không thể đóng phiếu nhập kho."); }
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Phiên đăng nhập đã hết hạn." } }, { status: 401 });
