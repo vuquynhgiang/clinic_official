@@ -354,6 +354,9 @@ td strong, td small { display: block; } td small { max-width: 300px; margin-top:
 [data-theme="dark"] .ant-card { border-color: var(--line); background: var(--surface); }
 .dashboard-cta { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; }
 .clinic-note .dashboard-panel-title { max-width: none; }
+.visits-table .ant-table-cell { padding: 8px 10px; }
+.visits-table .ant-table-tbody > tr > td { line-height: 1.35; }
+.visits-table .ant-table-tbody .ant-typography { line-height: 1.35; }
 
 @media (max-width: 767px) {
   .section-heading.dashboard-heading { margin-bottom: 20px; }

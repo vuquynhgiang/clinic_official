@@ -344,6 +344,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         </Flex>
 
         <Table
+          className="visits-table"
           dataSource={items}
           rowKey="id"
           loading={loading}
