@@ -1,17 +1,16 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { generateUUID } from "@/app/uuid";
 import {
-  Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography, Checkbox
+  Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography
 } from "antd";
 import { PlusOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 
 const { Text, Title } = Typography;
-const { TextArea } = Input;
 
 type Option = { id: string; name?: string; code?: string; level?: number; unitBase?: string; purchasePriceVnd?: number; priceVnd?: number };
 type ReceiptLine = { medicineId: string; lotNumber: string; expiredDate: string; quantity: string; purchasePriceVnd: string; salePriceVnd: string };
@@ -31,8 +30,6 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
   const [receiptDate, setReceiptDate] = useState(clinicToday());
-  const [locationId, setLocationId] = useState(locations[0]?.id ?? "");
-  const [notes, setNotes] = useState("");
   const [lines, setLines] = useState<ReceiptLine[]>([]);
   const [selectedLineIndexes, setSelectedLineIndexes] = useState<number[]>([]);
   const [selectedMedicineIds, setSelectedMedicineIds] = useState<string[]>([]);
@@ -61,7 +58,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
 
   function openCreate() {
     createKeyRef.current = generateUUID();
-    setEditingId(null); setError(""); setReceiptDate(clinicToday()); setLocationId(locations[0]?.id ?? ""); setNotes(""); setLines([]); setSelectedLineIndexes([]);
+    setEditingId(null); setError(""); setReceiptDate(clinicToday()); setLines([]); setSelectedLineIndexes([]);
     form.setFieldsValue({ receiptDate: dayjs(clinicToday()), locationId: locations[0]?.id ?? "", notes: "" });
     setOpen(true);
   }
@@ -69,7 +66,6 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   function openEdit(item: ReceiptItem) {
     createKeyRef.current = null; setEditingId(item.id); setError(""); setCode(item.receiptCode); setReceiptDate(dateForInput(item.receiptDate));
     const locId = item.location.id ?? locations.find((location) => location.code === item.location.code)?.id ?? "";
-    setLocationId(locId); setNotes(item.notes ?? "");
     setLines(item.lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: dateForInput(line.expiredDate), quantity: String(line.quantity), purchasePriceVnd: String(line.purchasePriceVnd), salePriceVnd: String(line.salePriceVnd) })));
     setSelectedLineIndexes([]);
     form.setFieldsValue({ receiptDate: dayjs(item.receiptDate), locationId: locId, notes: item.notes ?? "" });
@@ -80,8 +76,6 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   function openPicker() { setSelectedMedicineIds(lines.map((line) => line.medicineId)); setPickerSearch(""); setPickerOpen(true); }
   function confirmPicker() { setLines(selectedMedicineIds.map((id) => lines.find((line) => line.medicineId === id) ?? defaultLine(medicines.find((medicine) => medicine.id === id)))); setSelectedLineIndexes([]); setPickerOpen(false); }
   function removeSelectedLines() { setLines((current) => current.filter((_, index) => !selectedLineIndexes.includes(index))); setSelectedLineIndexes([]); }
-  function toggleLine(index: number) { setSelectedLineIndexes((current) => current.includes(index) ? current.filter((item) => item !== index) : [...current, index]); }
-  function toggleMedicine(id: string) { setSelectedMedicineIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]); }
   function changePurchase(index: number, value: string) { updateLine(index, { purchasePriceVnd: value, salePriceVnd: String(Math.round((Number(value) || 0) * 1.2)) }); }
 
   async function finalizeReceipt(item: ReceiptItem, action: "CONFIRM" | "CLOSE") {
@@ -110,7 +104,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
       const result = await apiFetch(editingId ? `/api/inventory/receipts/${editingId}` : "/api/inventory/receipts", { method: editingId ? "PATCH" : "POST", body: payload, idempotencyKey: !editingId ? createKeyRef.current ?? undefined : undefined });
       if (!result.ok) { setError(apiErrorMessage(result, "Không thể lưu phiếu nhập kho.")); return; }
       createKeyRef.current = null; setOpen(false); setEditingId(null); await load();
-    } catch (e) {
+    } catch {
       // validation error
     } finally { setSubmitting(false); }
   }
@@ -132,14 +126,14 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
     { title: "Thao tác", width: 120, align: "center" as const, render: (_: unknown, r: ReceiptItem) => r.status === "DRAFT" ? (
       <Space>
         <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); openEdit(r); }} title="Sửa phiếu nháp" />
-        <Button type="text" icon={<CheckOutlined style={{ color: "#52c41a" }} />} onClick={(e) => { e.stopPropagation(); void finalizeReceipt(r, "CONFIRM"); }} disabled={closingId === r.id} title="Xác nhận" />
+        <Button type="text" icon={<CheckOutlined className="receipt-confirm-icon" />} onClick={(e) => { e.stopPropagation(); void finalizeReceipt(r, "CONFIRM"); }} disabled={closingId === r.id} title="Xác nhận" />
         <Button type="text" danger icon={<CloseOutlined />} onClick={(e) => { e.stopPropagation(); void finalizeReceipt(r, "CLOSE"); }} disabled={closingId === r.id} title="Đóng phiếu" />
       </Space>
     ) : <Text type="secondary" style={{ fontSize: 12 }}>Đã khóa</Text> }
   ];
 
   const expandedRowRender = (record: ReceiptItem) => (
-    <Card size="small" bordered={false} style={{ margin: "16px 0", background: "#fafafa" }}>
+    <Card size="small" bordered={false} className="receipt-expanded-card">
       <Table
         dataSource={record.lines}
         rowKey="id"
@@ -159,17 +153,17 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   );
 
   return (
-    <div style={{ display: "grid", gap: 20 }}>
+    <div className="receipt-workspace">
       {listError && <Alert type="error" message={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
       
-      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+      <div className="receipt-panel">
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>QUẢN LÝ KHO</p>
+            <p className="receipt-eyebrow">QUẢN LÝ KHO</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Danh sách phiếu nhập kho</Title>
           </div>
           <Space>
-            <Input id="receipt-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); setPage(1); }} placeholder="Tìm mã phiếu, vị trí, thuốc" prefix={<SearchOutlined style={{ color: "#bfbfbf" }} />} style={{ width: 300 }} allowClear />
+            <Input id="receipt-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); setPage(1); }} placeholder="Tìm mã phiếu, vị trí, thuốc" prefix={<SearchOutlined className="receipt-search-icon" />} className="receipt-search-input" allowClear />
             <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); setPage(1); }}>Tìm kiếm</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Thêm mới</Button>
           </Space>
