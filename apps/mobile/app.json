@@ -1,0 +1,13 @@
+{
+  "expo": {
+    "name": "TH Clinic",
+    "slug": "th-clinic",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "scheme": "thclinic",
+    "userInterfaceStyle": "automatic",
+    "plugins": ["expo-router", "expo-secure-store"],
+    "ios": { "supportsTablet": true, "bundleIdentifier": "vn.thclinic.mobile" },
+    "android": { "package": "vn.thclinic.mobile" }
+  }
+}

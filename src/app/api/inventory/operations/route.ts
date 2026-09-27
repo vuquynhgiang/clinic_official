@@ -3,17 +3,9 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { postInventoryOperation } from "@/server/inventory/application/inventory-operation-service";
 import { PrismaInventoryOperationRepository } from "@/server/inventory/adapters/prisma-inventory-operation-repository";
 import { InventoryOperationDomainError } from "@/server/inventory/domain/inventory-operation-command";
+import { internalErrorResponse, domainErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
-
-const statusByCode = {
-  VALIDATION_ERROR: 400,
-  INSUFFICIENT_STOCK: 409,
-  IDEMPOTENCY_CONFLICT: 409,
-  NOT_FOUND: 404,
-  INACTIVE_REFERENCE: 409,
-  OPERATION_CONFLICT: 409,
-} as const;
 
 function serializeResult(result: Awaited<ReturnType<typeof postInventoryOperation>>) {
   return {
@@ -30,8 +22,7 @@ export async function GET(): Promise<Response> {
     const operations = await new PrismaInventoryOperationRepository(getPrismaClient()).listOperations();
     return Response.json({ items: operations.map((operation) => ({ ...operation, createdAt: operation.createdAt.toISOString() })) });
   } catch (error) {
-    console.error("inventory_operations_list_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
-    return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể tải lịch sử xử lý kho." } }, { status: 500 });
+    return internalErrorResponse("inventory_operations_list_unhandled_error", error, "Không thể tải lịch sử xử lý kho.");
   }
 }
 
@@ -45,8 +36,7 @@ export async function POST(request: Request): Promise<Response> {
     const result = await postInventoryOperation(input, doctor.id, new PrismaInventoryOperationRepository(getPrismaClient()));
     return Response.json(serializeResult(result), { status: result.replayed ? 200 : 201 });
   } catch (error) {
-    if (error instanceof InventoryOperationDomainError) return Response.json({ error: { code: error.code, message: error.message } }, { status: statusByCode[error.code] });
-    console.error("inventory_operation_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
-    return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể ghi nhận xử lý kho." } }, { status: 500 });
+    if (error instanceof InventoryOperationDomainError) return domainErrorResponse(error);
+    return internalErrorResponse("inventory_operation_unhandled_error", error, "Không thể ghi nhận xử lý kho.");
   }
 }

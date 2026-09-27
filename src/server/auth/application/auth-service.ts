@@ -4,7 +4,9 @@ import {
   createSessionToken,
   hashSessionToken,
   sessionExpiry,
+  refreshExpiry,
 } from "../domain/session";
+import { randomUUID } from "node:crypto";
 
 export const AUTH_ERROR = "AUTH_ERROR" as const;
 
@@ -41,13 +43,21 @@ export async function authenticate(
   }
 
   const token = createSessionToken();
+  const refreshToken = createSessionToken();
   const current = now();
+  const accessExpiresAt = sessionExpiry(current);
+  const refreshExpiresAt = refreshExpiry(current);
+  const tokenFamilyId = randomUUID();
   await prisma.$transaction([
     prisma.authSession.create({
       data: {
         doctorId: doctor.id,
         tokenHash: hashSessionToken(token),
-        expiresAt: sessionExpiry(current),
+        refreshTokenHash: hashSessionToken(refreshToken),
+        tokenFamilyId,
+        accessExpiresAt,
+        refreshExpiresAt,
+        expiresAt: accessExpiresAt,
         lastActivityAt: current,
       },
     }),
@@ -62,14 +72,16 @@ export async function authenticate(
     }),
   ]);
 
-  return { token, doctorId: doctor.id, displayName: doctor.displayName, expiresAt: sessionExpiry(current) };
+  return { token, refreshToken, doctorId: doctor.id, displayName: doctor.displayName, expiresAt: accessExpiresAt, refreshExpiresAt };
 }
 
 export async function revokeSession(prisma: PrismaClient, token: string, now: Clock = () => new Date()) {
-  const session = await prisma.authSession.findUnique({ where: { tokenHash: hashSessionToken(token) } });
+  const hash = hashSessionToken(token);
+  const session = await prisma.authSession.findUnique({ where: { tokenHash: hash } }) ?? await prisma.authSession.findUnique({ where: { refreshTokenHash: hash } });
   if (!session || session.revokedAt) return;
+  const current = now();
   await prisma.$transaction([
-    prisma.authSession.update({ where: { id: session.id }, data: { revokedAt: now() } }),
+    prisma.authSession.updateMany({ where: session.tokenFamilyId ? { tokenFamilyId: session.tokenFamilyId, revokedAt: null } : { id: session.id }, data: { revokedAt: current } }),
     prisma.auditEvent.create({
       data: { actorId: session.doctorId, action: "AUTH_LOGOUT", objectType: "AuthSession", objectId: session.id },
     }),
@@ -80,13 +92,37 @@ export async function getAuthenticatedDoctor(prisma: PrismaClient, token: string
   const session = await prisma.authSession.findUnique({ where: { tokenHash: hashSessionToken(token) }, include: { doctor: true } });
   if (!session || session.revokedAt || !session.doctor.active) return null;
   const current = now();
-  if (session.expiresAt <= current) {
-    await prisma.authSession.update({ where: { id: session.id }, data: { revokedAt: current } });
+  const accessExpiresAt = session.accessExpiresAt ?? session.expiresAt;
+  if (accessExpiresAt <= current) {
     return null;
   }
-  const nextExpiry = sessionExpiry(current);
-  await prisma.authSession.update({ where: { id: session.id }, data: { lastActivityAt: current, expiresAt: nextExpiry } });
   return { id: session.doctor.id, username: session.doctor.username, displayName: session.doctor.displayName, sessionId: session.id };
+}
+
+/** Rotate a refresh token. Reuse of a rotated token revokes its entire family. */
+export async function refreshSession(prisma: PrismaClient, refreshToken: string, now: Clock = () => new Date()) {
+  const session = await prisma.authSession.findUnique({ where: { refreshTokenHash: hashSessionToken(refreshToken) }, include: { doctor: true } });
+  const current = now();
+  if (!session) return null;
+  if (session.rotatedAt) {
+    if (session.tokenFamilyId) await prisma.authSession.updateMany({ where: { tokenFamilyId: session.tokenFamilyId, revokedAt: null }, data: { revokedAt: current } });
+    return null;
+  }
+  if (!session.doctor.active || session.revokedAt || !session.refreshExpiresAt || session.refreshExpiresAt <= current) return null;
+  const accessToken = createSessionToken();
+  const nextRefreshToken = createSessionToken();
+  const accessExpiresAt = sessionExpiry(current);
+  const rotated = await prisma.$transaction(async (transaction) => {
+    const claimed = await transaction.authSession.updateMany({ where: { id: session.id, rotatedAt: null, revokedAt: null }, data: { rotatedAt: current, revokedAt: current } });
+    if (claimed.count !== 1) return false;
+    await transaction.authSession.create({ data: { doctorId: session.doctorId, tokenHash: hashSessionToken(accessToken), refreshTokenHash: hashSessionToken(nextRefreshToken), tokenFamilyId: session.tokenFamilyId ?? randomUUID(), accessExpiresAt, refreshExpiresAt: session.refreshExpiresAt, expiresAt: accessExpiresAt, lastActivityAt: current } });
+    return true;
+  });
+  if (!rotated) {
+    if (session.tokenFamilyId) await prisma.authSession.updateMany({ where: { tokenFamilyId: session.tokenFamilyId, revokedAt: null }, data: { revokedAt: current } });
+    return null;
+  }
+  return { token: accessToken, refreshToken: nextRefreshToken, doctorId: session.doctorId, displayName: session.doctor.displayName, expiresAt: accessExpiresAt, refreshExpiresAt: session.refreshExpiresAt };
 }
 
 export async function changePassword(

@@ -1,0 +1,65 @@
+"use client";
+
+import Link from "next/link";
+import {
+  CalendarOutlined,
+  CheckCircleOutlined,
+  DollarOutlined,
+  FileTextOutlined,
+  MedicineBoxOutlined,
+  RightOutlined,
+} from "@ant-design/icons";
+import { Card, Col, Empty, Flex, Row, Space, Tag, Typography } from "antd";
+
+const { Paragraph, Text, Title } = Typography;
+
+const dashboardItems = [
+  { href: "/visits", icon: <FileTextOutlined />, label: "Lượt khám hôm nay", description: "Thông tin sẽ cập nhật khi Epic 3 được triển khai.", linkLabel: "Mở phiếu khám", primary: true },
+  { href: "/inventory/medicines", icon: <MedicineBoxOutlined />, label: "Thuốc sắp hết hạn", description: "FEFO và cảnh báo hạn dùng sẽ nối vào Epic 2.", linkLabel: "Mở danh mục thuốc", primary: false },
+  { href: "/reminders", icon: <CalendarOutlined />, label: "Lịch tái khám", description: "Nhắc hẹn trước 2 ngày sẽ nối vào Epic 5.", linkLabel: "Xem nhắc hẹn", primary: false },
+  { href: "/reports", icon: <DollarOutlined />, label: "Doanh thu hôm nay", description: "Chỉ tính lượt khám đã chốt.", linkLabel: "Mở báo cáo", primary: false },
+] as const;
+
+export function DashboardContent() {
+  return (
+    <>
+      <section aria-label="Tổng quan phòng khám">
+        <Row gutter={[16, 16]}>
+          {dashboardItems.map((item) => (
+            <Col key={item.href} xs={24} sm={12} xl={6}>
+              <Card className={`overview-card${item.primary ? " overview-card-primary" : ""}`} styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
+                <Space className="card-label" size={9}>
+                  <span className="card-icon" aria-hidden="true">{item.icon}</span>
+                  <span>{item.label}</span>
+                </Space>
+                <Text strong>Chưa có dữ liệu</Text>
+                <Paragraph>{item.description}</Paragraph>
+                <Link href={item.href}>{item.linkLabel} <RightOutlined aria-hidden="true" /></Link>
+              </Card>
+            </Col>
+          ))}
+        </Row>
+      </section>
+
+      <Row className="dashboard-panels" gutter={[16, 16]}>
+        <Col className="dashboard-panel-column" xs={24} lg={15}>
+          <Card className="panel dashboard-panel" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
+            <Flex className="panel-heading dashboard-panel-heading" justify="space-between" align="center" gap={12}>
+              <div><Text className="eyebrow">CẦN XỬ LÝ</Text><Title className="dashboard-panel-title" level={2}>Công việc trong ngày</Title></div>
+              <Tag className="neutral-badge">0 mục</Tag>
+            </Flex>
+            <Empty className="dashboard-empty" image={<CheckCircleOutlined />} description={<Space orientation="vertical" size={4}><Text strong>Chưa có công việc</Text><Text type="secondary">Các việc cần xử lý sẽ xuất hiện ở đây.</Text></Space>} />
+          </Card>
+        </Col>
+        <Col className="dashboard-panel-column" xs={24} lg={9}>
+          <Card className="panel clinic-note dashboard-panel" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
+            <Text className="eyebrow">TH CLINIC</Text>
+            <Title className="dashboard-panel-title" level={2}>Nền tảng vận hành phòng khám</Title>
+            <Paragraph>App shell đã sẵn sàng để kết nối các module nghiệp vụ theo từng epic.</Paragraph>
+            <Link className="dashboard-cta" href="/patients">Bắt đầu với hồ sơ bệnh nhân <RightOutlined aria-hidden="true" /></Link>
+          </Card>
+        </Col>
+      </Row>
+    </>
+  );
+}

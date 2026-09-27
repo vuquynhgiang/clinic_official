@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 const pageSchema = z.coerce.number().int().positive().max(100000);
 const pageSizeSchema = z.coerce.number().int().positive().max(100);
@@ -28,12 +29,7 @@ export const StockCardFilterSchema = z.object({
 export type StockFilter = z.infer<typeof StockFilterSchema>;
 export type StockCardFilter = z.infer<typeof StockCardFilterSchema>;
 
-export class InventoryStockDomainError extends Error {
-  constructor(readonly code: "VALIDATION_ERROR" | "NOT_FOUND", message: string) {
-    super(message);
-    this.name = "InventoryStockDomainError";
-  }
-}
+export class InventoryStockDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND">("InventoryStockDomainError") {}
 
 export function parseStockFilter(input: unknown): StockFilter {
   const result = StockFilterSchema.safeParse(input);

@@ -38,7 +38,9 @@ export async function resetTestDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.inventoryTransferDocument.deleteMany();
   await prisma.inventoryDispatchDocument.deleteMany();
   await prisma.inventoryReceipt.deleteMany();
-  await prisma.inventoryLedger.deleteMany();
+  await prisma.inventoryDocumentCodeSequence.deleteMany();
+  // Ledger chặn DELETE bằng trigger append-only; chỉ test reset mới được TRUNCATE.
+  await prisma.$executeRawUnsafe('TRUNCATE TABLE "inventory_ledger"');
   await prisma.inventoryOperationRequest.deleteMany();
   await prisma.inventoryAdjustmentRequest.deleteMany();
   await prisma.inventoryAlertAcknowledgement.deleteMany();

@@ -1,0 +1,63 @@
+"use client";
+
+import type { ReactNode } from "react";
+import { createContext, useContext, useEffect, useState } from "react";
+import { App as AntdApp, ConfigProvider, theme as antdTheme } from "antd";
+import viVN from "antd/locale/vi_VN";
+
+type Theme = "light" | "dark";
+const themeStorageKey = "thclinic.theme";
+type ThemeContextValue = { theme: Theme; toggleTheme: () => void };
+const ThemeContext = createContext<ThemeContextValue | null>(null);
+
+function getTheme(): Theme {
+  if (typeof window === "undefined") return "light";
+  return window.localStorage.getItem(themeStorageKey) === "dark" ? "dark" : "light";
+}
+
+export function ThemeProvider({ children, initialTheme = "light" }: { children: ReactNode; initialTheme?: Theme }) {
+  const [currentTheme, setCurrentTheme] = useState<Theme>(initialTheme);
+  useEffect(() => {
+    const syncTheme = () => {
+      const next = getTheme();
+      document.documentElement.dataset.theme = next;
+      document.documentElement.classList.remove("theme-pending");
+      setCurrentTheme(next);
+    };
+    syncTheme();
+    window.addEventListener("thclinic-theme-change", syncTheme);
+    return () => window.removeEventListener("thclinic-theme-change", syncTheme);
+  }, []);
+  const isDark = currentTheme === "dark";
+  function toggleTheme() {
+    const next: Theme = currentTheme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    window.localStorage.setItem(themeStorageKey, next);
+    document.cookie = `thclinic.theme=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
+    setCurrentTheme(next);
+    window.dispatchEvent(new Event("thclinic-theme-change"));
+  }
+
+  return (
+    <ConfigProvider
+      locale={viVN}
+      theme={{
+        algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+        token: {
+          colorPrimary: "#b65947",
+          colorLink: "#315B8C",
+          borderRadius: 8,
+          fontFamily: '"Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif',
+        },
+      }}
+    >
+      <AntdApp><ThemeContext.Provider value={{ theme: currentTheme, toggleTheme }}>{children}</ThemeContext.Provider></AntdApp>
+    </ConfigProvider>
+  );
+}
+
+export function useTheme() {
+  const context = useContext(ThemeContext);
+  if (!context) throw new Error("useTheme must be used inside ThemeProvider");
+  return context;
+}

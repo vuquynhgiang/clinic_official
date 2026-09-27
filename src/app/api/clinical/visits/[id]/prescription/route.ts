@@ -3,6 +3,7 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { PrismaPrescriptionRepository } from "@/server/clinical/adapters/prisma-prescription-repository";
 import { createPrescriptionLine, getPrescription } from "@/server/clinical/application/prescription-service";
 import { PrescriptionDomainError } from "@/server/clinical/domain/prescription-command";
+import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
 
@@ -11,12 +12,8 @@ function serializePrescription(item: Awaited<ReturnType<typeof getPrescription>>
 }
 
 function errorResponse(error: unknown): Response {
-  if (error instanceof PrescriptionDomainError) {
-    const status = error.code === "NOT_FOUND" ? 404 : error.code === "CONFLICT" ? 409 : 400;
-    return Response.json({ error: { code: error.code, message: error.message } }, { status });
-  }
-  console.error("clinical_prescription_api_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
-  return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể xử lý toa thuốc." } }, { status: 500 });
+  if (error instanceof PrescriptionDomainError) return domainErrorResponse(error);
+  return internalErrorResponse("clinical_prescription_api_unhandled_error", error, "Không thể xử lý toa thuốc.");
 }
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {

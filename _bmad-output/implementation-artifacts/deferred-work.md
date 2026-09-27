@@ -70,3 +70,22 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-3-2-patient-inline-dropdown.md`
   summary: Bổ sung browser/component test tự động cho combobox tìm bệnh nhân inline, keyboard navigation và light/dark rendering.
   evidence: Typecheck, lint, integration suite và production build đã pass; repository chưa có UI test harness trong npm test để kiểm chứng rendered interaction.
+
+- source_spec: `_bmad-output/implementation-artifacts/spec-standardize-dashboard-and-clinic-section-ant-design.md`
+  summary: Thay ngày Dashboard hardcode bằng ngày nghiệp vụ từ clinic clock phía backend.
+  evidence: Dashboard đang hiển thị cố định 19/09/2026; cần xử lý đúng CLINIC_TIME_ZONE thay vì ngày client.
+- source_spec: `_bmad-output/implementation-artifacts/spec-standardize-dashboard-and-clinic-section-ant-design.md`
+  summary: Đồng bộ Ant Design ConfigProvider với theme sáng/tối của clinic shell.
+  evidence: ConfigProvider hiện chỉ có theme tĩnh trong khi shell đổi data-theme; vấn đề ảnh hưởng toàn bộ component Ant.
+- source_spec: `_bmad-output/implementation-artifacts/spec-standardize-dashboard-and-clinic-section-ant-design.md`
+  summary: Sửa selector dark-mode của empty-workspace và audit các rule theme bị thiếu scope.
+  evidence: Rule .empty-workspace trong khối dark hiện không có tiền tố data-theme nên áp nền tối cả light mode.
+- source_spec: `_bmad-output/implementation-artifacts/spec-standardize-dashboard-and-clinic-section-ant-design.md`
+  summary: Bổ sung regression UI cho flow đăng nhập, Dashboard, clinic route, đăng xuất và đăng nhập lại.
+  evidence: Suite hiện tại không có coverage UI tương ứng; npm test còn bị chặn do Vitest không tìm thấy package vite.
+- source_spec: `_bmad-output/implementation-artifacts/spec-dashboard-visual-polish.md`
+  summary: Bổ sung UI regression cho Dashboard có session, redirect không session và nhãn ngày nghiệp vụ.
+  evidence: Thay đổi thêm wiring server-to-client cho clinicDateLabel nhưng suite hiện chưa có Dashboard render harness.
+- source_spec: `_bmad-output/implementation-artifacts/spec-dashboard-visual-polish.md`
+  summary: Chụp và xác nhận Dashboard sau chỉnh sửa ở desktop, mobile, light và dark mode.
+  evidence: Production build đạt nhưng Browser Antigravity không bridge sang phiên Codex nên chưa có visual verification sau thay đổi.

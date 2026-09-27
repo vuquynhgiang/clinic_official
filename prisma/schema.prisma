@@ -65,10 +65,42 @@ model DoctorAccount {
   @@map("doctor_accounts")
 }
 
+model Province {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(20)
+  name      String   @db.VarChar(200)
+  wards     Ward[]
+  patients  Patient[]
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([name])
+  @@map("provinces")
+}
+
+model Ward {
+  id         String   @id @default(uuid()) @db.Uuid
+  code       String   @unique @db.VarChar(30)
+  name       String   @db.VarChar(200)
+  provinceId String   @map("province_id") @db.Uuid
+  province   Province @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  patients   Patient[]
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([provinceId, name])
+  @@map("wards")
+}
+
 model AuthSession {
   id             String        @id @default(uuid()) @db.Uuid
   doctorId       String        @map("doctor_id") @db.Uuid
   tokenHash      String        @unique @map("token_hash") @db.Char(64)
+  refreshTokenHash String?     @unique @map("refresh_token_hash") @db.Char(64)
+  tokenFamilyId  String?       @map("token_family_id") @db.Uuid
+  accessExpiresAt DateTime?    @map("access_expires_at") @db.Timestamptz(6)
+  refreshExpiresAt DateTime?   @map("refresh_expires_at") @db.Timestamptz(6)
+  rotatedAt      DateTime?     @map("rotated_at") @db.Timestamptz(6)
   expiresAt      DateTime      @map("expires_at") @db.Timestamptz(6)
   lastActivityAt DateTime      @map("last_activity_at") @db.Timestamptz(6)
   revokedAt      DateTime?     @map("revoked_at") @db.Timestamptz(6)
@@ -78,6 +110,7 @@ model AuthSession {
 
   @@index([doctorId, revokedAt], map: "auth_sessions_doctor_active_idx")
   @@index([expiresAt], map: "auth_sessions_expires_at_idx")
+  @@index([tokenFamilyId, revokedAt], map: "auth_sessions_family_idx")
   @@map("auth_sessions")
 }
 
@@ -128,6 +161,8 @@ model Patient {
   phoneRaw        String?       @map("phone_raw") @db.VarChar(50)
   phoneNormalized String?       @map("phone_normalized") @db.VarChar(30)
   address         String?       @db.Text
+  provinceId      String?       @map("province_id") @db.Uuid
+  wardId          String?       @map("ward_id") @db.Uuid
   notes           String?       @db.Text
   active          Boolean       @default(true)
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -135,10 +170,14 @@ model Patient {
 
   createRequests PatientCreateRequest[]
   visits        Visit[]
+  province      Province?      @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  ward          Ward?          @relation(fields: [wardId], references: [id], onDelete: Restrict)
 
   @@index([fullName], map: "patients_full_name_idx")
   @@index([phoneNormalized], map: "patients_phone_normalized_idx")
   @@index([createdAt], map: "patients_created_at_idx")
+  @@index([provinceId], map: "patients_province_id_idx")
+  @@index([wardId], map: "patients_ward_id_idx")
   @@map("patients")
 }
 
@@ -249,6 +288,9 @@ model Medicine {
   medicineType     MedicineType @default(ORAL) @map("medicine_type")
   unitBase         MedicineBaseUnit @map("unit_base")
   description      String?  @db.Text
+  imageKey         String?  @map("image_key") @db.VarChar(500)
+  imageContentType String?  @map("image_content_type") @db.VarChar(100)
+  imageSize        Int?     @map("image_size")
   priceVnd         Int      @default(0) @map("price_vnd")
   purchasePriceVnd Int      @default(0) @map("purchase_price_vnd")
   conversionUnit   Int      @default(1) @map("conversion_unit")
@@ -264,10 +306,25 @@ model Medicine {
   transferLines InventoryTransferLine[]
   dispatchLines InventoryDispatchLine[]
   prescriptionLines PrescriptionLine[]
+  images           MedicineImage[]
 
   @@index([active, name], map: "medicines_active_name_idx")
 
   @@map("medicines")
+}
+
+model MedicineImage {
+  id             String   @id @default(uuid()) @db.Uuid
+  medicineId     String   @map("medicine_id") @db.Uuid
+  storageKey     String   @map("storage_key") @db.VarChar(500)
+  contentType    String   @map("content_type") @db.VarChar(100)
+  size           Int
+  isDefault      Boolean  @default(false) @map("is_default")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  medicine       Medicine @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+
+  @@index([medicineId, createdAt])
+  @@map("medicine_images")
 }
 
 model MedicineSpecification {
@@ -318,11 +375,20 @@ model InventoryReceipt {
   locationId  String                 @map("location_id") @db.Uuid
   notes       String?                @db.Text
   status      InventoryReceiptStatus @default(DRAFT)
+  createIdempotencyKey String?       @unique @map("create_idempotency_key") @db.VarChar(100)
+  createRequestHash    String?       @map("create_request_hash") @db.Char(64)
   createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
   location    Location               @relation(fields: [locationId], references: [id], onDelete: Restrict)
   lines       InventoryReceiptLine[]
   @@map("inventory_receipts")
+}
+
+model InventoryDocumentCodeSequence {
+  prefix     String @id @db.VarChar(20)
+  lastNumber Int    @map("last_number")
+
+  @@map("inventory_document_code_sequences")
 }
 
 model InventoryReceiptLine {

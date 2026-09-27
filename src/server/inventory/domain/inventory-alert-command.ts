@@ -1,6 +1,8 @@
 import { z } from "zod";
+import { CLINIC_TIME_ZONE, clinicToday, dateToDateOnly } from "@/shared/clinic-date";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
-export const CLINIC_TIME_ZONE = "Asia/Ho_Chi_Minh";
+export { CLINIC_TIME_ZONE };
 
 export const alertSeveritySchema = z.enum(["EXPIRED", "TODAY", "WITHIN_30", "WITHIN_60", "WITHIN_90"]);
 export type InventoryAlertSeverity = z.infer<typeof alertSeveritySchema>;
@@ -21,26 +23,14 @@ export const alertSeverityLabel: Record<InventoryAlertSeverity, string> = {
   WITHIN_90: "Còn hạn ≤ 90 ngày",
 };
 
-export class InventoryAlertDomainError extends Error {
-  constructor(readonly code: "VALIDATION_ERROR" | "NOT_FOUND" | "INTERNAL_ERROR", message: string) {
-    super(message);
-    this.name = "InventoryAlertDomainError";
-  }
-}
-
-function clinicDateParts(value: Date, timeZone = CLINIC_TIME_ZONE) {
-  const parts = new Intl.DateTimeFormat("en-US", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).formatToParts(value);
-  const values = Object.fromEntries(parts.filter((part) => part.type !== "literal").map((part) => [part.type, part.value]));
-  return { year: values.year, month: values.month, day: values.day };
-}
+export class InventoryAlertDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "INTERNAL_ERROR">("InventoryAlertDomainError") {}
 
 export function clinicDateFor(value = new Date(), timeZone = CLINIC_TIME_ZONE): string {
-  const parts = clinicDateParts(value, timeZone);
-  return `${parts.year}-${parts.month}-${parts.day}`;
+  return clinicToday(value, timeZone);
 }
 
 export function dateOnlyFromDate(value: Date): string {
-  return value.toISOString().slice(0, 10);
+  return dateToDateOnly(value);
 }
 
 export function daysBetweenDateOnly(startDate: string, endDate: string): number {

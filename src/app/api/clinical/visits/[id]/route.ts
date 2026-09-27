@@ -3,6 +3,7 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-repository";
 import { getVisit, updateVisit } from "@/server/clinical/application/visit-service";
 import { VisitDomainError } from "@/server/clinical/domain/visit-command";
+import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
 
@@ -17,9 +18,8 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
     const item = await getVisit((await context.params).id, new PrismaVisitRepository(getPrismaClient()));
     return Response.json({ item: serializeVisit(item) });
   } catch (error) {
-    if (error instanceof VisitDomainError) return Response.json({ error: { code: error.code, message: error.message } }, { status: error.code === "NOT_FOUND" ? 404 : error.code === "CONFLICT" ? 409 : 400 });
-    console.error("clinical_visit_detail_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
-    return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể tải lượt khám." } }, { status: 500 });
+    if (error instanceof VisitDomainError) return domainErrorResponse(error);
+    return internalErrorResponse("clinical_visit_detail_unhandled_error", error, "Không thể tải lượt khám.");
   }
 }
 
@@ -32,8 +32,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     const item = await updateVisit((await context.params).id, input, doctor.id, new PrismaVisitRepository(getPrismaClient()));
     return Response.json({ item: serializeVisit(item) });
   } catch (error) {
-    if (error instanceof VisitDomainError) return Response.json({ error: { code: error.code, message: error.message } }, { status: error.code === "NOT_FOUND" ? 404 : error.code === "CONFLICT" ? 409 : 400 });
-    console.error("clinical_visit_update_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
-    return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể cập nhật lượt khám." } }, { status: 500 });
+    if (error instanceof VisitDomainError) return domainErrorResponse(error);
+    return internalErrorResponse("clinical_visit_update_unhandled_error", error, "Không thể cập nhật lượt khám.");
   }
 }

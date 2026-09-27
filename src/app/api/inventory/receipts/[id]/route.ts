@@ -4,13 +4,14 @@ import { InventoryReceiptInputError, parseInventoryReceiptInput } from "@/server
 import { updateInventoryReceipt } from "@/server/inventory/application/update-inventory-receipt";
 import { PrismaInventoryReceiptRepository } from "@/server/inventory/adapters/prisma-inventory-receipt-repository";
 import { InventoryReceiptDomainError } from "@/server/inventory/domain/inventory-receipt-command";
+import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
 
 function failure(error: unknown) {
   if (error instanceof InventoryReceiptInputError) return Response.json({ error: { code: "VALIDATION_ERROR", message: error.message } }, { status: 400 });
-  if (error instanceof InventoryReceiptDomainError) return Response.json({ error: { code: error.code, message: error.message } }, { status: error.code === "NOT_FOUND" ? 404 : error.code === "CONFLICT" ? 409 : 400 });
-  return Response.json({ error: { code: "INTERNAL_ERROR", message: "Không thể sửa phiếu nhập kho." } }, { status: 500 });
+  if (error instanceof InventoryReceiptDomainError) return domainErrorResponse(error);
+  return internalErrorResponse("inventory_receipt_update_unhandled_error", error, "Không thể sửa phiếu nhập kho.");
 }
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {

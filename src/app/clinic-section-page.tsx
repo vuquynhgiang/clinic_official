@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import { ClinicSectionContent } from "@/app/clinic-section-content";
 import { ClinicShell } from "@/app/components/clinic-shell";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 
@@ -13,6 +14,10 @@ const sectionCopy = {
 export async function ClinicSectionPage({ section }: { section: keyof typeof sectionCopy }) {
   const doctor = await getCurrentDoctor();
   if (!doctor) redirect("/login");
-  const copy = sectionCopy[section];
-  return <ClinicShell displayName={doctor.displayName}><div className="section-heading"><div><p className="eyebrow">{copy.eyebrow}</p><h1>{copy.title}</h1><p className="muted">{copy.description}</p></div><span className="coming-badge">Đang xây dựng</span></div><section className="empty-workspace" aria-labelledby={`${section}-title`}><div className="empty-icon" aria-hidden="true"><span>+</span></div><h2 id={`${section}-title`}>Khu vực sẵn sàng</h2><p>Điều hướng đã hoạt động. Dữ liệu thật sẽ được nối vào story nghiệp vụ tương ứng.</p></section></ClinicShell>;
+
+  return (
+    <ClinicShell displayName={doctor.displayName}>
+      <ClinicSectionContent section={section} copy={sectionCopy[section]} />
+    </ClinicShell>
+  );
 }

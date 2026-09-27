@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 const uuid = (label: string) => z.string().uuid(`${label} không hợp lệ.`).transform((value) => value.toLowerCase());
 
@@ -14,12 +15,7 @@ export const PrescriptionLineInputSchema = z.object({
 
 export type PrescriptionLineInput = z.infer<typeof PrescriptionLineInputSchema>;
 
-export class PrescriptionDomainError extends Error {
-  constructor(readonly code: "VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT", message: string) {
-    super(message);
-    this.name = "PrescriptionDomainError";
-  }
-}
+export class PrescriptionDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT">("PrescriptionDomainError") {}
 
 export function parsePrescriptionLineInput(input: unknown) {
   const result = PrescriptionLineInputSchema.safeParse(input);

@@ -2,22 +2,22 @@ import type { PrismaClient, PatientGender as PrismaPatientGender } from "@/gener
 import type { PatientRepository, PatientListResult, PatientRecord, PatientDuplicateCandidate } from "../application/patient-service";
 import { PatientDomainError, type PatientFilter, type PatientInput } from "../domain/patient-command";
 import { normalizePhone } from "../domain/patient-command";
+import { clinicTodayDate } from "@/shared/clinic-date";
 
 const genderToPrisma = { Nam: "MALE", Nữ: "FEMALE", Khác: "OTHER", "Chưa xác định": "UNKNOWN" } as const;
 const genderFromPrisma: Record<PrismaPatientGender, PatientRecord["gender"]> = { MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác", UNKNOWN: "Chưa xác định" };
 
-function toRecord(patient: { id: string; patientCode: string; fullName: string; gender: PrismaPatientGender; birthDate: Date | null; birthYear: number | null; phoneRaw: string | null; address: string | null; notes: string | null; active: boolean; createdAt: Date; updatedAt: Date }): PatientRecord {
-  return { ...patient, gender: genderFromPrisma[patient.gender] };
+function toRecord(patient: { id: string; patientCode: string; fullName: string; gender: PrismaPatientGender; birthDate: Date | null; birthYear: number | null; phoneRaw: string | null; address: string | null; provinceId: string | null; wardId: string | null; province?: { id: string; code: string; name: string } | null; ward?: { id: string; code: string; name: string } | null; notes: string | null; active: boolean; createdAt: Date; updatedAt: Date }): PatientRecord {
+  return { ...patient, province: patient.province ?? null, ward: patient.ward ?? null, gender: genderFromPrisma[patient.gender] };
 }
 function toCandidate(patient: Parameters<typeof toRecord>[0]): PatientDuplicateCandidate {
   const record = toRecord(patient);
   return { id: record.id, patientCode: record.patientCode, fullName: record.fullName, gender: record.gender, birthDate: record.birthDate, birthYear: record.birthYear, phoneRaw: record.phoneRaw };
 }
-function toData(input: PatientInput) { return { fullName: input.fullName, gender: genderToPrisma[input.gender], birthDate: input.birthDate ?? null, birthYear: input.birthYear ?? null, phoneRaw: input.phoneRaw ?? null, phoneNormalized: normalizePhone(input.phoneRaw), address: input.address ?? null, notes: input.notes ?? null }; }
+function toData(input: PatientInput) { return { fullName: input.fullName, gender: genderToPrisma[input.gender], birthDate: input.birthDate ?? null, birthYear: input.birthYear ?? null, phoneRaw: input.phoneRaw ?? null, phoneNormalized: normalizePhone(input.phoneRaw), address: input.address ?? null, provinceId: input.provinceId ?? null, wardId: input.wardId ?? null, notes: input.notes ?? null }; }
 function dateCode(date: Date) { return `${String(date.getUTCFullYear()).slice(-2)}${String(date.getUTCMonth() + 1).padStart(2, "0")}${String(date.getUTCDate()).padStart(2, "0")}`; }
 function clinicSequenceDate(now = new Date()) {
-  const clinicDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(now);
-  return new Date(`${clinicDate}T00:00:00.000Z`);
+  return clinicTodayDate(now);
 }
 function phoneSearchVariants(value: string) {
   const compact = value.trim().replace(/[\s().-]/g, "");
@@ -36,13 +36,13 @@ export class PrismaPatientRepository implements PatientRepository {
     const phoneVariants = search ? phoneSearchVariants(search) : [];
     const where = search ? { active: true, OR: [{ patientCode: { contains: search, mode: "insensitive" as const } }, { fullName: { contains: search, mode: "insensitive" as const } }, { phoneRaw: { contains: search, mode: "insensitive" as const } }, ...phoneVariants.map((variant) => ({ phoneNormalized: { contains: variant } }))] } : { active: true };
     const [items, total] = await Promise.all([
-      this.prisma.patient.findMany({ where, orderBy: [{ createdAt: "desc" }, { patientCode: "desc" }], skip: (filter.page - 1) * filter.pageSize, take: filter.pageSize }),
+      this.prisma.patient.findMany({ where, include: { province: true, ward: true }, orderBy: [{ createdAt: "desc" }, { patientCode: "desc" }], skip: (filter.page - 1) * filter.pageSize, take: filter.pageSize }),
       this.prisma.patient.count({ where }),
     ]);
     return { items: items.map(toRecord), page: filter.page, pageSize: filter.pageSize, total, totalPages: Math.max(1, Math.ceil(total / filter.pageSize)) };
   }
 
-  async findById(id: string) { const patient = await this.prisma.patient.findUnique({ where: { id } }); return patient ? toRecord(patient) : null; }
+  async findById(id: string) { const patient = await this.prisma.patient.findUnique({ where: { id }, include: { province: true, ward: true } }); return patient ? toRecord(patient) : null; }
 
   async findCreateRequest(idempotencyKey: string) {
     const request = await this.prisma.patientCreateRequest.findUnique({ where: { idempotencyKey }, include: { patient: true } });
@@ -67,7 +67,7 @@ export class PrismaPatientRepository implements PatientRepository {
       const sequenceDate = clinicSequenceDate();
       const sequence = await transaction.patientCodeSequence.upsert({ where: { sequenceDate }, create: { sequenceDate, lastNumber: 1 }, update: { lastNumber: { increment: 1 } } });
       const patientCode = `BN${dateCode(sequenceDate)}-${String(sequence.lastNumber).padStart(3, "0")}`;
-      const patient = await transaction.patient.create({ data: { patientCode, ...toData(input) } });
+      const patient = await transaction.patient.create({ data: { patientCode, ...toData(input) }, include: { province: true, ward: true } });
       await transaction.patientCreateRequest.create({ data: { idempotencyKey, requestHash, patientId: patient.id } });
       await transaction.auditEvent.create({ data: { actorId, action: "PATIENT_CREATED", objectType: "Patient", objectId: patient.id, metadata: { patientCode } } });
       return toRecord(patient);
@@ -77,7 +77,7 @@ export class PrismaPatientRepository implements PatientRepository {
   async update(id: string, input: PatientInput, actorId: string) {
     try {
       return await this.prisma.$transaction(async (transaction) => {
-        const patient = await transaction.patient.update({ where: { id }, data: toData(input) });
+        const patient = await transaction.patient.update({ where: { id }, data: toData(input), include: { province: true, ward: true } });
         await transaction.auditEvent.create({ data: { actorId, action: "PATIENT_UPDATED", objectType: "Patient", objectId: patient.id, metadata: { patientCode: patient.patientCode, fields: Object.keys(toData(input)) } } });
         return toRecord(patient);
       });

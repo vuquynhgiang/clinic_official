@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { clinicToday, dateToDateOnly } from "@/shared/clinic-date";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 export const PatientGenderSchema = z.enum(["Nam", "Nữ", "Khác", "Chưa xác định"]);
 export const PatientInputSchema = z.object({
@@ -8,15 +10,16 @@ export const PatientInputSchema = z.object({
   birthYear: z.preprocess((value) => value === "" || value === null ? null : value, z.coerce.number().int("Năm sinh phải là số nguyên.").nullable().optional()),
   phoneRaw: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().max(50, "Số điện thoại tối đa 50 ký tự.").nullable().optional()),
   address: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().trim().max(2000, "Địa chỉ tối đa 2.000 ký tự.").nullable().optional()),
+  provinceId: z.preprocess((value) => value === "" || value === null ? null : value, z.string().uuid("Tỉnh không hợp lệ.").nullable().optional()),
+  wardId: z.preprocess((value) => value === "" || value === null ? null : value, z.string().uuid("Xã/phường không hợp lệ.").nullable().optional()),
   notes: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().trim().max(4000, "Ghi chú tối đa 4.000 ký tự.").nullable().optional()),
 }).superRefine((value, context) => {
   if (value.birthDate != null && value.birthYear != null) context.addIssue({ code: z.ZodIssueCode.custom, path: ["birthDate"], message: "Chỉ nhập ngày sinh hoặc năm sinh." });
   if (value.birthDate != null) {
-    const clinicToday = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
-    const birthDate = value.birthDate.toISOString().slice(0, 10);
-    if (birthDate > clinicToday) context.addIssue({ code: z.ZodIssueCode.custom, path: ["birthDate"], message: "Ngày sinh không được ở tương lai." });
+    const birthDate = dateToDateOnly(value.birthDate);
+    if (birthDate > clinicToday()) context.addIssue({ code: z.ZodIssueCode.custom, path: ["birthDate"], message: "Ngày sinh không được ở tương lai." });
   }
-  if (value.birthYear != null && (value.birthYear < 1900 || value.birthYear > Number(new Intl.DateTimeFormat("en", { timeZone: "Asia/Ho_Chi_Minh", year: "numeric" }).format(new Date())))) context.addIssue({ code: z.ZodIssueCode.custom, path: ["birthYear"], message: "Năm sinh không hợp lệ." });
+  if (value.birthYear != null && (value.birthYear < 1900 || value.birthYear > Number(clinicToday().slice(0, 4)))) context.addIssue({ code: z.ZodIssueCode.custom, path: ["birthYear"], message: "Năm sinh không hợp lệ." });
 });
 
 export const PatientFilterSchema = z.object({
@@ -42,10 +45,9 @@ export function normalizePhone(value: string | null | undefined): string | null 
   return compact;
 }
 
-export class PatientDomainError extends Error {
-  constructor(readonly code: "VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT" | "DUPLICATE_CANDIDATES", message: string, readonly candidates?: unknown[]) {
-    super(message);
-    this.name = "PatientDomainError";
+export class PatientDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT" | "DUPLICATE_CANDIDATES">("PatientDomainError") {
+  constructor(code: "VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT" | "DUPLICATE_CANDIDATES", message: string, readonly candidates?: unknown[]) {
+    super(code, message, candidates ? { candidates } : undefined);
   }
 }
 

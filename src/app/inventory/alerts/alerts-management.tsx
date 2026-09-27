@@ -2,21 +2,23 @@
 
 import Link from "next/link";
 import { useState } from "react";
+import { formatDateOnlyVi } from "@/shared/clinic-date";
+import { Alert, Button, Card, Col, Flex, Row, Space, Tabs, Tag, Typography } from "antd";
+import { ClinicTable } from "@/app/components/clinic-table";
+import { ExclamationCircleOutlined, WarningOutlined, ExportOutlined, CheckOutlined } from "@ant-design/icons";
+
+const { Text, Title } = Typography;
 
 type ExpiryAlert = { kind: "EXPIRY"; id: string; medicineId: string; medicineName: string; unitBase: "Hộp" | "Cái" | "Vỉ"; lotId: string; lotNumber: string; expiryDate: string; daysUntilExpiry: number; severity: "EXPIRED" | "TODAY" | "WITHIN_30" | "WITHIN_60" | "WITHIN_90"; severityLabel: string; qtyOnHand: number; locations: Array<{ id: string; code: string; qtyOnHand: number }>; acknowledged: boolean };
 type LowStockAlert = { kind: "LOW_STOCK"; id: string; medicineId: string; medicineName: string; unitBase: "Hộp" | "Cái" | "Vỉ"; qtyOnHand: number; reorderThreshold: number; medicineActive: boolean };
 type AlertResult = { clinicDate: string; generatedAt: string; expiryAlerts: ExpiryAlert[]; lowStockAlerts: LowStockAlert[]; total: number };
 
-const severityClass: Record<ExpiryAlert["severity"], string> = { EXPIRED: "is-danger", TODAY: "is-danger", WITHIN_30: "is-warning", WITHIN_60: "is-warning", WITHIN_90: "is-info" };
+const severityColor: Record<ExpiryAlert["severity"], string> = { EXPIRED: "error", TODAY: "error", WITHIN_30: "warning", WITHIN_60: "warning", WITHIN_90: "processing" };
 
 function expiryText(days: number) { if (days < 0) return `Đã quá ${Math.abs(days)} ngày`; if (days === 0) return "Hết hạn hôm nay"; return `Còn ${days} ngày`; }
-const CLINIC_TIME_ZONE = "Asia/Ho_Chi_Minh";
-function formatDate(value: string) { return new Intl.DateTimeFormat("vi-VN", { timeZone: CLINIC_TIME_ZONE, dateStyle: "short" }).format(new Date(`${value}T00:00:00.000Z`)); }
-function formatTimestamp(value: string) { return new Intl.DateTimeFormat("vi-VN", { timeZone: CLINIC_TIME_ZONE, dateStyle: "short", timeStyle: "short" }).format(new Date(value)); }
 
 export function AlertsManagement({ initial, initialError = "" }: { initial: AlertResult | null; initialError?: string }) {
   const [result, setResult] = useState(initial);
-  const [tab, setTab] = useState<"expiry" | "low">("expiry");
   const [error, setError] = useState(initialError);
   const [acknowledging, setAcknowledging] = useState("");
   const [retrying, setRetrying] = useState(false);
@@ -43,25 +45,131 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
     finally { setAcknowledging(""); }
   }
 
-  if (!result) return <div className="inventory-workspace alerts-page"><div className="workspace-toolbar"><div><p className="eyebrow">CẢNH BÁO TỒN KHO</p><h1>Hạn dùng và tồn thấp</h1><p className="field-hint">Không thể tải dữ liệu cảnh báo.</p></div><Link className="secondary-button" href="/reports">Báo cáo tồn</Link></div><p className="inline-error" role="alert">{error || "Không thể tải cảnh báo."}</p><button type="button" className="primary-button" onClick={() => void retryInitialQuery()} disabled={retrying}>{retrying ? "Đang thử lại…" : "Thử lại"}</button></div>;
+  if (!result) return (
+    <div style={{ display: "grid", gap: 20 }}>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
+        <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
+          <div>
+            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Hạn dùng và tồn thấp</Title>
+            <Text type="secondary">Không thể tải dữ liệu cảnh báo.</Text>
+          </div>
+          <Link href="/reports"><Button>Báo cáo tồn</Button></Link>
+        </Flex>
+        
+        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
+        <Button type="primary" onClick={() => void retryInitialQuery()} loading={retrying}>Thử lại</Button>
+      </div>
+    </div>
+  );
 
-  return <div className="inventory-workspace alerts-page">
-    <div className="workspace-toolbar"><div><p className="eyebrow">CẢNH BÁO TỒN KHO</p><h1>Hạn dùng và tồn thấp</h1><p className="field-hint">Ngày phòng khám: {formatDate(result.clinicDate)} · Cập nhật {formatTimestamp(result.generatedAt)}</p></div><Link className="secondary-button" href="/reports">Báo cáo tồn</Link></div>
-    {error ? <p className="inline-error" role="alert">{error}</p> : null}
-    <div className="alert-summary-grid"><div className="alert-summary-card"><span>Lô cần xử lý</span><strong>{result.expiryAlerts.length}</strong><small>Chỉ tính lô còn tồn và có hạn trong 90 ngày</small></div><div className="alert-summary-card"><span>Thuốc tồn thấp</span><strong>{result.lowStockAlerts.length}</strong><small>Tổng theo mọi lô và vị trí</small></div></div>
-    <section className="medicine-table-panel">
-      <div className="stock-tabs" role="tablist" aria-label="Loại cảnh báo"><button type="button" role="tab" aria-selected={tab === "expiry"} className={`stock-tab${tab === "expiry" ? " is-active" : ""}`} onClick={() => setTab("expiry")}>Hạn dùng ({result.expiryAlerts.length})</button><button type="button" role="tab" aria-selected={tab === "low"} className={`stock-tab${tab === "low" ? " is-active" : ""}`} onClick={() => setTab("low")}>Tồn thấp ({result.lowStockAlerts.length})</button></div>
-      {tab === "expiry" ? <ExpiryTable items={result.expiryAlerts} acknowledging={acknowledging} onAcknowledge={acknowledge} /> : <LowStockTable items={result.lowStockAlerts} />}
-    </section>
-  </div>;
-}
+  const expiryColumns = [
+    { title: "Thuốc", width: 200, render: (_: unknown, r: ExpiryAlert) => <Space orientation="vertical" size={0}><Text strong>{r.medicineName}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.unitBase}</Text></Space> },
+    { title: "Số lô", dataIndex: "lotNumber", width: 120 },
+    { title: "Hạn dùng", dataIndex: "expiryDate", width: 120, render: (v: string) => formatDateOnlyVi(v) },
+    { title: "Trạng thái", width: 160, render: (_: unknown, r: ExpiryAlert) => <Space orientation="vertical" size={0}><Tag color={severityColor[r.severity]}>{r.severityLabel}</Tag><Text type="secondary" style={{ fontSize: 12 }}>{expiryText(r.daysUntilExpiry)}</Text></Space> },
+    { title: "Số lượng", dataIndex: "qtyOnHand", width: 100, align: "right" as const },
+    { title: "Vị trí / Thao tác", width: 220, render: (_: unknown, r: ExpiryAlert) => (
+      <Space wrap>
+        {r.locations.map((loc) => (
+          <Link key={loc.id} href={`/inventory/stock?medicineId=${r.medicineId}&lotId=${r.lotId}&locationId=${loc.id}&openCard=1`} title={`Mở ${loc.code}`}>
+            <Button size="small" icon={<ExportOutlined />} type="link" style={{ padding: 0 }}>{loc.code}</Button>
+          </Link>
+        ))}
+        {r.acknowledged ? (
+          <Tag color="green" icon={<CheckOutlined />}>Đã xem</Tag>
+        ) : (
+          <Button size="small" onClick={() => void acknowledge(r)} loading={acknowledging === r.id}>Đã xem</Button>
+        )}
+      </Space>
+    ) }
+  ];
 
-function ExpiryTable({ items, acknowledging, onAcknowledge }: { items: ExpiryAlert[]; acknowledging: string; onAcknowledge: (alert: ExpiryAlert) => void }) {
-  if (items.length === 0) return <div className="table-empty"><strong>Không có lô cần cảnh báo</strong><span>Khi có tồn và hạn dùng trong 90 ngày, dữ liệu sẽ xuất hiện ở đây.</span></div>;
-  return <div className="table-wrap"><table><caption className="sr-only">Cảnh báo hạn dùng</caption><thead><tr><th>Thuốc</th><th>Số lô</th><th>Hạn dùng</th><th>Trạng thái</th><th>Số lượng</th><th>Vị trí / thao tác</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td><strong>{item.medicineName}</strong><small>{item.unitBase}</small></td><td>{item.lotNumber}</td><td>{formatDate(item.expiryDate)}</td><td><span className={`status-badge ${severityClass[item.severity]}`}>{item.severityLabel}</span><small>{expiryText(item.daysUntilExpiry)}</small></td><td>{item.qtyOnHand}</td><td><div className="table-actions">{item.locations.map((location) => <Link key={location.id} className="icon-action" href={`/inventory/stock?medicineId=${item.medicineId}&lotId=${item.lotId}&locationId=${location.id}&openCard=1`} aria-label={`Mở tồn ${item.medicineName}, lô ${item.lotNumber}, vị trí ${location.code}`} title={`Mở ${location.code}`}>↗ {location.code}</Link>)}{item.acknowledged ? <span className="status-badge is-active">Đã xem</span> : <button type="button" className="secondary-button compact-button" onClick={() => onAcknowledge(item)} disabled={acknowledging === item.id}>{acknowledging === item.id ? "Đang lưu…" : "Đã xem"}</button>}</div></td></tr>)}</tbody></table></div>;
-}
+  const lowStockColumns = [
+    { title: "Thuốc", width: 200, render: (_: unknown, r: LowStockAlert) => <Space orientation="vertical" size={0}><Text strong>{r.medicineName}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.unitBase}</Text></Space> },
+    { title: "Tồn hiện tại", dataIndex: "qtyOnHand", width: 120, align: "right" as const },
+    { title: "Ngưỡng tồn", dataIndex: "reorderThreshold", width: 120, align: "right" as const },
+    { title: "Trạng thái", width: 150, render: (_: unknown, r: LowStockAlert) => <Tag color={r.medicineActive ? "warning" : "default"}>{r.medicineActive ? "Dưới ngưỡng" : "Thuốc ngừng dùng"}</Tag> },
+    { title: "Thao tác", width: 100, align: "center" as const, render: (_: unknown, r: LowStockAlert) => (
+      <Link href={`/inventory/stock?medicineId=${r.medicineId}&view=product&openCard=1`} title="Mở tồn và thẻ kho">
+        <Button size="small" icon={<ExportOutlined />} type="link">Mở tồn</Button>
+      </Link>
+    ) }
+  ];
 
-function LowStockTable({ items }: { items: LowStockAlert[] }) {
-  if (items.length === 0) return <div className="table-empty"><strong>Không có thuốc tồn thấp</strong><span>Ngưỡng tồn bằng 0 không tạo cảnh báo.</span></div>;
-  return <div className="table-wrap"><table><caption className="sr-only">Cảnh báo tồn thấp</caption><thead><tr><th>Thuốc</th><th>Tồn hiện tại</th><th>Ngưỡng tồn</th><th>Trạng thái</th><th>Thao tác</th></tr></thead><tbody>{items.map((item) => <tr key={item.id}><td><strong>{item.medicineName}</strong><small>{item.unitBase}</small></td><td>{item.qtyOnHand}</td><td>{item.reorderThreshold}</td><td><span className={`status-badge ${item.medicineActive ? "is-warning" : "is-inactive"}`}>{item.medicineActive ? "Dưới ngưỡng" : "Thuốc ngừng dùng"}</span></td><td><Link className="icon-action" href={`/inventory/stock?medicineId=${item.medicineId}&view=product&openCard=1`} aria-label={`Mở tồn và thẻ kho ${item.medicineName}`} title="Mở tồn và thẻ kho">↗</Link></td></tr>)}</tbody></table></div>;
+  return (
+    <div style={{ display: "grid", gap: 20 }}>
+        {error && <Alert type="error" title={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />}
+
+      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
+        <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
+          <div>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>CẢNH BÁO TỒN KHO</p>
+            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Hạn dùng và tồn thấp</Title>
+          </div>
+          <Link href="/reports"><Button>Báo cáo tồn</Button></Link>
+        </Flex>
+
+        <Row gutter={16} style={{ marginBottom: 24 }}>
+          <Col span={12}>
+            <Card size="small" variant="borderless" style={{ background: "color-mix(in srgb, var(--danger) 10%, var(--surface))", borderLeft: "4px solid var(--danger)" }}>
+              <Space align="start">
+                <ExclamationCircleOutlined style={{ color: "var(--danger)", fontSize: 24, marginTop: 4 }} />
+                <div>
+                  <Text type="secondary" style={{ display: "block", marginBottom: 4 }}>Lô cần xử lý</Text>
+                  <Title level={3} style={{ margin: 0 }}>{result.expiryAlerts.length}</Title>
+                  <Text type="secondary" style={{ fontSize: 12 }}>Chỉ tính lô còn tồn và có hạn trong 90 ngày</Text>
+                </div>
+              </Space>
+            </Card>
+          </Col>
+          <Col span={12}>
+            <Card size="small" variant="borderless" style={{ background: "color-mix(in srgb, var(--accent) 10%, var(--surface))", borderLeft: "4px solid var(--accent)" }}>
+              <Space align="start">
+                <WarningOutlined style={{ color: "var(--accent)", fontSize: 24, marginTop: 4 }} />
+                <div>
+                  <Text type="secondary" style={{ display: "block", marginBottom: 4 }}>Thuốc tồn thấp</Text>
+                  <Title level={3} style={{ margin: 0 }}>{result.lowStockAlerts.length}</Title>
+                  <Text type="secondary" style={{ fontSize: 12 }}>Tổng theo mọi lô và vị trí</Text>
+                </div>
+              </Space>
+            </Card>
+          </Col>
+        </Row>
+
+        <Tabs 
+          defaultActiveKey="expiry"
+          items={[
+            {
+              key: "expiry",
+              label: `Hạn dùng (${result.expiryAlerts.length})`,
+              children: (
+                <ClinicTable
+                  dataSource={result.expiryAlerts}
+                  rowKey="id"
+                  columns={expiryColumns}
+                  pagination={{ pageSize: 10, showSizeChanger: false, placement: ["bottomCenter"] }}
+                  locale={{ emptyText: "Không có lô cần cảnh báo. Khi có tồn và hạn dùng trong 90 ngày, dữ liệu sẽ xuất hiện ở đây." }}
+                  scroll={{ x: 800 }}
+                />
+              )
+            },
+            {
+              key: "low",
+              label: `Tồn thấp (${result.lowStockAlerts.length})`,
+              children: (
+                <ClinicTable
+                  dataSource={result.lowStockAlerts}
+                  rowKey="id"
+                  columns={lowStockColumns}
+                  pagination={{ pageSize: 10, showSizeChanger: false, placement: ["bottomCenter"] }}
+                  locale={{ emptyText: "Không có thuốc tồn thấp. Ngưỡng tồn bằng 0 không tạo cảnh báo." }}
+                  scroll={{ x: 800 }}
+                />
+              )
+            }
+          ]}
+        />
+      </div>
+    </div>
+  );
 }

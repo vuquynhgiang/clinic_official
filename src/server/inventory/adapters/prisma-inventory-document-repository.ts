@@ -3,9 +3,11 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { postLedgerEntryInTransaction } from "./prisma-inventory-repository";
 import { dateValue, fingerprintInventoryDocument, type DocumentKind, type InventoryCountInput, type InventoryDispatchInput, type InventoryDocumentInput, type InventoryTransferInput } from "../domain/inventory-document-command";
 import { InventoryDocumentDomainError } from "../domain/inventory-document-command";
+import { clinicTodayDate } from "@/shared/clinic-date";
+import { withTransactionRetry } from "../application/post-ledger-entry";
+import { allocateDocumentCode, previewDocumentCode } from "./document-code-sequence";
 
 type Transaction = Prisma.TransactionClient;
-type DocumentDatabase = PrismaClient | Transaction;
 type Ref = { locationId: string; medicineId: string; lotId: string };
 type CountLineInput = InventoryCountInput["lines"][number];
 type TransferLineInput = InventoryTransferInput["lines"][number];
@@ -15,33 +17,11 @@ const countInclude = { lines: { include: { medicine: { select: { id: true, name:
 const transferInclude = { lines: { include: { medicine: { select: { id: true, name: true, unitBase: true } }, lot: { select: { id: true, lotNumber: true, expiredDate: true } }, sourceLocation: { select: { id: true, code: true, warehouse: true, shelfCode: true, level: true, active: true } }, destinationLocation: { select: { id: true, code: true, warehouse: true, shelfCode: true, level: true, active: true } } } } } as const;
 const dispatchInclude = { lines: { include: { medicine: { select: { id: true, name: true, unitBase: true } }, lot: { select: { id: true, lotNumber: true, expiredDate: true } }, location: { select: { id: true, code: true, warehouse: true, shelfCode: true, level: true, active: true } } } } } as const;
 
-function codePrefix(kind: DocumentKind, date: Date) {
-  const day = String(date.getUTCDate()).padStart(2, "0");
-  const month = String(date.getUTCMonth() + 1).padStart(2, "0");
-  const year = String(date.getUTCFullYear()).slice(-2);
-  return `${kind === "COUNT" ? "KK" : kind === "TRANSFER" ? "CK" : "XK"}${day}${month}${year}-`;
-}
-
 function keyOf(ref: Ref) { return `${ref.locationId}:${ref.medicineId}:${ref.lotId}`; }
 function uniqueRefs(refs: Ref[]) { return [...new Map(refs.map((ref) => [keyOf(ref), ref])).values()]; }
 
 function confirmationHash(kind: DocumentKind, documentId: string, idempotencyKey: string, actorId: string) {
   return createHash("sha256").update(JSON.stringify([kind, documentId, idempotencyKey, actorId])).digest("hex");
-}
-
-async function nextCode(transaction: DocumentDatabase, kind: DocumentKind, date: Date) {
-  const prefix = codePrefix(kind, date);
-  const count = kind === "COUNT"
-    ? await transaction.inventoryCountDocument.count({ where: { countCode: { startsWith: prefix } } })
-    : kind === "TRANSFER"
-      ? await transaction.inventoryTransferDocument.count({ where: { transferCode: { startsWith: prefix } } })
-      : await transaction.inventoryDispatchDocument.count({ where: { dispatchCode: { startsWith: prefix } } });
-  return `${prefix}${String(count + 1).padStart(3, "0")}`;
-}
-
-function clinicTodayDate() {
-  const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
-  return new Date(`${today}T00:00:00.000Z`);
 }
 
 function inputDate(input: InventoryDocumentInput, kind: DocumentKind) { return dateValue(input, kind); }
@@ -97,7 +77,7 @@ async function updateStatus(transaction: Transaction, kind: DocumentKind, id: st
 
 async function createDocument(transaction: Transaction, kind: DocumentKind, input: InventoryDocumentInput, createIdempotencyKey: string, createRequestHash: string) {
   const date = inputDate(input, kind);
-  const code = await nextCode(transaction, kind, date);
+  const code = await allocateDocumentCode(transaction, kind, date);
   if (kind === "COUNT") {
     const count = input as InventoryCountInput;
     const stock = await transaction.stockByLocation.findMany({ where: { OR: count.lines.map((line) => ({ locationId: line.locationId, medicineId: line.medicineId, lotId: line.lotId })) }, select: { locationId: true, medicineId: true, lotId: true, qtyOnHand: true } });
@@ -202,7 +182,7 @@ export class PrismaInventoryDocumentRepository {
     const skip = (page - 1) * pageSize;
     const term = search.trim();
     const textFilter = term ? { OR: [{ reason: { contains: term, mode: "insensitive" as const } }, ...(kind === "COUNT" ? [{ countCode: { contains: term, mode: "insensitive" as const } }] : kind === "TRANSFER" ? [{ transferCode: { contains: term, mode: "insensitive" as const } }] : [{ dispatchCode: { contains: term, mode: "insensitive" as const } }]), { lines: { some: { medicine: { name: { contains: term, mode: "insensitive" as const } } } } }] } : undefined;
-    const nextDocumentCode = await nextCode(this.prisma, kind, codeDate);
+    const nextDocumentCode = await previewDocumentCode(this.prisma, kind, codeDate);
     if (kind === "COUNT") {
       const [items, total] = await Promise.all([this.prisma.inventoryCountDocument.findMany({ where: textFilter, include: countInclude, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: pageSize }), this.prisma.inventoryCountDocument.count({ where: textFilter })]);
       return { items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), nextCode: nextDocumentCode };
@@ -218,7 +198,8 @@ export class PrismaInventoryDocumentRepository {
   async create(kind: DocumentKind, input: InventoryDocumentInput, actorId: string, createIdempotencyKey: string) {
     validateUnique(kind, input);
     const createRequestHash = documentRequestHash(kind, input, actorId, createIdempotencyKey);
-    return this.prisma.$transaction(async (transaction) => {
+    // Read Committed: cấp mã bằng INSERT ... ON CONFLICT DO UPDATE chờ lock thay vì lỗi serialization; tạo phiếu không ghi tồn kho.
+    return withTransactionRetry(() => this.prisma.$transaction(async (transaction) => {
       const existing = kind === "COUNT"
         ? await transaction.inventoryCountDocument.findUnique({ where: { createIdempotencyKey }, include: countInclude })
         : kind === "TRANSFER"
@@ -233,12 +214,12 @@ export class PrismaInventoryDocumentRepository {
       const code = kind === "COUNT" && "countCode" in item ? item.countCode : kind === "TRANSFER" && "transferCode" in item ? item.transferCode : "dispatchCode" in item ? item.dispatchCode : item.id;
       await createAudit(transaction, actorId, `INVENTORY_${kind}_CREATED`, kind === "COUNT" ? "InventoryCountDocument" : kind === "TRANSFER" ? "InventoryTransferDocument" : "InventoryDispatchDocument", item.id, { code });
       return { item, replayed: false };
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted }));
   }
 
   async update(kind: DocumentKind, id: string, input: InventoryDocumentInput, actorId: string) {
     validateUnique(kind, input);
-    return this.prisma.$transaction(async (transaction) => {
+    return withTransactionRetry(() => this.prisma.$transaction(async (transaction) => {
       const current = await getDocument(transaction, kind, id);
       if (!current) throw new InventoryDocumentDomainError("NOT_FOUND", "Không tìm thấy phiếu kho.");
       if (current.status !== "DRAFT") throw new InventoryDocumentDomainError("CONFLICT", "Chỉ phiếu Nháp mới được sửa.");
@@ -260,23 +241,23 @@ export class PrismaInventoryDocumentRepository {
       }
       await createAudit(transaction, actorId, `INVENTORY_${kind}_UPDATED`, kind === "COUNT" ? "InventoryCountDocument" : kind === "TRANSFER" ? "InventoryTransferDocument" : "InventoryDispatchDocument", id, {});
       return updated;
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
   }
 
   async cancel(kind: DocumentKind, id: string, actorId: string) {
-    return this.prisma.$transaction(async (transaction) => {
+    return withTransactionRetry(() => this.prisma.$transaction(async (transaction) => {
       const current = await getDocument(transaction, kind, id);
       if (!current) throw new InventoryDocumentDomainError("NOT_FOUND", "Không tìm thấy phiếu kho.");
       if (current.status !== "DRAFT") throw new InventoryDocumentDomainError("CONFLICT", "Chỉ phiếu Nháp mới được hủy trực tiếp.");
       const updated = await updateStatus(transaction, kind, id, "CANCELLED");
       await createAudit(transaction, actorId, `INVENTORY_${kind}_CANCELLED`, kind === "COUNT" ? "InventoryCountDocument" : kind === "TRANSFER" ? "InventoryTransferDocument" : "InventoryDispatchDocument", id, {});
       return updated;
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
   }
 
   async confirm(kind: DocumentKind, id: string, actorId: string, idempotencyKey: string) {
     const requestHash = confirmationHash(kind, id, idempotencyKey, actorId);
-    return this.prisma.$transaction(async (transaction) => {
+    return withTransactionRetry(() => this.prisma.$transaction(async (transaction) => {
       const current = await getDocument(transaction, kind, id);
       if (!current) throw new InventoryDocumentDomainError("NOT_FOUND", "Không tìm thấy phiếu kho.");
       if (current.status === "CONFIRMED") {
@@ -287,7 +268,7 @@ export class PrismaInventoryDocumentRepository {
       if (kind === "COUNT") return confirmCount(transaction, current, actorId, idempotencyKey, requestHash);
       if (kind === "TRANSFER") return confirmTransfer(transaction, current, actorId, idempotencyKey, requestHash);
       return confirmDispatch(transaction, current, actorId, idempotencyKey, requestHash);
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
   }
 }
 

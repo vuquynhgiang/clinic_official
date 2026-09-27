@@ -1,6 +1,3 @@
-export class InventoryReceiptDomainError extends Error {
-  constructor(public readonly code: "VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT", message: string) {
-    super(message);
-    this.name = "InventoryReceiptDomainError";
-  }
-}
+import { createDomainErrorClass } from "@/server/shared/domain-error";
+
+export class InventoryReceiptDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT">("InventoryReceiptDomainError") {}

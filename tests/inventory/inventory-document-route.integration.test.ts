@@ -87,6 +87,16 @@ describe("phiếu kho persisted", () => {
     expect((await prisma.inventoryCountDocument.findUniqueOrThrow({ where: { id: body.item.id } })).status).toBe("CANCELLED");
   });
 
+  it("tạo phiếu đồng thời cùng ngày cấp mã tăng dần không trùng và preview mã kế tiếp", async () => {
+    const payload = { date: "2030-01-02", reason: "Kiểm kê đồng thời", lines: [{ ...source, actualQty: 10 }] };
+    const responses = await Promise.all(Array.from({ length: 5 }, () => createCount(request("http://localhost/api/inventory/count", payload))));
+    expect(responses.map((response) => response.status)).toEqual([201, 201, 201, 201, 201]);
+    const codes = (await prisma.inventoryCountDocument.findMany({ select: { countCode: true } })).map((item) => item.countCode).sort();
+    expect(codes).toEqual(["KK020130-001", "KK020130-002", "KK020130-003", "KK020130-004", "KK020130-005"]);
+    const list = await listCount(new Request("http://localhost/api/inventory/count?page=1&pageSize=20&date=2030-01-02"));
+    expect((await list.json() as { nextCode: string }).nextCode).toBe("KK020130-006");
+  });
+
   it("retry tạo phiếu với cùng key replay đúng nháp, khác payload thì conflict", async () => {
     const payload = { reason: "Retry an toàn", lines: [{ ...source, actualQty: 10 }] };
     const first = await createCount(request("http://localhost/api/inventory/count", payload, { "Idempotency-Key": "count-create-retry-1" }));

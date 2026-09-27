@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
 import { z } from "zod";
 
+import { clinicTodayDate, dateOnlyToDate, isDateOnly } from "@/shared/clinic-date";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
+
 const uuid = z.string().uuid().transform((value) => value.toLowerCase());
-const dateOnly = z.string().regex(/^\d{4}-\d{2}-\d{2}$/).refine((value) => {
-  const date = new Date(`${value}T00:00:00.000Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}, "Ngày không tồn tại.");
+const dateOnly = z.string().refine(isDateOnly, "Ngày không tồn tại.");
 const positiveInt = z.number().int().min(1).max(2_147_483_647);
 const nonNegativeInt = z.number().int().min(0).max(2_147_483_647);
 
@@ -23,12 +23,7 @@ export type InventoryTransferInput = z.infer<typeof transferInput>;
 export type InventoryDispatchInput = z.infer<typeof dispatchInput>;
 export type InventoryDocumentInput = InventoryCountInput | InventoryTransferInput | InventoryDispatchInput;
 
-export class InventoryDocumentDomainError extends Error {
-  constructor(public readonly code: "VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT" | "STALE_STOCK" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_CONFLICT", message: string) {
-    super(message);
-    this.name = "InventoryDocumentDomainError";
-  }
-}
+export class InventoryDocumentDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT" | "STALE_STOCK" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_CONFLICT">("InventoryDocumentDomainError") {}
 
 function parse<T>(schema: z.ZodType<T>, input: unknown): T {
   const result = schema.safeParse(input);
@@ -51,9 +46,9 @@ export function dateValue(input: InventoryDocumentInput, kind: DocumentKind) {
     : kind === "TRANSFER"
       ? (input as InventoryTransferInput).transferDate ?? input.date
       : (input as InventoryDispatchInput).dispatchDate ?? input.date;
-  const date = value ? new Date(`${value}T00:00:00.000Z`) : new Date();
-  if (Number.isNaN(date.getTime())) throw new InventoryDocumentDomainError("VALIDATION_ERROR", "Ngày phiếu không hợp lệ.");
-  return date;
+  if (!value) return clinicTodayDate();
+  if (!isDateOnly(value)) throw new InventoryDocumentDomainError("VALIDATION_ERROR", "Ngày phiếu không hợp lệ.");
+  return dateOnlyToDate(value);
 }
 
 export function fingerprintInventoryDocument(kind: DocumentKind, input: InventoryDocumentInput, actorId: string, idempotencyKey: string) {

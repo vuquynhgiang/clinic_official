@@ -1,0 +1,121 @@
+# API
+
+Mọi endpoint nằm dưới `src/app/api/` (Next.js route handler, `runtime = "nodejs"`). Request và response đều là JSON, trừ báo cáo CSV.
+
+## Quy ước chung
+
+- **Xác thực:** cookie `thclinic_session`. Mọi endpoint, trừ `POST /api/auth/login`, trả `401 UNAUTHORIZED` nếu không có session hợp lệ.
+- **Định dạng lỗi:**
+  ```json
+  { "error": { "code": "VALIDATION_ERROR", "message": "Thông điệp tiếng Việt cho người dùng" } }
+  ```
+- **Mã lỗi thường gặp:**
+
+  | HTTP | `code` |
+  |---|---|
+  | 400 | `VALIDATION_ERROR` |
+  | 401 | `UNAUTHORIZED`, `AUTH_ERROR` |
+  | 404 | `NOT_FOUND` |
+  | 409 | `CONFLICT`, `IDEMPOTENCY_CONFLICT`, `INSUFFICIENT_STOCK`, `STALE_STOCK`, `DUPLICATE_CANDIDATES`, `OPERATION_CONFLICT`, `DUPLICATE_BARCODE` |
+  | 500 | `INTERNAL_ERROR` (log server chỉ ghi tên lỗi, không ghi dữ liệu) |
+
+- **Idempotency:** xem [architecture.md](architecture.md#idempotency). Thao tác tạo mới trả `201`; khi replay cùng key và cùng payload, phần lớn endpoint trả `200` với kết quả cũ.
+- **Ngày lịch:** chuỗi `YYYY-MM-DD`. Thời điểm là ISO 8601 UTC.
+- **Chặn production:** các endpoint đánh dấu 🔒 trả `500` khi `NODE_ENV=production`, vì AppSheet vẫn là source of truth.
+
+## Xác thực
+
+| Method | Path | Mô tả |
+|---|---|---|
+| POST | `/api/auth/login` | `{ username, password }` → đặt cookie session, trả `{ doctor: { displayName } }` |
+| POST | `/api/auth/logout` | Thu hồi session, xóa cookie, redirect `/login` |
+| GET | `/api/auth/session` | `{ authenticated, doctor }` |
+| POST | `/api/auth/change-password` | `{ currentPassword, newPassword }` (tối thiểu 12 ký tự); thu hồi các session khác |
+
+## Danh mục thuốc
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/medicines` | Query: `search`, `active` (`active`/`inactive`/`all`), `page`, `pageSize` (≤ 100) |
+| POST | `/api/medicines` | Tạo thuốc |
+| PATCH | `/api/medicines` | `{ id, ...fields }` để cập nhật; `{ id, active: false }` để ngừng sử dụng |
+| GET | `/api/medicines/lookup?barcode=` | Tra thuốc theo barcode của quy cách đang hiệu lực |
+| GET | `/api/medicines/specifications?medicineId=` | Lịch sử quy cách |
+| POST | `/api/medicines/specifications` | Thêm quy cách (barcode, đơn vị, quy đổi, thời gian hiệu lực) |
+
+## Kho: vị trí và lô
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/inventory/locations` | Danh sách vị trí |
+| POST | `/api/inventory/locations` | `{ action: "initialize" }`: tạo hoặc kích hoạt 4 tầng `KHO-01-KE-A-T01..04` |
+| PATCH | `/api/inventory/locations` | `{ id, active: false }`: ngừng vị trí; báo `CONFLICT` nếu vị trí còn tồn |
+| GET | `/api/inventory/lots?medicineId=` | Danh sách lô, sắp theo hạn dùng |
+| POST | `/api/inventory/lots` | Tạo lô `{ medicineId, lotNumber, expiredDate, firstReceivedDate? }` |
+
+## Kho: tồn, thẻ kho, cảnh báo, báo cáo
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/inventory/stock` | `view` (`location`/`product`), `medicineId`, `lotId`, `locationId`, `search`, `page`, `pageSize` |
+| GET | `/api/inventory/stock/card` | Thẻ kho: `medicineId` (bắt buộc), `lotId` + `locationId` (đi cùng nhau), phân trang |
+| GET | `/api/inventory/alerts` | Cảnh báo hạn dùng và tồn thấp |
+| POST | `/api/inventory/alerts` | `{ lotId, severity }`: đánh dấu đã xem |
+| GET | `/api/inventory/reports/stock` | Báo cáo tồn; thêm `format=csv` để xuất CSV |
+
+## Kho: phiếu nhập
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/inventory/receipts?date=` | Toàn bộ phiếu (chưa phân trang), kèm `nextReceiptCode` preview theo `date` |
+| POST | `/api/inventory/receipts` | Tạo `DRAFT`. Header `Idempotency-Key` (tùy chọn). Body `{ receiptDate?, locationId, notes?, lines: [{ medicineId, lotNumber?, expiredDate, quantity, purchasePriceVnd, salePriceVnd }] }` |
+| PATCH | `/api/inventory/receipts/:id` | Sửa phiếu `DRAFT` |
+| POST | `/api/inventory/receipts/:id/close` | `{ action: "CONFIRM" }` ghi nhập kho; `{ action: "CLOSE" }` đóng phiếu, không ghi tồn |
+
+Mã lỗi riêng khi tạo phiếu nhập: `INVALID_LOCATION`, `INVALID_MEDICINE` (400).
+
+## Kho: phiếu kiểm kê, chuyển kho, xuất kho 🔒 (ghi)
+
+`{kind}` là `count`, `transfers` hoặc `dispatch`.
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/inventory/{kind}` | `page`, `pageSize` (≤ 100), `search`, `date` (cho `nextCode`) |
+| POST | `/api/inventory/{kind}` | Tạo `DRAFT`. Header `Idempotency-Key` (tùy chọn) |
+| PATCH | `/api/inventory/{kind}/:id` | Sửa `DRAFT` |
+| POST | `/api/inventory/{kind}/:id/cancel` | Hủy `DRAFT` |
+| POST | `/api/inventory/{kind}/:id/confirm` | Xác nhận, ghi ledger. Bắt buộc `idempotencyKey` trong body hoặc header `Idempotency-Key` |
+
+Body khi tạo hoặc sửa. Ngày có thể gửi bằng field chung `date` hoặc field riêng của từng loại:
+
+```jsonc
+// count
+{ "countDate": "2026-09-25", "reason": "...", "lines": [{ "locationId", "medicineId", "lotId", "actualQty": 8 }] }
+// transfers
+{ "transferDate": "2026-09-25", "reason": "...", "lines": [{ "sourceLocationId", "destinationLocationId", "medicineId", "lotId", "quantity": 2 }] }
+// dispatch
+{ "dispatchDate": "2026-09-25", "dispatchType": "HUY" | "TRA_NHA_CUNG_CAP", "supplierName": "...", "reason": "...", "lines": [{ "locationId", "medicineId", "lotId", "quantity": 1 }] }
+```
+
+## Kho: ghi trực tiếp 🔒
+
+| Method | Path | Mô tả |
+|---|---|---|
+| POST | `/api/inventory/ledger` | **Legacy, chỉ dùng khi dev.** Ghi một biến động `NHAP`/`XUAT`. **Không kiểm tra session**, và `performedBy` do client gửi |
+| POST | `/api/inventory/adjustments` | `{ action: "PREVIEW" \| "CONFIRM", idempotencyKey, reason, items: [{ locationId, medicineId, lotId, actualQty, expectedQtyOnHand }] }` |
+| GET | `/api/inventory/operations` | Danh sách operation |
+| POST | `/api/inventory/operations` | `TRANSFER`, `DISPOSE`, `SUPPLIER_RETURN`, `CORRECTION` (xem [inventory.md](inventory.md#operation-và-correction)) |
+
+## Lâm sàng
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/clinical/patients` | `search`, `page`, `pageSize` |
+| POST | `/api/clinical/patients` | Header `Idempotency-Key` (bắt buộc). Body có thể kèm `confirmDuplicate: true`. Trùng thì trả 409 `DUPLICATE_CANDIDATES` kèm `candidates` |
+| GET / PATCH | `/api/clinical/patients/:id` | Xem / cập nhật hồ sơ |
+| GET | `/api/clinical/visits` | `search`, `page`, `pageSize` (≤ 100) |
+| POST | `/api/clinical/visits` | Header `Idempotency-Key` (bắt buộc). Tạo lượt khám `DRAFT` kèm toa rỗng |
+| GET / PUT | `/api/clinical/visits/:id` | Xem / sửa lượt khám `DRAFT` |
+| GET / POST | `/api/clinical/visits/:id/prescription` | Xem toa / thêm dòng `{ medicineId, quantityBase }` |
+| PUT / DELETE | `/api/clinical/visits/:id/prescription/lines/:lineId` | Sửa / xóa dòng |
+| POST | `/api/clinical/visits/:id/prescription/preview` | Kiểm tra tồn và đề xuất FEFO (không ghi) |

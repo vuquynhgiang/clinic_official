@@ -1,13 +1,9 @@
 import { z } from "zod";
+import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 const visitIdSchema = z.string().uuid("Mã lượt khám không hợp lệ.").transform((value) => value.toLowerCase());
 
-export class FefoPreviewDomainError extends Error {
-  constructor(readonly code: "VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT", message: string) {
-    super(message);
-    this.name = "FefoPreviewDomainError";
-  }
-}
+export class FefoPreviewDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT">("FefoPreviewDomainError") {}
 
 export function parseFefoPreviewVisitId(input: unknown) {
   const result = visitIdSchema.safeParse(input);

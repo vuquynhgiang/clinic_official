@@ -1,40 +1,23 @@
 "use client";
 
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type DragEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useMemo, useState } from "react";
 import Link from "next/link";
+import { CLINIC_TIME_ZONE, formatDateOnlyVi } from "@/shared/clinic-date";
+import { Alert, Button, Col, DatePicker, Flex, Form, Input, Row, Select, Space, Tag, Typography } from "antd";
+import { ClinicTable } from "@/app/components/clinic-table";
+import { ExportOutlined, SearchOutlined } from "@ant-design/icons";
+import dayjs from "dayjs";
+
+const { Text, Title } = Typography;
 
 type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
 type ReportItem = { id: string; medicineId: string; medicineName: string; unitBase: "Hộp" | "Cái" | "Vỉ"; medicineActive: boolean; lotId: string; lotNumber: string; expiryDate: string | null; daysUntilExpiry: number | null; locationId: string; locationCode: string; locationActive: boolean; qtyOnHand: number; status: "ACTIVE" | "INACTIVE" | "LOW_STOCK" | "EXPIRING" | "EXPIRED" | "ZERO_STOCK"; updatedAt: string };
 type ReportResult = { clinicDate: string; generatedAt: string; filters: { medicineId?: string; lotId?: string; location?: string; locationId?: string; status: string; from?: string; to?: string }; items: ReportItem[]; totalRows: number; totalQty: number; page: number; pageSize: number; totalPages: number; selectors: { medicines: Array<{ id: string; name: string; unitBase: ReportItem["unitBase"] }>; lots: Array<{ id: string; lotNumber: string; medicineId: string }>; locations: LocationOption[] } };
-type Column = "medicine" | "lot" | "expiry" | "location" | "quantity" | "status" | "updatedAt" | "actions";
 
-const columns: Column[] = ["medicine", "lot", "expiry", "location", "quantity", "status", "updatedAt", "actions"];
-const labels: Record<Column, string> = { medicine: "Thuốc", lot: "Số lô", expiry: "Hạn dùng", location: "Vị trí", quantity: "Số lượng", status: "Trạng thái", updatedAt: "Cập nhật", actions: "Thao tác" };
-const defaultWidths: Record<Column, number> = { medicine: 240, lot: 150, expiry: 140, location: 170, quantity: 120, status: 150, updatedAt: 180, actions: 110 };
-
-const CLINIC_TIME_ZONE = "Asia/Ho_Chi_Minh";
-function formatDate(value: string | null) { return value ? new Intl.DateTimeFormat("vi-VN", { timeZone: CLINIC_TIME_ZONE, dateStyle: "short" }).format(new Date(`${value}T00:00:00.000Z`)) : "—"; }
 function formatTimestamp(value: string) { return new Intl.DateTimeFormat("vi-VN", { timeZone: CLINIC_TIME_ZONE, dateStyle: "short", timeStyle: "short" }).format(new Date(value)); }
 function statusLabel(status: ReportItem["status"]) { return { ACTIVE: "Đang dùng", INACTIVE: "Không hoạt động", LOW_STOCK: "Dưới ngưỡng", EXPIRING: "Sắp hết hạn", EXPIRED: "Quá hạn", ZERO_STOCK: "Hết tồn" }[status]; }
-function statusClass(status: ReportItem["status"]) { return { ACTIVE: "is-active", INACTIVE: "is-inactive", LOW_STOCK: "is-warning", EXPIRING: "is-warning", EXPIRED: "is-danger", ZERO_STOCK: "is-neutral" }[status]; }
+function statusColor(status: ReportItem["status"]) { return { ACTIVE: "green", INACTIVE: "default", LOW_STOCK: "warning", EXPIRING: "warning", EXPIRED: "error", ZERO_STOCK: "default" }[status]; }
 function queryString(filters: Record<string, string | undefined>) { const params = new URLSearchParams(); Object.entries(filters).forEach(([key, value]) => { if (value) params.set(key, value); }); return params.toString(); }
-
-let tablePreferenceSnapshot: string | null = null;
-function getTablePreferenceSnapshot() { if (tablePreferenceSnapshot === null) { try { tablePreferenceSnapshot = typeof window === "undefined" ? "" : window.localStorage.getItem("thclinic.reports.stock.table") ?? ""; } catch { tablePreferenceSnapshot = ""; } } return tablePreferenceSnapshot; }
-function subscribeTablePreference(callback: () => void) { window.addEventListener("storage", callback); return () => window.removeEventListener("storage", callback); }
-function useTablePreferences() {
-  const stored = useSyncExternalStore(subscribeTablePreference, getTablePreferenceSnapshot, () => "");
-  const saved = useMemo(() => { try { const value = stored ? JSON.parse(stored) as { order?: Column[]; widths?: Partial<Record<Column, number>> } : {}; const validOrder = value.order && value.order.length === columns.length && new Set(value.order).size === columns.length && value.order.every((column) => columns.includes(column)); const widths = Object.fromEntries(columns.map((column) => { const candidate = Number(value.widths?.[column]); return [column, Number.isFinite(candidate) ? Math.max(96, Math.min(480, candidate)) : defaultWidths[column]]; })); return { order: validOrder ? value.order! : columns, widths }; } catch { return { order: columns, widths: defaultWidths }; } }, [stored]);
-  const [customOrder, setCustomOrder] = useState<Column[] | null>(null);
-  const [customWidths, setCustomWidths] = useState<Partial<Record<Column, number>> | null>(null);
-  const order = customOrder ?? saved.order;
-  const widths = useMemo(() => ({ ...saved.widths, ...customWidths }), [customWidths, saved.widths]);
-  useEffect(() => { try { window.localStorage.setItem("thclinic.reports.stock.table", JSON.stringify({ order, widths })); } catch { /* Preference hỏng không được chặn báo cáo. */ } }, [order, widths]);
-  function move(source: Column, target: Column) { if (source === target) return; setCustomOrder((current) => { const next = [...(current ?? order)]; const from = next.indexOf(source); const to = next.indexOf(target); next.splice(from, 1); next.splice(to, 0, source); return next; }); }
-  function setWidth(column: Column, value: number) { setCustomWidths((current) => ({ ...(current ?? {}), [column]: Math.max(96, Math.min(480, value)) })); }
-  function startResize(event: ReactPointerEvent<HTMLSpanElement>, column: Column) { event.stopPropagation(); const startX = event.clientX; const startWidth = widths[column] ?? defaultWidths[column]; const movePointer = (next: PointerEvent) => setWidth(column, startWidth + next.clientX - startX); const stopPointer = () => { window.removeEventListener("pointermove", movePointer); window.removeEventListener("pointerup", stopPointer); }; window.addEventListener("pointermove", movePointer); window.addEventListener("pointerup", stopPointer); }
-  return { order, widths, move, startResize };
-}
 
 export function StockReportManagement({ initial, initialError = "" }: { initial: ReportResult | null; initialError?: string }) {
   const [result, setResult] = useState(initial);
@@ -47,7 +30,7 @@ export function StockReportManagement({ initial, initialError = "" }: { initial:
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState(initialError);
   const [exporting, setExporting] = useState(false);
-  const preferences = useTablePreferences();
+  
   const csvHref = useMemo(() => `/api/inventory/reports/stock?${queryString({ medicineId, lotId, location, status, from, to, page: "1", pageSize: "100", format: "csv" })}`, [from, location, lotId, medicineId, status, to]);
 
   async function load(page = 1) {
@@ -90,25 +73,144 @@ export function StockReportManagement({ initial, initialError = "" }: { initial:
     finally { setExporting(false); }
   }
 
-  function renderCell(item: ReportItem, column: Column) {
-    if (column === "medicine") return <td><strong>{item.medicineName}</strong><small>{item.unitBase}</small></td>;
-    if (column === "lot") return <td>{item.lotNumber}</td>;
-    if (column === "expiry") return <td>{formatDate(item.expiryDate)}{item.daysUntilExpiry !== null ? <small>{item.daysUntilExpiry < 0 ? `Đã quá ${Math.abs(item.daysUntilExpiry)} ngày` : item.daysUntilExpiry === 0 ? "Hết hạn hôm nay" : `Còn ${item.daysUntilExpiry} ngày`}</small> : null}</td>;
-    if (column === "location") return <td><strong>{item.locationCode}</strong><small>{item.locationActive ? "Đang hoạt động" : "Đã ngừng dùng"}</small></td>;
-    if (column === "quantity") return <td>{item.qtyOnHand}</td>;
-    if (column === "status") return <td><span className={`status-badge ${statusClass(item.status)}`}>{statusLabel(item.status)}</span></td>;
-    if (column === "actions") return <td><Link className="icon-action" href={`/inventory/stock?medicineId=${item.medicineId}&lotId=${item.lotId}&locationId=${item.locationId}&openCard=1`} aria-label={`Mở tồn ${item.medicineName}, lô ${item.lotNumber}, vị trí ${item.locationCode}`} title="Mở tồn và thẻ kho">↗</Link></td>;
-    return <td>{formatTimestamp(item.updatedAt)}</td>;
-  }
+  if (!result) return (
+    <div style={{ display: "grid", gap: 20 }}>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
+        <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
+          <div>
+            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Tồn hiện tại và thẻ kho</Title>
+            <Text type="secondary">Không thể tải dữ liệu báo cáo.</Text>
+          </div>
+        </Flex>
+        
+        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
+        <Button type="primary" onClick={() => void retryInitialQuery()} loading={loading}>Thử lại</Button>
+      </div>
+    </div>
+  );
 
-  function onDrop(event: DragEvent<HTMLTableCellElement>, target: Column) { const source = event.dataTransfer.getData("text/plain") as Column; if (columns.includes(source) && columns.includes(target)) preferences.move(source, target); }
+  const columns = [
+    { title: "Thuốc", width: 220, render: (_: unknown, r: ReportItem) => <Space orientation="vertical" size={0}><Text strong>{r.medicineName}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.unitBase}</Text></Space> },
+    { title: "Số lô", dataIndex: "lotNumber", width: 140 },
+    { title: "Hạn dùng", width: 140, render: (_: unknown, r: ReportItem) => (
+      <Space orientation="vertical" size={0}>
+        <Text>{formatDateOnlyVi(r.expiryDate)}</Text>
+        {r.daysUntilExpiry !== null && (
+          <Text type="secondary" style={{ fontSize: 12 }}>
+            {r.daysUntilExpiry < 0 ? `Đã quá ${Math.abs(r.daysUntilExpiry)} ngày` : r.daysUntilExpiry === 0 ? "Hết hạn hôm nay" : `Còn ${r.daysUntilExpiry} ngày`}
+          </Text>
+        )}
+      </Space>
+    ) },
+    { title: "Vị trí", width: 160, render: (_: unknown, r: ReportItem) => <Space orientation="vertical" size={0}><Text strong>{r.locationCode}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.locationActive ? "Đang hoạt động" : "Đã ngừng dùng"}</Text></Space> },
+    { title: "Số lượng", dataIndex: "qtyOnHand", width: 100, align: "right" as const },
+    { title: "Trạng thái", width: 130, render: (_: unknown, r: ReportItem) => <Tag color={statusColor(r.status)}>{statusLabel(r.status)}</Tag> },
+    { title: "Cập nhật", dataIndex: "updatedAt", width: 150, render: (v: string) => formatTimestamp(v) },
+    { title: "Thao tác", width: 100, align: "center" as const, render: (_: unknown, r: ReportItem) => (
+      <Link href={`/inventory/stock?medicineId=${r.medicineId}&lotId=${r.lotId}&locationId=${r.locationId}&openCard=1`} title="Mở tồn và thẻ kho">
+        <Button size="small" icon={<ExportOutlined />} type="link">Mở tồn</Button>
+      </Link>
+    ) }
+  ];
 
-  if (!result) return <div className="inventory-workspace report-page"><div className="workspace-toolbar"><div><p className="eyebrow">BÁO CÁO TỒN KHO</p><h1>Tồn hiện tại và thẻ kho</h1><p className="field-hint">Không thể tải dữ liệu báo cáo.</p></div></div><p className="inline-error" role="alert">{error || "Không thể tải báo cáo tồn kho."}</p><button type="button" className="primary-button" onClick={() => void retryInitialQuery()} disabled={loading}>{loading ? "Đang thử lại…" : "Thử lại"}</button></div>;
+  return (
+    <div style={{ display: "grid", gap: 20 }}>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
+        <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
+          <div>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>BÁO CÁO TỒN KHO</p>
+            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Tồn hiện tại và thẻ kho</Title>
+          </div>
+          <Button type="primary" icon={<ExportOutlined />} onClick={() => void exportCsv()} loading={exporting}>Xuất CSV</Button>
+        </Flex>
 
-  return <div className="inventory-workspace report-page">
-    <div className="workspace-toolbar"><div><p className="eyebrow">BÁO CÁO TỒN KHO</p><h1>Tồn hiện tại và thẻ kho</h1><p className="field-hint">Ngày phòng khám: {formatDate(result.clinicDate)} · Tạo lúc {formatTimestamp(result.generatedAt)}</p></div><button type="button" className="primary-button" onClick={() => void exportCsv()} disabled={exporting}>{exporting ? "Đang xuất…" : "Xuất CSV"}</button></div>
-    <section className="medicine-table-panel report-filter-panel"><div className="table-filters report-filters"><label>Thuốc<select value={medicineId} onChange={(event) => setMedicineId(event.target.value)}><option value="">Tất cả thuốc</option>{result.selectors.medicines.map((medicine) => <option key={medicine.id} value={medicine.id}>{medicine.name}</option>)}</select></label><label>Lô thuốc<select value={lotId} onChange={(event) => setLotId(event.target.value)}><option value="">Tất cả lô</option>{result.selectors.lots.map((lot) => <option key={lot.id} value={lot.id}>{lot.lotNumber}</option>)}</select></label><label>Vị trí / mã quét<input value={location} onChange={(event) => setLocation(event.target.value)} placeholder="LOC:<id> hoặc UUID" /></label><label>Trạng thái<select value={status} onChange={(event) => setStatus(event.target.value)}><option value="ALL">Tất cả</option><option value="ACTIVE">Đang dùng</option><option value="LOW_STOCK">Dưới ngưỡng</option><option value="EXPIRING">Sắp hết hạn</option><option value="EXPIRED">Quá hạn</option><option value="ZERO_STOCK">Hết tồn</option><option value="INACTIVE">Không hoạt động</option></select></label><label>Từ ngày<input type="date" value={from} onChange={(event) => setFrom(event.target.value)} /></label><label>Đến ngày<input type="date" value={to} onChange={(event) => setTo(event.target.value)} /></label><button type="button" className="primary-button" onClick={() => void load(1)} disabled={loading}>{loading ? "Đang tải…" : "Lọc báo cáo"}</button></div></section>
-    {error ? <p className="inline-error" role="alert">{error}</p> : null}
-    <section className="medicine-table-panel"><div className="report-total-bar"><span>{result.totalRows} dòng tồn</span><strong>Tổng tồn: {result.totalQty}</strong><span>Điều kiện lọc được ghi trong file CSV</span></div><div className="table-wrap"><table><colgroup>{preferences.order.map((column) => <col key={column} style={{ width: preferences.widths[column] }} />)}</colgroup><thead><tr>{preferences.order.map((column) => <th key={column} draggable onDragStart={(event) => event.dataTransfer.setData("text/plain", column)} onDragOver={(event) => event.preventDefault()} onDrop={(event) => onDrop(event, column)}>{labels[column]}<span className="column-resize-hint" role="separator" tabIndex={0} onPointerDown={(event) => preferences.startResize(event, column)}>⋮</span></th>)}</tr></thead><tbody>{result.items.map((item) => <tr key={item.id}>{preferences.order.map((column) => <Fragment key={column}>{renderCell(item, column)}</Fragment>)}</tr>)}</tbody></table>{result.items.length === 0 ? <div className="table-empty"><strong>Không có dòng tồn phù hợp</strong><span>Thử đổi bộ lọc hoặc quét lại mã vị trí đang hoạt động.</span></div> : null}<p className="table-hint">Kéo tiêu đề để đổi vị trí cột; kéo mép phải để chỉnh độ rộng. Bấm biểu tượng để mở tồn và thẻ kho.</p><div className="table-pagination"><span>Hiển thị {result.items.length} / {result.totalRows} dòng</span><div><button type="button" className="secondary-button compact-button" onClick={() => void load(result.page - 1)} disabled={result.page <= 1 || loading}>Trước</button><span className="page-indicator">Trang {result.page} / {result.totalPages}</span><button type="button" className="secondary-button compact-button" onClick={() => void load(result.page + 1)} disabled={result.page >= result.totalPages || loading}>Sau</button></div></div></div></section>
-  </div>;
+        <div style={{ background: "var(--muted-surface)", padding: 16, borderRadius: 8, marginBottom: 20 }}>
+          <Form layout="vertical">
+            <Row gutter={16}>
+              <Col span={6}>
+                <Form.Item label="Thuốc" style={{ marginBottom: 12 }}>
+                  <Select value={medicineId} onChange={setMedicineId} showSearch optionFilterProp="children" allowClear placeholder="Tất cả thuốc">
+                    <Select.Option value="">Tất cả thuốc</Select.Option>
+                    {result.selectors.medicines.map((medicine) => <Select.Option key={medicine.id} value={medicine.id}>{medicine.name}</Select.Option>)}
+                  </Select>
+                </Form.Item>
+              </Col>
+              <Col span={6}>
+                <Form.Item label="Lô thuốc" style={{ marginBottom: 12 }}>
+                  <Select value={lotId} onChange={setLotId} showSearch optionFilterProp="children" allowClear placeholder="Tất cả lô">
+                    <Select.Option value="">Tất cả lô</Select.Option>
+                    {result.selectors.lots.map((lot) => <Select.Option key={lot.id} value={lot.id}>{lot.lotNumber}</Select.Option>)}
+                  </Select>
+                </Form.Item>
+              </Col>
+              <Col span={6}>
+                <Form.Item label="Vị trí / mã quét" style={{ marginBottom: 12 }}>
+                  <Input value={location} onChange={(e) => setLocation(e.target.value)} placeholder="LOC:<id> hoặc UUID" allowClear />
+                </Form.Item>
+              </Col>
+              <Col span={6}>
+                <Form.Item label="Trạng thái" style={{ marginBottom: 12 }}>
+                  <Select value={status} onChange={setStatus}>
+                    <Select.Option value="ALL">Tất cả</Select.Option>
+                    <Select.Option value="ACTIVE">Đang dùng</Select.Option>
+                    <Select.Option value="LOW_STOCK">Dưới ngưỡng</Select.Option>
+                    <Select.Option value="EXPIRING">Sắp hết hạn</Select.Option>
+                    <Select.Option value="EXPIRED">Quá hạn</Select.Option>
+                    <Select.Option value="ZERO_STOCK">Hết tồn</Select.Option>
+                    <Select.Option value="INACTIVE">Không hoạt động</Select.Option>
+                  </Select>
+                </Form.Item>
+              </Col>
+              <Col span={6}>
+                <Form.Item label="Từ ngày" style={{ marginBottom: 0 }}>
+                  <DatePicker style={{ width: "100%" }} value={from ? dayjs(from) : null} onChange={(d) => setFrom(d ? d.format("YYYY-MM-DD") : "")} format="DD/MM/YYYY" placeholder="Chọn ngày" />
+                </Form.Item>
+              </Col>
+              <Col span={6}>
+                <Form.Item label="Đến ngày" style={{ marginBottom: 0 }}>
+                  <DatePicker style={{ width: "100%" }} value={to ? dayjs(to) : null} onChange={(d) => setTo(d ? d.format("YYYY-MM-DD") : "")} format="DD/MM/YYYY" placeholder="Chọn ngày" />
+                </Form.Item>
+              </Col>
+              <Col span={12}>
+                <Form.Item label=" " style={{ marginBottom: 0 }}>
+                  <Button type="primary" icon={<SearchOutlined />} onClick={() => void load(1)} loading={loading} style={{ width: "100%" }}>
+                    Lọc báo cáo
+                  </Button>
+                </Form.Item>
+              </Col>
+            </Row>
+          </Form>
+        </div>
+        
+        {error && <Alert type="error" title={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 16 }} />}
+
+        <Flex justify="space-between" align="center" style={{ marginBottom: 16, padding: "8px 16px", background: "#f0f5ff", borderRadius: 8, borderLeft: "4px solid #1677ff" }}>
+          <Space size={24}>
+            <Text>{result.totalRows} dòng tồn</Text>
+            <Text strong>Tổng tồn: {formatNumber(result.totalQty)}</Text>
+          </Space>
+          <Text type="secondary" style={{ fontSize: 12 }}>Điều kiện lọc được ghi trong file CSV</Text>
+        </Flex>
+
+        <ClinicTable
+          dataSource={result.items}
+          rowKey="id"
+          columns={columns}
+          loading={loading}
+          pagination={{
+            current: result.page,
+            pageSize: result.pageSize,
+            total: result.totalRows,
+            onChange: (p) => void load(p),
+            showSizeChanger: false,
+            placement: ["bottomCenter"]
+          }}
+          scroll={{ x: 1000 }}
+          locale={{ emptyText: "Không có dòng tồn phù hợp. Thử đổi bộ lọc hoặc quét lại mã vị trí đang hoạt động." }}
+        />
+      </div>
+    </div>
+  );
 }
+
+function formatNumber(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }

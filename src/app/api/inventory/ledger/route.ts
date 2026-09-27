@@ -2,15 +2,9 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { postLedgerEntry } from "@/server/inventory/application/post-ledger-entry";
 import { PrismaInventoryRepository } from "@/server/inventory/adapters/prisma-inventory-repository";
 import { InventoryDomainError } from "@/server/inventory/domain/ledger-command";
+import { domainErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
-
-const statusByCode = {
-  VALIDATION_ERROR: 400,
-  INSUFFICIENT_STOCK: 409,
-  IDEMPOTENCY_CONFLICT: 409,
-  INTERNAL_ERROR: 500,
-} as const;
 
 function publicLedgerResult(result: Awaited<ReturnType<typeof postLedgerEntry>>) {
   return {
@@ -67,12 +61,7 @@ export async function POST(request: Request): Promise<Response> {
       status: result.replayed ? 200 : 201,
     });
   } catch (error) {
-    if (error instanceof InventoryDomainError) {
-      return Response.json(
-        { error: { code: error.code, message: error.message } },
-        { status: statusByCode[error.code] },
-      );
-    }
+    if (error instanceof InventoryDomainError) return domainErrorResponse(error);
 
     console.error("inventory_ledger_unhandled_error", {
       errorName: error instanceof Error ? error.name : "UnknownError",

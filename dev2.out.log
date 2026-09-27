@@ -1,0 +1,12 @@
+
+> thclinic@0.1.0 dev
+> next dev
+
+▲ Next.js 16.3.5 (Turbopack)
+- Local:         http://localhost:3001
+- Network:       http://172.27.208.1:3001
+- Environments: .env
+✓ Ready in 1433ms
+  - LAN IPv4:     172.27.208.1, 172.16.69.143 (đã thêm vào allowedDevOrigins)
+✓ Running next.config.ts took 83ms
+[?25h

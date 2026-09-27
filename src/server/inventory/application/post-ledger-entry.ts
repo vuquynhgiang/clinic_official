@@ -69,6 +69,17 @@ export function isRetryableTransactionError(error: unknown): boolean {
   );
 }
 
+export async function withTransactionRetry<T>(run: () => Promise<T>, attempts = 3): Promise<T> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await run();
+    } catch (error) {
+      if (attempt < attempts && isRetryableTransactionError(error)) continue;
+      throw error;
+    }
+  }
+}
+
 export async function postLedgerEntry(
   input: unknown,
   repository: InventoryRepository,

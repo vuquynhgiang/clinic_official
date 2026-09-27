@@ -1,50 +1,23 @@
 "use client";
 
-import { Fragment, useEffect, useRef, useState, type ChangeEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { Fragment, useRef, useState, type ChangeEvent } from "react";
+import { formatDateOnlyVi } from "@/shared/clinic-date";
+import { generateUUID } from "@/app/uuid";
+import { ColumnHeader, useTableColumns } from "@/app/table-preferences";
 
 type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
 type CountRow = { scope: "location"; id: string; medicineId: string; lotId: string; locationId: string; qtyOnHand: number; updatedAt: string; medicine: { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean }; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: LocationOption; status: { medicineActive: boolean; locationActive: boolean } };
 type Selection = { row: CountRow; actualQty: string };
 type PreviewItem = { locationId: string; medicineId: string; lotId: string; systemQty: number; actualQty: number; delta: number; needsAdjustment: boolean };
 type PreviewResult = { action: "PREVIEW"; reason: string; items: PreviewItem[] };
-const countColumns = ["select", "medicine", "lot", "expiry", "location", "system", "actual", "delta"];
-const countLabels: Record<string, string> = { select: "Chọn", medicine: "Thuốc", lot: "Số lô", expiry: "Hạn dùng", location: "Vị trí", system: "Tồn hệ thống", actual: "Số thực tế", delta: "Chênh lệch" };
-const countDefaultWidths: Record<string, number> = { select: 76, medicine: 240, lot: 150, expiry: 130, location: 180, system: 140, actual: 150, delta: 140 };
+type CountColumn = "select" | "medicine" | "lot" | "expiry" | "location" | "system" | "actual" | "delta";
+const countColumns: CountColumn[] = ["select", "medicine", "lot", "expiry", "location", "system", "actual", "delta"];
+const countLabels: Record<CountColumn, string> = { select: "Chọn", medicine: "Thuốc", lot: "Số lô", expiry: "Hạn dùng", location: "Vị trí", system: "Tồn hệ thống", actual: "Số thực tế", delta: "Chênh lệch" };
+const countDefaultWidths: Record<CountColumn, number> = { select: 76, medicine: 240, lot: 150, expiry: 130, location: 180, system: 140, actual: 150, delta: 140 };
 
 function keyOf(row: Pick<CountRow, "locationId" | "medicineId" | "lotId">) { return `${row.locationId}:${row.medicineId}:${row.lotId}`; }
 function formatNumber(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
-function formatDate(value: string | null) { return value ? new Date(value).toLocaleDateString("vi-VN") : "—"; }
 function signed(value: number) { return `${value > 0 ? "+" : ""}${formatNumber(value)}`; }
-function readPreference<T>(key: string, fallback: T): T { if (typeof window === "undefined") return fallback; try { const value = window.localStorage.getItem(key); return value ? JSON.parse(value) as T : fallback; } catch { return fallback; } }
-function writePreference(key: string, value: unknown) { try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* Không làm mất thao tác khi trình duyệt chặn storage. */ } }
-function clampWidth(value: number, fallback: number) { return Math.max(96, Math.min(480, Number.isFinite(value) ? value : fallback)); }
-
-function useTablePreferences() {
-  const [order, setOrder] = useState(countColumns);
-  const [widths, setWidths] = useState(countDefaultWidths);
-  const [dragged, setDragged] = useState<string | null>(null);
-  const widthsRef = useRef(widths);
-  useEffect(() => {
-    const timer = window.setTimeout(() => {
-      const savedOrder = readPreference<unknown>("thclinic.inventory-count.order", null);
-      if (Array.isArray(savedOrder) && savedOrder.length === countColumns.length && new Set(savedOrder).size === countColumns.length && savedOrder.every((column) => countColumns.includes(String(column)))) setOrder(savedOrder.map(String));
-      const savedWidths = readPreference<Partial<Record<string, number>> | null>("thclinic.inventory-count.widths", {});
-      const nextWidths = Object.fromEntries(
-        countColumns.map((column) => [column, clampWidth(Number(savedWidths?.[column]), countDefaultWidths[column])]),
-      );
-      setWidths(nextWidths);
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, []);
-  useEffect(() => { widthsRef.current = widths; }, [widths]);
-  function reorder(target: string) { if (!dragged || dragged === target) return; const next = [...order]; const from = next.indexOf(dragged); const to = next.indexOf(target); next.splice(from, 1); next.splice(to, 0, dragged); setOrder(next); writePreference("thclinic.inventory-count.order", next); setDragged(null); }
-  function resize(event: ReactPointerEvent<HTMLSpanElement>, column: string) { event.preventDefault(); event.stopPropagation(); const startX = event.clientX; const startWidth = widthsRef.current[column]; const move = (moveEvent: globalThis.PointerEvent) => { const next = { ...widthsRef.current, [column]: clampWidth(startWidth + moveEvent.clientX - startX, countDefaultWidths[column]) }; widthsRef.current = next; setWidths(next); }; const stop = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", stop); writePreference("thclinic.inventory-count.widths", widthsRef.current); }; window.addEventListener("pointermove", move); window.addEventListener("pointerup", stop); }
-  return { order, widths, dragged, setDragged, reorder, resize };
-}
-
-function ColumnHeader({ column, preferences }: { column: string; preferences: ReturnType<typeof useTablePreferences> }) {
-  return <th draggable onDragStart={(event) => { event.dataTransfer.effectAllowed = "move"; preferences.setDragged(column); }} onDragEnd={() => preferences.setDragged(null)} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }} onDrop={() => preferences.reorder(column)} className={preferences.dragged === column ? "is-dragging" : ""} title="Kéo để đổi vị trí cột">{countLabels[column]}<span className="column-resizer" role="separator" tabIndex={0} aria-label={`Điều chỉnh độ rộng cột ${countLabels[column]}`} onPointerDown={(event) => preferences.resize(event, column)} /></th>;
-}
 
 export function CountManagement({ initialItems, initialTotal, initialTotalPages, locations }: { initialItems: CountRow[]; initialTotal: number; initialTotalPages: number; locations: LocationOption[] }) {
   const [items, setItems] = useState(initialItems);
@@ -63,7 +36,7 @@ export function CountManagement({ initialItems, initialTotal, initialTotalPages,
   const [success, setSuccess] = useState("");
   const loadRequestRef = useRef(0);
   const previewRequestRef = useRef(0);
-  const preferences = useTablePreferences();
+  const preferences = useTableColumns("thclinic.inventory-count", countColumns, countDefaultWidths);
 
   function invalidatePreview() {
     previewRequestRef.current += 1;
@@ -113,7 +86,7 @@ export function CountManagement({ initialItems, initialTotal, initialTotalPages,
     if (column === "select") return <td><input type="checkbox" checked={Boolean(selectedItem) || isPreview} disabled={isPreview} onChange={(event) => updateSelection(row, event.target.checked)} aria-label={`Chọn ${row.medicine.name}, lô ${row.lot.lotNumber}`} /></td>;
     if (column === "medicine") return <td><strong>{row.medicine.name}</strong><small>{row.medicine.unitBase}</small></td>;
     if (column === "lot") return <td>{row.lot.lotNumber}</td>;
-    if (column === "expiry") return <td>{formatDate(row.lot.expiredDate)}</td>;
+    if (column === "expiry") return <td>{formatDateOnlyVi(row.lot.expiredDate)}</td>;
     if (column === "location") return <td><strong>Tầng {row.location.level}</strong><small>{row.location.code}</small></td>;
     if (column === "system") return <td>{formatNumber(previewItem?.systemQty ?? row.qtyOnHand)}</td>;
     if (column === "actual") return <td>{isPreview ? formatNumber(Number(actual)) : <input className="count-actual-input" type="number" min="0" step="1" value={selectedItem?.actualQty ?? ""} disabled={!selectedItem} onChange={(event) => updateActual(row, event.target.value)} aria-label={`Số thực tế của ${row.medicine.name}, lô ${row.lot.lotNumber}`} />}</td>;
@@ -136,7 +109,7 @@ export function CountManagement({ initialItems, initialTotal, initialTotalPages,
     setError(""); setSuccess("");
     try {
       const itemsPayload = buildItems();
-      const nextKey = globalThis.crypto.randomUUID();
+      const nextKey = generateUUID();
       const response = await fetch("/api/inventory/adjustments", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action: "PREVIEW", idempotencyKey: nextKey, reason: reason.trim(), items: itemsPayload }) });
       const body = await response.json() as PreviewResult & { error?: { message?: string } };
       if (requestId !== previewRequestRef.current) return;
@@ -175,7 +148,7 @@ export function CountManagement({ initialItems, initialTotal, initialTotalPages,
     {success ? <p className="inline-success" role="status">{success}</p> : null}
     <section className="medicine-table-panel" aria-labelledby="count-list-title">
       <div className="table-toolbar"><div><p className="eyebrow">SỐ ĐẾM THỰC TẾ</p><h2 id="count-list-title">Dòng tồn cần kiểm kê</h2></div><div className="table-filters"><label className="sr-only" htmlFor="count-search">Tìm dòng tồn</label><input id="count-search" value={search} onChange={(event) => setSearch(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter") { resetCountSelection(); void load(1); } }} placeholder="Tìm thuốc, số lô, tầng" /><label className="sr-only" htmlFor="count-location">Lọc vị trí</label><select id="count-location" value={locationId} onChange={(event) => { resetCountSelection(); setLocationId(event.target.value); void load(1, search, event.target.value); }}><option value="">Tất cả vị trí</option>{locations.map((location) => <option key={location.id} value={location.id}>Tầng {location.level} · {location.code}</option>)}</select><button type="button" className="search-button" onClick={() => { resetCountSelection(); void load(1); }}>Tìm kiếm</button></div></div>
-      {loading ? <div className="table-empty">Đang tải dòng tồn…</div> : <div className="table-wrap"><table className="count-table"><colgroup>{preferences.order.map((column) => <col key={column} style={{ width: preferences.widths[column] }} />)}</colgroup><thead><tr>{preferences.order.map((column) => <ColumnHeader key={column} column={column} preferences={preferences} />)}</tr></thead><tbody>{rows.map((raw) => { const key = keyOf(raw); const row = items.find((item) => keyOf(item) === key) ?? selected[key]?.row; const isPreview = Boolean(preview); if (!row) return null; const selectedItem = selected[key]; const previewItem = previewByKey.get(key); const actual = previewItem?.actualQty ?? selectedItem?.actualQty ?? String(row.qtyOnHand); return <tr key={key} className={previewItem?.needsAdjustment ? "count-row-adjustment" : undefined}>{preferences.order.map((column) => <Fragment key={column}>{renderCountCell(row, selectedItem, previewItem, isPreview, actual, column)}</Fragment>)}</tr>; })}</tbody></table>{items.length === 0 ? <div className="table-empty"><strong>Không có dòng tồn phù hợp</strong><span>Thử đổi bộ lọc để xem dữ liệu khác.</span></div> : null}<div className="table-pagination"><span>Đã chọn {selectedCount} / {total} dòng</span><div><button type="button" className="secondary-button compact-button" onClick={() => void load(page - 1)} disabled={page <= 1 || loading || Boolean(preview)}>Trước</button><span className="page-indicator">Trang {page} / {totalPages}</span><button type="button" className="secondary-button compact-button" onClick={() => void load(page + 1)} disabled={page >= totalPages || loading || Boolean(preview)}>Sau</button></div></div></div>}
+      {loading ? <div className="table-empty">Đang tải dòng tồn…</div> : <div className="table-wrap"><table className="count-table"><colgroup>{preferences.columns.map((column) => <col key={column} style={{ width: preferences.widths[column] }} />)}</colgroup><thead><tr>{preferences.columns.map((column) => <ColumnHeader key={column} column={column} label={countLabels[column]} preferences={preferences} />)}</tr></thead><tbody>{rows.map((raw) => { const key = keyOf(raw); const row = items.find((item) => keyOf(item) === key) ?? selected[key]?.row; const isPreview = Boolean(preview); if (!row) return null; const selectedItem = selected[key]; const previewItem = previewByKey.get(key); const actual = previewItem?.actualQty ?? selectedItem?.actualQty ?? String(row.qtyOnHand); return <tr key={key} className={previewItem?.needsAdjustment ? "count-row-adjustment" : undefined}>{preferences.columns.map((column) => <Fragment key={column}>{renderCountCell(row, selectedItem, previewItem, isPreview, actual, column)}</Fragment>)}</tr>; })}</tbody></table>{items.length === 0 ? <div className="table-empty"><strong>Không có dòng tồn phù hợp</strong><span>Thử đổi bộ lọc để xem dữ liệu khác.</span></div> : null}<div className="table-pagination"><span>Đã chọn {selectedCount} / {total} dòng</span><div><button type="button" className="secondary-button compact-button" onClick={() => void load(page - 1)} disabled={page <= 1 || loading || Boolean(preview)}>Trước</button><span className="page-indicator">Trang {page} / {totalPages}</span><button type="button" className="secondary-button compact-button" onClick={() => void load(page + 1)} disabled={page >= totalPages || loading || Boolean(preview)}>Sau</button></div></div></div>}
       <p className="table-hint">Chỉ dòng đã chọn mới cho nhập số thực tế. Chênh lệch được tính theo đơn vị cơ sở; chênh lệch bằng 0 không tạo ledger.</p>
     </section>
     <section className="medicine-form-panel count-form-panel" aria-labelledby="count-review-title"><div className="panel-heading"><div><p className="eyebrow">XÁC NHẬN</p><h2 id="count-review-title">Lý do và preview</h2></div><span className="field-hint">Bắt buộc lý do điều chỉnh</span></div><label className="count-reason-label" htmlFor="count-reason">Lý do kiểm kê<textarea id="count-reason" value={reason} onChange={handleReasonChange} rows={3} placeholder="Ví dụ: Kiểm kê cuối tháng tại kho chính" maxLength={2000} /></label>{preview ? <div className="count-preview" role="region" aria-label="Preview điều chỉnh tồn kho"><p className="table-hint">Đã tính theo số dư hiện tại. Nếu số dư thay đổi trước khi xác nhận, hệ thống sẽ yêu cầu preview lại.</p><div className="count-preview-summary"><strong>{preview.items.filter((item) => item.needsAdjustment).length} dòng có chênh lệch</strong><span>{preview.items.length} dòng được chọn</span></div><button type="button" className="primary-button" onClick={() => void confirmAdjustment()} disabled={submitting}>{submitting ? "Đang xác nhận…" : "Xác nhận điều chỉnh"}</button></div> : <button type="button" className="primary-button" onClick={() => void previewAdjustment()} disabled={selectedCount === 0 || submitting}>{submitting ? "Đang xử lý…" : "Xem preview chênh lệch"}</button>}</section>

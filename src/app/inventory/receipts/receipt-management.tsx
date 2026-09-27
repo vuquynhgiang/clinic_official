@@ -1,52 +1,23 @@
 "use client";
 
-import { Fragment, useCallback, useEffect, useRef, useState, type FormEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
+import { apiErrorMessage, apiFetch } from "@/app/api-client";
+import { generateUUID } from "@/app/uuid";
+import {
+  Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Tag, Typography
+} from "antd";
+import { ClinicTable } from "@/app/components/clinic-table";
+import { PlusOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
+import dayjs from "dayjs";
+import { useConfirm } from "@/app/confirm";
+
+const { Text, Title } = Typography;
 
 type Option = { id: string; name?: string; code?: string; level?: number; unitBase?: string; purchasePriceVnd?: number; priceVnd?: number };
 type ReceiptLine = { medicineId: string; lotNumber: string; expiredDate: string; quantity: string; purchasePriceVnd: string; salePriceVnd: string };
 type ReceiptItem = { id: string; receiptCode: string; receiptDate: string; notes?: string | null; status: "DRAFT" | "CONFIRMED" | "CLOSED"; location: { id?: string; code: string }; lines: Array<{ id: string; medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePriceVnd: number; salePriceVnd: number; medicine: { name: string; unitBase: string } }> };
-type TablePreferences = { order: string[]; widths: Record<string, number>; dragged: string | null; startDrag: (event: React.DragEvent<HTMLTableCellElement>, column: string) => void; drop: (column: string) => void; resize: (event: ReactPointerEvent<HTMLSpanElement>, column: string) => void };
 
-const listOrder = ["receiptCode", "receiptDate", "location", "notes", "status", "actions"];
-const listLabels: Record<string, string> = { receiptCode: "Mã phiếu", receiptDate: "Ngày nhập", location: "Vị trí", notes: "Ghi chú", status: "Trạng thái", actions: "Thao tác" };
-const detailOrder = ["select", "medicine", "quantity", "unit", "lot", "expiry", "purchase", "sale"];
-const detailLabels: Record<string, string> = { select: "Chọn", medicine: "Thuốc", quantity: "Số lượng", unit: "Đơn vị cơ sở", lot: "Số lô", expiry: "Hạn dùng", purchase: "Giá mua", sale: "Giá bán" };
-const pickerOrder = ["select", "name", "unit", "purchase", "sale"];
-const pickerLabels: Record<string, string> = { select: "Chọn", name: "Tên thuốc", unit: "Đơn vị cơ sở", purchase: "Giá mua", sale: "Giá bán" };
-const listDefaultWidths = { receiptCode: 170, receiptDate: 120, location: 130, notes: 300, status: 120, actions: 140 };
-const detailDefaultWidths = { select: 70, medicine: 190, quantity: 110, unit: 130, lot: 110, expiry: 150, purchase: 130, sale: 130 };
-const pickerDefaultWidths = { select: 70, name: 240, unit: 150, purchase: 140, sale: 140 };
-
-function readWidths(key: string, defaults: Record<string, number>) { if (typeof window === "undefined") return defaults; try { const parsed = JSON.parse(window.localStorage.getItem(key) ?? "null") as Record<string, number> | null; return Object.fromEntries(Object.keys(defaults).map((column) => [column, Math.max(96, Math.min(480, Number(parsed?.[column]) || defaults[column]))])); } catch { return defaults; } }
-function writePreference(key: string, value: string) { try { window.localStorage.setItem(key, value); } catch { /* Keep the preference in memory when storage is unavailable. */ } }
-function useTablePreferences(storageKey: string, defaults: string[], defaultWidths: Record<string, number>): TablePreferences {
-  const [order, setOrder] = useState(defaults);
-  const [widths, setWidths] = useState(defaultWidths);
-  const [dragged, setDragged] = useState<string | null>(null);
-  const widthsRef = useRef(widths);
-  const hydratedRef = useRef(false);
-  useEffect(() => {
-    if (hydratedRef.current) return;
-    hydratedRef.current = true;
-    const timer = window.setTimeout(() => {
-      try {
-        const saved = JSON.parse(window.localStorage.getItem(`${storageKey}.order`) ?? "null") as unknown;
-        if (Array.isArray(saved) && saved.length === defaults.length && new Set(saved.map(String)).size === defaults.length && saved.every((item) => defaults.includes(String(item)))) setOrder(saved.map(String));
-        setWidths(readWidths(`${storageKey}.widths`, defaultWidths));
-      } catch {
-        // Keep the server-safe defaults when browser storage is unavailable.
-      }
-    }, 0);
-    return () => window.clearTimeout(timer);
-  }, [defaultWidths, defaults, storageKey]);
-  useEffect(() => { widthsRef.current = widths; }, [widths]);
-  function startDrag(event: React.DragEvent<HTMLTableCellElement>, column: string) { event.dataTransfer.effectAllowed = "move"; event.dataTransfer.setData("text/plain", column); setDragged(column); }
-  function drop(column: string) { if (!column) { setDragged(null); return; } if (!dragged || dragged === column) return; const next = [...order]; const from = next.indexOf(dragged); const to = next.indexOf(column); next.splice(from, 1); next.splice(to, 0, dragged); setOrder(next); setDragged(null); writePreference(`${storageKey}.order`, JSON.stringify(next)); }
-  function resize(event: ReactPointerEvent<HTMLSpanElement>, column: string) { event.preventDefault(); event.stopPropagation(); const startX = event.clientX; const startWidth = widthsRef.current[column] ?? 120; const move = (moveEvent: globalThis.PointerEvent) => { const next = { ...widthsRef.current, [column]: Math.max(96, Math.min(480, startWidth + moveEvent.clientX - startX)) }; widthsRef.current = next; setWidths(next); }; const stop = () => { window.removeEventListener("pointermove", move); window.removeEventListener("pointerup", stop); writePreference(`${storageKey}.widths`, JSON.stringify(widthsRef.current)); }; window.addEventListener("pointermove", move); window.addEventListener("pointerup", stop); }
-  return { order, widths, dragged, startDrag, drop, resize };
-}
-function ColumnHeader({ column, labels, preferences }: { column: string; labels: Record<string, string>; preferences: TablePreferences }) { return <th draggable onDragStart={(event) => preferences.startDrag(event, column)} onDragEnd={() => preferences.drop("")} onDragOver={(event) => { event.preventDefault(); event.dataTransfer.dropEffect = "move"; }} onDrop={() => preferences.drop(column)} className={preferences.dragged === column ? "is-dragging" : ""} title="Kéo để đổi vị trí cột">{labels[column]}<span className="column-resizer" role="separator" tabIndex={0} aria-label={`Điều chỉnh độ rộng cột ${labels[column]}`} onPointerDown={(event) => preferences.resize(event, column)} /></th>; }
-function dateToInput(date: Date) { return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, "0")}-${String(date.getDate()).padStart(2, "0")}`; }
 function lotNumberForDate(value: string) { const [year, month, day] = value.split("-"); return `${day ?? ""}${month ?? ""}${year ?? ""}`; }
 function dateForInput(value: string) { return value.slice(0, 10); }
 function formatVnd(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
@@ -54,58 +25,208 @@ export function toggleExpandedReceipt(currentId: string | null, nextId: string) 
 function defaultLine(medicine?: Option): ReceiptLine { return { medicineId: medicine?.id ?? "", lotNumber: "", expiredDate: "", quantity: "1", purchasePriceVnd: String(medicine?.purchasePriceVnd ?? 0), salePriceVnd: String(medicine?.priceVnd ?? 0) }; }
 
 export function ReceiptManagement({ locations, medicines }: { locations: Option[]; medicines: Option[] }) {
-  const listPreferences = useTablePreferences("thclinic.receipts.list", listOrder, listDefaultWidths);
-  const detailPreferences = useTablePreferences("thclinic.receipts.detail", detailOrder, detailDefaultWidths);
-  const pickerPreferences = useTablePreferences("thclinic.receipts.picker", pickerOrder, pickerDefaultWidths);
   const [items, setItems] = useState<ReceiptItem[]>([]);
+  const createKeyRef = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
-  const [receiptDate, setReceiptDate] = useState(dateToInput(new Date()));
-  const [locationId, setLocationId] = useState(locations[0]?.id ?? "");
-  const [notes, setNotes] = useState("");
+  const [receiptDate, setReceiptDate] = useState(clinicToday());
   const [lines, setLines] = useState<ReceiptLine[]>([]);
   const [selectedLineIndexes, setSelectedLineIndexes] = useState<number[]>([]);
   const [selectedMedicineIds, setSelectedMedicineIds] = useState<string[]>([]);
   const [pickerSearch, setPickerSearch] = useState("");
   const [search, setSearch] = useState("");
+  const [submittedSearch, setSubmittedSearch] = useState("");
   const [page, setPage] = useState(1);
   const [listError, setListError] = useState("");
   const [closingId, setClosingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
-  const [expandedId, setExpandedId] = useState<string | null>(null);
+  const [expandedKeys, setExpandedKeys] = useState<readonly React.Key[]>([]);
   const [submitting, setSubmitting] = useState(false);
+  const [loading, setLoading] = useState(false);
 
-  const load = useCallback(async (date = receiptDate) => { try { const response = await fetch(`/api/inventory/receipts?date=${encodeURIComponent(date)}`); const body = await response.json() as { items?: ReceiptItem[]; nextReceiptCode?: string; error?: { message?: string } }; if (!response.ok) { setListError(body.error?.message ?? "Không thể tải danh sách phiếu nhập kho."); return; } setListError(""); setItems(body.items ?? []); setCode(body.nextReceiptCode ?? ""); } catch { setListError("Không thể kết nối để tải danh sách phiếu nhập kho."); } }, [receiptDate]);
+  const [form] = Form.useForm();
+  const confirm = useConfirm();
+
+  const load = useCallback(async (date = receiptDate) => {
+    setLoading(true);
+    const result = await apiFetch<{ items?: ReceiptItem[]; nextReceiptCode?: string }>(`/api/inventory/receipts?date=${encodeURIComponent(date)}`);
+    setLoading(false);
+    if (!result.ok) { setListError(apiErrorMessage(result, "Không thể tải danh sách phiếu nhập kho.")); return; }
+    setListError(""); setItems(result.data.items ?? []); setCode(result.data.nextReceiptCode ?? "");
+  }, [receiptDate]);
+
   useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, [load]);
-  function openCreate() { setEditingId(null); setError(""); setReceiptDate(dateToInput(new Date())); setLocationId(locations[0]?.id ?? ""); setNotes(""); setLines([]); setSelectedLineIndexes([]); setOpen(true); }
-  function openEdit(item: ReceiptItem) { setEditingId(item.id); setError(""); setCode(item.receiptCode); setReceiptDate(dateForInput(item.receiptDate)); setLocationId(item.location.id ?? locations.find((location) => location.code === item.location.code)?.id ?? ""); setNotes(item.notes ?? ""); setLines(item.lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: dateForInput(line.expiredDate), quantity: String(line.quantity), purchasePriceVnd: String(line.purchasePriceVnd), salePriceVnd: String(line.salePriceVnd) }))); setSelectedLineIndexes([]); setOpen(true); }
+
+  function openCreate() {
+    createKeyRef.current = generateUUID();
+    setEditingId(null); setError(""); setReceiptDate(clinicToday()); setLines([]); setSelectedLineIndexes([]);
+    form.setFieldsValue({ receiptDate: dayjs(clinicToday()), locationId: locations[0]?.id ?? "", notes: "" });
+    setOpen(true);
+  }
+
+  function openEdit(item: ReceiptItem) {
+    createKeyRef.current = null; setEditingId(item.id); setError(""); setCode(item.receiptCode); setReceiptDate(dateForInput(item.receiptDate));
+    const locId = item.location.id ?? locations.find((location) => location.code === item.location.code)?.id ?? "";
+    setLines(item.lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: dateForInput(line.expiredDate), quantity: String(line.quantity), purchasePriceVnd: String(line.purchasePriceVnd), salePriceVnd: String(line.salePriceVnd) })));
+    setSelectedLineIndexes([]);
+    form.setFieldsValue({ receiptDate: dayjs(item.receiptDate), locationId: locId, notes: item.notes ?? "" });
+    setOpen(true);
+  }
+
   function updateLine(index: number, changes: Partial<ReceiptLine>) { setLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...changes } : line)); }
   function openPicker() { setSelectedMedicineIds(lines.map((line) => line.medicineId)); setPickerSearch(""); setPickerOpen(true); }
+  async function closeCreate() {
+    if ((lines.length > 0 || form.isFieldsTouched()) && !await confirm({ title: "Bỏ thay đổi chưa lưu?", content: "Các dữ liệu đang nhập sẽ bị mất.", okText: "Đóng phiếu", cancelText: "Tiếp tục nhập", danger: true })) return;
+    setOpen(false);
+  }
   function confirmPicker() { setLines(selectedMedicineIds.map((id) => lines.find((line) => line.medicineId === id) ?? defaultLine(medicines.find((medicine) => medicine.id === id)))); setSelectedLineIndexes([]); setPickerOpen(false); }
   function removeSelectedLines() { setLines((current) => current.filter((_, index) => !selectedLineIndexes.includes(index))); setSelectedLineIndexes([]); }
-  function toggleLine(index: number) { setSelectedLineIndexes((current) => current.includes(index) ? current.filter((item) => item !== index) : [...current, index]); }
-  function toggleMedicine(id: string) { setSelectedMedicineIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id]); }
   function changePurchase(index: number, value: string) { updateLine(index, { purchasePriceVnd: value, salePriceVnd: String(Math.round((Number(value) || 0) * 1.2)) }); }
-  async function finalizeReceipt(item: ReceiptItem, action: "CONFIRM" | "CLOSE") { const message = action === "CONFIRM" ? `Xác nhận phiếu ${item.receiptCode} và ghi nhận nhập kho?` : `Đóng phiếu ${item.receiptCode} mà không ghi nhận nhập kho?`; if (!window.confirm(message)) return; setListError(""); setClosingId(item.id); try { const response = await fetch(`/api/inventory/receipts/${item.id}/close`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ action }) }); const body = await response.json() as { error?: { message?: string } }; if (!response.ok) { setListError(body.error?.message ?? "Không thể xử lý phiếu nhập kho."); return; } await load(); } catch { setListError("Không thể kết nối để xử lý phiếu nhập kho."); } finally { setClosingId(null); } }
-  async function submit(event: FormEvent<HTMLFormElement>) { event.preventDefault(); if (submitting) return; setSubmitting(true); setError(""); const payload = { receiptDate, locationId, notes, lines: lines.map((line) => ({ ...line, lotNumber: line.lotNumber || lotNumberForDate(receiptDate), quantity: Number(line.quantity), purchasePriceVnd: Number(line.purchasePriceVnd), salePriceVnd: Number(line.salePriceVnd) })) }; try { const response = await fetch(editingId ? `/api/inventory/receipts/${editingId}` : "/api/inventory/receipts", { method: editingId ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) }); const body = await response.json() as { error?: { message?: string } }; if (!response.ok) { setError(body.error?.message ?? "Không thể lưu phiếu nhập kho."); return; } setOpen(false); setEditingId(null); await load(); } catch { setError("Không thể kết nối để lưu phiếu nhập kho."); } finally { setSubmitting(false); } }
-  const filteredItems = items.filter((item) => `${item.receiptCode} ${item.location.code} ${item.lines.map((line) => line.medicine.name).join(" ")}`.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
-  const totalPages = Math.max(1, Math.ceil(filteredItems.length / 10));
-  const visibleItems = filteredItems.slice((Math.min(page, totalPages) - 1) * 10, Math.min(page, totalPages) * 10);
+
+  async function finalizeReceipt(item: ReceiptItem, action: "CONFIRM" | "CLOSE") {
+    const message = action === "CONFIRM" ? `Xác nhận phiếu ${item.receiptCode} và ghi nhận nhập kho?` : `Đóng phiếu ${item.receiptCode} mà không ghi nhận nhập kho?`;
+    if (!await confirm({ title: action === "CONFIRM" ? "Xác nhận phiếu nhập kho?" : "Đóng phiếu nhập kho?", content: message, okText: action === "CONFIRM" ? "Xác nhận" : "Đóng phiếu", cancelText: "Hủy", danger: action === "CLOSE" })) return;
+    setListError(""); setClosingId(item.id);
+    try {
+      const result = await apiFetch(`/api/inventory/receipts/${item.id}/close`, { body: { action } });
+      if (!result.ok) { setListError(apiErrorMessage(result, "Không thể xử lý phiếu nhập kho.")); return; }
+      await load();
+    } finally { setClosingId(null); }
+  }
+
+  async function submit() {
+    if (submitting) return;
+    try {
+      const values = await form.validateFields();
+      if (lines.length === 0) { setError("Phải chọn ít nhất 1 detail thuốc."); return; }
+      setSubmitting(true); setError("");
+      const payload = {
+        receiptDate: values.receiptDate.format("YYYY-MM-DD"),
+        locationId: values.locationId,
+        notes: values.notes,
+        lines: lines.map((line) => ({ ...line, lotNumber: line.lotNumber || lotNumberForDate(values.receiptDate.format("YYYY-MM-DD")), quantity: Number(line.quantity), purchasePriceVnd: Number(line.purchasePriceVnd), salePriceVnd: Number(line.salePriceVnd) }))
+      };
+      const result = await apiFetch(editingId ? `/api/inventory/receipts/${editingId}` : "/api/inventory/receipts", { method: editingId ? "PATCH" : "POST", body: payload, idempotencyKey: !editingId ? createKeyRef.current ?? undefined : undefined });
+      if (!result.ok) { setError(apiErrorMessage(result, "Không thể lưu phiếu nhập kho.")); return; }
+      createKeyRef.current = null; setOpen(false); setEditingId(null); await load();
+    } catch {
+      // validation error
+    } finally { setSubmitting(false); }
+  }
+
+  const filteredItems = items.filter((item) => `${item.receiptCode} ${item.location.code} ${item.lines.map((line) => line.medicine.name).join(" ")}`.toLocaleLowerCase().includes(submittedSearch.trim().toLocaleLowerCase()));
   const filteredMedicines = medicines.filter((medicine) => (medicine.name ?? "").toLocaleLowerCase().includes(pickerSearch.trim().toLocaleLowerCase()));
-  function renderListCell(item: ReceiptItem, column: string) { if (column === "receiptCode") return <td><strong>{item.receiptCode}</strong></td>; if (column === "receiptDate") return <td>{new Date(item.receiptDate).toLocaleDateString("vi-VN")}</td>; if (column === "location") return <td>{item.location.code}</td>; if (column === "notes") return <td>{item.notes || "—"}</td>; if (column === "status") return <td><span className={`status-badge ${item.status === "CONFIRMED" ? "is-active" : item.status === "CLOSED" ? "is-inactive" : ""}`}>{item.status === "DRAFT" ? "Nháp" : item.status === "CONFIRMED" ? "Đã xác nhận" : "Đã đóng"}</span></td>; return <td className="row-actions">{item.status === "DRAFT" ? <><button type="button" className="icon-button" aria-label={`Sửa ${item.receiptCode}`} title="Sửa phiếu nháp" onClick={(event) => { event.stopPropagation(); openEdit(item); }}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m4 16.5-.7 3.7 3.7-.7L18.5 8a2.1 2.1 0 0 0-3-3L4 16.5Z"/><path d="m14 6 4 4M13 20h7"/></svg></button><button type="button" className="icon-button" aria-label={`Xác nhận ${item.receiptCode}`} title="Xác nhận và ghi nhận nhập kho" onClick={(event) => { event.stopPropagation(); void finalizeReceipt(item, "CONFIRM"); }} disabled={closingId === item.id}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="m5 12 4 4L19 6" /></svg></button><button type="button" className="icon-button danger-button" aria-label={`Đóng ${item.receiptCode} không nhập kho`} title="Đóng phiếu, không ghi nhận nhập kho" onClick={(event) => { event.stopPropagation(); void finalizeReceipt(item, "CLOSE"); }} disabled={closingId === item.id}><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18" /></svg></button></> : <span className="table-hint">Đã khóa</span>}</td>; }
-  function renderExpandedDetail(item: ReceiptItem) { return <tr className="receipt-expanded-row"><td colSpan={listPreferences.order.length}><div className="table-wrap"><table className="receipt-detail-table"><thead><tr><th>Thuốc</th><th>Số lô</th><th>Hạn dùng</th><th>Số lượng</th><th>Đơn vị</th><th>Giá mua</th><th>Giá bán</th></tr></thead><tbody>{item.lines.map((line) => <tr key={line.id}><td>{line.medicine.name}</td><td>{line.lotNumber}</td><td>{new Date(line.expiredDate).toLocaleDateString("vi-VN")}</td><td>{line.quantity}</td><td>{line.medicine.unitBase}</td><td>{formatVnd(line.purchasePriceVnd)} ₫</td><td>{formatVnd(line.salePriceVnd)} ₫</td></tr>)}</tbody></table></div></td></tr>; }
-  function renderDetailCell(line: ReceiptLine, index: number, column: string) { const medicine = medicines.find((item) => item.id === line.medicineId); if (column === "select") return <td><input type="checkbox" checked={selectedLineIndexes.includes(index)} onChange={() => toggleLine(index)} aria-label={`Chọn ${medicine?.name ?? "detail"}`} /></td>; if (column === "medicine") return <td>{medicine?.name ?? "—"}</td>; if (column === "quantity") return <td><input required type="number" min="1" step="1" value={line.quantity} onChange={(event) => updateLine(index, { quantity: event.target.value })} /></td>; if (column === "unit") return <td>{medicine?.unitBase ?? "—"}</td>; if (column === "lot") return <td><input required value={line.lotNumber || lotNumberForDate(receiptDate)} onChange={(event) => updateLine(index, { lotNumber: event.target.value })} aria-label="Số lô" /></td>; if (column === "expiry") return <td><input required type="date" value={line.expiredDate} onChange={(event) => updateLine(index, { expiredDate: event.target.value })} /></td>; if (column === "purchase") return <td><input required type="number" min="0" step="1000" value={line.purchasePriceVnd} onChange={(event) => changePurchase(index, event.target.value)} /></td>; return <td><input required type="number" min="0" step="1" value={line.salePriceVnd} onChange={(event) => updateLine(index, { salePriceVnd: event.target.value })} /></td>; }
-  function renderPickerCell(medicine: Option, column: string) { if (column === "select") return <td><input type="checkbox" checked={selectedMedicineIds.includes(medicine.id)} onChange={() => toggleMedicine(medicine.id)} aria-label={`Chọn ${medicine.name}`} /></td>; if (column === "name") return <td>{medicine.name}</td>; if (column === "unit") return <td>{medicine.unitBase}</td>; if (column === "purchase") return <td>{medicine.purchasePriceVnd ?? 0}</td>; return <td>{medicine.priceVnd ?? 0}</td>; }
-  return <section className="medicine-table-panel">
-    <div className="table-toolbar"><div><h2>Danh sách phiếu nhập kho</h2></div><div className="table-filters"><label className="sr-only" htmlFor="receipt-search">Tìm phiếu nhập</label><input id="receipt-search" value={search} onChange={(event) => { setSearch(event.target.value); setPage(1); }} placeholder="Tìm mã phiếu, vị trí, thuốc" /><button type="button" className="search-button" onClick={() => setPage(1)}>Tìm kiếm</button><button type="button" className="primary-button" onClick={openCreate}>Thêm mới</button></div></div>{listError ? <p className="inline-error" role="alert">{listError}</p> : null}
-    {visibleItems.length ? <div className="table-wrap"><table><colgroup>{listPreferences.order.map((column) => <col key={column} style={{ width: listPreferences.widths[column] }} />)}</colgroup><thead><tr>{listPreferences.order.map((column) => <ColumnHeader key={column} column={column} labels={listLabels} preferences={listPreferences} />)}</tr></thead><tbody>{visibleItems.map((item) => <Fragment key={item.id}><tr className={expandedId === item.id ? "is-expanded" : ""} onClick={() => setExpandedId((current) => toggleExpandedReceipt(current, item.id))} aria-expanded={expandedId === item.id}>{listPreferences.order.map((column) => <Fragment key={column}>{renderListCell(item, column)}</Fragment>)}</tr>{expandedId === item.id ? renderExpandedDetail(item) : null}</Fragment>)}</tbody></table><p className="table-hint">Bấm dòng để mở/đóng detail; kéo tiêu đề để đổi vị trí cột; kéo mép phải để chỉnh độ rộng.</p><div className="table-pagination"><span>Hiển thị {visibleItems.length} / {filteredItems.length} phiếu</span><div><button type="button" className="secondary-button compact-button" onClick={() => setPage((current) => Math.max(1, current - 1))} disabled={page <= 1}>Trước</button><span className="page-indicator">Trang {Math.min(page, totalPages)} / {totalPages}</span><button type="button" className="secondary-button compact-button" onClick={() => setPage((current) => Math.min(totalPages, current + 1))} disabled={page >= totalPages}>Sau</button></div></div></div> : <div className="table-empty">{items.length ? "Không có phiếu phù hợp." : "Chưa có phiếu nhập kho."}</div>}
-    {open ? <div className="modal-backdrop" role="presentation" onMouseDown={(event) => { if (event.target === event.currentTarget) setOpen(false); }}><section className="medicine-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-form-title"><div className="panel-heading"><div><p className="eyebrow">{editingId ? "CẬP NHẬT" : "THÊM MỚI"}</p><h2 id="receipt-form-title">{editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"}</h2></div><button type="button" className="modal-close" aria-label="Đóng" onClick={() => setOpen(false)}>×</button></div>{error ? <p className="modal-error" role="alert">{error}</p> : null}<form className="medicine-form" onSubmit={submit}>
-      <fieldset className="form-group"><legend>Thông tin phiếu</legend><div className="form-group-grid receipt-meta-grid"><label>Mã phiếu<input value={code} readOnly /></label><label>Vị trí kệ<select required value={locationId} onChange={(event) => setLocationId(event.target.value)}>{locations.map((item) => <option key={item.id} value={item.id}>Tầng {item.level}</option>)}</select></label><label>Ngày nhập kho<input required type="date" value={receiptDate} onChange={(event) => setReceiptDate(event.target.value)} /></label><label className="field-wide">Ghi chú nhập<textarea value={notes} onChange={(event) => setNotes(event.target.value)} rows={2} placeholder="Nhập ghi chú nếu có" /></label></div></fieldset>
-      <fieldset className="form-group"><legend>Detail thuốc</legend><div className="form-actions"><button type="button" className="primary-button" onClick={openPicker}>Thêm detail</button><button type="button" className="secondary-button" onClick={removeSelectedLines} disabled={selectedLineIndexes.length === 0}>Xoá detail đã chọn</button></div>{lines.length ? <div className="table-wrap"><table className="receipt-detail-table"><colgroup>{detailPreferences.order.map((column) => <col key={column} style={{ width: detailPreferences.widths[column] }} />)}</colgroup><thead><tr>{detailPreferences.order.map((column) => <ColumnHeader key={column} column={column} labels={detailLabels} preferences={detailPreferences} />)}</tr></thead><tbody>{lines.map((line, index) => <tr key={line.medicineId}>{detailPreferences.order.map((column) => <Fragment key={column}>{renderDetailCell(line, index, column)}</Fragment>)}</tr>)}</tbody></table><p className="table-hint">Kéo tiêu đề để đổi vị trí; kéo mép phải tiêu đề để chỉnh độ rộng.</p></div> : <p className="table-empty">Bấm “Thêm detail” để chọn thuốc.</p>}</fieldset>
-      <div className="form-actions"><button type="submit" disabled={lines.length === 0 || submitting}>{submitting ? "Đang lưu…" : editingId ? "Lưu thay đổi" : "Lưu phiếu"}</button><button type="button" className="secondary-button" onClick={() => setOpen(false)} disabled={submitting}>Hủy</button></div>
-    </form></section></div> : null}
-    {pickerOpen ? <div className="modal-backdrop" role="presentation"><section className="medicine-modal medicine-picker-modal" role="dialog" aria-modal="true" aria-labelledby="medicine-picker-title"><div className="panel-heading"><div><p className="eyebrow">CHỌN DETAIL</p><h2 id="medicine-picker-title">Chọn thuốc đang sử dụng</h2></div><button type="button" className="modal-close" aria-label="Đóng" onClick={() => setPickerOpen(false)}>×</button></div><div className="table-filters picker-search"><label className="sr-only" htmlFor="medicine-picker-search">Tìm theo tên thuốc</label><input id="medicine-picker-search" value={pickerSearch} onChange={(event) => setPickerSearch(event.target.value)} placeholder="Tìm theo tên thuốc" /></div><div className="table-wrap"><table><colgroup>{pickerPreferences.order.map((column) => <col key={column} style={{ width: pickerPreferences.widths[column] }} />)}</colgroup><thead><tr>{pickerPreferences.order.map((column) => <ColumnHeader key={column} column={column} labels={pickerLabels} preferences={pickerPreferences} />)}</tr></thead><tbody>{filteredMedicines.map((medicine) => <tr key={medicine.id}>{pickerPreferences.order.map((column) => <Fragment key={column}>{renderPickerCell(medicine, column)}</Fragment>)}</tr>)}</tbody></table>{filteredMedicines.length === 0 ? <div className="table-empty">Không tìm thấy thuốc phù hợp.</div> : null}<p className="table-hint">Kéo tiêu đề để đổi vị trí; kéo mép phải tiêu đề để chỉnh độ rộng.</p></div><div className="form-actions"><button type="button" onClick={confirmPicker}>OK</button><button type="button" className="secondary-button" onClick={() => setPickerOpen(false)}>Hủy</button></div></section></div> : null}
-  </section>;
+
+  useEffect(() => {
+    const pageCount = Math.max(1, Math.ceil(filteredItems.length / 10));
+    if (page > pageCount) setPage(pageCount);
+  }, [filteredItems.length, page]);
+
+  const listColumns = [
+    { title: "Mã phiếu", dataIndex: "receiptCode", width: 150, render: (v: string) => <Text strong>{v}</Text> },
+    { title: "Ngày nhập", dataIndex: "receiptDate", width: 120, render: (v: string) => formatDateOnlyVi(v) },
+    { title: "Vị trí", dataIndex: ["location", "code"], width: 120 },
+    { title: "Ghi chú", dataIndex: "notes", width: 250, ellipsis: true },
+    { title: "Trạng thái", dataIndex: "status", width: 120, render: (s: string) => <Tag color={s === "DRAFT" ? "warning" : s === "CONFIRMED" ? "green" : "default"}>{s === "DRAFT" ? "Nháp" : s === "CONFIRMED" ? "Đã xác nhận" : "Đã đóng"}</Tag> },
+    { title: "Thao tác", width: 120, align: "center" as const, render: (_: unknown, r: ReceiptItem) => r.status === "DRAFT" ? (
+      <Space>
+        <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); openEdit(r); }} title="Sửa phiếu nháp" aria-label={`Sửa phiếu ${r.receiptCode}`} />
+        <Button type="text" icon={<CheckOutlined className="receipt-confirm-icon" />} onClick={(e) => { e.stopPropagation(); void finalizeReceipt(r, "CONFIRM"); }} disabled={closingId === r.id} title="Xác nhận" aria-label={`Xác nhận phiếu ${r.receiptCode}`} />
+        <Button type="text" danger icon={<CloseOutlined />} onClick={(e) => { e.stopPropagation(); void finalizeReceipt(r, "CLOSE"); }} disabled={closingId === r.id} title="Đóng phiếu" aria-label={`Đóng phiếu ${r.receiptCode}`} />
+      </Space>
+    ) : <Text type="secondary" style={{ fontSize: 12 }}>Đã khóa</Text> }
+  ];
+
+  const expandedRowRender = (record: ReceiptItem) => (
+    <Card size="small" variant="borderless" className="receipt-expanded-card">
+      <ClinicTable
+        dataSource={record.lines}
+        rowKey="id"
+        pagination={false}
+        size="small"
+        columns={[
+          { title: "Thuốc", dataIndex: ["medicine", "name"], width: 200 },
+          { title: "Số lô", dataIndex: "lotNumber", width: 100 },
+          { title: "Hạn dùng", dataIndex: "expiredDate", width: 120, render: (v: string) => formatDateOnlyVi(v) },
+          { title: "Số lượng", dataIndex: "quantity", width: 100 },
+          { title: "Đơn vị", dataIndex: ["medicine", "unitBase"], width: 100 },
+          { title: "Giá mua", dataIndex: "purchasePriceVnd", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
+          { title: "Giá bán", dataIndex: "salePriceVnd", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
+        ]}
+      />
+    </Card>
+  );
+
+  return (
+    <div className="receipt-workspace">
+      {listError && <Alert type="error" title={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
+      
+      <div className="receipt-panel">
+        <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
+          <div>
+            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Danh sách phiếu nhập kho</Title>
+          </div>
+          <Space>
+            <Input id="receipt-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); setPage(1); }} placeholder="Tìm mã phiếu, vị trí, thuốc" prefix={<SearchOutlined className="receipt-search-icon" />} className="receipt-search-input" allowClear />
+            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); setPage(1); }}>Tìm kiếm</Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Thêm mới</Button>
+          </Space>
+        </Flex>
+
+        <ClinicTable
+          dataSource={filteredItems}
+          rowKey="id"
+          loading={loading}
+          pagination={{ current: page, pageSize: 10, onChange: (p) => setPage(p), showSizeChanger: false, placement: ["bottomCenter"] }}
+          columns={listColumns}
+          expandable={{ expandedRowRender, expandedRowKeys: expandedKeys, onExpand: (expanded, record) => setExpandedKeys(expanded ? [record.id] : []) }}
+          scroll={{ x: 900 }}
+          onRow={(record) => ({ onClick: () => setExpandedKeys(expandedKeys.includes(record.id) ? [] : [record.id]), style: { cursor: "pointer" } })}
+        />
+      </div>
+
+      <Modal open={open} title={editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"} onCancel={closeCreate} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width="min(1000px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
+        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
+        <Form form={form} layout="vertical">
+          <Row gutter={16}>
+            <Col xs={24} md={6}><Form.Item label="Mã phiếu"><Input value={code} disabled placeholder={editingId ? "" : "Hệ thống tự cấp"} /></Form.Item></Col>
+            <Col xs={24} md={6}><Form.Item name="locationId" label="Vị trí kệ" rules={[{ required: true }]}><Select>{locations.map((item) => <Select.Option key={item.id} value={item.id}>Tầng {item.level}</Select.Option>)}</Select></Form.Item></Col>
+            <Col xs={24} md={6}><Form.Item name="receiptDate" label="Ngày nhập kho" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} /></Form.Item></Col>
+            <Col xs={24} md={6}><Form.Item name="notes" label="Ghi chú nhập"><Input placeholder="Nhập ghi chú nếu có" /></Form.Item></Col>
+          </Row>
+        </Form>
+        <Card title="Chi tiết thuốc nhập" size="small" extra={<Space><Button type="primary" onClick={openPicker} icon={<PlusOutlined />}>Thêm thuốc</Button><Button danger disabled={selectedLineIndexes.length === 0} onClick={removeSelectedLines} icon={<DeleteOutlined />}>Xóa thuốc đã chọn</Button></Space>} style={{ marginTop: 16 }}>
+          <ClinicTable
+            dataSource={lines} rowKey="medicineId" size="small" pagination={false} locale={{ emptyText: "Chưa có thuốc trong phiếu nhập" }} scroll={{ x: 800 }}
+            rowSelection={{ selectedRowKeys: selectedLineIndexes.map((index) => lines[index]?.medicineId).filter(Boolean), onChange: (selectedRowKeys) => setSelectedLineIndexes((selectedRowKeys as string[]).map((medicineId) => lines.findIndex((line) => line.medicineId === medicineId)).filter((index) => index >= 0)) }}
+            columns={[
+              { title: "Thuốc", render: (_: unknown, r: ReceiptLine) => medicines.find((item) => item.id === r.medicineId)?.name ?? "—", width: 200 },
+              { title: "Số lượng", width: 100, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={1} value={r.quantity as unknown as number} onChange={(val) => updateLine(i, { quantity: String(val || 1) })} style={{ width: "100%" }} /> },
+              { title: "Đơn vị", render: (_: unknown, r: ReceiptLine) => medicines.find((item) => item.id === r.medicineId)?.unitBase ?? "—", width: 100 },
+              { title: "Số lô", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <Input value={r.lotNumber || lotNumberForDate(form.getFieldValue("receiptDate")?.format("YYYY-MM-DD") || clinicToday())} onChange={(e) => updateLine(i, { lotNumber: e.target.value })} /> },
+              { title: "Hạn dùng", width: 150, render: (_: unknown, r: ReceiptLine, i: number) => <DatePicker value={r.expiredDate ? dayjs(r.expiredDate) : null} format="DD/MM/YYYY" onChange={(d) => updateLine(i, { expiredDate: d ? d.format("YYYY-MM-DD") : "" })} style={{ width: "100%" }} /> },
+              { title: "Giá mua", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} step={1000} value={r.purchasePriceVnd as unknown as number} onChange={(val) => changePurchase(i, String(val || 0))} style={{ width: "100%" }} /> },
+              { title: "Giá bán", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} value={r.salePriceVnd as unknown as number} onChange={(val) => updateLine(i, { salePriceVnd: String(val || 0) })} style={{ width: "100%" }} /> },
+            ]}
+          />
+        </Card>
+      </Modal>
+
+      <Modal open={pickerOpen} title="Chọn thuốc đang sử dụng" onCancel={() => setPickerOpen(false)} onOk={confirmPicker} okText="OK" width="min(800px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
+        <Input placeholder="Tìm theo tên thuốc" value={pickerSearch} onChange={e => setPickerSearch(e.target.value)} prefix={<SearchOutlined />} style={{ marginBottom: 16 }} />
+          <ClinicTable
+          dataSource={filteredMedicines} rowKey="id" size="small" scroll={{ y: 400 }} pagination={false}
+          rowSelection={{ selectedRowKeys: selectedMedicineIds, onChange: (selectedKeys) => setSelectedMedicineIds(selectedKeys as string[]) }}
+          columns={[
+            { title: "Tên thuốc", dataIndex: "name" },
+            { title: "Đơn vị", dataIndex: "unitBase", width: 120 },
+            { title: "Giá mua", dataIndex: "purchasePriceVnd", width: 120, render: (v: number) => formatVnd(v ?? 0) },
+            { title: "Giá bán", dataIndex: "priceVnd", width: 120, render: (v: number) => formatVnd(v ?? 0) },
+          ]}
+        />
+      </Modal>
+    </div>
+  );
 }
