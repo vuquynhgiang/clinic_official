@@ -1,2 +1,9 @@
 import { Tabs } from "expo-router";
-export default function TabsLayout() { return <Tabs><Tabs.Screen name="index" options={{ title: "Dashboard" }} /><Tabs.Screen name="patients" options={{ title: "Bệnh nhân" }} /></Tabs>; }
+import { Ionicons } from "@expo/vector-icons";
+
+export default function TabsLayout() {
+  return <Tabs screenOptions={{ tabBarActiveTintColor: "#1677ff", tabBarInactiveTintColor: "#98a2b3" }}>
+    <Tabs.Screen name="index" options={{ title: "Dashboard", tabBarIcon: ({ color, size }) => <Ionicons name="grid-outline" color={color} size={size} /> }} />
+    <Tabs.Screen name="patients" options={{ title: "Bệnh nhân", tabBarIcon: ({ color, size }) => <Ionicons name="people-outline" color={color} size={size} /> }} />
+  </Tabs>;
+}
