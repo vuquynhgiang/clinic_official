@@ -38,10 +38,11 @@ export async function postLedgerEntryInTransaction(
     return { ledger: existing, replayed: true };
   }
   const [location, lot] = await Promise.all([
-    transaction.location.findUnique({ where: { id: command.locationId }, select: { id: true } }),
-    transaction.lot.findFirst({ where: { id: command.lotId, medicineId: command.medicineId }, select: { id: true } }),
+    transaction.location.findUnique({ where: { id: command.locationId }, select: { id: true, active: true } }),
+    transaction.lot.findFirst({ where: { id: command.lotId, medicineId: command.medicineId }, select: { id: true, medicine: { select: { active: true } } } }),
   ]);
   if (!location || !lot) throw new InventoryDomainError("VALIDATION_ERROR", "Vị trí, thuốc hoặc lô không hợp lệ.");
+  if (!location.active || !lot.medicine.active) throw new InventoryDomainError("INACTIVE_REFERENCE", "Chỉ được ghi nhận biến động tại vị trí và thuốc đang hoạt động.");
   await transaction.$executeRaw(Prisma.sql`
     INSERT INTO "stock_by_location" ("id", "location_id", "medicine_id", "lot_id", "qty_on_hand", "updated_at")
     VALUES (gen_random_uuid(), ${command.locationId}::uuid, ${command.medicineId}::uuid, ${command.lotId}::uuid, 0, CURRENT_TIMESTAMP)

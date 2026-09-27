@@ -12,12 +12,16 @@ Code nằm ở `src/server/inventory/`. Mô hình dữ liệu xem [data-model.md
 Hàm ghi dùng chung là `postLedgerEntryInTransaction(transaction, command, requestHash, relations)` trong `adapters/prisma-inventory-repository.ts`. Hàm này thực hiện theo thứ tự:
 
 1. Tìm ledger theo `idempotency_key`. Nếu đã có: hash khớp thì replay, lệch thì báo `IDEMPOTENCY_CONFLICT`.
-2. Kiểm tra vị trí tồn tại, và lô thuộc đúng thuốc.
+2. Kiểm tra vị trí tồn tại và đang `active`, lô thuộc đúng thuốc và thuốc đang `active`; nếu không, báo `INACTIVE_REFERENCE`.
 3. Tạo dòng `stock_by_location` nếu chưa có (`ON CONFLICT DO NOTHING`).
 4. Cập nhật số dư với điều kiện `qty_on_hand + delta >= 0`; nếu không thỏa, báo `INSUFFICIENT_STOCK`.
 5. Ghi dòng ledger.
 
-Phiếu nhập, phiếu kiểm kê, phiếu chuyển và phiếu xuất đều gọi hàm này. Operation (`adapters/prisma-inventory-operation-repository.ts`) có hàm `applyLedger` riêng, cùng logic cập nhật số dư có điều kiện, và ghi ledger kèm `operation_id` và `is_reversal`.
+Phiếu nhập, phiếu kiểm kê, phiếu chuyển và phiếu xuất đều gọi hàm này, nên guard `active` áp dụng cho cả bốn — kể cả lúc **xác nhận** (không chỉ lúc tạo/sửa nháp), phòng trường hợp vị trí/thuốc bị ngừng sử dụng sau khi phiếu đã lập nháp.
+
+Hai luồng sau **không** gọi `postLedgerEntryInTransaction`, nên guard `active` ở trên không áp dụng cho chúng — cần tự kiểm tra riêng nếu muốn cùng ràng buộc:
+- Operation (`adapters/prisma-inventory-operation-repository.ts`) có hàm `applyLedger` riêng, cùng logic cập nhật số dư có điều kiện, và ghi ledger kèm `operation_id` và `is_reversal`. Operation tự gọi `validateReferences` (check `active`) trước khi ghi.
+- `POST /api/inventory/adjustments` (`adapters/prisma-inventory-adjustment-repository.ts`) — luồng kiểm kê/điều chỉnh cũ, tự ghi ledger và cập nhật số dư riêng, **không kiểm tra `active`** ở bất kỳ bước nào. UI hiện không còn gọi endpoint này (đã thay bằng phiếu Kiểm kê ở `/inventory/count`), nhưng API vẫn tồn tại và có thể gọi trực tiếp.
 
 ## Loại biến động
 

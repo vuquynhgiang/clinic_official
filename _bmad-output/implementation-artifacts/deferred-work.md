@@ -1,6 +1,9 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-inv-001-inventory-ledger.md`
-  summary: Quyết định liệu location có `active = false` phải bị cấm nhập/xuất tồn kho hay không.
-  evidence: Model có cờ `active` nhưng frozen intent và domain rules chưa định nghĩa semantics; cần BA/PM xác nhận trước khi thêm guard vì nếu cấm thì đây là lỗi mức medium, còn nếu chỉ dùng cho hiển thị thì mutation hiện tại là hợp lệ.
+  summary: (Đã quyết định 2026-09-28) `active = false` cấm mọi ghi ledger tại vị trí/thuốc đó. Guard đã thêm vào `postLedgerEntryInTransaction` (hàm lõi dùng chung cho ledger đơn lẻ, phiếu nhập, kiểm kê, chuyển kho, xuất kho), ném `INACTIVE_REFERENCE`.
+  evidence: Semantics này đã được enforce nhất quán ở mọi luồng phiếu thật từ trước (receipts, count/transfer/dispatch, operation, tạo lô); `disableLocation()` chỉ cho tắt vị trí khi tồn = 0, xác nhận đây là hành động "khai tử" chứ không phải cờ hiển thị. Chỉ endpoint legacy `/api/inventory/ledger` là còn thiếu guard này trước khi sửa.
+- source_spec: `_bmad-output/implementation-artifacts/spec-inv-001-inventory-ledger.md`
+  summary: `POST /api/inventory/adjustments` (`prisma-inventory-adjustment-repository.ts`) tự ghi ledger/số dư riêng, không đi qua `postLedgerEntryInTransaction`, nên guard `active` ở trên không áp dụng — endpoint này không kiểm tra `active` ở bất kỳ bước nào.
+  evidence: Đây là luồng kiểm kê/điều chỉnh cũ; UI hiện không còn gọi endpoint này (đã thay bằng phiếu Kiểm kê ở `/inventory/count`, dùng `postLedgerEntryInTransaction` nên đã có guard). Cần quyết định: thêm guard tương tự vào endpoint cũ này, hay retire hẳn vì đã có luồng thay thế.
 - source_spec: `_bmad-output/implementation-artifacts/spec-2-1-update-danh-muc-thuoc.md`
   summary: Chốt mapping nghiệp vụ cho đơn vị legacy ngoài HỘP/CÁI/VỈ trước migration production.
   evidence: Migration hiện fail an toàn khi gặp giá trị không biết để tránh tự quy đổi sai đơn vị; development hiện chỉ có dữ liệu HỘP.

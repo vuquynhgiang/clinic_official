@@ -79,6 +79,17 @@ describe("phiếu kho persisted", () => {
     expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(source) })).toMatchObject({ qtyOnHand: 11 });
   });
 
+  it("từ chối xác nhận kiểm kê khi vị trí hoặc thuốc bị ngừng sử dụng sau khi lập phiếu", async () => {
+    const created = await createCount(request("http://localhost/api/inventory/count", { reason: "Kiểm kê sau khi ngừng thuốc", lines: [{ ...source, actualQty: 9 }] }));
+    const body = await created.json() as { item: { id: string } };
+    await prisma.medicine.update({ where: { id: source.medicineId }, data: { active: false } });
+    const confirmed = await confirmCount(request("http://localhost/api/inventory/count/confirm", { idempotencyKey: "inactive-medicine-confirm" }), params(body.item.id));
+    expect(confirmed.status).toBe(409);
+    expect((await confirmed.json()).error.code).toBe("CONFLICT");
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+    expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(source) })).toMatchObject({ qtyOnHand: 10 });
+  });
+
   it("hủy phiếu nháp không ghi ledger", async () => {
     const created = await createCount(request("http://localhost/api/inventory/count", { reason: "Kiểm kê hủy", lines: [{ ...source, actualQty: 10 }] }));
     const body = await created.json() as { item: { id: string } };

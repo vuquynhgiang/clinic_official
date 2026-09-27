@@ -6,6 +6,7 @@ export const inventoryErrorCodes = [
   "VALIDATION_ERROR",
   "INSUFFICIENT_STOCK",
   "IDEMPOTENCY_CONFLICT",
+  "INACTIVE_REFERENCE",
   "INTERNAL_ERROR",
 ] as const;
 
