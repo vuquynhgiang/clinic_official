@@ -8,5 +8,5 @@ export const themes = {
 } as const;
 type ThemeTokens = (typeof themes)[ThemeMode];
 const ThemeContext = createContext<{ mode: ThemeMode; tokens: ThemeTokens }>({ mode: "light", tokens: themes.light });
-export function ThemeProvider({ children }: PropsWithChildren) { const system = useColorScheme(); const mode = system === "dark" ? "dark" : "light"; const value = useMemo(() => ({ mode, tokens: themes[mode] }), [mode]); return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>; }
+export function ThemeProvider({ children }: PropsWithChildren) { const system = useColorScheme(); const mode: ThemeMode = system === "dark" ? "dark" : "light"; const value = useMemo(() => ({ mode, tokens: themes[mode] }), [mode]); return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>; }
 export function useTheme() { return useContext(ThemeContext); }
