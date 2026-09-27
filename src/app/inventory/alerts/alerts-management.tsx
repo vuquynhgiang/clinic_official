@@ -47,10 +47,10 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
 
   if (!result) return (
     <div style={{ display: "grid", gap: 20 }}>
-      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>CẢNH BÁO TỒN KHO</p>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>CẢNH BÁO TỒN KHO</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Hạn dùng và tồn thấp</Title>
             <Text type="secondary">Không thể tải dữ liệu cảnh báo.</Text>
           </div>
@@ -101,10 +101,10 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
     <div style={{ display: "grid", gap: 20 }}>
         {error && <Alert type="error" title={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />}
 
-      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>CẢNH BÁO TỒN KHO</p>
+            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>CẢNH BÁO TỒN KHO</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Hạn dùng và tồn thấp</Title>
             <Text type="secondary">Ngày phòng khám: {formatDateOnlyVi(result.clinicDate)} · Cập nhật {formatTimestamp(result.generatedAt)}</Text>
           </div>
@@ -113,9 +113,9 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
 
         <Row gutter={16} style={{ marginBottom: 24 }}>
           <Col span={12}>
-            <Card size="small" variant="borderless" style={{ background: "#fff2f0", borderLeft: "4px solid #ff4d4f" }}>
+            <Card size="small" variant="borderless" style={{ background: "color-mix(in srgb, var(--danger) 10%, var(--surface))", borderLeft: "4px solid var(--danger)" }}>
               <Space align="start">
-                <ExclamationCircleOutlined style={{ color: "#ff4d4f", fontSize: 24, marginTop: 4 }} />
+                <ExclamationCircleOutlined style={{ color: "var(--danger)", fontSize: 24, marginTop: 4 }} />
                 <div>
                   <Text type="secondary" style={{ display: "block", marginBottom: 4 }}>Lô cần xử lý</Text>
                   <Title level={3} style={{ margin: 0 }}>{result.expiryAlerts.length}</Title>
@@ -125,9 +125,9 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
             </Card>
           </Col>
           <Col span={12}>
-            <Card size="small" variant="borderless" style={{ background: "#fffbe6", borderLeft: "4px solid #faad14" }}>
+            <Card size="small" variant="borderless" style={{ background: "color-mix(in srgb, var(--accent) 10%, var(--surface))", borderLeft: "4px solid var(--accent)" }}>
               <Space align="start">
-                <WarningOutlined style={{ color: "#faad14", fontSize: 24, marginTop: 4 }} />
+                <WarningOutlined style={{ color: "var(--accent)", fontSize: 24, marginTop: 4 }} />
                 <div>
                   <Text type="secondary" style={{ display: "block", marginBottom: 4 }}>Thuốc tồn thấp</Text>
                   <Title level={3} style={{ margin: 0 }}>{result.lowStockAlerts.length}</Title>
