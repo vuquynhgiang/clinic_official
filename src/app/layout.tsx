@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { AntdRegistry } from "@ant-design/nextjs-registry";
 import { ThemeProvider } from "./theme-provider";
 import type { Metadata } from "next";
+import { cookies } from "next/headers";
 
 export const metadata: Metadata = {
   title: {
@@ -12,12 +13,13 @@ export const metadata: Metadata = {
   description: "Nền tảng vận hành phòng khám TH Clinic",
 };
 
-export default function RootLayout({ children }: { children: ReactNode }) {
+export default async function RootLayout({ children }: { children: ReactNode }) {
+  const initialTheme = (await cookies()).get("thclinic.theme")?.value === "dark" ? "dark" : "light";
   return (
-    <html lang="vi" suppressHydrationWarning>
+    <html lang="vi" data-theme={initialTheme} suppressHydrationWarning>
       <body suppressHydrationWarning>
         <AntdRegistry>
-          <ThemeProvider>{children}</ThemeProvider>
+          <ThemeProvider initialTheme={initialTheme}>{children}</ThemeProvider>
         </AntdRegistry>
       </body>
     </html>

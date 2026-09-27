@@ -15,8 +15,8 @@ function getTheme(): Theme {
   return window.localStorage.getItem(themeStorageKey) === "dark" ? "dark" : "light";
 }
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
-  const [currentTheme, setCurrentTheme] = useState<Theme>("light");
+export function ThemeProvider({ children, initialTheme = "light" }: { children: ReactNode; initialTheme?: Theme }) {
+  const [currentTheme, setCurrentTheme] = useState<Theme>(initialTheme);
   useEffect(() => {
     const syncTheme = () => {
       const next = getTheme();
@@ -32,6 +32,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const next: Theme = currentTheme === "dark" ? "light" : "dark";
     document.documentElement.dataset.theme = next;
     window.localStorage.setItem(themeStorageKey, next);
+    document.cookie = `thclinic.theme=${next}; Path=/; Max-Age=31536000; SameSite=Lax`;
     setCurrentTheme(next);
     window.dispatchEvent(new Event("thclinic-theme-change"));
   }
