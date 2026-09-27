@@ -87,17 +87,5 @@ export async function postLedgerEntry(
   const command = parseLegacyLedgerCommand(input);
   const requestHash = fingerprintLedgerCommand(command);
 
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    try {
-      return await repository.postLedgerEntry(command, requestHash);
-    } catch (error) {
-      if (attempt < 3 && isRetryableTransactionError(error)) {
-        continue;
-      }
-
-      throw error;
-    }
-  }
-
-  throw new Error("Unreachable transaction retry state.");
+  return withTransactionRetry(() => repository.postLedgerEntry(command, requestHash));
 }
