@@ -1,9 +1,9 @@
 <!-- bmad:context -->
-<!-- Verified 2026-09-21 against 06616e9. Managed by bmad-project-context; edits inside this block are replaced on refresh. -->
+<!-- Verified 2026-09-27 against 3b2f0a6. Managed by bmad-project-context; edits inside this block are replaced on refresh. -->
 
 ## TH Clinic
 
-Hệ thống quản lý phòng khám đang chuyển dần từ AppSheet/Google Sheets sang Web/PostgreSQL. Slice hiện tại là Next.js/Prisma/PostgreSQL cho INV-001 Inventory Ledger; kiến trúc hiện trạng và đích đến nằm trong `thclinic.md`, kế hoạch tồn kho nằm trong `TH_Clinic_KeHoach_TrienKhai_TonKho.md`, artifact BMAD trong `_bmad-output/`.
+Hệ thống quản lý phòng khám đang chuyển dần từ AppSheet/Google Sheets sang Web/PostgreSQL (Next.js/Prisma). Phạm vi hiện tại đã vượt slice INV-001 Inventory Ledger ban đầu: Epic 1 (đăng nhập, app shell) đã `done`; Epic 2 (toàn bộ nghiệp vụ tồn kho — danh mục thuốc, phiếu nhập/kiểm kê/chuyển kho/xuất kho, cảnh báo, báo cáo) và Epic 3 (lâm sàng — bệnh nhân, lượt khám, toa thuốc, FEFO) đa số đang ở trạng thái `review` (xem `_bmad-output/implementation-artifacts/sprint-status.yaml`); ngoài ra có app mobile Expo/React Native scaffold tại `apps/mobile/`. Kiến trúc hiện trạng và đích đến nằm trong `thclinic.md`; kế hoạch tồn kho trên nền AppSheet (tiền đề, không phải kiến trúc Web hiện tại) nằm trong `TH_Clinic_KeHoach_TrienKhai_TonKho.md`; artifact BMAD trong `_bmad-output/`.
 
 ## Policy
 
@@ -19,8 +19,10 @@ Hệ thống quản lý phòng khám đang chuyển dần từ AppSheet/Google S
 - Kế hoạch tồn kho, Definition of Done và test case: `TH_Clinic_KeHoach_TrienKhai_TonKho.md`
 - BMAD planning artifacts: `_bmad-output/planning-artifacts/`
 - BMAD implementation artifacts: `_bmad-output/implementation-artifacts/`
-- Inventory mutation path: `src/server/inventory/application/post-ledger-entry.ts` và `src/server/inventory/adapters/prisma-inventory-repository.ts`
+- Inventory mutation path (lõi ledger dùng chung cho mọi phiếu kho): `src/server/inventory/application/post-ledger-entry.ts`, `src/server/inventory/adapters/prisma-inventory-repository.ts`, `src/server/inventory/adapters/prisma-inventory-document-repository.ts` (phiếu nhập/kiểm kê/chuyển kho/xuất kho)
 - HTTP entry point: `src/app/api/inventory/ledger/route.ts`; schema/migration: `prisma/`
+- Nghiệp vụ lâm sàng (bệnh nhân, lượt khám, toa thuốc): `src/server/clinical/`
+- App mobile (Expo/React Native, đọc dữ liệu qua cùng API): `apps/mobile/` — xem `apps/mobile/README.md`
 
 ## Running and verifying
 
