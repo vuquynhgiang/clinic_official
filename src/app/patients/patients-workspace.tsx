@@ -237,7 +237,15 @@ export function PatientsWorkspace({
       ),
     },
   };
-  const columns: TableColumnsType<Patient> = patientColumns.columns.map((key) => ({ ...columnDefinitions[key], width: patientColumns.widths[key], onHeaderCell: () => ({ draggable: true, onDragStart: (event: DragEvent<HTMLTableCellElement>) => patientColumns.startDrag(event, key), onDragOver: (event: DragEvent<HTMLTableCellElement>) => event.preventDefault(), onDrop: () => patientColumns.moveColumn(key), onDragEnd: patientColumns.endDrag }) }));
+  const columns: TableColumnsType<Patient> = patientColumns.columns.map((key) => {
+    const definition = columnDefinitions[key];
+    return {
+      ...definition,
+      title: <span className="clinic-table-header-label">{definition.title}<span className="clinic-table-column-resizer" role="separator" tabIndex={0} aria-label={`Điều chỉnh độ rộng cột ${String(key)}`} onPointerDown={(event) => patientColumns.startResize(event, key)} onKeyDown={(event) => patientColumns.handleResizeKeyDown(event, key)} /></span>,
+      width: patientColumns.widths[key],
+      onHeaderCell: () => ({ draggable: true, onDragStart: (event: DragEvent<HTMLTableCellElement>) => patientColumns.startDrag(event, key), onDragOver: (event: DragEvent<HTMLTableCellElement>) => event.preventDefault(), onDrop: () => patientColumns.moveColumn(key), onDragEnd: patientColumns.endDrag }),
+    };
+  });
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
