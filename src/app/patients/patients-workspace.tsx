@@ -83,6 +83,7 @@ export function PatientsWorkspace({
 }) {
   const router = useRouter();
   const [form] = Form.useForm<FormValues>();
+  const [hydrated, setHydrated] = useState(false);
   const [items, setItems] = useState(initialItems);
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
@@ -101,6 +102,8 @@ export function PatientsWorkspace({
   const [wards, setWards] = useState<{ id: string; name: string }[]>([]);
   const requestRef = useRef(0);
   const PAGE_SIZE = 10;
+
+  useEffect(() => { setHydrated(true); }, []);
 
   useEffect(() => {
     void apiFetch<{ items?: { id: string; name: string }[] }>("/api/addresses/provinces").then((result) => {
@@ -303,7 +306,7 @@ export function PatientsWorkspace({
       </div>
 
       {/* Create / Edit modal */}
-      <Modal
+      {hydrated && <Modal
         open={modalOpen}
         onCancel={closeModal}
         footer={null}
@@ -420,7 +423,7 @@ export function PatientsWorkspace({
             </Button>
           </Flex>
         </Form>
-      </Modal>
+      </Modal>}
     </div>
   );
 }
