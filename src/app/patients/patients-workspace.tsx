@@ -204,7 +204,6 @@ export function PatientsWorkspace({
 
   const columnDefinitions: Record<PatientColumnKey, TableColumnsType<Patient>[number]> = {
     patientCode: {
-    {
       title: "Mã hồ sơ", dataIndex: "patientCode", key: "patientCode", width: 160,
       render: (code: string) => (
         <Text style={{ fontFamily: '"Fira Code", monospace', fontWeight: 600, color: "var(--primary-dark)" }}>{code}</Text>
