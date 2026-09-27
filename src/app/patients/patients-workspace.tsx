@@ -22,6 +22,7 @@ import {
 import { EditOutlined, PlusOutlined, SearchOutlined, WarningOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { apiErrorMessage, apiFetch, isUnauthorized } from "@/app/api-client";
+import { ClinicTable } from "@/app/components/clinic-table";
 
 const { Text, Link: AntLink } = Typography;
 
@@ -271,7 +272,7 @@ export function PatientsWorkspace({
           </Space>
         </Flex>
 
-        <Table<Patient>
+        <ClinicTable<Patient>
           rowKey="id"
           columns={columns}
           dataSource={items}
