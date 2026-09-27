@@ -20,6 +20,8 @@ export type ApiFetchOptions = {
   headers?: Record<string, string>;
 };
 
+let refreshPromise: Promise<boolean> | null = null;
+
 /**
  * fetch() dùng chung cho mọi request tới /api/...: set content-type khi có body,
  * gửi Idempotency-Key nhất quán, parse JSON, và không tự throw — trả về ApiResult
@@ -32,7 +34,7 @@ export type ApiFetchOptions = {
 export async function apiFetch<T = unknown>(path: string, options: ApiFetchOptions = {}): Promise<ApiResult<T>> {
   const { method = options.body ? "POST" : "GET", body, idempotencyKey, headers } = options;
   try {
-    const response = await fetch(path, {
+    const request = () => fetch(path, {
       method,
       headers: {
         ...(body !== undefined ? { "content-type": "application/json" } : {}),
@@ -41,6 +43,11 @@ export async function apiFetch<T = unknown>(path: string, options: ApiFetchOptio
       },
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
+    let response = await request();
+    if (response.status === 401 && path !== "/api/auth/refresh" && method === "GET") {
+      refreshPromise ??= fetch("/api/auth/refresh", { method: "POST" }).then((refreshed) => refreshed.ok).catch(() => false).finally(() => { refreshPromise = null; });
+      if (await refreshPromise) response = await request();
+    }
     const data = (await response.json().catch(() => ({}))) as T & ApiErrorBody;
     if (response.ok) return { ok: true, status: response.status, data: data as T };
     return { ok: false, status: response.status, data };

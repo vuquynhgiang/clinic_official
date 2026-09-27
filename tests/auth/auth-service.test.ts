@@ -15,7 +15,7 @@ function prismaFake(): FakePrisma {
     doctorAccount: { findUnique: vi.fn(), update: vi.fn() },
     authSession: { create: vi.fn(), findUnique: vi.fn(), update: vi.fn(), updateMany: vi.fn() },
     auditEvent: { create: vi.fn() },
-    $transaction: vi.fn(async (operations: unknown[]) => operations),
+    $transaction: vi.fn(async (operations: unknown[] | ((tx: FakePrisma) => unknown)) => typeof operations === "function" ? operations(prismaFake()) : operations),
   };
 }
 
@@ -42,14 +42,14 @@ describe("auth service", () => {
     const prisma = prismaFake();
     prisma.authSession.findUnique.mockResolvedValue({ id: "session-1", doctorId: "doctor-1", revokedAt: null, expiresAt: new Date("2026-09-19T09:59:00Z"), doctor: { id: "doctor-1", username: "doctor", displayName: "Bác sĩ An", active: true } });
     await expect(getAuthenticatedDoctor(prisma as unknown as PrismaClient, "token", () => new Date("2026-09-19T10:00:00Z"))).resolves.toBeNull();
-    expect(prisma.authSession.update).toHaveBeenCalledWith(expect.objectContaining({ data: { revokedAt: expect.any(Date) } }));
+    expect(prisma.authSession.update).not.toHaveBeenCalled();
   });
 
   it("logout revoke session và ghi audit", async () => {
     const prisma = prismaFake();
     prisma.authSession.findUnique.mockResolvedValue({ id: "session-1", doctorId: "doctor-1", revokedAt: null });
     await revokeSession(prisma as unknown as PrismaClient, "token");
-    expect(prisma.authSession.update).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "session-1" } }));
+    expect(prisma.authSession.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: "session-1" } }));
     expect(prisma.auditEvent.create).toHaveBeenCalledOnce();
   });
 
