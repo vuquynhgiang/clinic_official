@@ -5,8 +5,9 @@ import { generateUUID } from "@/app/uuid";
 import { useRef, useState } from "react";
 import { DetailPicker } from "./detail-picker";
 import {
-  Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography
+  Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Tag, Typography
 } from "antd";
+import { ClinicTable } from "@/app/components/clinic-table";
 import { PlusOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
@@ -217,7 +218,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
 
   const expandedRowRender = (record: DocumentItem) => (
     <Card size="small" variant="borderless" className="document-expanded-card">
-      <Table
+      <ClinicTable
         dataSource={record.lines}
         rowKey="id"
         pagination={false}
@@ -240,9 +241,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
       <div className="document-panel">
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
-            <p className="document-eyebrow">QUẢN LÝ KHO</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>{title}</Title>
-            <Text type="secondary" style={{ fontSize: 13 }}>Phiếu nháp được chỉnh sửa hoặc hủy; phiếu đã xác nhận giữ nguyên lịch sử ledger.</Text>
           </div>
           <Space>
             <Input id={`${route}-search`} value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); void load(1, search); }} placeholder="Tìm mã phiếu, lý do, thuốc" prefix={<SearchOutlined className="document-search-icon" />} className="document-search-input" allowClear />
@@ -251,7 +250,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
           </Space>
         </Flex>
 
-        <Table
+        <ClinicTable
           dataSource={items}
           rowKey="id"
           pagination={{ current: page, pageSize: 20, total, onChange: (p) => load(p), showSizeChanger: false, placement: ["bottomCenter"] }}
@@ -262,7 +261,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
         />
       </div>
 
-      <Modal open={open} title={editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`} onCancel={closeForm} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width="min(1000px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
+      <Modal open={open} title={editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`} onCancel={closeForm} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width="min(1000px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         
         <Form form={form} layout="vertical">
@@ -306,7 +305,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
             <Button type="primary" onClick={openDetailPicker} icon={<PlusOutlined />}>Thêm thuốc</Button>
           </Space>} style={{ marginTop: 16 }}>
             {draftLines.length ? (
-              <Table
+              <ClinicTable
                 dataSource={draftLines} rowKey="id" size="small" pagination={false} locale={{ emptyText: "Chưa có thuốc trong phiếu" }} scroll={{ x: 800 }}
                 columns={[
                   { title: "Thuốc", render: (_: unknown, r: DocumentLine) => <><Text strong>{r.medicine.name}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.medicine.unitBase}</Text></>, width: 200 },

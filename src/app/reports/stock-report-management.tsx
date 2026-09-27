@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import { CLINIC_TIME_ZONE, formatDateOnlyVi } from "@/shared/clinic-date";
-import { Alert, Button, Col, DatePicker, Flex, Form, Input, Row, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Col, DatePicker, Flex, Form, Input, Row, Select, Space, Tag, Typography } from "antd";
+import { ClinicTable } from "@/app/components/clinic-table";
 import { ExportOutlined, SearchOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 
@@ -77,7 +78,6 @@ export function StockReportManagement({ initial, initialError = "" }: { initial:
       <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>BÁO CÁO TỒN KHO</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Tồn hiện tại và thẻ kho</Title>
             <Text type="secondary">Không thể tải dữ liệu báo cáo.</Text>
           </div>
@@ -120,7 +120,6 @@ export function StockReportManagement({ initial, initialError = "" }: { initial:
           <div>
             <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>BÁO CÁO TỒN KHO</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Tồn hiện tại và thẻ kho</Title>
-            <Text type="secondary">Ngày phòng khám: {formatDateOnlyVi(result.clinicDate)} · Tạo lúc {formatTimestamp(result.generatedAt)}</Text>
           </div>
           <Button type="primary" icon={<ExportOutlined />} onClick={() => void exportCsv()} loading={exporting}>Xuất CSV</Button>
         </Flex>
@@ -193,7 +192,7 @@ export function StockReportManagement({ initial, initialError = "" }: { initial:
           <Text type="secondary" style={{ fontSize: 12 }}>Điều kiện lọc được ghi trong file CSV</Text>
         </Flex>
 
-        <Table
+        <ClinicTable
           dataSource={result.items}
           rowKey="id"
           columns={columns}

@@ -2,7 +2,8 @@
 
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
-import { Table, Tabs, Input, Select, Button, Tag, Space, Typography, Flex, Alert, Card, Image } from "antd";
+import { Tabs, Input, Select, Button, Tag, Space, Typography, Flex, Alert, Card, Image } from "antd";
+import { ClinicTable } from "@/app/components/clinic-table";
 import { SearchOutlined, EyeOutlined, MedicineBoxOutlined } from "@ant-design/icons";
 
 const { Text, Title } = Typography;
@@ -110,7 +111,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
     return (
       <Card size="small" title="Lịch sử biến động" variant="borderless" style={{ margin: "16px 0", background: "var(--muted-surface)" }}>
         {cardError ? <Alert type="error" title={cardError} showIcon /> : (
-          <Table
+          <ClinicTable
             dataSource={card?.items || []}
             rowKey="id"
             columns={cardColumns}
@@ -124,14 +125,15 @@ export function StockManagement({ initialItems, initialView = "product", initial
     );
   };
 
-  function medicineCell(medicine: MedicineSummary) {
+  function medicineCell(medicine: MedicineSummary, includeCode = false) {
     const image = medicine.imageKey
       ? <Image width={36} height={36} preview src={`/api/medicines/${medicine.id}/image`} alt={`Ảnh ${medicine.name}`} style={{ objectFit: "cover", borderRadius: 6 }} />
       : <Flex align="center" justify="center" style={{ width: 36, height: 36, borderRadius: 6, color: "var(--muted)", background: "var(--muted-surface)", border: "1px solid var(--line)" }} aria-label="Chưa có ảnh thuốc"><MedicineBoxOutlined /></Flex>;
-    return <Space size={8} align="center">{image}<div style={{ lineHeight: 1.2 }}><Text strong style={{ display: "block", lineHeight: 1.25 }}>{medicine.name}</Text><Text type="secondary" style={{ display: "block", fontSize: 12, lineHeight: 1.2, marginTop: 2 }}>Mã: {medicine.barcode || "—"}</Text></div></Space>;
+    return <Space size={8} align="center">{image}<div style={{ lineHeight: 1.2 }}><Text strong style={{ display: "block", lineHeight: 1.25 }}>{medicine.name}</Text>{includeCode && <Text type="secondary" style={{ display: "block", fontSize: 12, lineHeight: 1.2, marginTop: 2 }}>Mã: {medicine.barcode || "—"}</Text>}</div></Space>;
   }
 
   const productColumns = [
+    { title: "Mã thuốc", width: 140, render: (_: unknown, r: ProductStockItem) => r.medicine.barcode || "—" },
     { title: "Thuốc", width: 280, render: (_: unknown, r: ProductStockItem) => medicineCell(r.medicine) },
     { title: "Số lượng", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> },
     { title: "Đơn vị cơ sở", dataIndex: ["medicine", "unitBase"], width: 120 },
@@ -140,7 +142,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
   ];
 
   const locationColumns = [
-    { title: "Thuốc", width: 280, render: (_: unknown, r: LocationStockItem) => medicineCell(r.medicine) },
+    { title: "Thuốc", width: 280, render: (_: unknown, r: LocationStockItem) => medicineCell(r.medicine, true) },
     { title: "Số lô", dataIndex: ["lot", "lotNumber"], width: 120 },
     { title: "Hạn dùng", width: 120, render: (_: unknown, r: LocationStockItem) => r.lot?.expiredDate ? formatDateOnlyVi(r.lot.expiredDate) : "Không hạn" },
     { title: "Vị trí", width: 150, render: (_: unknown, r: LocationStockItem) => r.location ? <div style={{ lineHeight: 1.2 }}><Text strong style={{ display: "block", lineHeight: 1.25 }}>Tầng {r.location.level}</Text><Text type="secondary" style={{ display: "block", fontSize: 12, lineHeight: 1.2, marginTop: 2 }}>{r.location.code}</Text></div> : <Text type="secondary">Chưa xác định</Text> },
@@ -187,7 +189,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
           </Space>
         </Flex>
 
-        <Table
+        <ClinicTable
           dataSource={items}
           rowKey="id"
           loading={loading}

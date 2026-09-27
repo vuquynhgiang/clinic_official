@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { CLINIC_TIME_ZONE, formatDateOnlyVi } from "@/shared/clinic-date";
-import { Alert, Button, Card, Col, Flex, Row, Space, Table, Tabs, Tag, Typography } from "antd";
+import { formatDateOnlyVi } from "@/shared/clinic-date";
+import { Alert, Button, Card, Col, Flex, Row, Space, Tabs, Tag, Typography } from "antd";
+import { ClinicTable } from "@/app/components/clinic-table";
 import { ExclamationCircleOutlined, WarningOutlined, ExportOutlined, CheckOutlined } from "@ant-design/icons";
 
 const { Text, Title } = Typography;
@@ -15,7 +16,6 @@ type AlertResult = { clinicDate: string; generatedAt: string; expiryAlerts: Expi
 const severityColor: Record<ExpiryAlert["severity"], string> = { EXPIRED: "error", TODAY: "error", WITHIN_30: "warning", WITHIN_60: "warning", WITHIN_90: "processing" };
 
 function expiryText(days: number) { if (days < 0) return `Đã quá ${Math.abs(days)} ngày`; if (days === 0) return "Hết hạn hôm nay"; return `Còn ${days} ngày`; }
-function formatTimestamp(value: string) { return new Intl.DateTimeFormat("vi-VN", { timeZone: CLINIC_TIME_ZONE, dateStyle: "short", timeStyle: "short" }).format(new Date(value)); }
 
 export function AlertsManagement({ initial, initialError = "" }: { initial: AlertResult | null; initialError?: string }) {
   const [result, setResult] = useState(initial);
@@ -50,7 +50,6 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
       <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>CẢNH BÁO TỒN KHO</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Hạn dùng và tồn thấp</Title>
             <Text type="secondary">Không thể tải dữ liệu cảnh báo.</Text>
           </div>
@@ -106,7 +105,6 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
           <div>
             <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>CẢNH BÁO TỒN KHO</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Hạn dùng và tồn thấp</Title>
-            <Text type="secondary">Ngày phòng khám: {formatDateOnlyVi(result.clinicDate)} · Cập nhật {formatTimestamp(result.generatedAt)}</Text>
           </div>
           <Link href="/reports"><Button>Báo cáo tồn</Button></Link>
         </Flex>
@@ -145,7 +143,7 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
               key: "expiry",
               label: `Hạn dùng (${result.expiryAlerts.length})`,
               children: (
-                <Table
+                <ClinicTable
                   dataSource={result.expiryAlerts}
                   rowKey="id"
                   columns={expiryColumns}
@@ -159,7 +157,7 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
               key: "low",
               label: `Tồn thấp (${result.lowStockAlerts.length})`,
               children: (
-                <Table
+                <ClinicTable
                   dataSource={result.lowStockAlerts}
                   rowKey="id"
                   columns={lowStockColumns}

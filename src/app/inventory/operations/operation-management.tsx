@@ -4,7 +4,8 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { generateUUID } from "@/app/uuid";
-import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Row, Select, Space, Table, Tag, Typography } from "antd";
+import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Row, Select, Space, Tag, Typography } from "antd";
+import { ClinicTable } from "@/app/components/clinic-table";
 
 const { Text, Title } = Typography;
 const { TextArea } = Input;
@@ -268,7 +269,7 @@ export function OperationManagement({ stockOptions, locations, initialOperations
           <Text type="secondary">Mỗi operation có tham chiếu chung cho các ledger</Text>
         </Flex>
 
-        <Table
+          <ClinicTable
           dataSource={operations}
           rowKey="id"
           columns={columns}

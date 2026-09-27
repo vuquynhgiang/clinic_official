@@ -388,9 +388,14 @@ td strong, td small { display: block; } td small { max-width: 300px; margin-top:
 [data-theme="dark"] .ant-card { border-color: var(--line); background: var(--surface); }
 .dashboard-cta { display: inline-flex; min-height: 44px; align-items: center; gap: 6px; }
 .clinic-note .dashboard-panel-title { max-width: none; }
-.visits-table .ant-table-cell { padding: 8px 10px; }
-.visits-table .ant-table-tbody > tr > td { line-height: 1.35; }
-.visits-table .ant-table-tbody .ant-typography { line-height: 1.35; }
+.visits-table .ant-table-tbody > tr > th,
+.visits-table .ant-table-tbody > tr > td { padding: 0 10px; line-height: 1.05; }
+.visits-table .ant-table-tbody .ant-typography { line-height: 1.2; }
+.visits-table .visit-patient-cell { display: flex; align-items: baseline; gap: 6px; white-space: nowrap; }
+.visits-table .visit-patient-cell .ant-typography { display: inline; }
+.visits-table .visit-patient-meta { line-height: 1.1; }
+.visits-table .ant-tag { margin-block: 0; line-height: 18px; }
+.visits-table .ant-btn { min-height: 20px; height: 20px; padding-block: 0; }
 .visit-edit-modal { max-width: calc(100vw - 32px); }
 .visit-edit-modal .ant-modal-content, .visit-edit-modal .ant-modal-body { max-width: 100%; min-width: 0; }
 .visit-detail-modal { max-width: calc(100vw - 32px); }

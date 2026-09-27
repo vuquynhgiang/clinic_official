@@ -3,8 +3,9 @@
 import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Table, Tag, Typography, Flex, Card, InputNumber, Row, Col, Descriptions
+  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Tag, Typography, Flex, Card, InputNumber, Row, Col, Descriptions
 } from "antd";
+import { ClinicTable } from "@/app/components/clinic-table";
 import { EditOutlined, PlusOutlined, SearchOutlined, EyeOutlined, DeleteOutlined, SaveOutlined, CloseOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useTableColumns } from "@/app/table-preferences";
@@ -328,7 +329,6 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Danh sách lượt khám</Title>
-            <Text type="secondary" style={{ fontSize: 13 }}>Mỗi lượt khám có toa thuốc nháp riêng, không trộn dữ liệu.</Text>
           </div>
           <Space>
             <Input id="visit-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); load(1, search); }} placeholder="Mã hồ sơ, tên hoặc SĐT" prefix={<SearchOutlined style={{ color: "var(--muted)" }} />} style={{ width: 300 }} allowClear />
@@ -337,10 +337,11 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           </Space>
         </Flex>
 
-        <Table
+        <ClinicTable
           className="visits-table"
           dataSource={items}
           rowKey="id"
+          size="small"
           loading={loading}
           pagination={{ current: page, total, pageSize: 10, onChange: (p) => load(p, submittedSearch), showSizeChanger: false, placement: ["bottomCenter"] }}
           onRow={(record) => ({ onClick: () => openDetail(record), style: { cursor: "pointer" } })}
@@ -407,7 +408,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
                   <Button type="primary" icon={<PlusOutlined />} onClick={addPrescriptionLine} loading={lineSaving} disabled={!lineMedicineId}>Thêm</Button>
                 </Flex>
                 <div className="visit-prescription-table">
-                  <Table
+                  <ClinicTable
                     dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small"
                     scroll={{ x: 650 }}
                     columns={[
@@ -465,7 +466,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
             
             <Card title="Toa thuốc" size="small">
               <div className="visit-prescription-table">
-                <Table dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small" scroll={{ x: 560 }} columns={[{ title: "Thuốc", dataIndex: ["medicine", "name"] }, { title: "SL", dataIndex: "quantityBase" }, { title: "Quy cách", render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` }, { title: "Thành tiền", align: "right", render: (_, r) => formatMoney(r.lineAmountVnd) }]} footer={() => <Text strong style={{ float: "right" }}>Tổng toa: {formatMoney(prescription?.totalAmountVnd || 0)} ₫</Text>} />
+                <ClinicTable dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small" scroll={{ x: 560 }} columns={[{ title: "Thuốc", dataIndex: ["medicine", "name"] }, { title: "SL", dataIndex: "quantityBase" }, { title: "Quy cách", render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` }, { title: "Thành tiền", align: "right", render: (_, r) => formatMoney(r.lineAmountVnd) }]} footer={() => <Text strong style={{ float: "right" }}>Tổng toa: {formatMoney(prescription?.totalAmountVnd || 0)} ₫</Text>} />
               </div>
             </Card>
 

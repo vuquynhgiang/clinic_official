@@ -3,7 +3,7 @@
 import { ToolOutlined } from "@ant-design/icons";
 import { Card, Flex, Result, Tag, Typography } from "antd";
 
-const { Paragraph, Text, Title } = Typography;
+const { Title } = Typography;
 
 type SectionCopy = {
   eyebrow: string;
@@ -16,9 +16,7 @@ export function ClinicSectionContent({ section, copy }: { section: string; copy:
     <>
       <Flex className="section-heading" justify="space-between" align="flex-start" gap={24} wrap>
         <div>
-          <Text className="eyebrow">{copy.eyebrow}</Text>
           <Title level={1}>{copy.title}</Title>
-          <Paragraph className="muted">{copy.description}</Paragraph>
         </div>
         <Tag className="coming-badge">Đang xây dựng</Tag>
       </Flex>

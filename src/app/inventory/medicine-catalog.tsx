@@ -3,7 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
-import { Alert, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography, Upload } from "antd";
+import { Alert, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Tag, Typography, Upload } from "antd";
+import { ClinicTable } from "@/app/components/clinic-table";
 import { PlusOutlined, SearchOutlined, EditOutlined, StopOutlined, DeleteOutlined, StarOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
@@ -208,7 +209,6 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
       <div className="medicine-catalog-panel">
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>DANH SÁCH</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Thuốc đang quản lý <Tag color="blue" style={{ marginLeft: 8 }}>{total} thuốc</Tag></Title>
           </div>
           <Space>
@@ -223,7 +223,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           </Space>
         </Flex>
 
-        <Table
+        <ClinicTable
           dataSource={items}
           rowKey="id"
           loading={loading}
@@ -293,7 +293,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
 
           {editingId && specifications.length > 0 && (
             <Card title="Lịch sử quy cách" size="small" variant="borderless" style={{ background: "var(--muted-surface)", marginTop: 16 }}>
-              <Table dataSource={specifications} rowKey="id" size="small" columns={specColumns} pagination={false} scroll={{ x: 520 }} />
+              <ClinicTable dataSource={specifications} rowKey="id" size="small" columns={specColumns} pagination={false} scroll={{ x: 520 }} />
             </Card>
           )}
         </Form>

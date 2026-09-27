@@ -3,7 +3,8 @@
 import { useMemo } from "react";
 import type { StockOption } from "./document-management";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
-import { Button, Input, Modal, Table, Typography, Space } from "antd";
+import { Button, Input, Modal, Typography, Space } from "antd";
+import { ClinicTable } from "@/app/components/clinic-table";
 import { SearchOutlined } from "@ant-design/icons";
 
 const { Text } = Typography;
@@ -71,7 +72,7 @@ export function DetailPicker({ route, stockOptions, selectedIds, search, onSearc
         />
       </div>
       
-      <Table
+      <ClinicTable
         rowSelection={rowSelection}
         columns={columns}
         dataSource={visible}

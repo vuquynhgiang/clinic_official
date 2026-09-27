@@ -5,8 +5,9 @@ import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { generateUUID } from "@/app/uuid";
 import {
-  Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Table, Tag, Typography
+  Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Tag, Typography
 } from "antd";
+import { ClinicTable } from "@/app/components/clinic-table";
 import { PlusOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
@@ -140,7 +141,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
 
   const expandedRowRender = (record: ReceiptItem) => (
     <Card size="small" variant="borderless" className="receipt-expanded-card">
-      <Table
+      <ClinicTable
         dataSource={record.lines}
         rowKey="id"
         pagination={false}
@@ -165,7 +166,6 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
       <div className="receipt-panel">
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <div>
-            <p className="receipt-eyebrow">QUẢN LÝ KHO</p>
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Danh sách phiếu nhập kho</Title>
           </div>
           <Space>
@@ -175,7 +175,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
           </Space>
         </Flex>
 
-        <Table
+        <ClinicTable
           dataSource={filteredItems}
           rowKey="id"
           loading={loading}
@@ -198,7 +198,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
           </Row>
         </Form>
         <Card title="Chi tiết thuốc nhập" size="small" extra={<Space><Button type="primary" onClick={openPicker} icon={<PlusOutlined />}>Thêm thuốc</Button><Button danger disabled={selectedLineIndexes.length === 0} onClick={removeSelectedLines} icon={<DeleteOutlined />}>Xóa thuốc đã chọn</Button></Space>} style={{ marginTop: 16 }}>
-          <Table
+          <ClinicTable
             dataSource={lines} rowKey="medicineId" size="small" pagination={false} locale={{ emptyText: "Chưa có thuốc trong phiếu nhập" }} scroll={{ x: 800 }}
             rowSelection={{ selectedRowKeys: selectedLineIndexes.map((index) => lines[index]?.medicineId).filter(Boolean), onChange: (selectedRowKeys) => setSelectedLineIndexes((selectedRowKeys as string[]).map((medicineId) => lines.findIndex((line) => line.medicineId === medicineId)).filter((index) => index >= 0)) }}
             columns={[
@@ -216,7 +216,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
 
       <Modal open={pickerOpen} title="Chọn thuốc đang sử dụng" onCancel={() => setPickerOpen(false)} onOk={confirmPicker} okText="OK" width="min(800px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
         <Input placeholder="Tìm theo tên thuốc" value={pickerSearch} onChange={e => setPickerSearch(e.target.value)} prefix={<SearchOutlined />} style={{ marginBottom: 16 }} />
-        <Table
+          <ClinicTable
           dataSource={filteredMedicines} rowKey="id" size="small" scroll={{ y: 400 }} pagination={false}
           rowSelection={{ selectedRowKeys: selectedMedicineIds, onChange: (selectedKeys) => setSelectedMedicineIds(selectedKeys as string[]) }}
           columns={[
