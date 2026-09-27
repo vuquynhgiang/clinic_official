@@ -87,9 +87,12 @@ Dùng `src/shared/clinic-date.ts`. **Không** dùng `new Date(y, m, d)`, `getDat
 
 Theo dõi chi tiết trong [`_bmad-output/implementation-artifacts/code-review-2026-09-24.md`](../_bmad-output/implementation-artifacts/code-review-2026-09-24.md). Các mục còn mở:
 
-- `GET /api/inventory/receipts` chưa phân trang.
-- `prescriptions.total_amount_vnd` là dữ liệu dẫn xuất nhưng vẫn lưu; các phép nhân tiền dùng `Int` 32-bit.
 - `POST /api/inventory/ledger` không kiểm tra session (chỉ chạy được ngoài production).
-- Unique index của `lots` cho phép trùng lô khi `expired_date` là NULL.
 - Chưa có phân quyền theo vai trò, và chưa có middleware xác thực tập trung.
 - Các cột `@db.Date` có `@default(now())` lấy ngày theo timezone của phiên PostgreSQL (UTC). Code hiện luôn truyền giá trị nên chưa ảnh hưởng.
+
+Đã xử lý (2026-09-27):
+
+- `GET /api/inventory/receipts` giờ phân trang cùng contract `page`/`pageSize`/`search`/`total`/`totalPages` như 3 loại phiếu kho còn lại.
+- `prescriptions.total_amount_vnd`: bỏ việc tính lại từ `prescription_lines` ở tầng đọc, chỉ còn một nguồn duy nhất là cột đã lưu; thêm validate chặn tổng vượt giới hạn `Int32` trước khi ghi thay vì để Postgres báo lỗi overflow.
+- Unique index của `lots` (`medicine_id`, `lot_number`, `expired_date`) đổi sang `NULLS NOT DISTINCT` (migration `20260927000001_lot_expiry_nulls_not_distinct`), chặn trùng lô khi `expired_date` là NULL.

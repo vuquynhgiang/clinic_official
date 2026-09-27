@@ -51,7 +51,7 @@ inventory_ledger >─ inventory_adjustment_requests  (điều chỉnh, kiểm k�
 | Bảng | Mục đích | Ràng buộc đáng chú ý |
 |---|---|---|
 | `locations` | Vị trí kệ/tầng | `code` unique; unique (`warehouse`, `shelf_code`, `level`); `level` từ 1 đến 4 |
-| `lots` | Lô thuốc | Unique (`medicine_id`, `lot_number`, `expired_date`); unique (`id`, `medicine_id`) để làm composite FK; `expired_date >= first_received_date` |
+| `lots` | Lô thuốc | Unique (`medicine_id`, `lot_number`, `expired_date`) với `NULLS NOT DISTINCT` (chặn trùng lô khi chưa có hạn dùng); unique (`id`, `medicine_id`) để làm composite FK; `expired_date >= first_received_date` |
 | `stock_by_location` | **Số dư** theo (vị trí, thuốc, lô) | Unique bộ ba; `qty_on_hand >= 0`. Chỉ được cập nhật cùng transaction với ledger |
 | `inventory_ledger` | **Sổ biến động tồn**, append-only | Xem bên dưới |
 | `inventory_alert_acknowledgements` | Bác sĩ đánh dấu đã xem cảnh báo hạn dùng | Unique (`doctor_id`, `lot_id`, `severity`) |

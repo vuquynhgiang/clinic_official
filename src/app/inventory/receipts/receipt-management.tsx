@@ -31,7 +31,6 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
-  const [receiptDate, setReceiptDate] = useState(clinicToday());
   const [lines, setLines] = useState<ReceiptLine[]>([]);
   const [selectedLineIndexes, setSelectedLineIndexes] = useState<number[]>([]);
   const [selectedMedicineIds, setSelectedMedicineIds] = useState<string[]>([]);
@@ -39,6 +38,8 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const previewRequestRef = useRef(0);
   const [listError, setListError] = useState("");
   const [closingId, setClosingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -49,25 +50,38 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   const [form] = Form.useForm();
   const confirm = useConfirm();
 
-  const load = useCallback(async (date = receiptDate) => {
+  const load = useCallback(async (targetPage: number, searchValue: string) => {
     setLoading(true);
-    const result = await apiFetch<{ items?: ReceiptItem[]; nextReceiptCode?: string }>(`/api/inventory/receipts?date=${encodeURIComponent(date)}`);
+    const query = new URLSearchParams({ page: String(targetPage), pageSize: "10" });
+    if (searchValue.trim()) query.set("search", searchValue.trim());
+    const result = await apiFetch<{ items?: ReceiptItem[]; page?: number; total?: number }>(`/api/inventory/receipts?${query.toString()}`);
     setLoading(false);
     if (!result.ok) { setListError(apiErrorMessage(result, "Không thể tải danh sách phiếu nhập kho.")); return; }
-    setListError(""); setItems(result.data.items ?? []); setCode(result.data.nextReceiptCode ?? "");
-  }, [receiptDate]);
+    setListError(""); setItems(result.data.items ?? []); setPage(result.data.page ?? targetPage); setTotal(result.data.total ?? 0);
+  }, []);
 
-  useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, [load]);
+  async function loadNextCode(date: string) {
+    const requestId = ++previewRequestRef.current;
+    try {
+      const response = await fetch(`/api/inventory/receipts?page=1&pageSize=1&date=${encodeURIComponent(date)}`);
+      const body = await response.json();
+      if (requestId !== previewRequestRef.current) return;
+      if (response.ok && body.nextReceiptCode) setCode(body.nextReceiptCode);
+    } catch { /* IGNORE */ }
+  }
+
+  useEffect(() => { const timer = window.setTimeout(() => { void load(1, ""); }, 0); return () => window.clearTimeout(timer); }, [load]);
 
   function openCreate() {
     createKeyRef.current = generateUUID();
-    setEditingId(null); setError(""); setReceiptDate(clinicToday()); setLines([]); setSelectedLineIndexes([]);
+    setEditingId(null); setError(""); setLines([]); setSelectedLineIndexes([]);
     form.setFieldsValue({ receiptDate: dayjs(clinicToday()), locationId: locations[0]?.id ?? "", notes: "" });
+    void loadNextCode(clinicToday());
     setOpen(true);
   }
 
   function openEdit(item: ReceiptItem) {
-    createKeyRef.current = null; setEditingId(item.id); setError(""); setCode(item.receiptCode); setReceiptDate(dateForInput(item.receiptDate));
+    createKeyRef.current = null; setEditingId(item.id); setError(""); setCode(item.receiptCode);
     const locId = item.location.id ?? locations.find((location) => location.code === item.location.code)?.id ?? "";
     setLines(item.lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: dateForInput(line.expiredDate), quantity: String(line.quantity), purchasePriceVnd: String(line.purchasePriceVnd), salePriceVnd: String(line.salePriceVnd) })));
     setSelectedLineIndexes([]);
@@ -92,7 +106,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
     try {
       const result = await apiFetch(`/api/inventory/receipts/${item.id}/close`, { body: { action } });
       if (!result.ok) { setListError(apiErrorMessage(result, "Không thể xử lý phiếu nhập kho.")); return; }
-      await load();
+      await load(page, submittedSearch);
     } finally { setClosingId(null); }
   }
 
@@ -110,19 +124,13 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
       };
       const result = await apiFetch(editingId ? `/api/inventory/receipts/${editingId}` : "/api/inventory/receipts", { method: editingId ? "PATCH" : "POST", body: payload, idempotencyKey: !editingId ? createKeyRef.current ?? undefined : undefined });
       if (!result.ok) { setError(apiErrorMessage(result, "Không thể lưu phiếu nhập kho.")); return; }
-      createKeyRef.current = null; setOpen(false); setEditingId(null); await load();
+      createKeyRef.current = null; setOpen(false); setEditingId(null); await load(editingId ? page : 1, submittedSearch);
     } catch {
       // validation error
     } finally { setSubmitting(false); }
   }
 
-  const filteredItems = items.filter((item) => `${item.receiptCode} ${item.location.code} ${item.lines.map((line) => line.medicine.name).join(" ")}`.toLocaleLowerCase().includes(submittedSearch.trim().toLocaleLowerCase()));
   const filteredMedicines = medicines.filter((medicine) => (medicine.name ?? "").toLocaleLowerCase().includes(pickerSearch.trim().toLocaleLowerCase()));
-
-  useEffect(() => {
-    const pageCount = Math.max(1, Math.ceil(filteredItems.length / 10));
-    if (page > pageCount) setPage(pageCount);
-  }, [filteredItems.length, page]);
 
   const listColumns = [
     { title: "Mã phiếu", dataIndex: "receiptCode", width: 150, render: (v: string) => <Text strong>{v}</Text> },
@@ -169,17 +177,17 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Danh sách phiếu nhập kho</Title>
           </div>
           <Space>
-            <Input id="receipt-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); setPage(1); }} placeholder="Tìm mã phiếu, vị trí, thuốc" prefix={<SearchOutlined className="receipt-search-icon" />} className="receipt-search-input" allowClear />
-            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); setPage(1); }}>Tìm kiếm</Button>
+            <Input id="receipt-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); void load(1, search); }} placeholder="Tìm mã phiếu, vị trí, thuốc" prefix={<SearchOutlined className="receipt-search-icon" />} className="receipt-search-input" allowClear />
+            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); void load(1, search); }}>Tìm kiếm</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Thêm mới</Button>
           </Space>
         </Flex>
 
         <ClinicTable
-          dataSource={filteredItems}
+          dataSource={items}
           rowKey="id"
           loading={loading}
-          pagination={{ current: page, pageSize: 10, onChange: (p) => setPage(p), showSizeChanger: false, placement: ["bottomCenter"] }}
+          pagination={{ current: page, pageSize: 10, total, onChange: (p) => void load(p, submittedSearch), showSizeChanger: false, placement: ["bottomCenter"] }}
           columns={listColumns}
           expandable={{ expandedRowRender, expandedRowKeys: expandedKeys, onExpand: (expanded, record) => setExpandedKeys(expanded ? [record.id] : []) }}
           scroll={{ x: 900 }}
@@ -193,7 +201,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
           <Row gutter={16}>
             <Col xs={24} md={6}><Form.Item label="Mã phiếu"><Input value={code} disabled placeholder={editingId ? "" : "Hệ thống tự cấp"} /></Form.Item></Col>
             <Col xs={24} md={6}><Form.Item name="locationId" label="Vị trí kệ" rules={[{ required: true }]}><Select>{locations.map((item) => <Select.Option key={item.id} value={item.id}>Tầng {item.level}</Select.Option>)}</Select></Form.Item></Col>
-            <Col xs={24} md={6}><Form.Item name="receiptDate" label="Ngày nhập kho" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} /></Form.Item></Col>
+            <Col xs={24} md={6}><Form.Item name="receiptDate" label="Ngày nhập kho" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} onChange={(d) => { if (!editingId && d) void loadNextCode(d.format("YYYY-MM-DD")); }} /></Form.Item></Col>
             <Col xs={24} md={6}><Form.Item name="notes" label="Ghi chú nhập"><Input placeholder="Nhập ghi chú nếu có" /></Form.Item></Col>
           </Row>
         </Form>

@@ -88,6 +88,15 @@ describe("database constraints của inventory", () => {
     expect(await prisma.stockByLocation.count()).toBe(0);
   });
 
+  it("unique constraint chặn trùng lô cùng số lô khi hạn dùng đều NULL", async () => {
+    const { medicine } = await seedReferences();
+    await prisma.lot.create({ data: { medicineId: medicine.id, lotNumber: "LOT-NO-EXPIRY" } });
+    await expect(
+      prisma.lot.create({ data: { medicineId: medicine.id, lotNumber: "LOT-NO-EXPIRY" } }),
+    ).rejects.toThrow();
+    expect(await prisma.lot.count({ where: { medicineId: medicine.id, lotNumber: "LOT-NO-EXPIRY" } })).toBe(1);
+  });
+
   it("unique constraint chặn hai stock row cùng khóa", async () => {
     const { medicine, location, lot } = await seedReferences();
     const insertStock = () =>
