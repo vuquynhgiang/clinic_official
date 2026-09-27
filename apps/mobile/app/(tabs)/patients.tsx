@@ -53,8 +53,7 @@ export default function PatientsScreen() {
     data={items} keyExtractor={(item) => item.id} contentContainerStyle={styles.list}
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#1677ff" />}
     ListHeaderComponent={<View style={styles.header}>
-      <Text style={[styles.title, { color: tokens.text }]}>Danh sách bệnh nhân</Text>
-      <Text style={[styles.subtitle, { color: tokens.muted }]}>{total ? `${total} hồ sơ đang theo dõi` : "Tra cứu hồ sơ bệnh nhân"}</Text>
+      <View style={styles.titleRow}><Text style={[styles.title, { color: tokens.text }]}>Danh sách bệnh nhân</Text><Text style={[styles.badge, { color: tokens.primary, backgroundColor: `${tokens.primary}1A` }]}>{total}</Text></View>
       <View style={styles.searchRow}><TextInput value={search} onChangeText={setSearch} onSubmitEditing={submitSearch} placeholder="Mã hồ sơ, tên hoặc số điện thoại" placeholderTextColor={tokens.muted} returnKeyType="search" style={[styles.input, { backgroundColor: tokens.surface, borderColor: tokens.inputBorder, color: tokens.text }]} /><Pressable accessibilityRole="button" accessibilityLabel="Tìm kiếm" onPress={submitSearch} style={[styles.searchButton, { backgroundColor: tokens.primary }]}><Text style={styles.searchButtonText}>Tìm</Text></Pressable></View>
       {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void load(1, true)}><Text style={styles.retry}>Thử lại</Text></Pressable></View> : null}
     </View>}
@@ -66,7 +65,7 @@ export default function PatientsScreen() {
 
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: "#f7f8fa" }, list: { padding: 16, paddingTop: 28, paddingBottom: 32 }, header: { gap: 6, marginBottom: 10 },
-  title: { color: "#101828", fontSize: 24, fontWeight: "700" }, subtitle: { color: "#667085", fontSize: 14 }, searchRow: { flexDirection: "row", gap: 8, marginTop: 8 },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 }, title: { color: "#101828", fontSize: 24, fontWeight: "700" }, badge: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3, fontSize: 12, fontWeight: "700", overflow: "hidden" }, subtitle: { color: "#667085", fontSize: 14 }, searchRow: { flexDirection: "row", gap: 8, marginTop: 8 },
   input: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: "#d0d5dd", borderRadius: 8, paddingHorizontal: 12, backgroundColor: "#fff", color: "#101828" }, searchButton: { minWidth: 58, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "#1677ff" }, searchButtonText: { color: "#fff", fontWeight: "700" },
   card: { backgroundColor: "#fff", borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: "#eaecf0" }, cardTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }, name: { flex: 1, color: "#101828", fontSize: 17, fontWeight: "700" }, code: { color: "#175cd3", fontSize: 13, fontWeight: "600", marginTop: 3 },
   status: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3, fontSize: 11, overflow: "hidden" }, active: { color: "#027a48", backgroundColor: "#ecfdf3" }, inactive: { color: "#b42318", backgroundColor: "#fef3f2" },
