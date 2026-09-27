@@ -44,10 +44,10 @@ export default function LoginPage() {
         display: "grid",
         placeItems: "center",
         padding: 24,
-        background: "linear-gradient(135deg, #f9f2f0, #f5f5f5 55%, #f6ffed)",
+        background: "var(--canvas)",
       }}
     >
-      <Card style={{ width: "min(100%, 420px)", borderRadius: 16 }} styles={{ body: { padding: 40 } }}>
+      <Card style={{ width: "min(100%, 420px)", borderRadius: 16, background: "var(--surface)", borderColor: "var(--line)" }} styles={{ body: { padding: 40 } }}>
         <Text style={{ display: "block", marginBottom: 8, color: "#b65947", fontFamily: '"Fira Code", monospace', fontSize: 11, fontWeight: 700, letterSpacing: "0.13em" }}>
           TH CLINIC
         </Text>
