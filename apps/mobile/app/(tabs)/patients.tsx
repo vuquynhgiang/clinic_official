@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
 import { ApiRequestError, mobileFetch } from "../../lib/api";
 import { useTheme } from "../../lib/theme";
+import { Ionicons } from "@expo/vector-icons";
 
 type Patient = { id: string; patientCode: string; fullName: string; gender: string; birthDate: string | null; birthYear: number | null; phoneRaw: string | null; active: boolean; province: { name: string } | null; ward: { name: string } | null };
 type PatientResponse = { items: Patient[]; page: number; total: number; totalPages: number };
@@ -10,6 +11,7 @@ function formatBirth(patient: Patient) {
   if (patient.birthDate) { const [year, month, day] = patient.birthDate.slice(0, 10).split("-"); return `${day}/${month}/${year}`; }
   return patient.birthYear ? `Năm ${patient.birthYear}` : "Chưa cập nhật ngày sinh";
 }
+function genderIcon(gender: string) { return gender === "Nam" ? "male-outline" : gender === "Nữ" ? "female-outline" : "transgender-outline"; }
 
 export default function PatientsScreen() {
   const { tokens } = useTheme();
@@ -58,7 +60,7 @@ export default function PatientsScreen() {
       {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void load(1, true)}><Text style={styles.retry}>Thử lại</Text></Pressable></View> : null}
     </View>}
     ListEmptyComponent={loading ? <ActivityIndicator size="large" color="#1677ff" style={styles.loader} /> : !error ? <Text style={styles.empty}>Không tìm thấy hồ sơ phù hợp.</Text> : null}
-    renderItem={({ item }) => <View style={[styles.card, { backgroundColor: tokens.surface, borderColor: tokens.border }]}><View style={styles.cardTop}><Text style={[styles.name, { color: tokens.text }]}>{item.fullName}</Text><Text style={[styles.status, item.active ? { color: tokens.success, backgroundColor: tokens.successSurface } : { color: tokens.danger, backgroundColor: tokens.dangerSurface }]}>{item.active ? "Đang theo dõi" : "Ngừng theo dõi"}</Text></View><Text style={[styles.code, { color: tokens.code }]}>{item.patientCode}</Text><View style={styles.details}><Text style={[styles.detail, { color: tokens.muted }]}>{item.gender}</Text><Text style={[styles.detail, { color: tokens.muted }]}>{formatBirth(item)}</Text><Text style={[styles.detail, { color: tokens.muted }]}>{item.phoneRaw || "Chưa có SĐT"}</Text></View>{item.province?.name || item.ward?.name ? <Text style={[styles.address, { color: tokens.muted }]}>{[item.ward?.name, item.province?.name].filter(Boolean).join(", ")}</Text> : null}</View>}
+    renderItem={({ item }) => <View style={[styles.card, { backgroundColor: tokens.surface, borderColor: tokens.border }]}><View style={styles.cardTop}><Text style={[styles.name, { color: tokens.text }]}>{item.fullName}</Text><Text style={[styles.status, item.active ? { color: tokens.success, backgroundColor: tokens.successSurface } : { color: tokens.danger, backgroundColor: tokens.dangerSurface }]}>{item.active ? "Đang theo dõi" : "Ngừng theo dõi"}</Text></View><Text style={[styles.code, { color: tokens.code }]}>{item.patientCode}</Text><View style={styles.details}><View accessible accessibilityLabel={`Giới tính: ${item.gender}`}><Ionicons name={genderIcon(item.gender) as "male-outline" | "female-outline" | "transgender-outline"} size={17} color={tokens.muted} /></View><Text style={[styles.detail, { color: tokens.muted }]}>{formatBirth(item)}</Text><Text style={[styles.detail, { color: tokens.muted }]}>{item.phoneRaw || "Chưa có SĐT"}</Text></View>{item.province?.name || item.ward?.name ? <Text style={[styles.address, { color: tokens.muted }]}>{[item.ward?.name, item.province?.name].filter(Boolean).join(", ")}</Text> : null}</View>}
     onEndReached={loadMore} onEndReachedThreshold={0.4} ListFooterComponent={loadingMore ? <ActivityIndicator color="#1677ff" style={styles.footer} /> : null}
   /></SafeAreaView>;
 }
