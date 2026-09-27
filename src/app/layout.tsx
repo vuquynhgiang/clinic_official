@@ -16,7 +16,7 @@ export const metadata: Metadata = {
 export default async function RootLayout({ children }: { children: ReactNode }) {
   const initialTheme = (await cookies()).get("thclinic.theme")?.value === "dark" ? "dark" : "light";
   return (
-    <html lang="vi" data-theme={initialTheme} suppressHydrationWarning>
+    <html lang="vi" data-theme={initialTheme} className="theme-pending" suppressHydrationWarning>
       <body suppressHydrationWarning>
         <AntdRegistry>
           <ThemeProvider initialTheme={initialTheme}>{children}</ThemeProvider>

@@ -403,3 +403,4 @@ td strong, td small { display: block; } td small { max-width: 300px; margin-top:
   .dashboard-heading h1 { font-size: 34px; }
   .dashboard-panel { min-height: 220px; }
 }
+html.theme-pending body { visibility: hidden; }

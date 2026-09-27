@@ -21,6 +21,7 @@ export function ThemeProvider({ children, initialTheme = "light" }: { children: 
     const syncTheme = () => {
       const next = getTheme();
       document.documentElement.dataset.theme = next;
+      document.documentElement.classList.remove("theme-pending");
       setCurrentTheme(next);
     };
     syncTheme();
