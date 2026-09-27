@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, FlatList, Pressable, RefreshControl, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
 import { ApiRequestError, mobileFetch } from "../../lib/api";
+import { useTheme } from "../../lib/theme";
 
 type Patient = { id: string; patientCode: string; fullName: string; gender: string; birthDate: string | null; birthYear: number | null; phoneRaw: string | null; active: boolean; province: { name: string } | null; ward: { name: string } | null };
 type PatientResponse = { items: Patient[]; page: number; total: number; totalPages: number };
@@ -11,6 +12,7 @@ function formatBirth(patient: Patient) {
 }
 
 export default function PatientsScreen() {
+  const { tokens } = useTheme();
   const [items, setItems] = useState<Patient[]>([]);
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
@@ -47,17 +49,17 @@ export default function PatientsScreen() {
   function refresh() { setRefreshing(true); void load(1, true); }
   function loadMore() { if (!loading && !loadingMore && page < totalPages) void load(page + 1, false); }
 
-  return <SafeAreaView style={styles.safe}><FlatList
+  return <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]}><FlatList
     data={items} keyExtractor={(item) => item.id} contentContainerStyle={styles.list}
     refreshControl={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor="#1677ff" />}
     ListHeaderComponent={<View style={styles.header}>
-      <Text style={styles.title}>Danh sách bệnh nhân</Text>
-      <Text style={styles.subtitle}>{total ? `${total} hồ sơ đang theo dõi` : "Tra cứu hồ sơ bệnh nhân"}</Text>
-      <View style={styles.searchRow}><TextInput value={search} onChangeText={setSearch} onSubmitEditing={submitSearch} placeholder="Mã hồ sơ, tên hoặc số điện thoại" placeholderTextColor="#98a2b3" returnKeyType="search" style={styles.input} /><Pressable accessibilityRole="button" accessibilityLabel="Tìm kiếm" onPress={submitSearch} style={styles.searchButton}><Text style={styles.searchButtonText}>Tìm</Text></Pressable></View>
+      <Text style={[styles.title, { color: tokens.text }]}>Danh sách bệnh nhân</Text>
+      <Text style={[styles.subtitle, { color: tokens.muted }]}>{total ? `${total} hồ sơ đang theo dõi` : "Tra cứu hồ sơ bệnh nhân"}</Text>
+      <View style={styles.searchRow}><TextInput value={search} onChangeText={setSearch} onSubmitEditing={submitSearch} placeholder="Mã hồ sơ, tên hoặc số điện thoại" placeholderTextColor={tokens.muted} returnKeyType="search" style={[styles.input, { backgroundColor: tokens.surface, borderColor: tokens.inputBorder, color: tokens.text }]} /><Pressable accessibilityRole="button" accessibilityLabel="Tìm kiếm" onPress={submitSearch} style={[styles.searchButton, { backgroundColor: tokens.primary }]}><Text style={styles.searchButtonText}>Tìm</Text></Pressable></View>
       {error ? <View style={styles.errorBox}><Text style={styles.errorText}>{error}</Text><Pressable onPress={() => void load(1, true)}><Text style={styles.retry}>Thử lại</Text></Pressable></View> : null}
     </View>}
     ListEmptyComponent={loading ? <ActivityIndicator size="large" color="#1677ff" style={styles.loader} /> : !error ? <Text style={styles.empty}>Không tìm thấy hồ sơ phù hợp.</Text> : null}
-    renderItem={({ item }) => <View style={styles.card}><View style={styles.cardTop}><Text style={styles.name}>{item.fullName}</Text><Text style={[styles.status, item.active ? styles.active : styles.inactive]}>{item.active ? "Đang theo dõi" : "Ngừng theo dõi"}</Text></View><Text style={styles.code}>{item.patientCode}</Text><View style={styles.details}><Text style={styles.detail}>{item.gender}</Text><Text style={styles.detail}>{formatBirth(item)}</Text><Text style={styles.detail}>{item.phoneRaw || "Chưa có SĐT"}</Text></View>{item.province?.name || item.ward?.name ? <Text style={styles.address}>{[item.ward?.name, item.province?.name].filter(Boolean).join(", ")}</Text> : null}</View>}
+    renderItem={({ item }) => <View style={[styles.card, { backgroundColor: tokens.surface, borderColor: tokens.border }]}><View style={styles.cardTop}><Text style={[styles.name, { color: tokens.text }]}>{item.fullName}</Text><Text style={[styles.status, item.active ? { color: tokens.success, backgroundColor: tokens.successSurface } : { color: tokens.danger, backgroundColor: tokens.dangerSurface }]}>{item.active ? "Đang theo dõi" : "Ngừng theo dõi"}</Text></View><Text style={[styles.code, { color: tokens.code }]}>{item.patientCode}</Text><View style={styles.details}><Text style={[styles.detail, { color: tokens.muted }]}>{item.gender}</Text><Text style={[styles.detail, { color: tokens.muted }]}>{formatBirth(item)}</Text><Text style={[styles.detail, { color: tokens.muted }]}>{item.phoneRaw || "Chưa có SĐT"}</Text></View>{item.province?.name || item.ward?.name ? <Text style={[styles.address, { color: tokens.muted }]}>{[item.ward?.name, item.province?.name].filter(Boolean).join(", ")}</Text> : null}</View>}
     onEndReached={loadMore} onEndReachedThreshold={0.4} ListFooterComponent={loadingMore ? <ActivityIndicator color="#1677ff" style={styles.footer} /> : null}
   /></SafeAreaView>;
 }
