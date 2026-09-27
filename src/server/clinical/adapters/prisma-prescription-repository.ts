@@ -28,7 +28,7 @@ function toLine(line: PrismaLine): PrescriptionLineRecord {
 
 function toRecord(prescription: PrismaPrescription): PrescriptionRecord {
   const lines = prescription.lines.map(toLine);
-  return { id: prescription.id, visitId: prescription.visitId, status: statusFromPrisma[prescription.status], totalAmountVnd: lines.reduce((total, line) => total + line.lineAmountVnd, 0), lines };
+  return { id: prescription.id, visitId: prescription.visitId, status: statusFromPrisma[prescription.status], totalAmountVnd: prescription.totalAmountVnd, lines };
 }
 
 export class PrismaPrescriptionRepository implements PrescriptionRepository {
@@ -56,6 +56,7 @@ export class PrismaPrescriptionRepository implements PrescriptionRepository {
   private async refreshTotal(transaction: Prisma.TransactionClient, prescriptionId: string) {
     const lines = await transaction.prescriptionLine.findMany({ where: { prescriptionId }, select: { quantityBase: true, unitPriceVndSnapshot: true } });
     const totalAmountVnd = lines.reduce((total: number, line: { quantityBase: number; unitPriceVndSnapshot: number }) => total + line.quantityBase * line.unitPriceVndSnapshot, 0);
+    if (totalAmountVnd > 2147483647) throw new PrescriptionDomainError("VALIDATION_ERROR", "Tổng tiền toa thuốc vượt quá giới hạn cho phép.");
     await transaction.prescription.update({ where: { id: prescriptionId }, data: { totalAmountVnd } });
   }
 

@@ -83,6 +83,15 @@ describe("Prescription lines", () => {
     expect(await prisma.prescriptionLine.count()).toBe(0);
   });
 
+  it("từ chối dòng toa khi tổng tiền vượt giới hạn Int32", async () => {
+    const visit = await seedVisit();
+    const expensiveMedicine = await prisma.medicine.create({ data: { name: "Thuốc đắt tiền", unitBase: "PIECE", priceVnd: 2000000000, conversionUnit: 1 } });
+    const overflow = await createLineRoute(new Request("http://localhost" + `/api/clinical/visits/${visit.id}/prescription`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: expensiveMedicine.id, quantityBase: 2 }) }), { params: Promise.resolve({ id: visit.id }) });
+    expect(overflow.status).toBe(400);
+    expect(await prisma.prescriptionLine.count()).toBe(0);
+    expect(await prisma.prescription.findUnique({ where: { visitId: visit.id } })).toMatchObject({ totalAmountVnd: 0 });
+  });
+
   it("giữ session/error contract", async () => {
     const visit = await seedVisit();
     mockedDoctor.mockResolvedValueOnce(null);
