@@ -65,7 +65,7 @@ export default function PatientsScreen() {
 }
 
 const styles = StyleSheet.create({
-  safe: { flex: 1, backgroundColor: "#f7f8fa" }, list: { padding: 16, paddingBottom: 32 }, header: { gap: 6, marginBottom: 10 },
+  safe: { flex: 1, backgroundColor: "#f7f8fa" }, list: { padding: 16, paddingTop: 28, paddingBottom: 32 }, header: { gap: 6, marginBottom: 10 },
   title: { color: "#101828", fontSize: 24, fontWeight: "700" }, subtitle: { color: "#667085", fontSize: 14 }, searchRow: { flexDirection: "row", gap: 8, marginTop: 8 },
   input: { flex: 1, minHeight: 44, borderWidth: 1, borderColor: "#d0d5dd", borderRadius: 8, paddingHorizontal: 12, backgroundColor: "#fff", color: "#101828" }, searchButton: { minWidth: 58, alignItems: "center", justifyContent: "center", borderRadius: 8, backgroundColor: "#1677ff" }, searchButtonText: { color: "#fff", fontWeight: "700" },
   card: { backgroundColor: "#fff", borderRadius: 12, padding: 14, marginBottom: 10, borderWidth: 1, borderColor: "#eaecf0" }, cardTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 }, name: { flex: 1, color: "#101828", fontSize: 17, fontWeight: "700" }, code: { color: "#175cd3", fontSize: 13, fontWeight: "600", marginTop: 3 },
