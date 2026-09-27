@@ -43,7 +43,10 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   const latestRequestRef = useRef(0);
   const latestSpecificationRequestRef = useRef(0);
   const [form] = Form.useForm();
+  const [hydrated, setHydrated] = useState(false);
   const confirm = useConfirm();
+
+  useEffect(() => { setHydrated(true); }, []);
 
   const unitBaseValue = Form.useWatch("unitBase", form);
 
@@ -232,7 +235,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
         />
       </div>
 
-      <Modal open={modalOpen} title={editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width="min(800px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }}>
+      {hydrated && <Modal open={modalOpen} title={editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width="min(800px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }}>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         
         <Form form={form} layout="vertical">
@@ -294,7 +297,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
             </Card>
           )}
         </Form>
-      </Modal>
+      </Modal>}
     </div>
   );
 }
