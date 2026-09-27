@@ -14,7 +14,7 @@ function generateUUID(): string {
 
 import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import {
   Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Table, Tag, Typography, Flex,
   type TableColumnsType,
@@ -23,6 +23,8 @@ import { EditOutlined, PlusOutlined, SearchOutlined, WarningOutlined } from "@an
 import dayjs, { type Dayjs } from "dayjs";
 import { apiErrorMessage, apiFetch, isUnauthorized } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { useTableColumns } from "@/app/table-preferences";
+import { defaultPatientColumns, type PatientColumnKey } from "@/app/patients/patient-table-columns";
 
 const { Text, Link: AntLink } = Typography;
 
@@ -103,6 +105,7 @@ export function PatientsWorkspace({
   const [wards, setWards] = useState<{ id: string; name: string }[]>([]);
   const requestRef = useRef(0);
   const PAGE_SIZE = 10;
+  const patientColumns = useTableColumns("thclinic.patients", defaultPatientColumns, { patientCode: 160, fullName: 240, phoneRaw: 160, gender: 130, birth: 160, status: 130, actions: 100 });
 
   useEffect(() => { setHydrated(true); }, []);
 
@@ -199,30 +202,31 @@ export function PatientsWorkspace({
     } finally { setSaving(false); }
   }
 
-  const columns: TableColumnsType<Patient> = [
+  const columnDefinitions: Record<PatientColumnKey, TableColumnsType<Patient>[number]> = {
+    patientCode: {
     {
       title: "Mã hồ sơ", dataIndex: "patientCode", key: "patientCode", width: 160,
       render: (code: string) => (
         <Text style={{ fontFamily: '"Fira Code", monospace', fontWeight: 600, color: "var(--primary-dark)" }}>{code}</Text>
       ),
     },
-    {
+    fullName: {
       title: "Họ tên", dataIndex: "fullName", key: "fullName", width: 240,
       render: (name: string) => <Text strong>{name}</Text>,
     },
-    { title: "Điện thoại", dataIndex: "phoneRaw", key: "phoneRaw", width: 160, render: (v: string | null) => v ?? "—" },
-    { title: "Giới tính", dataIndex: "gender", key: "gender", width: 130 },
-    {
+    phoneRaw: { title: "Điện thoại", dataIndex: "phoneRaw", key: "phoneRaw", width: 160, render: (v: string | null) => v ?? "—" },
+    gender: { title: "Giới tính", dataIndex: "gender", key: "gender", width: 130 },
+    birth: {
       title: "Ngày sinh", key: "birth", width: 160,
       render: (_: unknown, record: Patient) => formatBirth(record),
     },
-    {
+    status: {
       title: "Trạng thái", key: "status", width: 130,
       render: (_: unknown, record: Patient) => (
         <Tag color={record.active ? "green" : "red"}>{record.active ? "Đang theo dõi" : "Ngừng theo dõi"}</Tag>
       ),
     },
-    {
+    actions: {
       title: "Thao tác", key: "actions", width: 100, fixed: "right" as const,
       render: (_: unknown, record: Patient) => (
         <Button
@@ -233,7 +237,8 @@ export function PatientsWorkspace({
         />
       ),
     },
-  ];
+  };
+  const columns: TableColumnsType<Patient> = patientColumns.columns.map((key) => ({ ...columnDefinitions[key], width: patientColumns.widths[key], onHeaderCell: () => ({ draggable: true, onDragStart: (event: DragEvent<HTMLTableCellElement>) => patientColumns.startDrag(event, key), onDragOver: (event: DragEvent<HTMLTableCellElement>) => event.preventDefault(), onDrop: () => patientColumns.moveColumn(key), onDragEnd: patientColumns.endDrag }) }));
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
