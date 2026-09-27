@@ -1,12 +1,11 @@
 import { spawn } from "node:child_process";
+import { resolve } from "node:path";
 
-const commands = process.platform === "win32"
-  ? ["npm.cmd", ["run", "dev:web"]]
-  : ["npm", ["run", "dev:web"]];
-const mobileCommand = process.platform === "win32" ? "npm.cmd" : "npm";
+const npmCli = process.env.npm_execpath ?? resolve("node_modules/npm/bin/npm-cli.js");
+const runNpm = (args) => spawn(process.execPath, [npmCli, ...args], { stdio: "inherit", env: process.env, windowsVerbatimArguments: false });
 const children = [
-  spawn(commands[0], commands[1], { stdio: "inherit", env: process.env }),
-  spawn(mobileCommand, ["run", "dev:mobile"], { stdio: "inherit", env: process.env }),
+  runNpm(["run", "dev:web"]),
+  runNpm(["run", "dev:mobile"]),
 ];
 
 let shuttingDown = false;
