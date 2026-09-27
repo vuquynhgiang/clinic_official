@@ -403,4 +403,6 @@ td strong, td small { display: block; } td small { max-width: 300px; margin-top:
   .dashboard-heading h1 { font-size: 34px; }
   .dashboard-panel { min-height: 220px; }
 }
-html.theme-pending body { visibility: hidden; }
+html.theme-pending body > * { visibility: hidden; }
+html.theme-pending::before { content: ""; position: fixed; z-index: 9999; top: 50%; left: 50%; width: 28px; height: 28px; margin: -14px 0 0 -14px; border: 3px solid color-mix(in srgb, var(--primary) 20%, transparent); border-top-color: var(--primary); border-radius: 50%; animation: theme-pending-spin 700ms linear infinite; }
+@keyframes theme-pending-spin { to { transform: rotate(360deg); } }
