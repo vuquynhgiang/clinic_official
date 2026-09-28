@@ -102,7 +102,6 @@ Body khi tạo hoặc sửa. Ngày có thể gửi bằng field chung `date` ho�
 | Method | Path | Mô tả |
 |---|---|---|
 | POST | `/api/inventory/ledger` | **Legacy, chỉ dùng khi dev.** Ghi một biến động `NHAP`/`XUAT`. **Không kiểm tra session**, và `performedBy` do client gửi |
-| POST | `/api/inventory/adjustments` | `{ action: "PREVIEW" \| "CONFIRM", idempotencyKey, reason, items: [{ locationId, medicineId, lotId, actualQty, expectedQtyOnHand }] }` |
 | GET | `/api/inventory/operations` | Danh sách operation |
 | POST | `/api/inventory/operations` | `TRANSFER`, `DISPOSE`, `SUPPLIER_RETURN`, `CORRECTION` (xem [inventory.md](inventory.md#operation-và-correction)) |
 

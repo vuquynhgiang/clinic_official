@@ -94,7 +94,6 @@ Retry chỉ an toàn vì mọi thao tác ghi đều idempotent. Ở lần chạy
 | Nghiệp vụ | Nguồn key | Nơi lưu | Replay | Key trùng, payload khác |
 |---|---|---|---|---|
 | Ghi ledger đơn lẻ | `idempotencyKey` trong body | `inventory_ledger.idempotency_key` | 200 | 409 `IDEMPOTENCY_CONFLICT` |
-| Điều chỉnh tồn | `idempotencyKey` trong body | `inventory_adjustment_requests` | 200 | 409 |
 | Operation (chuyển/hủy/trả NCC/correction) | `idempotencyKey` trong body | `inventory_operation_requests` | 200 | 409 |
 | Tạo phiếu nhập/kiểm kê/chuyển/xuất | Header `Idempotency-Key`; nếu thiếu, server sinh UUID | Cột `create_idempotency_key` của phiếu | 200 | 409 |
 | Xác nhận phiếu kiểm kê/chuyển/xuất | `idempotencyKey` trong body hoặc header `Idempotency-Key` (bắt buộc) | `confirm_idempotency_key` | 200 | 409 |

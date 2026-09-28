@@ -96,7 +96,7 @@ Ràng buộc line: số lượng > 0; mỗi phiếu không lặp dòng tồn (un
 
 | Bảng | Mục đích |
 |---|---|
-| `inventory_adjustment_requests` | Một lần điều chỉnh tồn (qua API điều chỉnh hoặc xác nhận phiếu kiểm kê). `idempotency_key` unique; `result` lưu kết quả để replay |
+| `inventory_adjustment_requests` | Một lần điều chỉnh tồn (qua xác nhận phiếu kiểm kê). `idempotency_key` unique; `result` lưu kết quả để replay |
 | `inventory_operation_requests` | Một lần chuyển vị trí, hủy, trả nhà cung cấp hoặc correction. `corrects_operation_id` unique: mỗi operation chỉ được sửa sai một lần; `reason` không rỗng |
 
 ## Lâm sàng

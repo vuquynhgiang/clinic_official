@@ -17,7 +17,7 @@ Hàm ghi dùng chung là `postLedgerEntryInTransaction(transaction, command, req
 4. Cập nhật số dư với điều kiện `qty_on_hand + delta >= 0`; nếu không thỏa, báo `INSUFFICIENT_STOCK`.
 5. Ghi dòng ledger.
 
-Phiếu nhập, phiếu kiểm kê, phiếu chuyển, phiếu xuất, `POST /api/inventory/adjustments` và **nghiệp vụ thay thế/mới của operation** (`TRANSFER`/`DISPOSE`/`SUPPLIER_RETURN`, kể cả phần replacement của `CORRECTION`) đều gọi hàm này, nên guard `active` áp dụng cho tất cả — kể cả lúc **xác nhận** (không chỉ lúc tạo/sửa nháp), phòng trường hợp vị trí/thuốc bị ngừng sử dụng sau khi phiếu đã lập nháp.
+Phiếu nhập, phiếu kiểm kê, phiếu chuyển, phiếu xuất và **nghiệp vụ thay thế/mới của operation** (`TRANSFER`/`DISPOSE`/`SUPPLIER_RETURN`, kể cả phần replacement của `CORRECTION`) đều gọi hàm này, nên guard `active` áp dụng cho tất cả — kể cả lúc **xác nhận** (không chỉ lúc tạo/sửa nháp), phòng trường hợp vị trí/thuốc bị ngừng sử dụng sau khi phiếu đã lập nháp.
 
 **Ngoại lệ có chủ đích:** phần **reverse** của `CORRECTION` (đảo ngược ledger của operation gốc khi sửa sai) **không** đi qua `postLedgerEntryInTransaction`, nên không bị guard `active` — dùng hàm riêng `applyReversalLedger` trong `adapters/prisma-inventory-operation-repository.ts` (cùng logic cập nhật số dư có điều kiện, nhưng bỏ qua check active). Lý do: sửa sai một giao dịch lịch sử không nên bị chặn chỉ vì vị trí/thuốc đó đã ngừng dùng sau này — nếu không sẽ không thể correction những operation cũ tại các vị trí đã "khai tử".
 
@@ -85,15 +85,6 @@ Response trả về tên field theo từng loại (`countCode/countDate`, `trans
   Transaction rollback thì số cũng được trả lại, nên mã không nhảy số khi tạo phiếu thất bại. Transaction tạo phiếu chạy Read Committed, để các request đồng thời xếp hàng chờ khóa dòng sequence.
 - **Preview:** `previewDocumentCode()` trả `last_number + 1` để hiển thị trong popup. Đây chỉ là mã dự kiến; mã thật do server cấp khi lưu, client không được coi mã preview là chính thức.
 - Mã không đổi khi sửa ngày của phiếu nháp.
-
-## Điều chỉnh tồn (API trực tiếp)
-
-`POST /api/inventory/adjustments` hỗ trợ hai `action`:
-
-- `PREVIEW`: trả số dư hiện tại và chênh lệch cho từng dòng (vị trí, thuốc, lô, `actualQty`).
-- `CONFIRM`: bắt buộc `expectedQtyOnHand` cho từng dòng, lấy từ lúc preview. Nếu số dư đã khác, báo `STALE_STOCK`. Ngược lại ghi `DIEU_CHINH` cho các dòng có chênh lệch.
-
-Cần `idempotencyKey` và `reason`. Endpoint bị chặn ở production.
 
 ## Operation và correction
 

@@ -7,7 +7,7 @@ Tài liệu dành cho developer làm việc trên codebase Web/PostgreSQL của 
 TH Clinic đang chuyển dần từ AppSheet/Google Sheets sang ứng dụng Next.js + PostgreSQL. Trong giai đoạn chuyển đổi:
 
 - **AppSheet/Google Sheets vẫn là production source of truth.** Ứng dụng này chưa dual-write dữ liệu production.
-- Các endpoint ghi tồn kho (`/api/inventory/ledger`, `/adjustments`, `/operations` và các phiếu kiểm kê/chuyển kho/xuất kho) **bị chặn khi `NODE_ENV=production`**.
+- Các endpoint ghi tồn kho (`/api/inventory/ledger`, `/operations` và các phiếu kiểm kê/chuyển kho/xuất kho) **bị chặn khi `NODE_ENV=production`**.
 - Kiến trúc hệ thống cũ và quy tắc migrate: [`thclinic.md`](../thclinic.md). Kế hoạch tồn kho, Definition of Done và test case: [`TH_Clinic_KeHoach_TrienKhai_TonKho.md`](../TH_Clinic_KeHoach_TrienKhai_TonKho.md).
 
 ## Mục lục
