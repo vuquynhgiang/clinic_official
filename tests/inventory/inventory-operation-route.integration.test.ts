@@ -146,6 +146,20 @@ describe("POST /api/inventory/operations", () => {
     }
   });
 
+  it("reverse operation gốc không bị chặn dù vị trí gốc đã ngừng dùng, chỉ replacement mới bị chặn active", async () => {
+    const original = await post(command("DISPOSE", { quantity: 3 }));
+    const originalBody = await original.json() as { operation: { id: string } };
+    await prisma.location.update({ where: { id: source.locationId }, data: { active: false } });
+    await prisma.stockByLocation.create({ data: { locationId: destination.locationId, medicineId: destination.medicineId, lotId: destination.lotId, qtyOnHand: 5 } });
+    const correction = await post({ action: "CORRECTION", idempotencyKey: randomUUID(), operationId: originalBody.operation.id, reason: "Sửa sai sau khi ngừng vị trí gốc", replacement: { action: "DISPOSE", source: destination, quantity: 1 } });
+    expect(correction.status).toBe(201);
+    const body = await correction.json() as { ledgers: Array<{ isReversal: boolean; locationId: string; qtyDelta: number }> };
+    expect(body.ledgers).toHaveLength(2);
+    expect(body.ledgers.find((ledger) => ledger.isReversal)).toMatchObject({ locationId: source.locationId, qtyDelta: 3 });
+    expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(source) })).toMatchObject({ qtyOnHand: 10 });
+    expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(destination) })).toMatchObject({ qtyOnHand: 4 });
+  });
+
   it("thẻ kho trả movement transfer âm và vế reversal đúng semantics", async () => {
     const original = await post(command("TRANSFER", { quantity: 4 }));
     const originalBody = await original.json() as { operation: { id: string } };

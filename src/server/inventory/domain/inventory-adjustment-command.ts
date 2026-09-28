@@ -32,7 +32,7 @@ const adjustmentCommandSchema = z.object({
 export type InventoryAdjustmentCommand = z.infer<typeof adjustmentCommandSchema>;
 export type InventoryAdjustmentItem = InventoryAdjustmentCommand["items"][number];
 
-export class InventoryAdjustmentDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_CONFLICT" | "STALE_STOCK" | "NOT_FOUND">("InventoryAdjustmentDomainError") {}
+export class InventoryAdjustmentDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "INSUFFICIENT_STOCK" | "IDEMPOTENCY_CONFLICT" | "STALE_STOCK" | "NOT_FOUND" | "INACTIVE_REFERENCE">("InventoryAdjustmentDomainError") {}
 
 export function parseInventoryAdjustmentCommand(input: unknown): InventoryAdjustmentCommand {
   const result = adjustmentCommandSchema.safeParse(input);

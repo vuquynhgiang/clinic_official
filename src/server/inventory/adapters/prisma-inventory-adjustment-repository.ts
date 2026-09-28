@@ -1,6 +1,7 @@
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { InventoryAdjustmentConfirmation, InventoryAdjustmentPreview, InventoryAdjustmentRepository, AdjustmentItemResult, AdjustmentLedgerRecord } from "../application/inventory-adjustment-service";
 import { InventoryAdjustmentDomainError, type InventoryAdjustmentCommand, type InventoryAdjustmentItem } from "../domain/inventory-adjustment-command";
+import { postLedgerEntryInTransaction } from "./prisma-inventory-repository";
 
 type Transaction = Prisma.TransactionClient;
 type StockRow = { locationId: string; medicineId: string; lotId: string; qtyOnHand: number };
@@ -67,17 +68,15 @@ async function confirmInTransaction(transaction: Transaction, command: Inventory
   for (const [index, item] of command.items.entries()) {
     const delta = items[index].delta;
     if (delta === 0) continue;
-    const updatedStock = await transaction.$queryRaw<Array<{ id: string }>>(Prisma.sql`
-      UPDATE "stock_by_location"
-      SET "qty_on_hand" = "qty_on_hand" + ${delta}, "updated_at" = CURRENT_TIMESTAMP
-      WHERE "location_id" = ${item.locationId}::uuid
-        AND "medicine_id" = ${item.medicineId}::uuid
-        AND "lot_id" = ${item.lotId}::uuid
-        AND "qty_on_hand" + ${delta} >= 0
-      RETURNING "id"
-    `);
-    if (updatedStock.length === 0) throw new InventoryAdjustmentDomainError("STALE_STOCK", "Số dư đã thay đổi trong lúc xác nhận. Vui lòng preview lại kiểm kê.");
-    const ledger = await transaction.inventoryLedger.create({ data: { type: "DIEU_CHINH", locationId: item.locationId, medicineId: item.medicineId, lotId: item.lotId, qtyDelta: delta, idempotencyKey: `${adjustment.id}:${index}`, requestHash, performedBy, reason: command.reason, adjustmentId: adjustment.id } });
+    let ledger;
+    try {
+      const result = await postLedgerEntryInTransaction(transaction, { type: "DIEU_CHINH", locationId: item.locationId, medicineId: item.medicineId, lotId: item.lotId, qtyDelta: delta, idempotencyKey: `${adjustment.id}:${index}`, performedBy, reason: command.reason }, requestHash, { adjustmentId: adjustment.id });
+      ledger = result.ledger;
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "INSUFFICIENT_STOCK") throw new InventoryAdjustmentDomainError("STALE_STOCK", "Số dư đã thay đổi trong lúc xác nhận. Vui lòng preview lại kiểm kê.");
+      if (error instanceof Error && "code" in error && error.code === "INACTIVE_REFERENCE") throw new InventoryAdjustmentDomainError("INACTIVE_REFERENCE", "Chỉ được chọn thuốc và vị trí đang hoạt động.");
+      throw error;
+    }
     ledgers.push(ledger as AdjustmentLedgerRecord);
   }
 

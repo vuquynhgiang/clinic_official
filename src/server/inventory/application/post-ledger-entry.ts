@@ -14,6 +14,9 @@ export type LedgerRecord = {
   idempotencyKey: string;
   performedBy: string;
   reason: string | null;
+  operationId: string | null;
+  adjustmentId: string | null;
+  isReversal: boolean;
   performedAt: Date;
 };
 

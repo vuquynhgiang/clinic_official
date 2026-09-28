@@ -134,6 +134,16 @@ describe("POST /api/inventory/adjustments", () => {
     expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(first) })).toMatchObject({ qtyOnHand: 9 });
   });
 
+  it("từ chối confirm khi vị trí hoặc thuốc bị ngừng sử dụng sau preview", async () => {
+    await prisma.medicine.update({ where: { id: first.medicineId }, data: { active: false } });
+    const command = { ...payload({ action: "CONFIRM" }), items: [{ ...first, actualQty: 7, expectedQtyOnHand: 10 }] };
+    const confirm = await post(command);
+    expect(confirm.status).toBe(409);
+    expect(await confirm.json()).toMatchObject({ error: { code: "INACTIVE_REFERENCE" } });
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+    expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(first) })).toMatchObject({ qtyOnHand: 10 });
+  });
+
   it("thẻ kho hiển thị Điều chỉnh (+/-), delta có dấu, lý do và tên người thực hiện", async () => {
     const command = { ...payload({ action: "CONFIRM" }), items: [{ ...first, actualQty: 7, expectedQtyOnHand: 10 }] };
     expect((await post(command)).status).toBe(201);

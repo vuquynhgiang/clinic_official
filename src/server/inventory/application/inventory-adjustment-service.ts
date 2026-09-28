@@ -1,4 +1,4 @@
-import { isRetryableTransactionError } from "./post-ledger-entry";
+import { withTransactionRetry } from "./post-ledger-entry";
 import { fingerprintInventoryAdjustment, parseInventoryAdjustmentCommand, type InventoryAdjustmentCommand } from "../domain/inventory-adjustment-command";
 
 export type AdjustmentItemResult = {
@@ -54,13 +54,5 @@ export async function confirmInventoryAdjustment(input: unknown, performedBy: st
   const command = parseInventoryAdjustmentCommand(input);
   if (command.action !== "CONFIRM") throw new Error("Unreachable confirm action state.");
   const requestHash = fingerprintInventoryAdjustment(command, performedBy);
-  for (let attempt = 1; attempt <= 3; attempt += 1) {
-    try {
-      return await repository.confirmAdjustment(command, performedBy, requestHash);
-    } catch (error) {
-      if (attempt < 3 && isRetryableTransactionError(error)) continue;
-      throw error;
-    }
-  }
-  throw new Error("Unreachable transaction retry state.");
+  return withTransactionRetry(() => repository.confirmAdjustment(command, performedBy, requestHash));
 }

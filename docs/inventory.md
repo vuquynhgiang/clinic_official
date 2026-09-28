@@ -17,11 +17,9 @@ Hàm ghi dùng chung là `postLedgerEntryInTransaction(transaction, command, req
 4. Cập nhật số dư với điều kiện `qty_on_hand + delta >= 0`; nếu không thỏa, báo `INSUFFICIENT_STOCK`.
 5. Ghi dòng ledger.
 
-Phiếu nhập, phiếu kiểm kê, phiếu chuyển và phiếu xuất đều gọi hàm này, nên guard `active` áp dụng cho cả bốn — kể cả lúc **xác nhận** (không chỉ lúc tạo/sửa nháp), phòng trường hợp vị trí/thuốc bị ngừng sử dụng sau khi phiếu đã lập nháp.
+Phiếu nhập, phiếu kiểm kê, phiếu chuyển, phiếu xuất, `POST /api/inventory/adjustments` và **nghiệp vụ thay thế/mới của operation** (`TRANSFER`/`DISPOSE`/`SUPPLIER_RETURN`, kể cả phần replacement của `CORRECTION`) đều gọi hàm này, nên guard `active` áp dụng cho tất cả — kể cả lúc **xác nhận** (không chỉ lúc tạo/sửa nháp), phòng trường hợp vị trí/thuốc bị ngừng sử dụng sau khi phiếu đã lập nháp.
 
-Hai luồng sau **không** gọi `postLedgerEntryInTransaction`, nên guard `active` ở trên không áp dụng cho chúng — cần tự kiểm tra riêng nếu muốn cùng ràng buộc:
-- Operation (`adapters/prisma-inventory-operation-repository.ts`) có hàm `applyLedger` riêng, cùng logic cập nhật số dư có điều kiện, và ghi ledger kèm `operation_id` và `is_reversal`. Operation tự gọi `validateReferences` (check `active`) trước khi ghi.
-- `POST /api/inventory/adjustments` (`adapters/prisma-inventory-adjustment-repository.ts`) — luồng kiểm kê/điều chỉnh cũ, tự ghi ledger và cập nhật số dư riêng, **không kiểm tra `active`** ở bất kỳ bước nào. UI hiện không còn gọi endpoint này (đã thay bằng phiếu Kiểm kê ở `/inventory/count`), nhưng API vẫn tồn tại và có thể gọi trực tiếp.
+**Ngoại lệ có chủ đích:** phần **reverse** của `CORRECTION` (đảo ngược ledger của operation gốc khi sửa sai) **không** đi qua `postLedgerEntryInTransaction`, nên không bị guard `active` — dùng hàm riêng `applyReversalLedger` trong `adapters/prisma-inventory-operation-repository.ts` (cùng logic cập nhật số dư có điều kiện, nhưng bỏ qua check active). Lý do: sửa sai một giao dịch lịch sử không nên bị chặn chỉ vì vị trí/thuốc đó đã ngừng dùng sau này — nếu không sẽ không thể correction những operation cũ tại các vị trí đã "khai tử".
 
 ## Loại biến động
 
