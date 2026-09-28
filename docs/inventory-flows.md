@@ -1,0 +1,145 @@
+# Luồng quản lý kho (theo màn hình)
+
+Tài liệu này mô tả các luồng quản lý kho hiện tại **theo góc nhìn người dùng** (menu → thao tác → điều gì xảy ra ở backend). Muốn hiểu cơ chế ledger/idempotency/cấp mã ở tầng code, xem [inventory.md](inventory.md) — tài liệu đó là nguồn tham chiếu kỹ thuật chi tiết hơn, tài liệu này chỉ tóm tắt lại phần cần thiết và tập trung vào "luồng nào ứng với màn hình nào".
+
+Code nằm ở `src/server/inventory/` (backend) và `src/app/inventory/` + `src/app/reports/` (UI). Mô hình dữ liệu: [data-model.md](data-model.md#kho-lô-và-tồn).
+
+## Nguyên lý chung (nhắc lại ngắn gọn)
+
+- Mọi biến động tồn kho ghi một dòng vào `inventory_ledger` (append-only, không sửa/xóa) và cập nhật `stock_by_location` **trong cùng một transaction**, qua hàm lõi `postLedgerEntryInTransaction`.
+- Hàm lõi này chặn ghi nếu vị trí hoặc thuốc không còn `active`, và chặn tồn âm bằng compare-and-swap ở DB.
+- Ngoại lệ duy nhất: bước **reverse** khi Correction (xem mục Operation & Correction) cố ý bỏ qua check `active`, vì sửa sai lịch sử không nên bị chặn bởi trạng thái hiện tại của vị trí/thuốc.
+- Sửa sai không update/delete ledger cũ — luôn tạo bút toán mới (điều chỉnh, hoặc correction đảo ngược).
+
+## Bản đồ menu → route → code
+
+Menu "Kho" (`src/app/components/clinic-shell.tsx`) có 7 mục. `/inventory` tự redirect sang `/inventory/medicines`, không phải trang landing riêng. Báo cáo tồn kho (`/reports`) nằm ở menu riêng, không thuộc nhóm "Kho".
+
+| Menu | Route | `page.tsx` | Component chính |
+|---|---|---|---|
+| Danh mục thuốc | `/inventory/medicines` | `inventory/medicines/page.tsx` | `MedicineCatalog` |
+| Tồn kho | `/inventory/stock` | `inventory/stock/page.tsx` | `StockManagement` |
+| Cảnh báo hạn dùng | `/inventory/alerts` | `inventory/alerts/page.tsx` | `AlertsManagement` |
+| Nhập kho | `/inventory/receipts` | `inventory/receipts/page.tsx` | `ReceiptManagement` |
+| Kiểm kê | `/inventory/count` | `inventory/count/page.tsx` | `InventoryDocumentManagement` (`kind="COUNT"`) |
+| Chuyển kho | `/inventory/operations` | `inventory/operations/page.tsx` | `InventoryDocumentManagement` (`kind="TRANSFER"`) |
+| Xuất kho | `/inventory/dispatch` | `inventory/dispatch/page.tsx` | `InventoryDocumentManagement` (`kind="DISPATCH"`) |
+| Báo cáo tồn | `/reports` | `reports/page.tsx` | `StockReportManagement` |
+
+**Lưu ý dễ nhầm:** route `/inventory/operations` (menu "Chuyển kho") render **phiếu chuyển kho** (`InventoryDocumentManagement kind="TRANSFER"`), **không phải** màn hình cho API `POST /api/inventory/operations` (Operation & Correction ở mục dưới). Tên route trùng với tên API nhưng là hai khái niệm khác nhau — dễ gây nhầm lẫn khi đọc code lần đầu.
+
+Ba màn Kiểm kê/Chuyển kho/Xuất kho dùng chung một component `InventoryDocumentManagement` (`src/app/inventory/document-management.tsx`), chỉ khác `kind` truyền vào và cách map field response (`countCode/countDate`, `transferCode/transferDate`, `dispatchCode/dispatchDate` → chuẩn hóa về `code`/`date` chung qua `normalizeItem`).
+
+## 1. Vị trí kho & lô thuốc
+
+Không có UI riêng để tạo vị trí tùy ý — hệ thống dùng **4 vị trí cố định**: `Kho chính`, kệ `A`, tầng 1–4 (mã `KHO-01-KE-A-T01`…`T04`).
+
+- **Khởi tạo tự động:** khi vào trang **Nhập kho** lần đầu và hệ thống chưa có vị trí nào, `receipts/page.tsx` tự gọi `initializeLocations()` để tạo 4 vị trí trên (upsert, an toàn khi gọi lại nhiều lần).
+- **Tắt vị trí:** `PATCH /api/inventory/locations` chỉ nhận `{ id, active: false }` — không cho bật lại qua route này. Bị chặn nếu vị trí còn tồn (`qty_on_hand` tổng > 0) → `CONFLICT`. Đây là hành động "khai tử", không phải cờ hiển thị.
+- **Tạo lô:** `POST /api/inventory/lots` — bắt buộc thuốc đang `active`; `expiredDate` phải ≥ `firstReceivedDate` (mặc định là hôm nay nếu không truyền). Trùng `(medicineId, lotNumber, expiredDate)` (kể cả khi hết hạn để trống — dùng `NULLS NOT DISTINCT`) → `409 DUPLICATE_LOT`.
+- Không có màn hình UI riêng cho "tạo lô" độc lập — lô thường được tạo tự động khi xác nhận phiếu nhập (nếu chưa tồn tại lô khớp thuốc/số lô/hạn dùng).
+
+## 2. Nhập kho (`/inventory/receipts`)
+
+```
+POST /api/inventory/receipts            tạo phiếu DRAFT
+PATCH /api/inventory/receipts/:id       sửa (chỉ khi còn DRAFT)
+POST /api/inventory/receipts/:id/close  { action: "CONFIRM" | "CLOSE" }
+GET  /api/inventory/receipts?page&pageSize&search&date
+```
+
+- Popup nhập liệu: chọn vị trí, ngày nhập; chọn thuốc qua popup bảng (checkbox, tìm kiếm), rồi nhập số lô (mặc định `ddMMyyyy` theo ngày nhập nếu để trống), hạn dùng, giá mua, giá bán cho từng dòng.
+- Mã phiếu (`NK<ddMMyy>-<NNN>`) do server cấp, hiển thị read-only, client chỉ thấy bản preview.
+- **`CONFIRM`:** với mỗi dòng, tìm lô đã có (thuốc + số lô + hạn dùng) hoặc tạo mới, rồi ghi một ledger `NHAP`. Idempotent theo dòng (`receipt:<receiptId>:line:<lineId>`) nên gọi lại `CONFIRM` trên phiếu đã xác nhận chỉ trả lại kết quả cũ, không ghi thêm.
+- **`CLOSE`:** đóng phiếu **không** ghi tồn — dùng khi tạo nhầm phiếu.
+- Phiếu đã `CONFIRMED`/`CLOSED` thì khóa, không sửa được nữa.
+- Danh sách hỗ trợ phân trang + tìm kiếm phía server (mã phiếu, ghi chú, vị trí, tên thuốc).
+
+## 3. Kiểm kê (`/inventory/count`)
+
+Dùng chung API `POST/PATCH /api/inventory/count`, `.../confirm`, `.../cancel` (xem pattern chung ở trên).
+
+- Detail chọn qua popup bảng tồn theo vị trí (chọn nhiều dòng), rồi nhập **số thực tế** (`actualQty`) cho từng dòng. Server tự chốt `expectedQty` = số dư tại thời điểm lập/sửa phiếu.
+- **Xác nhận:** nếu số dư hiện tại đã khác `expectedQty` (ai đó đổi tồn sau khi lập phiếu) → `409 STALE_STOCK`, phải sửa lại phiếu để lấy số mới rồi xác nhận lại.
+- Nếu khớp: tạo một `adjustment request` (`count:<docId>`), ghi `DIEU_CHINH` cho từng dòng có chênh lệch ≠ 0 (dòng chênh lệch = 0 bị bỏ qua, không ghi ledger rác).
+- Guard `active` áp dụng cả lúc xác nhận (không chỉ lúc lập nháp) — nếu vị trí/thuốc bị ngừng dùng sau khi lập phiếu, xác nhận sẽ bị chặn `409 CONFLICT`.
+
+## 4. Chuyển kho (`/inventory/operations`, phiếu — không nhầm với Operation API)
+
+Cùng pattern document ở trên, `kind="TRANSFER"`.
+
+- Detail: chọn dòng tồn nguồn qua popup, chọn vị trí đích (áp dụng chung cho cả phiếu), nhập số lượng từng dòng.
+- **Xác nhận:** tạo operation `TRANSFER` (`transfer:<docId>`), mỗi dòng ghi **2 ledger** `CHUYEN_VI_TRI` (− ở nguồn, + ở đích) cùng `operationId`.
+- Một dòng thiếu tồn ở nguồn → toàn phiếu rollback, `409 INSUFFICIENT_STOCK`.
+
+## 5. Xuất kho (`/inventory/dispatch`)
+
+Cùng pattern document, `kind="DISPATCH"`.
+
+- Popup có thêm lựa chọn loại xuất: `HUY` (hủy thuốc) hoặc `TRA_NHA_CUNG_CAP` (trả nhà cung cấp — bắt buộc nhập tên nhà cung cấp).
+- **Xác nhận:** tạo operation `DISPOSE` hoặc `SUPPLIER_RETURN` (`dispatch:<docId>`), mỗi dòng ghi 1 ledger âm.
+- **Chưa có xuất kho tự động theo toa thuốc** — theo policy, bước này bắt buộc chạy xác nhận thủ công trước khi được phép bật tự động (xem mục FEFO preview bên dưới).
+
+## 6. Operation & Correction (chỉ có API, chưa có UI)
+
+`POST /api/inventory/operations`:
+
+| `action` | Payload chính | Ledger |
+|---|---|---|
+| `TRANSFER` | `source`, `destination`, `quantity` | 2 dòng `CHUYEN_VI_TRI` |
+| `DISPOSE` | `source`, `quantity` | 1 dòng `HUY` âm |
+| `SUPPLIER_RETURN` | `source`, `quantity` | 1 dòng `TRA_NHA_CUNG_CAP` âm |
+| `CORRECTION` | `operationId` gốc + `replacement` (1 trong 3 action trên) | Đảo toàn bộ ledger gốc (`is_reversal=true`) rồi ghi ledger mới |
+
+Đây chính là API mà việc **xác nhận phiếu Chuyển kho/Xuất kho** gọi ngầm bên trong (mỗi lần xác nhận phiếu tạo ra một operation). Nó cũng dùng được độc lập (không qua phiếu), và là cách **duy nhất** để sửa sai một operation cũ (`CORRECTION`).
+
+**Hiện trạng UI:** có sẵn component `OperationManagement` (`src/app/inventory/operations/operation-management.tsx`) implement đầy đủ 4 action trên, nhưng **không có `page.tsx` nào import nó** — route `/inventory/operations` render phiếu Chuyển kho như đã nói ở trên, không phải component này. Nghĩa là hiện tại **chưa có đường nào trong UI** để gọi `DISPOSE`/`SUPPLIER_RETURN` trực tiếp (không qua phiếu Xuất kho) hoặc để làm `CORRECTION` — chỉ gọi được qua API trực tiếp. Đây là gap đã biết (ghi trong `_bmad-output/implementation-artifacts/deferred-work.md`: cần hợp nhất correction vào UI Chuyển kho/Xuất kho mới), không phải lỗi mới.
+
+- Mỗi operation chỉ correction được **một lần** (`corrects_operation_id` unique ở DB), và không correction một correction.
+- Phần **reverse** của correction cố ý không check `active` — sửa sai lịch sử không nên bị chặn vì vị trí/thuốc đã ngừng dùng sau đó. Phần **replacement** (nghiệp vụ mới) thì vẫn check `active` bình thường.
+
+## 7. Xem tồn & thẻ kho (`/inventory/stock`)
+
+Hai tab:
+
+- **Tồn theo sản phẩm** (`view=product`): cộng dồn tồn theo thuốc, không phân theo lô/vị trí.
+- **Tồn theo vị trí** (`view=location`, mặc định): từng dòng (vị trí, thuốc, lô) riêng biệt.
+
+Mỗi dòng có nút mở rộng xem **thẻ kho** = lịch sử ledger:
+
+- Nếu mở từ dòng **sản phẩm**: xem toàn bộ lịch sử của thuốc đó, mọi lô/vị trí.
+- Nếu mở từ dòng **vị trí cụ thể**: chỉ lịch sử đúng (thuốc, lô, vị trí) đó — API `GET /api/inventory/stock/card` yêu cầu truyền **đồng thời** `lotId` và `locationId` để lọc kiểu này (thiếu một trong hai sẽ bị từ chối).
+
+Hỗ trợ deep-link mở sẵn thẻ kho qua query string (`?openCard=1&medicineId=...&lotId=...&locationId=...`) — dùng bởi nút "Mở tồn"/"Xem thẻ kho" từ trang Cảnh báo và Báo cáo.
+
+## 8. Cảnh báo (`/inventory/alerts`)
+
+`GET /api/inventory/alerts` trả 2 nhóm:
+
+- **Hạn dùng:** lô còn tồn > 0, phân mức `EXPIRED` (quá hạn) / `TODAY` / `WITHIN_30` / `WITHIN_60` / `WITHIN_90` (theo ngày phòng khám). Lô còn hạn > 90 ngày không cảnh báo.
+- **Tồn thấp:** tổng tồn của thuốc (mọi vị trí) nhỏ hơn `reorder_threshold` — chỉ áp dụng cho thuốc có đặt ngưỡng > 0.
+
+`POST /api/inventory/alerts` `{ lotId, severity }` đánh dấu một cảnh báo hạn dùng là **đã xem, riêng cho từng bác sĩ** (không phải toàn hệ thống). Khi lô chuyển sang mức nghiêm trọng hơn (VD từ `WITHIN_30` sang `TODAY`), cảnh báo cũ đã ack không còn khớp severity hiện tại nên hiện lại như mới — server sẽ từ chối ack một severity không còn đúng với hiện trạng lô. Chỉ cảnh báo hạn dùng ack được; tồn thấp không có nút ack. Chuông thông báo trên shell cũng gọi endpoint này để đếm badge.
+
+## 9. Báo cáo tồn (`/reports`)
+
+`GET /api/inventory/reports/stock`:
+
+- **Lọc:** thuốc, lô, vị trí (nhận cả mã quét `LOC:<id>` hoặc UUID thuần), trạng thái (`ALL/ACTIVE/INACTIVE/LOW_STOCK/EXPIRING/EXPIRED/ZERO_STOCK` — suy diễn theo thứ tự ưu tiên, không phải cột lưu sẵn), khoảng ngày cập nhật.
+- **Xuất CSV:** thêm `?format=csv` — file có BOM để Excel đọc đúng tiếng Việt, và escape ký tự đầu ô (`= + - @`) để chống công thức Excel độc hại (CSV injection) khi mở file.
+- Mỗi dòng có nút "Mở tồn" dẫn sang thẻ kho tương ứng (dùng deep-link ở mục 7).
+
+## 10. FEFO preview (trong toa thuốc lâm sàng)
+
+`POST /api/clinical/visits/:id/prescription/preview` — **chỉ đề xuất phân bổ lô theo FEFO, không ghi ledger, không trừ tồn**. Đây là bước chuẩn bị cho "xuất kho theo toa", hiện **chưa được bật tự động** theo policy (phải chạy xác nhận thủ công một thời gian trước).
+
+- Chỉ chạy được cho toa `DRAFT` của lượt khám `DRAFT`, có ít nhất 1 dòng, mọi thuốc trong toa đang `active`.
+- Thứ tự ưu tiên chọn lô: hạn dùng sớm nhất → ngày nhập đầu sớm nhất (FIFO phụ) → số lô → mã vị trí → id (tie-break ổn định).
+- Loại khỏi đề xuất kèm lý do: `INACTIVE_MEDICINE`, `INACTIVE_LOCATION`, `ZERO_STOCK`, `MISSING_EXPIRY` (lô không có hạn dùng), `EXPIRED` (hạn ≤ hôm nay theo ngày phòng khám).
+- Kết quả: số lượng yêu cầu, số phân bổ được, số thiếu (`shortageBase`), chi tiết phân bổ theo lô/vị trí cho từng dòng thuốc.
+
+## Ghi chú thêm
+
+- **`/api/inventory/ledger`** (ghi một dòng ledger đơn lẻ, `NHAP`/`XUAT`) là endpoint legacy chỉ dùng dev, tự chặn ở production, không kiểm tra session. Không có UI nào gọi endpoint này.
+- **`/api/inventory/adjustments`** (điều chỉnh tồn trực tiếp, độc lập với phiếu Kiểm kê) đã bị **retire hoàn toàn** — route/service/repository/domain và component UI orphan liên quan đã xóa khỏi codebase (2026-09-28). Điều chỉnh tồn hiện chỉ thực hiện qua phiếu Kiểm kê.
+- Danh mục thuốc (`/inventory/medicines`, `src/server/medicine/`) là dữ liệu nền cho mọi luồng trên (tên, đơn vị cơ sở, giá, ngưỡng tồn, `active`) nhưng bản thân không có ledger/số lượng — không tính là "luồng quản lý kho" theo nghĩa biến động tồn.
