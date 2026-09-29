@@ -268,8 +268,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     setModalError("");
     form.setFieldsValue({
       visitDate: dayjs(item.visitDate),
-      reasonForVisit: item.reasonForVisit, symptoms: item.symptoms, examFindings: item.examFindings,
-      diagnosis: item.diagnosis, conclusion: item.conclusion, recommendation: item.recommendation, serviceFeeVnd: item.serviceFeeVnd
+      reasonForVisit: item.reasonForVisit, symptoms: item.symptoms,
+      diagnosis: item.diagnosis, conclusion: item.conclusion, serviceFeeVnd: item.serviceFeeVnd
     });
     setDetailOpen(false);
     setModalOpen(true);
@@ -300,10 +300,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         visitDate: values.visitDate.format("YYYY-MM-DD"),
         reasonForVisit: values.reasonForVisit || "",
         symptoms: values.symptoms || "",
-        examFindings: values.examFindings || "",
         diagnosis: values.diagnosis || "",
         conclusion: values.conclusion || "",
-        recommendation: values.recommendation || "",
         serviceFeeVnd: values.serviceFeeVnd || 0,
       };
       const reqKey = createRequestKey || generateUUID();
@@ -385,11 +383,9 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           </Row>
           <Row gutter={16}>
             <Col span={24}><Form.Item name="reasonForVisit" label="Lý do khám"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
-            <Col span={24}><Form.Item name="symptoms" label="Triệu chứng"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
-            <Col span={24}><Form.Item name="examFindings" label="Dấu hiệu khám"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
+            <Col span={24}><Form.Item name="symptoms" label="Mô tả bệnh"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
             <Col span={24}><Form.Item name="diagnosis" label="Chẩn đoán"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
             <Col span={24}><Form.Item name="conclusion" label="Kết luận"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
-            <Col span={24}><Form.Item name="recommendation" label="Khuyến nghị"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
           </Row>
           <Form.Item name="serviceFeeVnd" label="Phí dịch vụ (VND)" rules={[{ required: true, type: "number", min: 0 }]}><InputNumber step={1000} style={{ width: 200 }} formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")} parser={(v) => Number(v?.replace(/\$\s?|(,*)/g, ""))} /></Form.Item>
         </Form>
@@ -458,10 +454,9 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
               <Descriptions.Item label="Ngày khám">{formatDateOnlyVi(selectedVisit.visitDate)}</Descriptions.Item>
               <Descriptions.Item label="Trạng thái"><Tag color={selectedVisit.status === "DRAFT" ? "warning" : "green"}>{statusLabel(selectedVisit.status)}</Tag></Descriptions.Item>
               <Descriptions.Item label="Lý do">{selectedVisit.reasonForVisit || "—"}</Descriptions.Item>
-              <Descriptions.Item label="Triệu chứng">{selectedVisit.symptoms || "—"}</Descriptions.Item>
+              <Descriptions.Item label="Mô tả bệnh">{selectedVisit.symptoms || "—"}</Descriptions.Item>
               <Descriptions.Item label="Chẩn đoán" span={2}>{selectedVisit.diagnosis || "—"}</Descriptions.Item>
               <Descriptions.Item label="Kết luận">{selectedVisit.conclusion || "—"}</Descriptions.Item>
-              <Descriptions.Item label="Khuyến nghị">{selectedVisit.recommendation || "—"}</Descriptions.Item>
             </Descriptions>
             
             <Card title="Toa thuốc" size="small">
