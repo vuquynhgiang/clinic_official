@@ -31,13 +31,13 @@ function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").form
 function totalFor(visit: Visit) { return visit.totalAmountVnd ?? visit.serviceFeeVnd + visit.prescription.totalAmountVnd; }
 function reasonLabel(reasonCode: string) { return ({ INACTIVE_MEDICINE: "Thuốc ngừng", INACTIVE_LOCATION: "Vị trí ngừng", ZERO_STOCK: "Tồn = 0", MISSING_EXPIRY: "Thiếu HSD", EXPIRED: "Hết hạn" } as Record<string, string>)[reasonCode] ?? reasonCode; }
 
-export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages, initialSelectedVisit, initialPatientId }: { initialItems: Visit[]; initialTotal: number; initialTotalPages: number; initialSelectedVisit: Visit | null; initialPatientId: string | null }) {
+export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages, initialSelectedVisit, initialPatientId, initialSearch = "" }: { initialItems: Visit[]; initialTotal: number; initialTotalPages: number; initialSelectedVisit: Visit | null; initialPatientId: string | null; initialSearch?: string }) {
   const [items, setItems] = useState(initialItems);
   const [total, setTotal] = useState(initialTotal);
   const [totalPages, setTotalPages] = useState(initialTotalPages);
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [submittedSearch, setSubmittedSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
+  const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [selectedVisit, setSelectedVisit] = useState<Visit | null>(initialSelectedVisit);

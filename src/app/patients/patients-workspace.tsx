@@ -19,7 +19,7 @@ import {
   Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Table, Tag, Typography, Flex,
   type TableColumnsType,
 } from "antd";
-import { EditOutlined, PlusOutlined, SearchOutlined, WarningOutlined } from "@ant-design/icons";
+import { EditOutlined, PlusOutlined, SearchOutlined, WarningOutlined, FileTextOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { apiErrorMessage, apiFetch, isUnauthorized } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
@@ -106,7 +106,7 @@ export function PatientsWorkspace({
   const [wards, setWards] = useState<{ id: string; name: string }[]>([]);
   const requestRef = useRef(0);
   const PAGE_SIZE = 10;
-  const patientColumns = useTableColumns("thclinic.patients", defaultPatientColumns, { patientCode: 160, fullName: 240, phoneRaw: 160, gender: 130, birth: 160, status: 130, actions: 100 });
+  const patientColumns = useTableColumns("thclinic.patients", defaultPatientColumns, { patientCode: 160, fullName: 240, phoneRaw: 160, gender: 130, birth: 160, status: 130, actions: 140 });
 
   useEffect(() => { setHydrated(true); }, []);
 
@@ -227,14 +227,22 @@ export function PatientsWorkspace({
       ),
     },
     actions: {
-      title: "Thao tác", key: "actions", width: 100, fixed: "right" as const,
+      title: "Thao tác", key: "actions", width: 140, fixed: "right" as const,
       render: (_: unknown, record: Patient) => (
-        <Button
-          type="text" icon={<EditOutlined />} size="small"
-          aria-label={`Sửa hồ sơ ${record.fullName}`}
-          title={`Sửa hồ sơ ${record.fullName}`}
-          onClick={() => openEdit(record)}
-        />
+        <Space size={4}>
+          <Button
+            type="text" icon={<EditOutlined />} size="small"
+            aria-label={`Sửa hồ sơ ${record.fullName}`}
+            title={`Sửa hồ sơ ${record.fullName}`}
+            onClick={() => openEdit(record)}
+          />
+          <Button
+            type="text" icon={<FileTextOutlined />} size="small"
+            aria-label={`Xem lịch sử khám của ${record.fullName}`}
+            title={`Xem lịch sử khám của ${record.fullName}`}
+            onClick={() => router.push(`/visits?search=${encodeURIComponent(record.patientCode)}`)}
+          />
+        </Space>
       ),
     },
   };
