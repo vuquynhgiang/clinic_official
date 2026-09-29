@@ -451,9 +451,9 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
             <Descriptions bordered size="small" column={2}>
               <Descriptions.Item label="Ngày khám">{formatDateOnlyVi(selectedVisit.visitDate)}</Descriptions.Item>
               <Descriptions.Item label="Lý do">{selectedVisit.reasonForVisit || "—"}</Descriptions.Item>
-              <Descriptions.Item label="Mô tả bệnh">{selectedVisit.symptoms || "—"}</Descriptions.Item>
+              <Descriptions.Item label="Mô tả bệnh" span={2}>{selectedVisit.symptoms || "—"}</Descriptions.Item>
               <Descriptions.Item label="Chẩn đoán" span={2}>{selectedVisit.diagnosis || "—"}</Descriptions.Item>
-              <Descriptions.Item label="Kết luận">{selectedVisit.conclusion || "—"}</Descriptions.Item>
+              <Descriptions.Item label="Kết luận" span={2}>{selectedVisit.conclusion || "—"}</Descriptions.Item>
             </Descriptions>
             
             <Card title="Toa thuốc" size="small">
