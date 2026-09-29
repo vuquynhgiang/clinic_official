@@ -326,12 +326,12 @@ export function PatientsWorkspace({
         footer={null}
         width={920}
         title={
-          <div>
-            <Text style={{ display: "block", color: "#b65947", fontFamily: '"Fira Code", monospace', fontSize: 11, fontWeight: 700, letterSpacing: "0.13em", marginBottom: 4 }}>
-              {editing ? "CẬP NHẬT" : "THÊM MỚI"}
-            </Text>
+          <Space>
+            <span style={{ display: "inline-grid", width: 28, height: 28, placeItems: "center", borderRadius: 8, background: "color-mix(in srgb, var(--primary) 12%, var(--surface))", color: "var(--primary)", fontSize: 14 }}>
+              {editing ? <EditOutlined /> : <PlusOutlined />}
+            </span>
             <span>{editing ? "Sửa hồ sơ bệnh nhân" : "Tạo hồ sơ bệnh nhân"}</span>
-          </div>
+          </Space>
         }
         destroyOnHidden
         forceRender
@@ -419,7 +419,7 @@ export function PatientsWorkspace({
               <Form.Item label="Xã/Phường" name="wardId">
                 <Select allowClear showSearch optionFilterProp="label" disabled={!selectedProvinceId} options={wards.map((item) => ({ value: item.id, label: item.name }))} placeholder="Chọn xã/phường" />
               </Form.Item>
-              <Form.Item label="Địa chỉ" name="address">
+              <Form.Item label="Địa chỉ" name="address" style={{ gridColumn: "span 2" }}>
                 <Input maxLength={2000} />
               </Form.Item>
 
