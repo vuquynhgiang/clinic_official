@@ -27,7 +27,6 @@ type Visit = { id: string; patientId: string; visitDate: string; status: VisitSt
 type PatientOption = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: string | null };
 
 function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
-function statusLabel(status: Visit["status"]) { return status === "DRAFT" ? "Nháp" : status === "CONFIRMED" ? "Đã chốt" : "Đã hủy"; }
 function totalFor(visit: Visit) { return visit.totalAmountVnd ?? visit.serviceFeeVnd + visit.prescription.totalAmountVnd; }
 function reasonLabel(reasonCode: string) { return ({ INACTIVE_MEDICINE: "Thuốc ngừng", INACTIVE_LOCATION: "Vị trí ngừng", ZERO_STOCK: "Tồn = 0", MISSING_EXPIRY: "Thiếu HSD", EXPIRED: "Hết hạn" } as Record<string, string>)[reasonCode] ?? reasonCode; }
 
@@ -346,10 +345,9 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           columns={[
             { title: "Ngày khám", dataIndex: "visitDate", width: 120, render: (v) => formatDateOnlyVi(v) },
             { title: "Bệnh nhân", width: 240, render: (_, r) => <div className="visit-patient-cell"><Text strong>{r.patient.fullName}</Text><Text type="secondary" className="visit-patient-meta">{r.patient.patientCode} {r.patient.phoneRaw ? `· ${r.patient.phoneRaw}` : ""}</Text></div> },
-            { title: "Trạng thái", dataIndex: "status", width: 120, render: (s) => <Tag color={s === "DRAFT" ? "warning" : s === "CONFIRMED" ? "green" : "default"}>{statusLabel(s)}</Tag> },
             { title: "Toa thuốc", width: 120, render: (_, r) => <Tag>{r.prescription.status === "DRAFT" ? "Nháp" : r.prescription.status}</Tag> },
             { title: "Tổng tiền", width: 120, align: "right", render: (_, r) => <Text strong>{formatMoney(totalFor(r))} ₫</Text> },
-            { title: "Thao tác", width: 80, align: "center", render: (_, r) => r.status === "DRAFT" ? <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); openEdit(r); }} /> : null }
+            { title: "Thao tác", width: 80, align: "center", render: (_, r) => <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); openEdit(r); }} /> }
           ]}
           scroll={{ x: 800 }}
         />
@@ -452,7 +450,6 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           <Space orientation="vertical" style={{ width: "100%" }} size="large">
             <Descriptions bordered size="small" column={2}>
               <Descriptions.Item label="Ngày khám">{formatDateOnlyVi(selectedVisit.visitDate)}</Descriptions.Item>
-              <Descriptions.Item label="Trạng thái"><Tag color={selectedVisit.status === "DRAFT" ? "warning" : "green"}>{statusLabel(selectedVisit.status)}</Tag></Descriptions.Item>
               <Descriptions.Item label="Lý do">{selectedVisit.reasonForVisit || "—"}</Descriptions.Item>
               <Descriptions.Item label="Mô tả bệnh">{selectedVisit.symptoms || "—"}</Descriptions.Item>
               <Descriptions.Item label="Chẩn đoán" span={2}>{selectedVisit.diagnosis || "—"}</Descriptions.Item>
