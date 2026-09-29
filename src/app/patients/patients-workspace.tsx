@@ -23,6 +23,7 @@ import { EditOutlined, PlusOutlined, SearchOutlined, WarningOutlined } from "@an
 import dayjs, { type Dayjs } from "dayjs";
 import { apiErrorMessage, apiFetch, isUnauthorized } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { ModalTitle } from "@/app/components/modal-title";
 import { useTableColumns } from "@/app/table-preferences";
 import { defaultPatientColumns, type PatientColumnKey } from "@/app/patients/patient-table-columns";
 
@@ -325,14 +326,7 @@ export function PatientsWorkspace({
         onCancel={closeModal}
         footer={null}
         width={920}
-        title={
-          <Space>
-            <span style={{ display: "inline-grid", width: 28, height: 28, placeItems: "center", borderRadius: 8, background: "color-mix(in srgb, var(--primary) 12%, var(--surface))", color: "var(--primary)", fontSize: 14 }}>
-              {editing ? <EditOutlined /> : <PlusOutlined />}
-            </span>
-            <span>{editing ? "Sửa hồ sơ bệnh nhân" : "Tạo hồ sơ bệnh nhân"}</span>
-          </Space>
-        }
+        title={<ModalTitle icon={editing ? <EditOutlined /> : <PlusOutlined />}>{editing ? "Sửa hồ sơ bệnh nhân" : "Tạo hồ sơ bệnh nhân"}</ModalTitle>}
         destroyOnHidden
         forceRender
       >

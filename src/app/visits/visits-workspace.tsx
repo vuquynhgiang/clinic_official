@@ -6,6 +6,7 @@ import {
   Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Tag, Typography, Flex, Card, InputNumber, Row, Col, Descriptions
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { ModalTitle } from "@/app/components/modal-title";
 import { EditOutlined, PlusOutlined, SearchOutlined, EyeOutlined, DeleteOutlined, SaveOutlined, CloseOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useTableColumns } from "@/app/table-preferences";
@@ -355,7 +356,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
 
       {hydrated && <Modal
         className="visit-edit-modal"
-        open={modalOpen} title={editingVisit ? "Chỉnh sửa lượt khám" : "Tạo phiếu khám nháp"}
+        open={modalOpen} title={<ModalTitle icon={editingVisit ? <EditOutlined /> : <PlusOutlined />}>{editingVisit ? "Chỉnh sửa lượt khám" : "Tạo phiếu khám nháp"}</ModalTitle>}
         onCancel={closeCreate} onOk={submitVisit} confirmLoading={saving} okText="Lưu phiếu" width="min(800px, calc(100vw - 32px))" destroyOnHidden forceRender
         styles={{ body: { maxHeight: "70vh", overflowX: "hidden", overflowY: "auto" } }}
       >
@@ -442,7 +443,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
 
       <Modal
         className="visit-detail-modal"
-        open={detailOpen} title={`Chi tiết lượt khám - ${selectedVisit?.patient.fullName || ""}`}
+        open={detailOpen} title={<ModalTitle icon={<EyeOutlined />}>{`Chi tiết lượt khám - ${selectedVisit?.patient.fullName || ""}`}</ModalTitle>}
         onCancel={() => setDetailOpen(false)} footer={<Button onClick={() => setDetailOpen(false)}>Đóng</Button>} width={800}
         styles={{ body: { maxHeight: "70vh", overflowX: "hidden", overflowY: "auto" } }}
       >

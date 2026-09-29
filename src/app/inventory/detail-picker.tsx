@@ -5,6 +5,7 @@ import type { StockOption } from "./document-management";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { Button, Input, Modal, Typography, Space } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { ModalTitle } from "@/app/components/modal-title";
 import { SearchOutlined } from "@ant-design/icons";
 
 const { Text } = Typography;
@@ -42,7 +43,7 @@ export function DetailPicker({ route, stockOptions, selectedIds, search, onSearc
   return (
     <Modal
       open={true}
-      title="Chọn dòng tồn theo vị trí"
+      title={<ModalTitle icon={<SearchOutlined />}>Chọn dòng tồn theo vị trí</ModalTitle>}
       onCancel={onClose}
       width={1000}
       footer={[

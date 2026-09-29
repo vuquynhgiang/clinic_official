@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
 import { Alert, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Tag, Typography, Upload } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { ModalTitle } from "@/app/components/modal-title";
 import { PlusOutlined, SearchOutlined, EditOutlined, StopOutlined, DeleteOutlined, StarOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
@@ -235,7 +236,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
         />
       </div>
 
-      {hydrated && <Modal open={modalOpen} title={editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width="min(800px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }}>
+      {hydrated && <Modal open={modalOpen} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"}</ModalTitle>} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width="min(800px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }}>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         
         <Form form={form} layout="vertical">
