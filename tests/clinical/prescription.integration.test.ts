@@ -83,6 +83,27 @@ describe("Prescription lines", () => {
     expect(await prisma.prescriptionLine.count()).toBe(0);
   });
 
+  it("lưu và sửa ghi chú theo từng dòng toa, mặc định rỗng khi không truyền", async () => {
+    const visit = await seedVisit();
+    const medicine = await prisma.medicine.create({ data: { name: "Amoxicillin", unitBase: "PIECE", priceVnd: 1500, conversionUnit: 1 } });
+    const withoutNotes = await createLineRoute(new Request("http://localhost" + `/api/clinical/visits/${visit.id}/prescription`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: medicine.id, quantityBase: 2 }) }), { params: Promise.resolve({ id: visit.id }) });
+    expect(withoutNotes.status).toBe(201);
+    const withoutNotesBody = await withoutNotes.json() as { item: { lines: Array<{ id: string; notes: string }> } };
+    expect(withoutNotesBody.item.lines[0]).toMatchObject({ notes: "" });
+
+    const withNotes = await createLineRoute(new Request("http://localhost" + `/api/clinical/visits/${visit.id}/prescription`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: medicine.id, quantityBase: 1, notes: "  Uống sau ăn, chia 2 lần/ngày  " }) }), { params: Promise.resolve({ id: visit.id }) });
+    expect(withNotes.status).toBe(201);
+    const withNotesBody = await withNotes.json() as { item: { lines: Array<{ id: string; notes: string }> } };
+    const newLine = withNotesBody.item.lines.find((line) => line.notes !== "");
+    expect(newLine).toMatchObject({ notes: "Uống sau ăn, chia 2 lần/ngày" });
+
+    const lineId = String(newLine?.id);
+    const updated = await updateLineRoute(new Request("http://localhost", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: medicine.id, quantityBase: 1, notes: "Đổi liều: 1 viên/lần" }) }), { params: Promise.resolve({ id: visit.id, lineId }) });
+    expect(updated.status).toBe(200);
+    const updatedBody = await updated.json() as { item: { lines: Array<{ id: string; notes: string }> } };
+    expect(updatedBody.item.lines.find((line) => line.id === lineId)).toMatchObject({ notes: "Đổi liều: 1 viên/lần" });
+  });
+
   it("từ chối dòng toa khi tổng tiền vượt giới hạn Int32", async () => {
     const visit = await seedVisit();
     const expensiveMedicine = await prisma.medicine.create({ data: { name: "Thuốc đắt tiền", unitBase: "PIECE", priceVnd: 2000000000, conversionUnit: 1 } });

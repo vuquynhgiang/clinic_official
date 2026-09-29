@@ -18,7 +18,7 @@ const { TextArea } = Input;
 type VisitStatus = "DRAFT" | "CONFIRMED" | "CANCELLED";
 type ClinicalFields = { reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; serviceFeeVnd: number };
 type MedicineOption = { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; priceVnd: number; conversionUnit: number; active: boolean };
-type PrescriptionLine = { id: string; prescriptionId: string; medicineId: string; quantityBase: number; unitBaseSnapshot: "Hộp" | "Cái" | "Vỉ"; conversionUnitSnapshot: number; unitPriceVndSnapshot: number; lineAmountVnd: number; createdAt: string; medicine: { id: string; name: string; active: boolean } };
+type PrescriptionLine = { id: string; prescriptionId: string; medicineId: string; quantityBase: number; unitBaseSnapshot: "Hộp" | "Cái" | "Vỉ"; conversionUnitSnapshot: number; unitPriceVndSnapshot: number; lineAmountVnd: number; notes: string; createdAt: string; medicine: { id: string; name: string; active: boolean } };
 type Prescription = { id: string; visitId: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmountVnd: number; lines: PrescriptionLine[] };
 type FefoAllocation = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; quantityBase: number };
 type FefoExcluded = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string | null; locationId: string; locationCode: string; qtyOnHand: number; reasonCode: string };
@@ -59,9 +59,11 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   const [medicineLoading, setMedicineLoading] = useState(false);
   const [lineMedicineId, setLineMedicineId] = useState("");
   const [lineQuantity, setLineQuantity] = useState<number | null>(1);
+  const [lineNotes, setLineNotes] = useState("");
   const [editingLineId, setEditingLineId] = useState<string | null>(null);
   const [editingLineMedicineId, setEditingLineMedicineId] = useState("");
   const [editingLineQuantity, setEditingLineQuantity] = useState<number | null>(null);
+  const [editingLineNotes, setEditingLineNotes] = useState("");
   const [lineSaving, setLineSaving] = useState(false);
   const [preview, setPreview] = useState<FefoPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
@@ -164,10 +166,10 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     const requestId = ++prescriptionMutationRef.current;
     setLineSaving(true); setPrescriptionError("");
     try {
-      const response = await fetch(`/api/clinical/visits/${visitId}/prescription`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: lineMedicineId, quantityBase: lineQuantity }) });
+      const response = await fetch(`/api/clinical/visits/${visitId}/prescription`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: lineMedicineId, quantityBase: lineQuantity, notes: lineNotes }) });
       const body = await response.json();
       if (!response.ok || !body.item) throw new Error(body.error?.message ?? "Lỗi thêm dòng toa.");
-      if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) { applyPrescription(body.item); setLineMedicineId(""); setLineQuantity(1); }
+      if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) { applyPrescription(body.item); setLineMedicineId(""); setLineQuantity(1); setLineNotes(""); }
     } catch (err: unknown) {
       if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) setPrescriptionError(err instanceof Error ? err.message : "Lỗi thêm dòng toa.");
     } finally {
@@ -181,7 +183,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     const requestId = ++prescriptionMutationRef.current;
     setLineSaving(true); setPrescriptionError("");
     try {
-      const response = await fetch(`/api/clinical/visits/${visitId}/prescription/lines/${editingLineId}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: editingLineMedicineId, quantityBase: editingLineQuantity }) });
+      const response = await fetch(`/api/clinical/visits/${visitId}/prescription/lines/${editingLineId}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: editingLineMedicineId, quantityBase: editingLineQuantity, notes: editingLineNotes }) });
       const body = await response.json();
       if (!response.ok || !body.item) throw new Error(body.error?.message ?? "Lỗi sửa toa.");
       if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) { applyPrescription(body.item); setEditingLineId(null); }
@@ -400,19 +402,21 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
                     options={medicines.map(m => ({ label: `${m.name} (${m.unitBase})`, value: m.id }))}
                   />
                   <InputNumber min={1} value={lineQuantity} onChange={setLineQuantity} style={{ width: 100 }} />
+                  <Input placeholder="Ghi chú (không bắt buộc)" value={lineNotes} onChange={(e) => setLineNotes(e.target.value)} maxLength={500} style={{ flex: 1, minWidth: 160 }} />
                   <Button type="primary" icon={<PlusOutlined />} onClick={addPrescriptionLine} loading={lineSaving} disabled={!lineMedicineId}>Thêm</Button>
                 </Flex>
                 <div className="visit-prescription-table">
                   <ClinicTable
                     dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small"
-                    scroll={{ x: 650 }}
+                    scroll={{ x: 750 }}
                     columns={[
                     { title: "Thuốc", render: (_, r) => editingLineId === r.id ? <Select showSearch optionFilterProp="label" value={editingLineMedicineId} onChange={setEditingLineMedicineId} style={{width: "100%"}} options={medicines.map(m => ({label: m.name, value: m.id}))}/> : r.medicine.name },
                     { title: "SL", width: 80, render: (_, r) => editingLineId === r.id ? <InputNumber min={1} value={editingLineQuantity} onChange={setEditingLineQuantity} style={{width: 60}} /> : r.quantityBase },
+                    { title: "Ghi chú", width: 160, render: (_, r) => editingLineId === r.id ? <Input value={editingLineNotes} onChange={(e) => setEditingLineNotes(e.target.value)} maxLength={500} /> : (r.notes || <Text type="secondary">—</Text>) },
                     { title: "Quy cách", width: 100, render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` },
                     { title: "Đơn giá", width: 100, align: "right", render: (_, r) => formatMoney(r.unitPriceVndSnapshot) },
                     { title: "Thành tiền", width: 100, align: "right", render: (_, r) => formatMoney(r.lineAmountVnd) },
-                    { title: "", width: 100, align: "center", render: (_, r) => editingLineId === r.id ? <Space><Button type="text" icon={<SaveOutlined/>} onClick={savePrescriptionLine} loading={lineSaving} /><Button type="text" icon={<CloseOutlined/>} onClick={() => setEditingLineId(null)} /></Space> : <Space><Button type="text" icon={<EditOutlined/>} onClick={() => { setEditingLineId(r.id); setEditingLineMedicineId(r.medicineId); setEditingLineQuantity(r.quantityBase); }} disabled={lineSaving}/><Button type="text" danger icon={<DeleteOutlined/>} onClick={() => removePrescriptionLine(r.id)} disabled={lineSaving}/></Space> }
+                    { title: "", width: 100, align: "center", render: (_, r) => editingLineId === r.id ? <Space><Button type="text" icon={<SaveOutlined/>} onClick={savePrescriptionLine} loading={lineSaving} /><Button type="text" icon={<CloseOutlined/>} onClick={() => setEditingLineId(null)} /></Space> : <Space><Button type="text" icon={<EditOutlined/>} onClick={() => { setEditingLineId(r.id); setEditingLineMedicineId(r.medicineId); setEditingLineQuantity(r.quantityBase); setEditingLineNotes(r.notes); }} disabled={lineSaving}/><Button type="text" danger icon={<DeleteOutlined/>} onClick={() => removePrescriptionLine(r.id)} disabled={lineSaving}/></Space> }
                     ]}
                     footer={() => (
                       <Flex justify="space-between" align="center" wrap>

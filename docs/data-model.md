@@ -109,7 +109,7 @@ Ràng buộc line: số lượng > 0; mỗi phiếu không lặp dòng tồn (un
 | `clinical_visits` | Lượt khám | `status` ∈ {DRAFT, CONFIRMED, CANCELLED}; nội dung khám dạng text; `service_fee_vnd >= 0` và chia hết cho 1.000 |
 | `visit_create_requests` | Idempotency khi tạo lượt khám | |
 | `prescriptions` | Toa thuốc, 1–1 với lượt khám | Tạo cùng lúc với lượt khám (DRAFT); `total_amount_vnd` được tính lại mỗi khi dòng toa thay đổi |
-| `prescription_lines` | Dòng toa thuốc | `quantity_base > 0`; snapshot đơn vị, quy đổi, đơn giá tại thời điểm kê |
+| `prescription_lines` | Dòng toa thuốc | `quantity_base > 0`; snapshot đơn vị, quy đổi, đơn giá tại thời điểm kê; `notes` ghi chú tự do không bắt buộc |
 
 ## Migration
 

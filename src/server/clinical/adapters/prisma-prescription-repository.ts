@@ -16,6 +16,7 @@ type PrismaLine = {
   unitBaseSnapshot: PrismaMedicineBaseUnit;
   conversionUnitSnapshot: number;
   unitPriceVndSnapshot: number;
+  notes: string;
   createdAt: Date;
   medicine: { id: string; name: string; active: boolean };
 };
@@ -72,7 +73,7 @@ export class PrismaPrescriptionRepository implements PrescriptionRepository {
       const medicine = await transaction.medicine.findUnique({ where: { id: input.medicineId } });
       if (!medicine) throw new PrescriptionDomainError("NOT_FOUND", "Không tìm thấy thuốc.");
       if (!medicine.active) throw new PrescriptionDomainError("CONFLICT", "Không thể kê thuốc đã ngừng sử dụng.");
-      const line = await transaction.prescriptionLine.create({ data: { prescriptionId: prescription.id, medicineId: medicine.id, quantityBase: input.quantityBase, unitBaseSnapshot: medicine.unitBase, conversionUnitSnapshot: medicine.conversionUnit, unitPriceVndSnapshot: medicine.priceVnd } });
+      const line = await transaction.prescriptionLine.create({ data: { prescriptionId: prescription.id, medicineId: medicine.id, quantityBase: input.quantityBase, unitBaseSnapshot: medicine.unitBase, conversionUnitSnapshot: medicine.conversionUnit, unitPriceVndSnapshot: medicine.priceVnd, notes: input.notes } });
       await this.refreshTotal(transaction, prescription.id);
       await transaction.auditEvent.create({ data: { actorId, action: "PRESCRIPTION_LINE_CREATED", objectType: "PrescriptionLine", objectId: line.id, metadata: { prescriptionId: prescription.id, medicineId: medicine.id, quantityBase: input.quantityBase } } });
       return this.readAggregate(transaction, prescription.id);
@@ -87,7 +88,7 @@ export class PrismaPrescriptionRepository implements PrescriptionRepository {
       const medicine = await transaction.medicine.findUnique({ where: { id: input.medicineId } });
       if (!medicine) throw new PrescriptionDomainError("NOT_FOUND", "Không tìm thấy thuốc.");
       if (!medicine.active) throw new PrescriptionDomainError("CONFLICT", "Không thể kê thuốc đã ngừng sử dụng.");
-      await transaction.prescriptionLine.update({ where: { id: current.id }, data: { medicineId: medicine.id, quantityBase: input.quantityBase, unitBaseSnapshot: medicine.unitBase, conversionUnitSnapshot: medicine.conversionUnit, unitPriceVndSnapshot: medicine.priceVnd } });
+      await transaction.prescriptionLine.update({ where: { id: current.id }, data: { medicineId: medicine.id, quantityBase: input.quantityBase, unitBaseSnapshot: medicine.unitBase, conversionUnitSnapshot: medicine.conversionUnit, unitPriceVndSnapshot: medicine.priceVnd, notes: input.notes } });
       await this.refreshTotal(transaction, prescription.id);
       await transaction.auditEvent.create({ data: { actorId, action: "PRESCRIPTION_LINE_UPDATED", objectType: "PrescriptionLine", objectId: current.id, metadata: { prescriptionId: prescription.id, medicineId: medicine.id, quantityBase: input.quantityBase } } });
       return this.readAggregate(transaction, prescription.id);

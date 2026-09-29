@@ -247,6 +247,7 @@ model PrescriptionLine {
   unitBaseSnapshot      MedicineBaseUnit @map("unit_base_snapshot")
   conversionUnitSnapshot Int             @map("conversion_unit_snapshot")
   unitPriceVndSnapshot  Int              @map("unit_price_vnd_snapshot")
+  notes                 String           @default("") @db.Text
   createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 

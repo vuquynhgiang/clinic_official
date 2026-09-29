@@ -10,6 +10,7 @@ export type PrescriptionLineRecord = {
   conversionUnitSnapshot: number;
   unitPriceVndSnapshot: number;
   lineAmountVnd: number;
+  notes: string;
   createdAt: Date;
   medicine: { id: string; name: string; active: boolean };
 };
