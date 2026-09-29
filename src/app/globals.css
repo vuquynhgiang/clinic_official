@@ -413,3 +413,26 @@ html.theme-pending body > * { visibility: hidden; }
 .clinic-table .ant-table-tbody > tr:hover > td { background: color-mix(in srgb, var(--primary) 5%, var(--surface)); }
 html.theme-pending::before { content: ""; position: fixed; z-index: 9999; top: 50%; left: 50%; width: min(72vw, 360px); height: 14px; margin: -7px 0 0 min(-36vw, -180px); border-radius: 999px; background: linear-gradient(90deg, var(--muted-surface) 25%, color-mix(in srgb, var(--primary) 18%, var(--muted-surface)) 50%, var(--muted-surface) 75%); background-size: 240% 100%; animation: theme-pending-shimmer 1.1s ease-in-out infinite; box-shadow: 0 -34px 0 -1px var(--muted-surface), 0 34px 0 -1px var(--muted-surface); }
 @keyframes theme-pending-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
+
+/* Visit print slip */
+.print-sheet { max-width: 800px; margin: 0 auto; padding: 32px 24px; background: var(--surface); color: var(--ink); }
+.print-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 2px solid var(--primary); }
+.print-brand { font-family: "Fira Code", monospace; font-size: 13px; font-weight: 700; letter-spacing: .1em; color: var(--primary); }
+.print-subtitle { margin-top: 4px; font-size: 22px; font-weight: 700; }
+.print-meta { font-size: 13px; color: var(--muted); }
+.print-section { margin-bottom: 18px; }
+.print-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; font-size: 14px; }
+.print-grid-full { grid-column: 1 / -1; }
+.print-field { margin-bottom: 6px; font-size: 14px; }
+.print-section-title { margin: 0 0 10px; font-size: 15px; font-weight: 700; }
+.print-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.print-table th, .print-table td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+.print-money { text-align: right; }
+.print-empty { text-align: center; color: var(--muted); }
+.print-totals { display: grid; justify-items: end; gap: 4px; margin-top: 10px; font-size: 14px; }
+.print-grand-total { font-size: 16px; font-weight: 700; }
+.print-signature { margin-top: 56px; text-align: right; padding-right: 24px; font-size: 14px; }
+.print-signature-hint { color: var(--muted); font-size: 12px; }
+.print-trigger-button { position: fixed; top: 16px; right: 16px; display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 8px; padding: 10px 16px; background: var(--primary); color: #fff; font-weight: 600; cursor: pointer; }
+@media print { .no-print { display: none !important; } .print-sheet { max-width: none; padding: 0; } body { background: #fff; } }
+@page { size: A4; margin: 16mm; }

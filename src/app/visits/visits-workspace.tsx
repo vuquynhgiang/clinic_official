@@ -7,7 +7,7 @@ import {
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
-import { EditOutlined, PlusOutlined, SearchOutlined, EyeOutlined, DeleteOutlined, SaveOutlined, CloseOutlined } from "@ant-design/icons";
+import { EditOutlined, PlusOutlined, SearchOutlined, EyeOutlined, DeleteOutlined, SaveOutlined, CloseOutlined, PrinterOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useTableColumns } from "@/app/table-preferences";
 import { generateUUID } from "@/app/uuid";
@@ -448,7 +448,9 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
       <Modal
         className="visit-detail-modal"
         open={detailOpen} title={<ModalTitle icon={<EyeOutlined />}>{`Chi tiết lượt khám - ${selectedVisit?.patient.fullName || ""}`}</ModalTitle>}
-        onCancel={() => setDetailOpen(false)} footer={<Button onClick={() => setDetailOpen(false)}>Đóng</Button>} width={800}
+        onCancel={() => setDetailOpen(false)}
+        footer={<Space><Button icon={<PrinterOutlined />} onClick={() => selectedVisit && window.open(`/visits/${selectedVisit.id}/print`, "_blank")} disabled={!selectedVisit}>In phiếu</Button><Button onClick={() => setDetailOpen(false)}>Đóng</Button></Space>}
+        width={800}
         styles={{ body: { maxHeight: "70vh", overflowX: "hidden", overflowY: "auto" } }}
       >
         {detailLoading ? <p>Đang tải...</p> : selectedVisit && (
