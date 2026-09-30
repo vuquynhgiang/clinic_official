@@ -3,7 +3,7 @@
 import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Tag, Typography, Flex, Card, InputNumber, Row, Col, Descriptions, Upload
+  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Typography, Flex, Card, InputNumber, Row, Col, Descriptions, Upload
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
@@ -397,7 +397,6 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           columns={[
             { title: "Ngày khám", dataIndex: "visitDate", width: 120, render: (v) => formatDateOnlyVi(v) },
             { title: "Bệnh nhân", width: 240, render: (_, r) => <div className="visit-patient-cell"><Text strong>{r.patient.fullName}</Text><Text type="secondary" className="visit-patient-meta">{r.patient.patientCode} {r.patient.phoneRaw ? `· ${r.patient.phoneRaw}` : ""}</Text></div> },
-            { title: "Toa thuốc", width: 120, render: (_, r) => <Tag>{r.prescription.status === "DRAFT" ? "Nháp" : r.prescription.status}</Tag> },
             { title: "Tổng tiền", width: 120, align: "right", render: (_, r) => <Text strong>{formatMoney(totalFor(r))} ₫</Text> },
             { title: "Thao tác", width: 80, align: "center", render: (_, r) => <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); openEdit(r); }} /> }
           ]}
