@@ -16,7 +16,7 @@ import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import {
-  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Table, Tag, Typography, Flex,
+  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Table, Typography, Flex,
   type TableColumnsType,
 } from "antd";
 import { EditOutlined, PlusOutlined, SearchOutlined, WarningOutlined, FileTextOutlined } from "@ant-design/icons";
@@ -106,7 +106,7 @@ export function PatientsWorkspace({
   const [wards, setWards] = useState<{ id: string; name: string }[]>([]);
   const requestRef = useRef(0);
   const PAGE_SIZE = 10;
-  const patientColumns = useTableColumns("thclinic.patients", defaultPatientColumns, { patientCode: 160, fullName: 240, phoneRaw: 160, gender: 130, birth: 160, status: 130, actions: 140 });
+  const patientColumns = useTableColumns("thclinic.patients", defaultPatientColumns, { patientCode: 160, fullName: 240, phoneRaw: 160, gender: 130, birth: 160, actions: 140 });
 
   useEffect(() => { setHydrated(true); }, []);
 
@@ -219,12 +219,6 @@ export function PatientsWorkspace({
     birth: {
       title: "Ngày sinh", key: "birth", width: 160,
       render: (_: unknown, record: Patient) => formatBirth(record),
-    },
-    status: {
-      title: "Trạng thái", key: "status", width: 130,
-      render: (_: unknown, record: Patient) => (
-        <Tag color={record.active ? "green" : "red"}>{record.active ? "Đang theo dõi" : "Ngừng theo dõi"}</Tag>
-      ),
     },
     actions: {
       title: "Thao tác", key: "actions", width: 140, fixed: "right" as const,
