@@ -469,10 +469,10 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
               </div>
             </Card>
 
-            <Row gutter={16}>
-              <Col span={12}><Card size="small" title="Phí dịch vụ"><Title level={4}>{formatMoney(selectedVisit.serviceFeeVnd)} ₫</Title></Card></Col>
-              <Col span={12}><Card size="small" title="Tổng tiền"><Title level={4}>{formatMoney(totalFor(selectedVisit))} ₫</Title></Card></Col>
-            </Row>
+            <Space orientation="vertical" style={{ width: "100%" }} size={4}>
+              <Flex justify="space-between"><Text type="secondary">Phí dịch vụ</Text><Text>{formatMoney(selectedVisit.serviceFeeVnd)} ₫</Text></Flex>
+              <Flex justify="space-between"><Text strong>Tổng tiền</Text><Text strong style={{ fontSize: 16 }}>{formatMoney(totalFor(selectedVisit))} ₫</Text></Flex>
+            </Space>
           </Space>
         )}
       </Modal>
