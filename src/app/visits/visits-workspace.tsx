@@ -196,11 +196,11 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   }
 
   useEffect(() => {
-    if (!detailOpen || !selectedVisit?.id) return;
-    const visitId = selectedVisit.id;
+    const visitId = modalOpen ? editingVisit?.id : detailOpen ? selectedVisit?.id : null;
+    if (!visitId) return;
     const timer = window.setTimeout(() => { void loadAttachments(visitId); }, 0);
     return () => window.clearTimeout(timer);
-  }, [detailOpen, loadAttachments, selectedVisit?.id]);
+  }, [detailOpen, editingVisit?.id, loadAttachments, modalOpen, selectedVisit?.id]);
 
   function applyPrescription(next: Prescription) {
     if (activeVisitIdRef.current !== next.visitId) return;
@@ -370,6 +370,47 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     } finally { setSaving(false); }
   }
 
+  function renderAttachmentsCard(visitId: string) {
+    return (
+      <Card title="Ảnh & tệp đính kèm" size="small">
+        {attachmentError && <Alert type="error" title={attachmentError} showIcon closable onClose={() => setAttachmentError("")} style={{ marginBottom: 12 }} />}
+        <Upload
+          accept="image/jpeg,image/png,image/webp,application/pdf"
+          showUploadList={false}
+          disabled={attachmentUploading || attachments.length >= 10}
+          beforeUpload={(file) => { void uploadAttachment(visitId, file); return false; }}
+        >
+          <Button icon={<UploadOutlined />} loading={attachmentUploading} disabled={attachments.length >= 10}>Tải tệp lên</Button>
+        </Upload>
+        <div style={{ marginTop: 12 }}>
+          {attachmentsLoading ? (
+            <Text type="secondary">Đang tải...</Text>
+          ) : attachments.length === 0 ? (
+            <Text type="secondary">Chưa có tệp đính kèm.</Text>
+          ) : (
+            <Space orientation="vertical" style={{ width: "100%" }} size={0}>
+              {attachments.map((item, index) => (
+                <Flex key={item.id} align="center" justify="space-between" gap={12} style={{ padding: "10px 0", borderTop: index === 0 ? "none" : "1px solid var(--line)" }}>
+                  <Flex align="center" gap={10} style={{ minWidth: 0 }}>
+                    {item.contentType === "application/pdf" ? <FileTextOutlined style={{ color: "var(--muted)" }} /> : <FileImageOutlined style={{ color: "var(--muted)" }} />}
+                    <div style={{ minWidth: 0 }}>
+                      <a href={item.url} target="_blank" rel="noreferrer" style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.fileName}</a>
+                      <Text type="secondary" style={{ fontSize: 12 }}>{formatFileSize(item.size)}</Text>
+                    </div>
+                  </Flex>
+                  <Space size={4}>
+                    <Button type="text" icon={<DownloadOutlined />} href={item.url} target="_blank" rel="noreferrer" aria-label="Tải xuống" />
+                    <Button type="text" danger icon={<DeleteOutlined />} onClick={() => deleteAttachment(visitId, item.id)} aria-label="Xóa tệp" />
+                  </Space>
+                </Flex>
+              ))}
+            </Space>
+          )}
+        </div>
+      </Card>
+    );
+  }
+
   return (
     <div style={{ display: "grid", gap: 20 }}>
       {error && !modalOpen && !detailOpen && <Alert type="error" title={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />}
@@ -491,6 +532,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
             )}
           </Card>
         )}
+
+        {editingVisit && <div style={{ marginTop: 16 }}>{renderAttachmentsCard(editingVisit.id)}</div>}
       </Modal>}
 
       <Modal
@@ -522,42 +565,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
               <Flex justify="space-between"><Text strong>Tổng tiền</Text><Text strong style={{ fontSize: 16 }}>{formatMoney(totalFor(selectedVisit))} ₫</Text></Flex>
             </Space>
 
-            <Card title="Ảnh & tệp đính kèm" size="small">
-              {attachmentError && <Alert type="error" title={attachmentError} showIcon closable onClose={() => setAttachmentError("")} style={{ marginBottom: 12 }} />}
-              <Upload
-                accept="image/jpeg,image/png,image/webp,application/pdf"
-                showUploadList={false}
-                disabled={attachmentUploading || attachments.length >= 10}
-                beforeUpload={(file) => { void uploadAttachment(selectedVisit.id, file); return false; }}
-              >
-                <Button icon={<UploadOutlined />} loading={attachmentUploading} disabled={attachments.length >= 10}>Tải tệp lên</Button>
-              </Upload>
-              <div style={{ marginTop: 12 }}>
-                {attachmentsLoading ? (
-                  <Text type="secondary">Đang tải...</Text>
-                ) : attachments.length === 0 ? (
-                  <Text type="secondary">Chưa có tệp đính kèm.</Text>
-                ) : (
-                  <Space orientation="vertical" style={{ width: "100%" }} size={0}>
-                    {attachments.map((item, index) => (
-                      <Flex key={item.id} align="center" justify="space-between" gap={12} style={{ padding: "10px 0", borderTop: index === 0 ? "none" : "1px solid var(--line)" }}>
-                        <Flex align="center" gap={10} style={{ minWidth: 0 }}>
-                          {item.contentType === "application/pdf" ? <FileTextOutlined style={{ color: "var(--muted)" }} /> : <FileImageOutlined style={{ color: "var(--muted)" }} />}
-                          <div style={{ minWidth: 0 }}>
-                            <a href={item.url} target="_blank" rel="noreferrer" style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.fileName}</a>
-                            <Text type="secondary" style={{ fontSize: 12 }}>{formatFileSize(item.size)}</Text>
-                          </div>
-                        </Flex>
-                        <Space size={4}>
-                          <Button type="text" icon={<DownloadOutlined />} href={item.url} target="_blank" rel="noreferrer" aria-label="Tải xuống" />
-                          <Button type="text" danger icon={<DeleteOutlined />} onClick={() => deleteAttachment(selectedVisit.id, item.id)} aria-label="Xóa tệp" />
-                        </Space>
-                      </Flex>
-                    ))}
-                  </Space>
-                )}
-              </div>
-            </Card>
+            {renderAttachmentsCard(selectedVisit.id)}
           </Space>
         )}
       </Modal>
