@@ -219,6 +219,7 @@ model Visit {
   patient       Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
   prescription  Prescription?
   createRequests VisitCreateRequest[]
+  attachments    VisitAttachment[]
 
   @@index([patientId, visitDate], map: "clinical_visits_patient_date_idx")
   @@index([status, visitDate], map: "clinical_visits_status_date_idx")
@@ -257,6 +258,22 @@ model PrescriptionLine {
   @@index([prescriptionId, createdAt, id], map: "prescription_lines_order_idx")
   @@index([medicineId], map: "prescription_lines_medicine_idx")
   @@map("prescription_lines")
+}
+
+model VisitAttachment {
+  id             String   @id @default(uuid()) @db.Uuid
+  visitId        String   @map("visit_id") @db.Uuid
+  storageKey     String   @map("storage_key") @db.VarChar(500)
+  fileName       String   @map("file_name") @db.VarChar(255)
+  contentType    String   @map("content_type") @db.VarChar(100)
+  size           Int
+  uploadedBy     String   @map("uploaded_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  visit          Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@index([visitId, createdAt], map: "visit_attachments_visit_idx")
+  @@map("visit_attachments")
 }
 
 model VisitCreateRequest {

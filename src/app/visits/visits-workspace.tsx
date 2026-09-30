@@ -3,11 +3,11 @@
 import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Tag, Typography, Flex, Card, InputNumber, Row, Col, Descriptions
+  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Tag, Typography, Flex, Card, InputNumber, Row, Col, Descriptions, Upload
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
-import { EditOutlined, PlusOutlined, SearchOutlined, EyeOutlined, DeleteOutlined, SaveOutlined, CloseOutlined, PrinterOutlined } from "@ant-design/icons";
+import { EditOutlined, PlusOutlined, SearchOutlined, EyeOutlined, DeleteOutlined, SaveOutlined, CloseOutlined, PrinterOutlined, UploadOutlined, FileTextOutlined, FileImageOutlined, DownloadOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useTableColumns } from "@/app/table-preferences";
 import { generateUUID } from "@/app/uuid";
@@ -26,8 +26,10 @@ type FefoPreviewLine = { lineId: string; medicineId: string; medicineName: strin
 type FefoPreview = { prescriptionId: string; visitId: string; clinicDate: string; totalRequestedBase: number; totalAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; lines: FefoPreviewLine[] };
 type Visit = { id: string; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmountVnd: number } } & ClinicalFields & { totalAmountVnd: number };
 type PatientOption = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: string | null };
+type VisitAttachment = { id: string; fileName: string; contentType: string; size: number; createdAt: string; url: string };
 
 function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
+function formatFileSize(bytes: number) { if (bytes < 1024) return `${bytes} B`; if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`; return `${(bytes / (1024 * 1024)).toFixed(1)} MB`; }
 function totalFor(visit: Visit) { return visit.totalAmountVnd ?? visit.serviceFeeVnd + visit.prescription.totalAmountVnd; }
 function reasonLabel(reasonCode: string) { return ({ INACTIVE_MEDICINE: "Thuốc ngừng", INACTIVE_LOCATION: "Vị trí ngừng", ZERO_STOCK: "Tồn = 0", MISSING_EXPIRY: "Thiếu HSD", EXPIRED: "Hết hạn" } as Record<string, string>)[reasonCode] ?? reasonCode; }
 
@@ -68,6 +70,10 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   const [preview, setPreview] = useState<FefoPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [hydrated, setHydrated] = useState(false);
+  const [attachments, setAttachments] = useState<VisitAttachment[]>([]);
+  const [attachmentsLoading, setAttachmentsLoading] = useState(false);
+  const [attachmentUploading, setAttachmentUploading] = useState(false);
+  const [attachmentError, setAttachmentError] = useState("");
   
   const [form] = Form.useForm();
 
@@ -151,7 +157,50 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     setPrescription(null); setPrescriptionLoading(false); setPrescriptionError("");
     setPreview(null); setPreviewLoading(false);
     setLineSaving(false); setEditingLineId(null); setEditingLineMedicineId(""); setEditingLineQuantity(null);
+    setAttachments([]); setAttachmentsLoading(false); setAttachmentError("");
   }, []);
+
+  const loadAttachments = useCallback(async (visitId: string) => {
+    setAttachmentsLoading(true);
+    try {
+      const response = await fetch(`/api/clinical/visits/${encodeURIComponent(visitId)}/attachments`);
+      const body = await response.json();
+      if (response.ok && activeVisitIdRef.current === visitId) setAttachments(body.items ?? []);
+    } finally { if (activeVisitIdRef.current === visitId) setAttachmentsLoading(false); }
+  }, []);
+
+  async function uploadAttachment(visitId: string, file: File) {
+    setAttachmentUploading(true); setAttachmentError("");
+    try {
+      const data = new FormData();
+      data.append("file", file);
+      const response = await fetch(`/api/clinical/visits/${visitId}/attachments`, { method: "POST", body: data });
+      const body = await response.json();
+      if (!response.ok || !body.item) throw new Error(body.error?.message ?? "Lỗi tải tệp lên.");
+      if (activeVisitIdRef.current === visitId) setAttachments((curr) => [...curr, body.item]);
+    } catch (err: unknown) {
+      if (activeVisitIdRef.current === visitId) setAttachmentError(err instanceof Error ? err.message : "Lỗi tải tệp lên.");
+    } finally { setAttachmentUploading(false); }
+  }
+
+  async function deleteAttachment(visitId: string, attachmentId: string) {
+    setAttachmentError("");
+    try {
+      const response = await fetch(`/api/clinical/visits/${visitId}/attachments/${attachmentId}`, { method: "DELETE" });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error?.message ?? "Lỗi xóa tệp.");
+      if (activeVisitIdRef.current === visitId) setAttachments((curr) => curr.filter((a) => a.id !== attachmentId));
+    } catch (err: unknown) {
+      if (activeVisitIdRef.current === visitId) setAttachmentError(err instanceof Error ? err.message : "Lỗi xóa tệp.");
+    }
+  }
+
+  useEffect(() => {
+    if (!detailOpen || !selectedVisit?.id) return;
+    const visitId = selectedVisit.id;
+    const timer = window.setTimeout(() => { void loadAttachments(visitId); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [detailOpen, loadAttachments, selectedVisit?.id]);
 
   function applyPrescription(next: Prescription) {
     if (activeVisitIdRef.current !== next.visitId) return;
@@ -473,6 +522,43 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
               <Flex justify="space-between"><Text type="secondary">Phí dịch vụ</Text><Text>{formatMoney(selectedVisit.serviceFeeVnd)} ₫</Text></Flex>
               <Flex justify="space-between"><Text strong>Tổng tiền</Text><Text strong style={{ fontSize: 16 }}>{formatMoney(totalFor(selectedVisit))} ₫</Text></Flex>
             </Space>
+
+            <Card title="Ảnh & tệp đính kèm" size="small">
+              {attachmentError && <Alert type="error" title={attachmentError} showIcon closable onClose={() => setAttachmentError("")} style={{ marginBottom: 12 }} />}
+              <Upload
+                accept="image/jpeg,image/png,image/webp,application/pdf"
+                showUploadList={false}
+                disabled={attachmentUploading || attachments.length >= 10}
+                beforeUpload={(file) => { void uploadAttachment(selectedVisit.id, file); return false; }}
+              >
+                <Button icon={<UploadOutlined />} loading={attachmentUploading} disabled={attachments.length >= 10}>Tải tệp lên</Button>
+              </Upload>
+              <div style={{ marginTop: 12 }}>
+                {attachmentsLoading ? (
+                  <Text type="secondary">Đang tải...</Text>
+                ) : attachments.length === 0 ? (
+                  <Text type="secondary">Chưa có tệp đính kèm.</Text>
+                ) : (
+                  <Space orientation="vertical" style={{ width: "100%" }} size={0}>
+                    {attachments.map((item, index) => (
+                      <Flex key={item.id} align="center" justify="space-between" gap={12} style={{ padding: "10px 0", borderTop: index === 0 ? "none" : "1px solid var(--line)" }}>
+                        <Flex align="center" gap={10} style={{ minWidth: 0 }}>
+                          {item.contentType === "application/pdf" ? <FileTextOutlined style={{ color: "var(--muted)" }} /> : <FileImageOutlined style={{ color: "var(--muted)" }} />}
+                          <div style={{ minWidth: 0 }}>
+                            <a href={item.url} target="_blank" rel="noreferrer" style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.fileName}</a>
+                            <Text type="secondary" style={{ fontSize: 12 }}>{formatFileSize(item.size)}</Text>
+                          </div>
+                        </Flex>
+                        <Space size={4}>
+                          <Button type="text" icon={<DownloadOutlined />} href={item.url} target="_blank" rel="noreferrer" aria-label="Tải xuống" />
+                          <Button type="text" danger icon={<DeleteOutlined />} onClick={() => deleteAttachment(selectedVisit.id, item.id)} aria-label="Xóa tệp" />
+                        </Space>
+                      </Flex>
+                    ))}
+                  </Space>
+                )}
+              </div>
+            </Card>
           </Space>
         )}
       </Modal>

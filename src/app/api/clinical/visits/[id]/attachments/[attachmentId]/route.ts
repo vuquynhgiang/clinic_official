@@ -1,0 +1,26 @@
+import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { getPrismaClient } from "@/server/db/prisma";
+import { getFileStorage } from "@/server/storage";
+
+export const runtime = "nodejs";
+
+export async function GET(_request: Request, context: { params: Promise<{ id: string; attachmentId: string }> }) {
+  if (!(await getCurrentDoctor())) return new Response("Unauthorized", { status: 401 });
+  const { id, attachmentId } = await context.params;
+  const item = await getPrismaClient().visitAttachment.findFirst({ where: { id: attachmentId, visitId: id } });
+  if (!item) return new Response("Not found", { status: 404 });
+  const body = await getFileStorage().get(item.storageKey);
+  if (!body) return new Response("Not found", { status: 404 });
+  return new Response(new Uint8Array(body), { headers: { "content-type": item.contentType, "content-disposition": `inline; filename="${encodeURIComponent(item.fileName)}"`, "cache-control": "private, max-age=3600" } });
+}
+
+export async function DELETE(_request: Request, context: { params: Promise<{ id: string; attachmentId: string }> }) {
+  if (!(await getCurrentDoctor())) return Response.json({ error: { message: "Vui lòng đăng nhập lại." } }, { status: 401 });
+  const { id, attachmentId } = await context.params;
+  const prisma = getPrismaClient();
+  const item = await prisma.visitAttachment.findFirst({ where: { id: attachmentId, visitId: id } });
+  if (!item) return Response.json({ error: { message: "Không tìm thấy tệp đính kèm." } }, { status: 404 });
+  await prisma.visitAttachment.delete({ where: { id: attachmentId } });
+  await getFileStorage().delete(item.storageKey);
+  return Response.json({ ok: true });
+}
