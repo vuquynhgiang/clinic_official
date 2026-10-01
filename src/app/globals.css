@@ -421,7 +421,7 @@ html.theme-pending::before { content: ""; position: fixed; z-index: 9999; top: 5
 @keyframes theme-pending-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
 /* Visit print slip */
-.print-sheet { max-width: 800px; margin: 0 auto; padding: 32px 24px; background: var(--surface); color: var(--ink); }
+.print-sheet { max-width: 800px; margin: 0 auto; padding: 32px 24px; background: var(--surface); color: var(--ink); box-sizing: border-box; }
 .print-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 2px solid var(--primary); }
 .print-brand { font-family: "Fira Code", monospace; font-size: 13px; font-weight: 700; letter-spacing: .1em; color: var(--primary); }
 .print-subtitle { margin-top: 4px; font-size: 22px; font-weight: 700; }
@@ -431,8 +431,8 @@ html.theme-pending::before { content: ""; position: fixed; z-index: 9999; top: 5
 .print-grid-full { grid-column: 1 / -1; }
 .print-field { margin-bottom: 6px; font-size: 14px; }
 .print-section-title { margin: 0 0 10px; font-size: 15px; font-weight: 700; }
-.print-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.print-table th, .print-table td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; }
+.print-table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
+.print-table th, .print-table td { border: 1px solid var(--line); padding: 6px 8px; text-align: left; overflow-wrap: break-word; }
 .print-money { text-align: right; }
 .print-empty { text-align: center; color: var(--muted); }
 .print-totals { display: grid; justify-items: end; gap: 4px; margin-top: 10px; font-size: 14px; }
