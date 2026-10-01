@@ -540,7 +540,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         className="visit-detail-modal"
         open={detailOpen} title={<ModalTitle icon={<EyeOutlined />}>{`Chi tiết lượt khám - ${selectedVisit?.patient.fullName || ""}`}</ModalTitle>}
         onCancel={() => setDetailOpen(false)}
-        footer={<Space><Button icon={<PrinterOutlined />} onClick={() => selectedVisit && window.open(`/visits/${selectedVisit.id}/print`, "_blank")} disabled={!selectedVisit}>In phiếu</Button><Button onClick={() => setDetailOpen(false)}>Đóng</Button></Space>}
+        footer={<Space><Button icon={<PrinterOutlined />} onClick={() => selectedVisit && window.open(`/visits/${selectedVisit.id}/print`, "_blank")} disabled={!selectedVisit}>In phiếu</Button><Button icon={<PrinterOutlined />} onClick={() => selectedVisit && window.open(`/visits/${selectedVisit.id}/print-prescription`, "_blank")} disabled={!selectedVisit}>In toa</Button><Button onClick={() => setDetailOpen(false)}>Đóng</Button></Space>}
         width={800}
         styles={{ body: { maxHeight: "70vh", overflowX: "hidden", overflowY: "auto" } }}
       >
