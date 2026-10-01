@@ -81,11 +81,14 @@ export default function LoginPage() {
 
       <div className="login-form-panel">
         <Card style={{ width: "min(100%, 380px)", borderRadius: 16, background: "var(--surface)", borderColor: "var(--line)", boxShadow: "var(--shadow-md)" }} styles={{ body: { padding: 40 } }}>
-          <div style={{ display: "flex", alignItems: "center", gap: 11, marginBottom: 16 }}>
-            <BrandMark size={36} fontSize={13} />
-            <Text style={{ display: "block", color: "var(--primary)", fontFamily: '"Fira Code", monospace', fontSize: 11, fontWeight: 700, letterSpacing: "0.13em" }}>
-              TH CLINIC
-            </Text>
+          <div style={{ display: "flex", alignItems: "center", gap: 14, marginBottom: 28 }}>
+            <BrandMark size={44} fontSize={16} />
+            <div>
+              <Text style={{ display: "block", color: "var(--ink)", fontFamily: '"Fira Code", monospace', fontSize: 19, fontWeight: 800, letterSpacing: "0.04em", lineHeight: 1.1 }}>
+                TH CLINIC
+              </Text>
+              <Text style={{ color: "var(--muted)", fontSize: 12, letterSpacing: "0.04em" }}>Clinical workspace</Text>
+            </div>
           </div>
           <Title level={3} style={{ marginTop: 0, marginBottom: 6 }}>Đăng nhập phòng khám</Title>
           <Text type="secondary" style={{ display: "block", marginBottom: 24 }}>
