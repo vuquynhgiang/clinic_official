@@ -25,7 +25,7 @@ async function seed() {
   const alertMedicine = await prisma.medicine.create({ data: { name: `Thuốc hạn ${randomUUID()}`, unitBase: "BOX", reorderThreshold: 0 } });
   const lowMedicine = await prisma.medicine.create({ data: { name: `Thuốc thấp ${randomUUID()}`, unitBase: "PIECE", reorderThreshold: 5 } });
   lowStockMedicineId = lowMedicine.id;
-  const inactiveMedicine = await prisma.medicine.create({ data: { name: `Thuốc cũ ${randomUUID()}`, unitBase: "BLISTER", reorderThreshold: 5, active: false } });
+  const inactiveMedicine = await prisma.medicine.create({ data: { name: `Thuốc cũ ${randomUUID()}`, unitBase: "BOX", reorderThreshold: 5, active: false } });
   const dates = ["2026-09-19", "2026-09-20", "2026-10-20", "2026-11-19", "2026-12-19", "2026-12-20", null] as const;
   for (const [index, expiredDate] of dates.entries()) {
     const lot = await prisma.lot.create({ data: { medicineId: alertMedicine.id, lotNumber: `LOT-${index}`, expiredDate: expiredDate ? new Date(`${expiredDate}T00:00:00.000Z`) : null } });

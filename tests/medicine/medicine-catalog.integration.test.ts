@@ -35,9 +35,9 @@ describe("Medicine catalog", () => {
   it("version hóa quy cách và tra cứu barcode đang hiệu lực", async () => {
     const medicine = await createMedicine(valid, doctorId, repository);
     await expect(lookupMedicineBarcode(valid.barcode, repository)).resolves.toMatchObject({ medicine: { id: medicine.id }, specification: { barcode: valid.barcode, conversionUnit: 10 } });
-    await updateMedicine(medicine.id, { ...valid, barcode: "893000000009", unitBase: "Vỉ", conversionUnit: 10 }, doctorId, repository);
+    await updateMedicine(medicine.id, { ...valid, barcode: "893000000009", unitBase: "Cái", conversionUnit: 1 }, doctorId, repository);
     await expect(lookupMedicineBarcode(valid.barcode, repository)).resolves.toBeNull();
-    await expect(lookupMedicineBarcode("893000000009", repository)).resolves.toMatchObject({ medicine: { id: medicine.id }, specification: { unitBase: "Vỉ" } });
+    await expect(lookupMedicineBarcode("893000000009", repository)).resolves.toMatchObject({ medicine: { id: medicine.id }, specification: { unitBase: "Cái" } });
     const specifications = await listMedicineSpecifications(medicine.id, repository);
     expect(specifications).toHaveLength(2);
     expect(specifications.some((specification) => specification.effectiveTo !== null)).toBe(true);

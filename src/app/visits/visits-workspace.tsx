@@ -17,8 +17,8 @@ const { TextArea } = Input;
 
 type VisitStatus = "DRAFT" | "CONFIRMED" | "CANCELLED";
 type ClinicalFields = { reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; serviceFeeVnd: number };
-type MedicineOption = { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; priceVnd: number; conversionUnit: number; active: boolean };
-type PrescriptionLine = { id: string; prescriptionId: string; medicineId: string; quantityBase: number; unitBaseSnapshot: "Hộp" | "Cái" | "Vỉ"; conversionUnitSnapshot: number; unitPriceVndSnapshot: number; lineAmountVnd: number; notes: string; createdAt: string; medicine: { id: string; name: string; active: boolean } };
+type MedicineOption = { id: string; name: string; unitBase: "Hộp" | "Cái"; priceVnd: number; conversionUnit: number; active: boolean };
+type PrescriptionLine = { id: string; prescriptionId: string; medicineId: string; quantityBase: number; unitBaseSnapshot: "Hộp" | "Cái"; conversionUnitSnapshot: number; unitPriceVndSnapshot: number; lineAmountVnd: number; notes: string; createdAt: string; medicine: { id: string; name: string; active: boolean } };
 type Prescription = { id: string; visitId: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmountVnd: number; lines: PrescriptionLine[] };
 type FefoAllocation = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; quantityBase: number };
 type FefoExcluded = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string | null; locationId: string; locationCode: string; qtyOnHand: number; reasonCode: string };

@@ -5,7 +5,7 @@ export type ExpiryAlert = {
   id: string;
   medicineId: string;
   medicineName: string;
-  unitBase: "Hộp" | "Cái" | "Vỉ";
+  unitBase: "Hộp" | "Cái";
   lotId: string;
   lotNumber: string;
   expiryDate: string;
@@ -22,7 +22,7 @@ export type LowStockAlert = {
   id: string;
   medicineId: string;
   medicineName: string;
-  unitBase: "Hộp" | "Cái" | "Vỉ";
+  unitBase: "Hộp" | "Cái";
   qtyOnHand: number;
   reorderThreshold: number;
   medicineActive: boolean;

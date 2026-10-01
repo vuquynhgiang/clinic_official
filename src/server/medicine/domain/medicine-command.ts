@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
 
-export const MedicineBaseUnitSchema = z.enum(["Hộp", "Cái", "Vỉ"]);
+export const MedicineBaseUnitSchema = z.enum(["Hộp", "Cái"]);
 export const MedicineTypeSchema = z.enum(["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"]);
 export function calculateDefaultSalePrice(purchasePriceVnd: number) { return Math.round(purchasePriceVnd * 1.2); }
 export const MedicineSpecificationInputSchema = z.object({

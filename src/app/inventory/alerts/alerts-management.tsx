@@ -9,8 +9,8 @@ import { ExclamationCircleOutlined, WarningOutlined, ExportOutlined, CheckOutlin
 
 const { Text, Title } = Typography;
 
-type ExpiryAlert = { kind: "EXPIRY"; id: string; medicineId: string; medicineName: string; unitBase: "Hộp" | "Cái" | "Vỉ"; lotId: string; lotNumber: string; expiryDate: string; daysUntilExpiry: number; severity: "EXPIRED" | "TODAY" | "WITHIN_30" | "WITHIN_60" | "WITHIN_90"; severityLabel: string; qtyOnHand: number; locations: Array<{ id: string; code: string; qtyOnHand: number }>; acknowledged: boolean };
-type LowStockAlert = { kind: "LOW_STOCK"; id: string; medicineId: string; medicineName: string; unitBase: "Hộp" | "Cái" | "Vỉ"; qtyOnHand: number; reorderThreshold: number; medicineActive: boolean };
+type ExpiryAlert = { kind: "EXPIRY"; id: string; medicineId: string; medicineName: string; unitBase: "Hộp" | "Cái"; lotId: string; lotNumber: string; expiryDate: string; daysUntilExpiry: number; severity: "EXPIRED" | "TODAY" | "WITHIN_30" | "WITHIN_60" | "WITHIN_90"; severityLabel: string; qtyOnHand: number; locations: Array<{ id: string; code: string; qtyOnHand: number }>; acknowledged: boolean };
+type LowStockAlert = { kind: "LOW_STOCK"; id: string; medicineId: string; medicineName: string; unitBase: "Hộp" | "Cái"; qtyOnHand: number; reorderThreshold: number; medicineActive: boolean };
 type AlertResult = { clinicDate: string; generatedAt: string; expiryAlerts: ExpiryAlert[]; lowStockAlerts: LowStockAlert[]; total: number };
 
 const severityColor: Record<ExpiryAlert["severity"], string> = { EXPIRED: "error", TODAY: "error", WITHIN_30: "warning", WITHIN_60: "warning", WITHIN_90: "processing" };

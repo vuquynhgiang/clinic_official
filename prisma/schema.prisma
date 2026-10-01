@@ -291,7 +291,6 @@ model VisitCreateRequest {
 enum MedicineBaseUnit {
   BOX   @map("Hộp")
   PIECE @map("Cái")
-  BLISTER @map("Vỉ")
 }
 enum MedicineType {
   ORAL @map("Thuốc uống")

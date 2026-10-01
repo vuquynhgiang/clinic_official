@@ -6,7 +6,7 @@ export type PrescriptionLineRecord = {
   prescriptionId: string;
   medicineId: string;
   quantityBase: number;
-  unitBaseSnapshot: "Hộp" | "Cái" | "Vỉ";
+  unitBaseSnapshot: "Hộp" | "Cái";
   conversionUnitSnapshot: number;
   unitPriceVndSnapshot: number;
   lineAmountVnd: number;

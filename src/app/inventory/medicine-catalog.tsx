@@ -13,7 +13,7 @@ import { useConfirm } from "@/app/confirm";
 const { Text, Title } = Typography;
 const { TextArea } = Input;
 
-type Medicine = { id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: "Hộp" | "Cái" | "Vỉ"; description: string | null; imageKey?: string | null; priceVnd: number; purchasePriceVnd: number; conversionUnit: number; reorderThreshold: number; active: boolean };
+type Medicine = { id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: "Hộp" | "Cái"; description: string | null; imageKey?: string | null; priceVnd: number; purchasePriceVnd: number; conversionUnit: number; reorderThreshold: number; active: boolean };
 type MedicineSpecification = { id: string; medicineId: string; barcode: string | null; unitBase: Medicine["unitBase"]; conversionUnit: number; effectiveFrom: string; effectiveTo: string | null };
 type MedicineImage = { id: string; isDefault: boolean; url: string; size?: number };
 type PendingImage = { file: File; previewUrl: string };
@@ -258,7 +258,6 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
                   <Select onChange={(val) => { if (val === "Cái") form.setFieldValue("conversionUnit", 1); }}>
                     <Select.Option value="Hộp">Hộp</Select.Option>
                     <Select.Option value="Cái">Cái</Select.Option>
-                    <Select.Option value="Vỉ">Vỉ</Select.Option>
                   </Select>
                 </Form.Item>
               </Col>

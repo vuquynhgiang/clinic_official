@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient, type MedicineBaseUnit as PrismaMedicineBaseU
 import type { PrescriptionRepository, PrescriptionLineRecord, PrescriptionRecord } from "../application/prescription-service";
 import { PrescriptionDomainError, type PrescriptionLineInput } from "../domain/prescription-command";
 
-const unitFromPrisma: Record<PrismaMedicineBaseUnit, PrescriptionLineRecord["unitBaseSnapshot"]> = { BOX: "Hộp", PIECE: "Cái", BLISTER: "Vỉ" };
+const unitFromPrisma: Record<PrismaMedicineBaseUnit, PrescriptionLineRecord["unitBaseSnapshot"]> = { BOX: "Hộp", PIECE: "Cái" };
 const statusFromPrisma: Record<PrismaPrescriptionStatus, PrescriptionRecord["status"]> = { DRAFT: "DRAFT", PENDING_DISPENSE: "PENDING_DISPENSE", CONFIRMED: "CONFIRMED", CANCELLED: "CANCELLED" };
 
 const lineInclude = { medicine: { select: { id: true, name: true, active: true } } } satisfies Prisma.PrescriptionLineInclude;

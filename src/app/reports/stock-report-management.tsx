@@ -11,7 +11,7 @@ import dayjs from "dayjs";
 const { Text, Title } = Typography;
 
 type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
-type ReportItem = { id: string; medicineId: string; medicineName: string; unitBase: "Hộp" | "Cái" | "Vỉ"; medicineActive: boolean; lotId: string; lotNumber: string; expiryDate: string | null; daysUntilExpiry: number | null; locationId: string; locationCode: string; locationActive: boolean; qtyOnHand: number; status: "ACTIVE" | "INACTIVE" | "LOW_STOCK" | "EXPIRING" | "EXPIRED" | "ZERO_STOCK"; updatedAt: string };
+type ReportItem = { id: string; medicineId: string; medicineName: string; unitBase: "Hộp" | "Cái"; medicineActive: boolean; lotId: string; lotNumber: string; expiryDate: string | null; daysUntilExpiry: number | null; locationId: string; locationCode: string; locationActive: boolean; qtyOnHand: number; status: "ACTIVE" | "INACTIVE" | "LOW_STOCK" | "EXPIRING" | "EXPIRED" | "ZERO_STOCK"; updatedAt: string };
 type ReportResult = { clinicDate: string; generatedAt: string; filters: { medicineId?: string; lotId?: string; location?: string; locationId?: string; status: string; from?: string; to?: string }; items: ReportItem[]; totalRows: number; totalQty: number; page: number; pageSize: number; totalPages: number; selectors: { medicines: Array<{ id: string; name: string; unitBase: ReportItem["unitBase"] }>; lots: Array<{ id: string; lotNumber: string; medicineId: string }>; locations: LocationOption[] } };
 
 function formatTimestamp(value: string) { return new Intl.DateTimeFormat("vi-VN", { timeZone: CLINIC_TIME_ZONE, dateStyle: "short", timeStyle: "short" }).format(new Date(value)); }
