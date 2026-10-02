@@ -41,8 +41,8 @@ function formatVnd(value: number) {
 
 const STATUS_LABEL: Record<string, string> = { DRAFT: "Nháp", CONFIRMED: "Đã xác nhận", CLOSED: "Đã đóng" };
 
-// API danh mục thuốc trả unitBase tiếng Việt ("Hộp"/"Cái"/"Vỉ"), nhưng nested medicine trong phiếu nhập kho trả enum Prisma gốc ("BOX"/"PIECE"/"BLISTER") — chuẩn hóa về cùng 1 nhãn hiển thị.
-const UNIT_BASE_LABEL: Record<string, string> = { BOX: "Hộp", PIECE: "Cái", BLISTER: "Vỉ", "Hộp": "Hộp", "Cái": "Cái", "Vỉ": "Vỉ" };
+// API danh mục thuốc trả unitBase tiếng Việt ("Hộp"/"Cái"), nhưng nested medicine trong phiếu nhập kho trả enum Prisma gốc ("BOX"/"PIECE") — chuẩn hóa về cùng 1 nhãn hiển thị.
+const UNIT_BASE_LABEL: Record<string, string> = { BOX: "Hộp", PIECE: "Cái", "Hộp": "Hộp", "Cái": "Cái" };
 function unitBaseLabel(value: string) {
   return UNIT_BASE_LABEL[value] ?? value;
 }
@@ -160,7 +160,7 @@ function ReceiptFormModal({ visible, initial, onClose, onSaved }: {
       setNotes(initial.notes ?? "");
       setLines(initial.lines.map((line) => ({
         key: line.id, medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: line.expiredDate.slice(0, 10),
-        quantity: line.quantity, purchasePriceVnd: line.purchasePriceVnd, salePriceVnd: line.salePriceVnd,
+        quantity: line.quantity, purchasePrice: line.purchasePrice, salePrice: line.salePrice,
         medicineName: line.medicine?.name ?? "", medicineBarcode: null, unitBase: line.medicine?.unitBase ?? "",
       })));
     } else {
@@ -182,7 +182,7 @@ function ReceiptFormModal({ visible, initial, onClose, onSaved }: {
         .map((medicine) => ({
           key: `${medicine.id}-${Date.now()}`, medicineId: medicine.id, medicineName: medicine.name,
           medicineBarcode: medicine.barcode, unitBase: medicine.unitBase,
-          lotNumber: defaultLotNumber(receiptDate), expiredDate: "", quantity: 1, purchasePriceVnd: medicine.purchasePriceVnd, salePriceVnd: medicine.priceVnd,
+          lotNumber: defaultLotNumber(receiptDate), expiredDate: "", quantity: 1, purchasePrice: medicine.purchasePrice, salePrice: medicine.price,
         }));
       return [...previous, ...additions];
     });
@@ -214,7 +214,7 @@ function ReceiptFormModal({ visible, initial, onClose, onSaved }: {
     }
     const input = {
       receiptDate, locationId, notes: notes.trim() ? notes.trim() : null,
-      lines: lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: line.expiredDate, quantity: line.quantity, purchasePriceVnd: line.purchasePriceVnd, salePriceVnd: line.salePriceVnd })),
+      lines: lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: line.expiredDate, quantity: line.quantity, purchasePrice: line.purchasePrice, salePrice: line.salePrice })),
     };
     setSaving(true);
     try {
@@ -354,11 +354,11 @@ function ReceiptFormModal({ visible, initial, onClose, onSaved }: {
                     )}
                     {canEdit ? (
                       <TextInput
-                        value={String(line.purchasePriceVnd)} onChangeText={(value) => updateLine(index, { purchasePriceVnd: Number(value) || 0 })} keyboardType="numeric"
+                        value={String(line.purchasePrice)} onChangeText={(value) => updateLine(index, { purchasePrice: Number(value) || 0 })} keyboardType="numeric"
                         style={[formStyles.miniInput, formStyles.cellPrice, { borderColor: tokens.inputBorder, color: tokens.text }]}
                       />
                     ) : (
-                      <Text style={[formStyles.cellValue, formStyles.cellPrice, { color: tokens.text }]}>{formatVnd(line.purchasePriceVnd)}</Text>
+                      <Text style={[formStyles.cellValue, formStyles.cellPrice, { color: tokens.text }]}>{formatVnd(line.purchasePrice)}</Text>
                     )}
                     {canEdit ? (
                       <Pressable onPress={() => removeLine(index)} accessibilityRole="button" accessibilityLabel="Xóa dòng" style={formStyles.cellDelete}>
@@ -468,8 +468,8 @@ function MedicinePickerModal({ visible, onConfirm, onClose }: { visible: boolean
         medicineType: "Thuốc uống",
         unitBase: "Hộp",
         description: null,
-        priceVnd: Number(quickSalePrice) || 0,
-        purchasePriceVnd: Number(quickPurchasePrice) || 0,
+        price: Number(quickSalePrice) || 0,
+        purchasePrice: Number(quickPurchasePrice) || 0,
         conversionUnit: 1,
         reorderThreshold: 0,
       });

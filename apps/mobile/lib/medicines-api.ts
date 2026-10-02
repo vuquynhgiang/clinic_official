@@ -1,7 +1,7 @@
 import { API_URL, ApiRequestError, getAccessToken, mobileFetch } from "./api";
 
 export type MedicineType = "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế";
-export type MedicineUnitBase = "Hộp" | "Cái" | "Vỉ";
+export type MedicineUnitBase = "Hộp" | "Cái";
 
 export type MedicineRecord = {
   id: string;
@@ -10,8 +10,8 @@ export type MedicineRecord = {
   medicineType: MedicineType;
   unitBase: MedicineUnitBase;
   description: string | null;
-  priceVnd: number;
-  purchasePriceVnd: number;
+  price: number;
+  purchasePrice: number;
   conversionUnit: number;
   reorderThreshold: number;
   active: boolean;
@@ -28,8 +28,8 @@ export type MedicineInput = {
   medicineType: MedicineType;
   unitBase: MedicineUnitBase;
   description: string | null;
-  priceVnd: number;
-  purchasePriceVnd: number;
+  price: number;
+  purchasePrice: number;
   conversionUnit: number;
   reorderThreshold: number;
 };

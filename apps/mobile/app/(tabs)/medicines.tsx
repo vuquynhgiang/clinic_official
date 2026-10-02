@@ -22,7 +22,7 @@ import {
 } from "../../lib/medicines-api";
 
 const MEDICINE_TYPES: MedicineType[] = ["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"];
-const UNIT_BASES: MedicineUnitBase[] = ["Hộp", "Cái", "Vỉ"];
+const UNIT_BASES: MedicineUnitBase[] = ["Hộp", "Cái"];
 
 type StagedPhoto = { uri: string; name: string; type: string };
 
@@ -164,7 +164,7 @@ export default function MedicinesScreen() {
                 <Text style={[styles.code, { color: tokens.code }]}>{item.barcode || "Chưa có mã thuốc"}</Text>
                 <View style={styles.details}>
                   <Text style={[styles.detail, { color: tokens.muted }]}>{item.unitBase}</Text>
-                  <Text style={[styles.detail, styles.tabularNums, { color: tokens.muted }]}>{item.priceVnd.toLocaleString("vi-VN")} đ</Text>
+                  <Text style={[styles.detail, styles.tabularNums, { color: tokens.muted }]}>{item.price.toLocaleString("vi-VN")} đ</Text>
                 </View>
                 <Text style={[styles.subtitle, { color: tokens.muted }]}>{item.medicineType}</Text>
               </View>
@@ -205,8 +205,8 @@ function MedicineFormModal({ visible, initial, onClose, onSaved, onDeactivated }
   const [medicineType, setMedicineType] = useState<MedicineType>("Thuốc uống");
   const [unitBase, setUnitBase] = useState<MedicineUnitBase>("Hộp");
   const [conversionUnit, setConversionUnit] = useState("1");
-  const [purchasePriceVnd, setPurchasePriceVnd] = useState("");
-  const [priceVnd, setPriceVnd] = useState("");
+  const [purchasePrice, setPurchasePrice] = useState("");
+  const [price, setPrice] = useState("");
   const [priceTouched, setPriceTouched] = useState(false);
   const [reorderThreshold, setReorderThreshold] = useState("0");
   const [description, setDescription] = useState("");
@@ -222,8 +222,8 @@ function MedicineFormModal({ visible, initial, onClose, onSaved, onDeactivated }
     setMedicineType(medicine.medicineType);
     setUnitBase(medicine.unitBase);
     setConversionUnit(String(medicine.conversionUnit));
-    setPurchasePriceVnd(String(medicine.purchasePriceVnd));
-    setPriceVnd(String(medicine.priceVnd));
+    setPurchasePrice(String(medicine.purchasePrice));
+    setPrice(String(medicine.price));
     setPriceTouched(true);
     setReorderThreshold(String(medicine.reorderThreshold));
     setDescription(medicine.description ?? "");
@@ -237,7 +237,7 @@ function MedicineFormModal({ visible, initial, onClose, onSaved, onDeactivated }
     } else {
       setId(null);
       setBarcode(""); setName(""); setMedicineType("Thuốc uống"); setUnitBase("Hộp");
-      setConversionUnit("1"); setPurchasePriceVnd(""); setPriceVnd(""); setPriceTouched(false);
+      setConversionUnit("1"); setPurchasePrice(""); setPrice(""); setPriceTouched(false);
       setReorderThreshold("0"); setDescription("");
     }
     setError(""); setScanNotice(""); setStagedPhoto(null); setScannerOpen(false); setSaving(false);
@@ -249,16 +249,16 @@ function MedicineFormModal({ visible, initial, onClose, onSaved, onDeactivated }
   }
 
   function onChangePurchasePrice(text: string) {
-    setPurchasePriceVnd(text);
+    setPurchasePrice(text);
     if (!priceTouched) {
       const parsed = Number(text);
-      if (Number.isFinite(parsed) && parsed >= 0) setPriceVnd(String(Math.round(parsed * 1.2)));
+      if (Number.isFinite(parsed) && parsed >= 0) setPrice(String(Math.round(parsed * 1.2)));
     }
   }
 
-  function onChangePriceVnd(text: string) {
+  function onChangePrice(text: string) {
     setPriceTouched(true);
-    setPriceVnd(text);
+    setPrice(text);
   }
 
   async function handleScanned(data: string) {
@@ -320,11 +320,11 @@ function MedicineFormModal({ visible, initial, onClose, onSaved, onDeactivated }
   async function handleSave() {
     setError("");
     if (!name.trim()) { setError("Nhập tên thuốc."); return; }
-    const purchase = Number(purchasePriceVnd);
-    const price = Number(priceVnd);
+    const purchase = Number(purchasePrice);
+    const salePrice = Number(price);
     const conversion = Number(conversionUnit);
     const reorder = Number(reorderThreshold);
-    if (![purchase, price, conversion, reorder].every((value) => Number.isFinite(value) && value >= 0)) {
+    if (![purchase, salePrice, conversion, reorder].every((value) => Number.isFinite(value) && value >= 0)) {
       setError("Vui lòng nhập số hợp lệ cho giá và số lượng.");
       return;
     }
@@ -336,8 +336,8 @@ function MedicineFormModal({ visible, initial, onClose, onSaved, onDeactivated }
       medicineType,
       unitBase,
       description: description.trim() ? description.trim() : null,
-      priceVnd: price,
-      purchasePriceVnd: purchase,
+      price: salePrice,
+      purchasePrice: purchase,
       conversionUnit: conversion,
       reorderThreshold: reorder,
     };
@@ -415,11 +415,11 @@ function MedicineFormModal({ visible, initial, onClose, onSaved, onDeactivated }
           <View style={formStyles.row}>
             <View style={formStyles.flex1}>
               <Text style={[formStyles.label, { color: tokens.text }]}>Giá mua <Text style={{ color: tokens.danger }}>*</Text></Text>
-              <TextInput value={purchasePriceVnd} onChangeText={onChangePurchasePrice} keyboardType="numeric" style={[formStyles.input, { backgroundColor: tokens.surface, borderColor: tokens.inputBorder, color: tokens.text }]} />
+              <TextInput value={purchasePrice} onChangeText={onChangePurchasePrice} keyboardType="numeric" style={[formStyles.input, { backgroundColor: tokens.surface, borderColor: tokens.inputBorder, color: tokens.text }]} />
             </View>
             <View style={formStyles.flex1}>
               <Text style={[formStyles.label, { color: tokens.text }]}>Giá bán <Text style={{ color: tokens.danger }}>*</Text></Text>
-              <TextInput value={priceVnd} onChangeText={onChangePriceVnd} keyboardType="numeric" style={[formStyles.input, { backgroundColor: tokens.surface, borderColor: tokens.inputBorder, color: tokens.text }]} />
+              <TextInput value={price} onChangeText={onChangePrice} keyboardType="numeric" style={[formStyles.input, { backgroundColor: tokens.surface, borderColor: tokens.inputBorder, color: tokens.text }]} />
             </View>
           </View>
 

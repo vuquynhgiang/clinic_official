@@ -37,7 +37,7 @@ async function loadInventoryValue(): Promise<number> {
   let mTotalPages = 1;
   do {
     const result = await listMedicines({ active: "all", page: mPage, pageSize: 100 });
-    for (const medicine of result.items) priceByMedicine.set(medicine.id, medicine.purchasePriceVnd);
+    for (const medicine of result.items) priceByMedicine.set(medicine.id, medicine.purchasePrice);
     mTotalPages = result.totalPages;
     mPage += 1;
   } while (mPage <= mTotalPages);
