@@ -57,9 +57,14 @@ function openKey(pathname: string): string[] {
 // --- Notification types ---
 type NotificationState = {
   total: number;
-  expiryAlerts: Array<{ id: string; medicineName: string; lotNumber: string; severityLabel: string }>;
+  expiryAlerts: Array<{ id: string; medicineName: string; lotNumber: string; severityLabel: string; acknowledged: boolean }>;
   lowStockAlerts: Array<{ id: string; medicineName: string; qtyOnHand: number; reorderThreshold: number }>;
 };
+
+function unacknowledgedCount(state: NotificationState | null): number {
+  if (!state) return 0;
+  return state.expiryAlerts.filter((item) => !item.acknowledged).length + state.lowStockAlerts.length;
+}
 
 function NotificationContent({ state, error, loading, onClose }: {
   state: NotificationState | null; error: boolean; loading: boolean; onClose: () => void;
@@ -70,19 +75,19 @@ function NotificationContent({ state, error, loading, onClose }: {
   return (
     <div style={{ display: "grid", gap: 6, width: 320 }}>
       {state.expiryAlerts.slice(0, 5).map((a) => (
-          <Link key={a.id} href="/reports?tab=stock" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
+          <Link key={a.id} href="/inventory/alerts" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
           <Text strong style={{ fontSize: 13 }}>{a.medicineName}</Text>
           <Text type="secondary" style={{ fontSize: 12 }}>Lô {a.lotNumber} · {a.severityLabel}</Text>
         </Link>
       ))}
       {state.lowStockAlerts.slice(0, 5).map((a) => (
-        <Link key={a.id} href="/reports?tab=stock" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
+        <Link key={a.id} href="/inventory/alerts" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
           <Text strong style={{ fontSize: 13 }}>{a.medicineName}</Text>
           <Text type="secondary" style={{ fontSize: 12 }}>Tồn {a.qtyOnHand} / ngưỡng {a.reorderThreshold}</Text>
         </Link>
       ))}
-      <Link href="/reports?tab=stock" onClick={onClose} style={{ borderTop: "1px solid var(--line)", paddingTop: 10, marginTop: 4, fontSize: 13, fontWeight: 700, color: "var(--primary-dark)" }}>
-        Xem báo cáo tồn →
+      <Link href="/inventory/alerts" onClick={onClose} style={{ borderTop: "1px solid var(--line)", paddingTop: 10, marginTop: 4, fontSize: 13, fontWeight: 700, color: "var(--primary-dark)" }}>
+        Xem tất cả cảnh báo →
       </Link>
     </div>
   );
@@ -111,7 +116,7 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
       finally { setNotifLoading(false); }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [pathname]);
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -160,7 +165,7 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginLeft: "auto" }}>
             <Popover open={notifOpen} onOpenChange={setNotifOpen} title="Cảnh báo tồn kho" content={<NotificationContent state={notifState} error={notifError} loading={notifLoading} onClose={() => setNotifOpen(false)} />} trigger="click" placement="bottomRight">
-              <Badge count={notifState?.total ?? 0} overflowCount={99} size="small">
+              <Badge count={unacknowledgedCount(notifState)} overflowCount={99} size="small">
                 <Button shape="circle" icon={<BellOutlined />} aria-label="Thông báo tồn kho" />
               </Badge>
             </Popover>
