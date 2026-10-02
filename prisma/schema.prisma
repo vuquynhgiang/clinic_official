@@ -211,7 +211,8 @@ model Visit {
   diagnosis       String       @default("") @db.Text
   conclusion      String       @default("") @db.Text
   recommendation  String       @default("") @db.Text
-  serviceFeeVnd   Int          @default(0) @map("service_fee_vnd")
+  serviceFee      Int          @default(0) @map("service_fee")
+  revisitDate     DateTime?    @map("revisit_date") @db.Date
   createdBy       String       @map("created_by") @db.Uuid
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -219,9 +220,11 @@ model Visit {
   patient       Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
   prescription  Prescription?
   createRequests VisitCreateRequest[]
+  attachments    VisitAttachment[]
 
   @@index([patientId, visitDate], map: "clinical_visits_patient_date_idx")
   @@index([status, visitDate], map: "clinical_visits_status_date_idx")
+  @@index([revisitDate], map: "clinical_visits_revisit_date_idx")
   @@map("clinical_visits")
 }
 
@@ -229,14 +232,29 @@ model Prescription {
   id             String             @id @default(uuid()) @db.Uuid
   visitId        String             @unique @map("visit_id") @db.Uuid
   status         PrescriptionStatus @default(DRAFT)
-  totalAmountVnd Int                @default(0) @map("total_amount_vnd")
+  totalAmount    Int                @default(0) @map("total_amount")
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   visit          Visit              @relation(fields: [visitId], references: [id], onDelete: Cascade)
   lines          PrescriptionLine[]
+  dispenseRequests PrescriptionDispenseRequest[]
 
   @@map("prescriptions")
+}
+
+model PrescriptionDispenseRequest {
+  idempotencyKey String   @id @map("idempotency_key") @db.VarChar(100)
+  visitId        String   @map("visit_id") @db.Uuid
+  prescriptionId String   @map("prescription_id") @db.Uuid
+  clinicDate     String   @map("clinic_date") @db.VarChar(10)
+  result         Json
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+
+  @@index([prescriptionId], map: "prescription_dispense_requests_prescription_idx")
+  @@map("prescription_dispense_requests")
 }
 
 model PrescriptionLine {
@@ -246,7 +264,8 @@ model PrescriptionLine {
   quantityBase          Int              @map("quantity_base")
   unitBaseSnapshot      MedicineBaseUnit @map("unit_base_snapshot")
   conversionUnitSnapshot Int             @map("conversion_unit_snapshot")
-  unitPriceVndSnapshot  Int              @map("unit_price_vnd_snapshot")
+  unitPriceSnapshot     Int              @map("unit_price_snapshot")
+  notes                 String           @default("") @db.Text
   createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -256,6 +275,23 @@ model PrescriptionLine {
   @@index([prescriptionId, createdAt, id], map: "prescription_lines_order_idx")
   @@index([medicineId], map: "prescription_lines_medicine_idx")
   @@map("prescription_lines")
+}
+
+model VisitAttachment {
+  id             String   @id @default(uuid()) @db.Uuid
+  visitId        String   @map("visit_id") @db.Uuid
+  storageKey     String   @map("storage_key") @db.VarChar(500)
+  thumbnailKey   String?  @map("thumbnail_key") @db.VarChar(500)
+  fileName       String   @map("file_name") @db.VarChar(255)
+  contentType    String   @map("content_type") @db.VarChar(100)
+  size           Int
+  uploadedBy     String   @map("uploaded_by") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  visit          Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@index([visitId, createdAt], map: "visit_attachments_visit_idx")
+  @@map("visit_attachments")
 }
 
 model VisitCreateRequest {
@@ -273,7 +309,6 @@ model VisitCreateRequest {
 enum MedicineBaseUnit {
   BOX   @map("Hộp")
   PIECE @map("Cái")
-  BLISTER @map("Vỉ")
 }
 enum MedicineType {
   ORAL @map("Thuốc uống")
@@ -289,10 +324,11 @@ model Medicine {
   unitBase         MedicineBaseUnit @map("unit_base")
   description      String?  @db.Text
   imageKey         String?  @map("image_key") @db.VarChar(500)
+  imageThumbnailKey String? @map("image_thumbnail_key") @db.VarChar(500)
   imageContentType String?  @map("image_content_type") @db.VarChar(100)
   imageSize        Int?     @map("image_size")
-  priceVnd         Int      @default(0) @map("price_vnd")
-  purchasePriceVnd Int      @default(0) @map("purchase_price_vnd")
+  price            Int      @default(0) @map("price")
+  purchasePrice    Int      @default(0) @map("purchase_price")
   conversionUnit   Int      @default(1) @map("conversion_unit")
   reorderThreshold Int      @default(0) @map("reorder_threshold")
   active           Boolean  @default(true)
@@ -317,6 +353,7 @@ model MedicineImage {
   id             String   @id @default(uuid()) @db.Uuid
   medicineId     String   @map("medicine_id") @db.Uuid
   storageKey     String   @map("storage_key") @db.VarChar(500)
+  thumbnailKey   String?  @map("thumbnail_key") @db.VarChar(500)
   contentType    String   @map("content_type") @db.VarChar(100)
   size           Int
   isDefault      Boolean  @default(false) @map("is_default")
@@ -398,8 +435,8 @@ model InventoryReceiptLine {
   lotNumber String @map("lot_number") @db.VarChar(100)
   expiredDate DateTime @map("expired_date") @db.Date
   quantity Int
-  purchasePriceVnd Int @map("purchase_price_vnd")
-  salePriceVnd Int @map("sale_price_vnd")
+  purchasePrice Int @map("purchase_price")
+  salePrice Int @map("sale_price")
   receipt InventoryReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
   medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
   @@map("inventory_receipt_lines")

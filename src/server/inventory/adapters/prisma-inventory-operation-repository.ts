@@ -11,6 +11,7 @@ import {
   type InventoryOperationReplacement,
   type InventoryStockRef,
 } from "../domain/inventory-operation-command";
+import { postLedgerEntryInTransaction } from "./prisma-inventory-repository";
 
 type Transaction = Prisma.TransactionClient;
 type MovementType = "CHUYEN_VI_TRI" | "HUY" | "TRA_NHA_CUNG_CAP";
@@ -124,7 +125,9 @@ async function increaseDestinationStock(transaction: Transaction, ref: Inventory
   `);
 }
 
-async function applyLedger(
+// Chỉ dùng cho reversal khi correction: cố ý KHÔNG check active như postLedgerEntryInTransaction,
+// vì sửa sai một operation cũ không nên bị chặn bởi việc vị trí/thuốc đã ngừng dùng sau đó.
+async function applyReversalLedger(
   transaction: Transaction,
   operationId: string,
   idempotencyKey: string,
@@ -134,7 +137,6 @@ async function applyLedger(
   type: MovementType,
   ref: InventoryStockRef,
   qtyDelta: number,
-  isReversal = false,
 ) {
   if (qtyDelta > 0) await increaseDestinationStock(transaction, ref);
   const updated = await transaction.$queryRaw<Array<{ id: string }>>(Prisma.sql`
@@ -159,19 +161,32 @@ async function applyLedger(
       performedBy,
       reason,
       operationId,
-      isReversal,
+      isReversal: true,
     },
   });
+}
+
+// Nghiệp vụ thay thế/mới (TRANSFER/DISPOSE/SUPPLIER_RETURN, kể cả phần replacement của CORRECTION)
+// đi qua hàm lõi dùng chung để có cùng guard active/insufficient-stock/idempotency như mọi luồng ghi ledger khác.
+async function applyReplacementLine(transaction: Transaction, operationId: string, requestHash: string, performedBy: string, reason: string, type: MovementType, ref: InventoryStockRef, qtyDelta: number, idempotencyKey: string) {
+  try {
+    const result = await postLedgerEntryInTransaction(transaction, { type, locationId: ref.locationId, medicineId: ref.medicineId, lotId: ref.lotId, qtyDelta, idempotencyKey, performedBy, reason }, requestHash, { operationId });
+    return result.ledger;
+  } catch (error) {
+    if (error instanceof Error && "code" in error && error.code === "INSUFFICIENT_STOCK") throw new InventoryOperationDomainError("INSUFFICIENT_STOCK", "Không đủ tồn kho tại vị trí nguồn để thực hiện giao dịch.");
+    if (error instanceof Error && "code" in error && error.code === "INACTIVE_REFERENCE") throw new InventoryOperationDomainError("INACTIVE_REFERENCE", "Chỉ được chọn thuốc và vị trí đang hoạt động.");
+    throw error;
+  }
 }
 
 async function applyReplacement(transaction: Transaction, operationId: string, requestHash: string, command: Extract<InventoryOperationCommand, { action: "TRANSFER" | "DISPOSE" | "SUPPLIER_RETURN" }>, performedBy: string, reason: string, keyPrefix: string) {
   const type = movementTypeFor(command.action);
   if (command.action === "TRANSFER") {
-    const sourceLedger = await applyLedger(transaction, operationId, `${keyPrefix}:source`, requestHash, performedBy, reason, type, command.source, -command.quantity);
-    const destinationLedger = await applyLedger(transaction, operationId, `${keyPrefix}:destination`, requestHash, performedBy, reason, type, command.destination, command.quantity);
+    const sourceLedger = await applyReplacementLine(transaction, operationId, requestHash, performedBy, reason, type, command.source, -command.quantity, `${keyPrefix}:source`);
+    const destinationLedger = await applyReplacementLine(transaction, operationId, requestHash, performedBy, reason, type, command.destination, command.quantity, `${keyPrefix}:destination`);
     return [sourceLedger, destinationLedger];
   }
-  const ledger = await applyLedger(transaction, operationId, `${keyPrefix}:source`, requestHash, performedBy, reason, type, command.source, -command.quantity);
+  const ledger = await applyReplacementLine(transaction, operationId, requestHash, performedBy, reason, type, command.source, -command.quantity, `${keyPrefix}:source`);
   return [ledger];
 }
 
@@ -228,10 +243,10 @@ export async function postOperationInTransaction(transaction: Transaction, comma
   }
 
   const operation = await transaction.inventoryOperationRequest.create({ data: { operationType: operationType(command), idempotencyKey: command.idempotencyKey, requestHash, reason: command.reason, performedBy, correctsOperationId: target?.id ?? null } });
-  const ledgers = [] as Array<Awaited<ReturnType<typeof applyLedger>>>;
+  const ledgers = [] as Array<Parameters<typeof toLedgerRecord>[0]>;
   if (target) {
     for (const [index, original] of target.ledgerEntries.entries()) {
-      const reversed = await applyLedger(transaction, operation.id, `${operation.id}:reverse:${index}`, requestHash, performedBy, command.reason, original.type as MovementType, { locationId: original.locationId, medicineId: original.medicineId, lotId: original.lotId }, -original.qtyDelta, true);
+      const reversed = await applyReversalLedger(transaction, operation.id, `${operation.id}:reverse:${index}`, requestHash, performedBy, command.reason, original.type as MovementType, { locationId: original.locationId, medicineId: original.medicineId, lotId: original.lotId }, -original.qtyDelta);
       ledgers.push(reversed);
     }
   }

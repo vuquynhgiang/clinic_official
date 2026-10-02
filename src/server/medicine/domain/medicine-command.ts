@@ -1,9 +1,10 @@
 import { z } from "zod";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
 
-export const MedicineBaseUnitSchema = z.enum(["Hộp", "Cái", "Vỉ"]);
+export const MedicineBaseUnitSchema = z.enum(["Hộp", "Cái"]);
 export const MedicineTypeSchema = z.enum(["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"]);
-export function calculateDefaultSalePrice(purchasePriceVnd: number) { return Math.round(purchasePriceVnd * 1.2); }
+/** purchasePrice là giá mua theo đơn vị bán (vd theo Hộp); kết quả trả về là giá bán theo Cái (đơn vị cơ sở). */
+export function calculateDefaultSalePrice(purchasePrice: number, conversionUnit: number) { return Math.round((purchasePrice / conversionUnit) * 1.2); }
 export const MedicineSpecificationInputSchema = z.object({
   barcode: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().trim().max(100, "Mã thuốc tối đa 100 ký tự.").nullable().optional()),
   unitBase: MedicineBaseUnitSchema,
@@ -24,8 +25,8 @@ export const MedicineInputSchema = z.object({
   medicineType: MedicineTypeSchema.default("Thuốc uống"),
   unitBase: MedicineBaseUnitSchema,
   description: z.string().trim().max(2000).nullable().optional(),
-  priceVnd: z.number().int("Giá bán phải là số nguyên.").nonnegative("Giá bán không được âm.").max(2147483647, "Giá bán vượt giới hạn."),
-  purchasePriceVnd: z.number().int("Giá mua phải là số nguyên.").nonnegative("Giá mua không được âm.").max(2147483647, "Giá mua vượt giới hạn."),
+  price: z.number().int("Giá bán phải là số nguyên.").nonnegative("Giá bán không được âm.").max(2147483647, "Giá bán vượt giới hạn."),
+  purchasePrice: z.number().int("Giá mua phải là số nguyên.").nonnegative("Giá mua không được âm.").max(2147483647, "Giá mua vượt giới hạn."),
   conversionUnit: z.number().int("Đơn vị quy đổi phải là số nguyên.").min(1, "Đơn vị quy đổi tối thiểu là 1.").max(2147483647, "Đơn vị quy đổi vượt giới hạn."),
   reorderThreshold: z.number().int("Ngưỡng tồn phải là số nguyên.").nonnegative("Ngưỡng tồn không được âm.").max(2147483647, "Ngưỡng tồn vượt giới hạn."),
 }).superRefine((value, context) => {

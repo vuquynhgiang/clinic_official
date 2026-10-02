@@ -4,7 +4,7 @@ import { clinicDateFor, dateOnlyFromDate, daysUntilExpiry, severityForDays } fro
 import { clinicDayEndUtc, clinicDayStartUtc, InventoryReportDomainError, type StockReportFilter } from "../domain/inventory-report-command";
 import type { InventoryReportRepository, StockReportItem, StockReportResult } from "../application/inventory-report-service";
 
-const unitFromPrisma: Record<PrismaMedicineBaseUnit, StockReportItem["unitBase"]> = { BOX: "Hộp", PIECE: "Cái", BLISTER: "Vỉ" };
+const unitFromPrisma: Record<PrismaMedicineBaseUnit, StockReportItem["unitBase"]> = { BOX: "Hộp", PIECE: "Cái" };
 
 type ReportStockRow = {
   id: string;

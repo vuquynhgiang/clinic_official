@@ -16,13 +16,14 @@ import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import {
-  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Table, Tag, Typography, Flex,
+  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Table, Typography, Flex,
   type TableColumnsType,
 } from "antd";
-import { EditOutlined, PlusOutlined, SearchOutlined, WarningOutlined } from "@ant-design/icons";
+import { EditOutlined, PlusOutlined, SearchOutlined, WarningOutlined, FileTextOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { apiErrorMessage, apiFetch, isUnauthorized } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { ModalTitle } from "@/app/components/modal-title";
 import { useTableColumns } from "@/app/table-preferences";
 import { defaultPatientColumns, type PatientColumnKey } from "@/app/patients/patient-table-columns";
 
@@ -105,7 +106,7 @@ export function PatientsWorkspace({
   const [wards, setWards] = useState<{ id: string; name: string }[]>([]);
   const requestRef = useRef(0);
   const PAGE_SIZE = 10;
-  const patientColumns = useTableColumns("thclinic.patients", defaultPatientColumns, { patientCode: 160, fullName: 240, phoneRaw: 160, gender: 130, birth: 160, status: 130, actions: 100 });
+  const patientColumns = useTableColumns("thclinic.patients", defaultPatientColumns, { patientCode: 160, fullName: 240, phoneRaw: 160, gender: 130, birth: 160, actions: 140 });
 
   useEffect(() => { setHydrated(true); }, []);
 
@@ -219,21 +220,23 @@ export function PatientsWorkspace({
       title: "Ngày sinh", key: "birth", width: 160,
       render: (_: unknown, record: Patient) => formatBirth(record),
     },
-    status: {
-      title: "Trạng thái", key: "status", width: 130,
-      render: (_: unknown, record: Patient) => (
-        <Tag color={record.active ? "green" : "red"}>{record.active ? "Đang theo dõi" : "Ngừng theo dõi"}</Tag>
-      ),
-    },
     actions: {
-      title: "Thao tác", key: "actions", width: 100, fixed: "right" as const,
+      title: "Thao tác", key: "actions", width: 140, fixed: "right" as const,
       render: (_: unknown, record: Patient) => (
-        <Button
-          type="text" icon={<EditOutlined />} size="small"
-          aria-label={`Sửa hồ sơ ${record.fullName}`}
-          title={`Sửa hồ sơ ${record.fullName}`}
-          onClick={() => openEdit(record)}
-        />
+        <Space size={4}>
+          <Button
+            type="text" icon={<EditOutlined />} size="small"
+            aria-label={`Sửa hồ sơ ${record.fullName}`}
+            title={`Sửa hồ sơ ${record.fullName}`}
+            onClick={() => openEdit(record)}
+          />
+          <Button
+            type="text" icon={<FileTextOutlined />} size="small"
+            aria-label={`Xem lịch sử khám của ${record.fullName}`}
+            title={`Xem lịch sử khám của ${record.fullName}`}
+            onClick={() => router.push(`/visits?search=${encodeURIComponent(record.patientCode)}`)}
+          />
+        </Space>
       ),
     },
   };
@@ -325,14 +328,7 @@ export function PatientsWorkspace({
         onCancel={closeModal}
         footer={null}
         width={920}
-        title={
-          <div>
-            <Text style={{ display: "block", color: "#b65947", fontFamily: '"Fira Code", monospace', fontSize: 11, fontWeight: 700, letterSpacing: "0.13em", marginBottom: 4 }}>
-              {editing ? "CẬP NHẬT" : "THÊM MỚI"}
-            </Text>
-            <span>{editing ? "Sửa hồ sơ bệnh nhân" : "Tạo hồ sơ bệnh nhân"}</span>
-          </div>
-        }
+        title={<ModalTitle icon={editing ? <EditOutlined /> : <PlusOutlined />}>{editing ? "Sửa hồ sơ bệnh nhân" : "Tạo hồ sơ bệnh nhân"}</ModalTitle>}
         destroyOnHidden
         forceRender
       >
@@ -419,7 +415,7 @@ export function PatientsWorkspace({
               <Form.Item label="Xã/Phường" name="wardId">
                 <Select allowClear showSearch optionFilterProp="label" disabled={!selectedProvinceId} options={wards.map((item) => ({ value: item.id, label: item.name }))} placeholder="Chọn xã/phường" />
               </Form.Item>
-              <Form.Item label="Địa chỉ" name="address">
+              <Form.Item label="Địa chỉ" name="address" style={{ gridColumn: "span 2" }}>
                 <Input maxLength={2000} />
               </Form.Item>
 

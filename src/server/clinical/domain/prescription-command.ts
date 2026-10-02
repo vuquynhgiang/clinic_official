@@ -8,9 +8,15 @@ const positiveInteger = (label: string) => z.preprocess((value) => {
   return value;
 }, z.number().int(`${label} phải là số nguyên.`).positive(`${label} phải là số nguyên dương.`).max(2147483647, `${label} vượt quá giới hạn.`));
 
+const noteText = z.preprocess(
+  (value) => (value === null || value === undefined ? "" : value),
+  z.string().trim().max(500, "Ghi chú tối đa 500 ký tự."),
+).default("");
+
 export const PrescriptionLineInputSchema = z.object({
   medicineId: uuid("Mã thuốc"),
   quantityBase: positiveInteger("Số lượng đơn vị cơ sở"),
+  notes: noteText,
 });
 
 export type PrescriptionLineInput = z.infer<typeof PrescriptionLineInputSchema>;

@@ -8,21 +8,24 @@ import {
   Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Tag, Typography
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { ModalTitle } from "@/app/components/modal-title";
 import { PlusOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
 
 const { Text, Title } = Typography;
 
-type Option = { id: string; name?: string; code?: string; level?: number; unitBase?: string; purchasePriceVnd?: number; priceVnd?: number };
-type ReceiptLine = { medicineId: string; lotNumber: string; expiredDate: string; quantity: string; purchasePriceVnd: string; salePriceVnd: string };
-type ReceiptItem = { id: string; receiptCode: string; receiptDate: string; notes?: string | null; status: "DRAFT" | "CONFIRMED" | "CLOSED"; location: { id?: string; code: string }; lines: Array<{ id: string; medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePriceVnd: number; salePriceVnd: number; medicine: { name: string; unitBase: string } }> };
+type Option = { id: string; name?: string; code?: string; level?: number; unitBase?: string; purchasePrice?: number; price?: number };
+type ReceiptLine = { medicineId: string; lotNumber: string; expiredDate: string; quantity: string; purchasePrice: string; salePrice: string };
+type ReceiptItem = { id: string; receiptCode: string; receiptDate: string; notes?: string | null; status: "DRAFT" | "CONFIRMED" | "CLOSED"; location: { id?: string; code: string }; lines: Array<{ id: string; medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePrice: number; salePrice: number; medicine: { name: string; unitBase: string } }> };
 
 function lotNumberForDate(value: string) { const [year, month, day] = value.split("-"); return `${day ?? ""}${month ?? ""}${year ?? ""}`; }
 function dateForInput(value: string) { return value.slice(0, 10); }
 function formatVnd(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 export function toggleExpandedReceipt(currentId: string | null, nextId: string) { return currentId === nextId ? null : nextId; }
-function defaultLine(medicine?: Option): ReceiptLine { return { medicineId: medicine?.id ?? "", lotNumber: "", expiredDate: "", quantity: "1", purchasePriceVnd: String(medicine?.purchasePriceVnd ?? 0), salePriceVnd: String(medicine?.priceVnd ?? 0) }; }
+// purchasePrice không auto-fill từ medicine.purchasePrice: giá mua mặc định của thuốc tính theo
+// đơn vị bán (vd theo Hộp), còn dòng phiếu nhập luôn nhập giá theo Cái (khớp quantity) — hai đơn vị khác nhau.
+function defaultLine(medicine?: Option): ReceiptLine { return { medicineId: medicine?.id ?? "", lotNumber: "", expiredDate: "", quantity: "1", purchasePrice: "0", salePrice: String(medicine?.price ?? 0) }; }
 
 export function ReceiptManagement({ locations, medicines }: { locations: Option[]; medicines: Option[] }) {
   const [items, setItems] = useState<ReceiptItem[]>([]);
@@ -31,7 +34,6 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState("");
   const [code, setCode] = useState("");
-  const [receiptDate, setReceiptDate] = useState(clinicToday());
   const [lines, setLines] = useState<ReceiptLine[]>([]);
   const [selectedLineIndexes, setSelectedLineIndexes] = useState<number[]>([]);
   const [selectedMedicineIds, setSelectedMedicineIds] = useState<string[]>([]);
@@ -39,6 +41,8 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [page, setPage] = useState(1);
+  const [total, setTotal] = useState(0);
+  const previewRequestRef = useRef(0);
   const [listError, setListError] = useState("");
   const [closingId, setClosingId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -49,27 +53,40 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   const [form] = Form.useForm();
   const confirm = useConfirm();
 
-  const load = useCallback(async (date = receiptDate) => {
+  const load = useCallback(async (targetPage: number, searchValue: string) => {
     setLoading(true);
-    const result = await apiFetch<{ items?: ReceiptItem[]; nextReceiptCode?: string }>(`/api/inventory/receipts?date=${encodeURIComponent(date)}`);
+    const query = new URLSearchParams({ page: String(targetPage), pageSize: "10" });
+    if (searchValue.trim()) query.set("search", searchValue.trim());
+    const result = await apiFetch<{ items?: ReceiptItem[]; page?: number; total?: number }>(`/api/inventory/receipts?${query.toString()}`);
     setLoading(false);
     if (!result.ok) { setListError(apiErrorMessage(result, "Không thể tải danh sách phiếu nhập kho.")); return; }
-    setListError(""); setItems(result.data.items ?? []); setCode(result.data.nextReceiptCode ?? "");
-  }, [receiptDate]);
+    setListError(""); setItems(result.data.items ?? []); setPage(result.data.page ?? targetPage); setTotal(result.data.total ?? 0);
+  }, []);
 
-  useEffect(() => { const timer = window.setTimeout(() => { void load(); }, 0); return () => window.clearTimeout(timer); }, [load]);
+  async function loadNextCode(date: string) {
+    const requestId = ++previewRequestRef.current;
+    try {
+      const response = await fetch(`/api/inventory/receipts?page=1&pageSize=1&date=${encodeURIComponent(date)}`);
+      const body = await response.json();
+      if (requestId !== previewRequestRef.current) return;
+      if (response.ok && body.nextReceiptCode) setCode(body.nextReceiptCode);
+    } catch { /* IGNORE */ }
+  }
+
+  useEffect(() => { const timer = window.setTimeout(() => { void load(1, ""); }, 0); return () => window.clearTimeout(timer); }, [load]);
 
   function openCreate() {
     createKeyRef.current = generateUUID();
-    setEditingId(null); setError(""); setReceiptDate(clinicToday()); setLines([]); setSelectedLineIndexes([]);
+    setEditingId(null); setError(""); setLines([]); setSelectedLineIndexes([]);
     form.setFieldsValue({ receiptDate: dayjs(clinicToday()), locationId: locations[0]?.id ?? "", notes: "" });
+    void loadNextCode(clinicToday());
     setOpen(true);
   }
 
   function openEdit(item: ReceiptItem) {
-    createKeyRef.current = null; setEditingId(item.id); setError(""); setCode(item.receiptCode); setReceiptDate(dateForInput(item.receiptDate));
+    createKeyRef.current = null; setEditingId(item.id); setError(""); setCode(item.receiptCode);
     const locId = item.location.id ?? locations.find((location) => location.code === item.location.code)?.id ?? "";
-    setLines(item.lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: dateForInput(line.expiredDate), quantity: String(line.quantity), purchasePriceVnd: String(line.purchasePriceVnd), salePriceVnd: String(line.salePriceVnd) })));
+    setLines(item.lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: dateForInput(line.expiredDate), quantity: String(line.quantity), purchasePrice: String(line.purchasePrice), salePrice: String(line.salePrice) })));
     setSelectedLineIndexes([]);
     form.setFieldsValue({ receiptDate: dayjs(item.receiptDate), locationId: locId, notes: item.notes ?? "" });
     setOpen(true);
@@ -83,7 +100,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   }
   function confirmPicker() { setLines(selectedMedicineIds.map((id) => lines.find((line) => line.medicineId === id) ?? defaultLine(medicines.find((medicine) => medicine.id === id)))); setSelectedLineIndexes([]); setPickerOpen(false); }
   function removeSelectedLines() { setLines((current) => current.filter((_, index) => !selectedLineIndexes.includes(index))); setSelectedLineIndexes([]); }
-  function changePurchase(index: number, value: string) { updateLine(index, { purchasePriceVnd: value, salePriceVnd: String(Math.round((Number(value) || 0) * 1.2)) }); }
+  function changePurchase(index: number, value: string) { updateLine(index, { purchasePrice: value, salePrice: String(Math.round((Number(value) || 0) * 1.2)) }); }
 
   async function finalizeReceipt(item: ReceiptItem, action: "CONFIRM" | "CLOSE") {
     const message = action === "CONFIRM" ? `Xác nhận phiếu ${item.receiptCode} và ghi nhận nhập kho?` : `Đóng phiếu ${item.receiptCode} mà không ghi nhận nhập kho?`;
@@ -92,7 +109,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
     try {
       const result = await apiFetch(`/api/inventory/receipts/${item.id}/close`, { body: { action } });
       if (!result.ok) { setListError(apiErrorMessage(result, "Không thể xử lý phiếu nhập kho.")); return; }
-      await load();
+      await load(page, submittedSearch);
     } finally { setClosingId(null); }
   }
 
@@ -106,23 +123,17 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
         receiptDate: values.receiptDate.format("YYYY-MM-DD"),
         locationId: values.locationId,
         notes: values.notes,
-        lines: lines.map((line) => ({ ...line, lotNumber: line.lotNumber || lotNumberForDate(values.receiptDate.format("YYYY-MM-DD")), quantity: Number(line.quantity), purchasePriceVnd: Number(line.purchasePriceVnd), salePriceVnd: Number(line.salePriceVnd) }))
+        lines: lines.map((line) => ({ ...line, lotNumber: line.lotNumber || lotNumberForDate(values.receiptDate.format("YYYY-MM-DD")), quantity: Number(line.quantity), purchasePrice: Number(line.purchasePrice), salePrice: Number(line.salePrice) }))
       };
       const result = await apiFetch(editingId ? `/api/inventory/receipts/${editingId}` : "/api/inventory/receipts", { method: editingId ? "PATCH" : "POST", body: payload, idempotencyKey: !editingId ? createKeyRef.current ?? undefined : undefined });
       if (!result.ok) { setError(apiErrorMessage(result, "Không thể lưu phiếu nhập kho.")); return; }
-      createKeyRef.current = null; setOpen(false); setEditingId(null); await load();
+      createKeyRef.current = null; setOpen(false); setEditingId(null); await load(editingId ? page : 1, submittedSearch);
     } catch {
       // validation error
     } finally { setSubmitting(false); }
   }
 
-  const filteredItems = items.filter((item) => `${item.receiptCode} ${item.location.code} ${item.lines.map((line) => line.medicine.name).join(" ")}`.toLocaleLowerCase().includes(submittedSearch.trim().toLocaleLowerCase()));
   const filteredMedicines = medicines.filter((medicine) => (medicine.name ?? "").toLocaleLowerCase().includes(pickerSearch.trim().toLocaleLowerCase()));
-
-  useEffect(() => {
-    const pageCount = Math.max(1, Math.ceil(filteredItems.length / 10));
-    if (page > pageCount) setPage(pageCount);
-  }, [filteredItems.length, page]);
 
   const listColumns = [
     { title: "Mã phiếu", dataIndex: "receiptCode", width: 150, render: (v: string) => <Text strong>{v}</Text> },
@@ -151,9 +162,9 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
           { title: "Số lô", dataIndex: "lotNumber", width: 100 },
           { title: "Hạn dùng", dataIndex: "expiredDate", width: 120, render: (v: string) => formatDateOnlyVi(v) },
           { title: "Số lượng", dataIndex: "quantity", width: 100 },
-          { title: "Đơn vị", dataIndex: ["medicine", "unitBase"], width: 100 },
-          { title: "Giá mua", dataIndex: "purchasePriceVnd", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
-          { title: "Giá bán", dataIndex: "salePriceVnd", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
+          { title: "Đơn vị", width: 100, render: () => "Cái" },
+          { title: "Giá mua / Cái", dataIndex: "purchasePrice", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
+          { title: "Giá bán / Cái", dataIndex: "salePrice", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
         ]}
       />
     </Card>
@@ -169,17 +180,17 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
             <Title level={2} style={{ margin: 0, fontSize: 20 }}>Danh sách phiếu nhập kho</Title>
           </div>
           <Space>
-            <Input id="receipt-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); setPage(1); }} placeholder="Tìm mã phiếu, vị trí, thuốc" prefix={<SearchOutlined className="receipt-search-icon" />} className="receipt-search-input" allowClear />
-            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); setPage(1); }}>Tìm kiếm</Button>
+            <Input id="receipt-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); void load(1, search); }} placeholder="Tìm mã phiếu, vị trí, thuốc" prefix={<SearchOutlined className="receipt-search-icon" />} className="receipt-search-input" allowClear />
+            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); void load(1, search); }}>Tìm kiếm</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Thêm mới</Button>
           </Space>
         </Flex>
 
         <ClinicTable
-          dataSource={filteredItems}
+          dataSource={items}
           rowKey="id"
           loading={loading}
-          pagination={{ current: page, pageSize: 10, onChange: (p) => setPage(p), showSizeChanger: false, placement: ["bottomCenter"] }}
+          pagination={{ current: page, pageSize: 10, total, onChange: (p) => void load(p, submittedSearch), showSizeChanger: false, placement: ["bottomCenter"] }}
           columns={listColumns}
           expandable={{ expandedRowRender, expandedRowKeys: expandedKeys, onExpand: (expanded, record) => setExpandedKeys(expanded ? [record.id] : []) }}
           scroll={{ x: 900 }}
@@ -187,13 +198,13 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
         />
       </div>
 
-      <Modal open={open} title={editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"} onCancel={closeCreate} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width="min(1000px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
+      <Modal open={open} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"}</ModalTitle>} onCancel={closeCreate} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width="min(1000px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         <Form form={form} layout="vertical">
           <Row gutter={16}>
             <Col xs={24} md={6}><Form.Item label="Mã phiếu"><Input value={code} disabled placeholder={editingId ? "" : "Hệ thống tự cấp"} /></Form.Item></Col>
             <Col xs={24} md={6}><Form.Item name="locationId" label="Vị trí kệ" rules={[{ required: true }]}><Select>{locations.map((item) => <Select.Option key={item.id} value={item.id}>Tầng {item.level}</Select.Option>)}</Select></Form.Item></Col>
-            <Col xs={24} md={6}><Form.Item name="receiptDate" label="Ngày nhập kho" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} /></Form.Item></Col>
+            <Col xs={24} md={6}><Form.Item name="receiptDate" label="Ngày nhập kho" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} onChange={(d) => { if (!editingId && d) void loadNextCode(d.format("YYYY-MM-DD")); }} /></Form.Item></Col>
             <Col xs={24} md={6}><Form.Item name="notes" label="Ghi chú nhập"><Input placeholder="Nhập ghi chú nếu có" /></Form.Item></Col>
           </Row>
         </Form>
@@ -204,17 +215,17 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
             columns={[
               { title: "Thuốc", render: (_: unknown, r: ReceiptLine) => medicines.find((item) => item.id === r.medicineId)?.name ?? "—", width: 200 },
               { title: "Số lượng", width: 100, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={1} value={r.quantity as unknown as number} onChange={(val) => updateLine(i, { quantity: String(val || 1) })} style={{ width: "100%" }} /> },
-              { title: "Đơn vị", render: (_: unknown, r: ReceiptLine) => medicines.find((item) => item.id === r.medicineId)?.unitBase ?? "—", width: 100 },
+              { title: "Đơn vị", width: 100, render: () => "Cái" },
               { title: "Số lô", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <Input value={r.lotNumber || lotNumberForDate(form.getFieldValue("receiptDate")?.format("YYYY-MM-DD") || clinicToday())} onChange={(e) => updateLine(i, { lotNumber: e.target.value })} /> },
               { title: "Hạn dùng", width: 150, render: (_: unknown, r: ReceiptLine, i: number) => <DatePicker value={r.expiredDate ? dayjs(r.expiredDate) : null} format="DD/MM/YYYY" onChange={(d) => updateLine(i, { expiredDate: d ? d.format("YYYY-MM-DD") : "" })} style={{ width: "100%" }} /> },
-              { title: "Giá mua", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} step={1000} value={r.purchasePriceVnd as unknown as number} onChange={(val) => changePurchase(i, String(val || 0))} style={{ width: "100%" }} /> },
-              { title: "Giá bán", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} value={r.salePriceVnd as unknown as number} onChange={(val) => updateLine(i, { salePriceVnd: String(val || 0) })} style={{ width: "100%" }} /> },
+              { title: "Giá mua / Cái", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} step={1000} value={r.purchasePrice as unknown as number} onChange={(val) => changePurchase(i, String(val || 0))} style={{ width: "100%" }} /> },
+              { title: "Giá bán / Cái", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} value={r.salePrice as unknown as number} onChange={(val) => updateLine(i, { salePrice: String(val || 0) })} style={{ width: "100%" }} /> },
             ]}
           />
         </Card>
       </Modal>
 
-      <Modal open={pickerOpen} title="Chọn thuốc đang sử dụng" onCancel={() => setPickerOpen(false)} onOk={confirmPicker} okText="OK" width="min(800px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
+      <Modal open={pickerOpen} title={<ModalTitle icon={<SearchOutlined />}>Chọn thuốc đang sử dụng</ModalTitle>} onCancel={() => setPickerOpen(false)} onOk={confirmPicker} okText="OK" width="min(800px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
         <Input placeholder="Tìm theo tên thuốc" value={pickerSearch} onChange={e => setPickerSearch(e.target.value)} prefix={<SearchOutlined />} style={{ marginBottom: 16 }} />
           <ClinicTable
           dataSource={filteredMedicines} rowKey="id" size="small" scroll={{ y: 400 }} pagination={false}
@@ -222,8 +233,8 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
           columns={[
             { title: "Tên thuốc", dataIndex: "name" },
             { title: "Đơn vị", dataIndex: "unitBase", width: 120 },
-            { title: "Giá mua", dataIndex: "purchasePriceVnd", width: 120, render: (v: number) => formatVnd(v ?? 0) },
-            { title: "Giá bán", dataIndex: "priceVnd", width: 120, render: (v: number) => formatVnd(v ?? 0) },
+            { title: "Giá mua (theo đơn vị)", dataIndex: "purchasePrice", width: 150, render: (v: number) => formatVnd(v ?? 0) },
+            { title: "Giá bán (theo Cái)", dataIndex: "price", width: 150, render: (v: number) => formatVnd(v ?? 0) },
           ]}
         />
       </Modal>

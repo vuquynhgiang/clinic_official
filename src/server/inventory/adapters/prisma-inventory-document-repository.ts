@@ -115,6 +115,9 @@ async function applyDocumentLedger(transaction: Transaction, operationId: string
     if (error instanceof Error && "code" in error && error.code === "INSUFFICIENT_STOCK") {
       throw new InventoryDocumentDomainError("INSUFFICIENT_STOCK", "Không đủ tồn tại vị trí nguồn để xác nhận phiếu.");
     }
+    if (error instanceof Error && "code" in error && error.code === "INACTIVE_REFERENCE") {
+      throw new InventoryDocumentDomainError("CONFLICT", "Chỉ được chọn thuốc và vị trí đang hoạt động.");
+    }
     throw error;
   }
 }

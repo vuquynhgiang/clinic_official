@@ -12,12 +12,14 @@ Code nằm ở `src/server/inventory/`. Mô hình dữ liệu xem [data-model.md
 Hàm ghi dùng chung là `postLedgerEntryInTransaction(transaction, command, requestHash, relations)` trong `adapters/prisma-inventory-repository.ts`. Hàm này thực hiện theo thứ tự:
 
 1. Tìm ledger theo `idempotency_key`. Nếu đã có: hash khớp thì replay, lệch thì báo `IDEMPOTENCY_CONFLICT`.
-2. Kiểm tra vị trí tồn tại, và lô thuộc đúng thuốc.
+2. Kiểm tra vị trí tồn tại và đang `active`, lô thuộc đúng thuốc và thuốc đang `active`; nếu không, báo `INACTIVE_REFERENCE`.
 3. Tạo dòng `stock_by_location` nếu chưa có (`ON CONFLICT DO NOTHING`).
 4. Cập nhật số dư với điều kiện `qty_on_hand + delta >= 0`; nếu không thỏa, báo `INSUFFICIENT_STOCK`.
 5. Ghi dòng ledger.
 
-Phiếu nhập, phiếu kiểm kê, phiếu chuyển và phiếu xuất đều gọi hàm này. Operation (`adapters/prisma-inventory-operation-repository.ts`) có hàm `applyLedger` riêng, cùng logic cập nhật số dư có điều kiện, và ghi ledger kèm `operation_id` và `is_reversal`.
+Phiếu nhập, phiếu kiểm kê, phiếu chuyển, phiếu xuất và **nghiệp vụ thay thế/mới của operation** (`TRANSFER`/`DISPOSE`/`SUPPLIER_RETURN`, kể cả phần replacement của `CORRECTION`) đều gọi hàm này, nên guard `active` áp dụng cho tất cả — kể cả lúc **xác nhận** (không chỉ lúc tạo/sửa nháp), phòng trường hợp vị trí/thuốc bị ngừng sử dụng sau khi phiếu đã lập nháp.
+
+**Ngoại lệ có chủ đích:** phần **reverse** của `CORRECTION` (đảo ngược ledger của operation gốc khi sửa sai) **không** đi qua `postLedgerEntryInTransaction`, nên không bị guard `active` — dùng hàm riêng `applyReversalLedger` trong `adapters/prisma-inventory-operation-repository.ts` (cùng logic cập nhật số dư có điều kiện, nhưng bỏ qua check active). Lý do: sửa sai một giao dịch lịch sử không nên bị chặn chỉ vì vị trí/thuốc đó đã ngừng dùng sau này — nếu không sẽ không thể correction những operation cũ tại các vị trí đã "khai tử".
 
 ## Loại biến động
 
@@ -84,15 +86,6 @@ Response trả về tên field theo từng loại (`countCode/countDate`, `trans
 - **Preview:** `previewDocumentCode()` trả `last_number + 1` để hiển thị trong popup. Đây chỉ là mã dự kiến; mã thật do server cấp khi lưu, client không được coi mã preview là chính thức.
 - Mã không đổi khi sửa ngày của phiếu nháp.
 
-## Điều chỉnh tồn (API trực tiếp)
-
-`POST /api/inventory/adjustments` hỗ trợ hai `action`:
-
-- `PREVIEW`: trả số dư hiện tại và chênh lệch cho từng dòng (vị trí, thuốc, lô, `actualQty`).
-- `CONFIRM`: bắt buộc `expectedQtyOnHand` cho từng dòng, lấy từ lúc preview. Nếu số dư đã khác, báo `STALE_STOCK`. Ngược lại ghi `DIEU_CHINH` cho các dòng có chênh lệch.
-
-Cần `idempotencyKey` và `reason`. Endpoint bị chặn ở production.
-
 ## Operation và correction
 
 `POST /api/inventory/operations` với `action`:
@@ -118,9 +111,11 @@ Cần `idempotencyKey` và `reason`. Endpoint bị chặn ở production.
 
 ## FEFO
 
-`POST /api/clinical/visits/:id/prescription/preview` gọi `previewPrescription()` (`application/fefo-preview-service.ts`). Hàm này **chỉ đề xuất**, chưa ghi ledger; xuất kho theo toa phải xác nhận thủ công trước khi được bật tự động.
+Logic phân bổ lô dùng chung giữa hai endpoint, tách thành hàm thuần `allocateFefo()` (`application/fefo-preview-service.ts`) không IO, nhận danh sách dòng toa + danh sách tồn ứng viên + ngày phòng khám, trả về kết quả phân bổ — để preview và dispense luôn tính giống hệt nhau.
 
-- Chỉ chạy cho toa `DRAFT` của lượt khám `DRAFT`, có ít nhất một dòng, và mọi thuốc đang hoạt động.
+- `POST /api/clinical/visits/:id/prescription/preview` gọi `previewPrescription()`: đọc tồn ngoài transaction, **chỉ đề xuất, không ghi ledger**. Dùng để xem trước trước khi quyết định.
+- `POST /api/clinical/visits/:id/prescription/dispense` gọi `dispensePrescription()` (`application/dispense-prescription-service.ts`, repository `PrismaDispensePrescriptionRepository`): **thực sự trừ tồn**. Chạy trong một transaction Serializable duy nhất — khóa dòng `prescriptions`/`clinical_visits` bằng `SELECT ... FOR UPDATE`, đọc tồn kho mới nhất, chạy lại `allocateFefo()` (không tái dùng kết quả preview phía client vì tồn có thể đã đổi giữa lúc xem trước và lúc xác nhận), từ chối nếu không đủ tồn (`INSUFFICIENT_STOCK`), rồi gọi `postLedgerEntryInTransaction()` ghi một dòng `XUAT` cho mỗi lô được phân bổ và chuyển `Prescription.status` sang `CONFIRMED`. Idempotency key của request lưu ở bảng `prescription_dispense_requests` kèm kết quả phân bổ (cột `result`); gọi lại cùng key trả về nguyên kết quả cũ, không trừ tồn lần hai. Sau khi `CONFIRMED`, toa bị khóa — không còn sửa/xóa dòng được (muốn sửa sai cần cơ chế điều chỉnh riêng, chưa triển khai).
+- Chỉ chạy cho toa `DRAFT` của lượt khám `DRAFT`, có ít nhất một dòng, và mọi thuốc đang hoạt động. Dispense dùng cùng điều kiện này — nếu prescription không còn `DRAFT` (ví dụ đã dispense trước đó bằng key khác) thì bị từ chối ngay ở bước validate, trước khi chạy allocation.
 - Thứ tự ưu tiên lô: hạn dùng sớm nhất → ngày nhập đầu sớm nhất → số lô → mã vị trí → id.
 - Loại khỏi danh sách phân bổ, kèm lý do: thuốc ngừng (`INACTIVE_MEDICINE`), vị trí ngừng (`INACTIVE_LOCATION`), hết tồn (`ZERO_STOCK`), thiếu hạn dùng (`MISSING_EXPIRY`), và lô có hạn ≤ hôm nay (`EXPIRED`, theo ngày phòng khám).
 - Kết quả của từng dòng gồm số yêu cầu, số phân bổ được, số thiếu (`shortageBase`), danh sách phân bổ theo lô/vị trí và danh sách bị loại.

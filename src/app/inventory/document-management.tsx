@@ -8,6 +8,7 @@ import {
   Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Tag, Typography
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { ModalTitle } from "@/app/components/modal-title";
 import { PlusOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
@@ -224,7 +225,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
         pagination={false}
         size="small"
         columns={[
-          { title: "Thuốc", width: 200, render: (_: unknown, r: DocumentLine) => <><Text strong>{r.medicine.name}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.medicine.unitBase}</Text></> },
+          { title: "Thuốc", width: 200, render: (_: unknown, r: DocumentLine) => <><Text strong>{r.medicine.name}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>Cái</Text></> },
           { title: "Lô", width: 150, render: (_: unknown, r: DocumentLine) => <><Text strong>{r.lot.lotNumber}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.lot.expiredDate ? formatDateOnlyVi(r.lot.expiredDate) : "Không hạn"}</Text></> },
           { title: "Vị trí / đích", width: 150, render: (_: unknown, r: DocumentLine) => kind === "TRANSFER" ? `${r.sourceLocation?.code ?? "—"} → ${r.destinationLocation?.code ?? "—"}` : r.location?.code ?? "—" },
           { title: "Số lượng", width: 150, render: (_: unknown, r: DocumentLine) => kind === "COUNT" ? <><Text>Hệ thống {formatNumber(r.expectedQty ?? 0)}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>Thực tế {formatNumber(r.actualQty ?? 0)} · Δ {formatNumber((r.actualQty ?? 0) - (r.expectedQty ?? 0))}</Text></> : <Text strong>{formatNumber(r.quantity)}</Text> },
@@ -261,7 +262,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
         />
       </div>
 
-      <Modal open={open} title={editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`} onCancel={closeForm} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width="min(1000px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
+      <Modal open={open} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`}</ModalTitle>} onCancel={closeForm} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width="min(1000px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         
         <Form form={form} layout="vertical">
@@ -308,7 +309,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
               <ClinicTable
                 dataSource={draftLines} rowKey="id" size="small" pagination={false} locale={{ emptyText: "Chưa có thuốc trong phiếu" }} scroll={{ x: 800 }}
                 columns={[
-                  { title: "Thuốc", render: (_: unknown, r: DocumentLine) => <><Text strong>{r.medicine.name}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.medicine.unitBase}</Text></>, width: 200 },
+                  { title: "Thuốc", render: (_: unknown, r: DocumentLine) => <><Text strong>{r.medicine.name}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>Cái</Text></>, width: 200 },
                   { title: "Lô / vị trí", render: (_: unknown, r: DocumentLine) => `${r.lot.lotNumber} · ${r.location?.code ?? r.sourceLocation?.code ?? "—"}`, width: 200 },
                   { title: kind === "COUNT" ? "Số thực tế" : "Số lượng", width: 120, render: (_: unknown, r: DocumentLine, i: number) => <InputNumber min={kind === "COUNT" ? 0 : 1} step={1} value={(kind === "COUNT" ? r.actualQty ?? 0 : r.quantity) as unknown as number} onChange={(val) => updateLine(i, Number(val || 0))} style={{ width: "100%" }} /> },
                   { title: "Thao tác", width: 80, align: "center", render: (_: unknown, r: DocumentLine, i: number) => <Button type="text" danger icon={<DeleteOutlined />} onClick={() => removeLine(i)} aria-label={`Xóa thuốc ${r.medicine.name}`} /> }

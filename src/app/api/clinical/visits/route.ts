@@ -8,7 +8,7 @@ import { domainErrorResponse, internalErrorResponse } from "@/server/shared/doma
 export const runtime = "nodejs";
 
 function serializeVisit(item: Awaited<ReturnType<typeof listVisits>>["items"][number]) {
-  return { ...item, visitDate: item.visitDate.toISOString().slice(0, 10), patient: { ...item.patient, birthDate: item.patient.birthDate?.toISOString().slice(0, 10) ?? null } };
+  return { ...item, visitDate: item.visitDate.toISOString().slice(0, 10), revisitDate: item.revisitDate?.toISOString().slice(0, 10) ?? null, patient: { ...item.patient, birthDate: item.patient.birthDate?.toISOString().slice(0, 10) ?? null } };
 }
 
 function errorResponse(error: unknown): Response {

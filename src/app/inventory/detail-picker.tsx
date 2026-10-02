@@ -5,6 +5,7 @@ import type { StockOption } from "./document-management";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { Button, Input, Modal, Typography, Space } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { ModalTitle } from "@/app/components/modal-title";
 import { SearchOutlined } from "@ant-design/icons";
 
 const { Text } = Typography;
@@ -20,7 +21,7 @@ export function DetailPicker({ route, stockOptions, selectedIds, search, onSearc
     { title: "Số lô", dataIndex: ["lot", "lotNumber"], width: 140 },
     { title: "Hạn dùng", width: 130, render: (_: unknown, r: StockOption) => formatDateOnlyVi(r.lot.expiredDate) },
     { title: "Vị trí", width: 180, render: (_: unknown, r: StockOption) => <Space orientation="vertical" size={0}><Text strong>Tầng {r.location.level}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.location.code}</Text></Space> },
-    { title: "Đơn vị cơ sở", dataIndex: ["medicine", "unitBase"], width: 120 },
+    { title: "Đơn vị cơ sở", width: 120, render: () => "Cái" },
     { title: "Tồn hiện tại", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> }
   ];
 
@@ -42,7 +43,7 @@ export function DetailPicker({ route, stockOptions, selectedIds, search, onSearc
   return (
     <Modal
       open={true}
-      title="Chọn dòng tồn theo vị trí"
+      title={<ModalTitle icon={<SearchOutlined />}>Chọn dòng tồn theo vị trí</ModalTitle>}
       onCancel={onClose}
       width={1000}
       footer={[

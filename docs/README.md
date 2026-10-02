@@ -7,7 +7,7 @@ Tài liệu dành cho developer làm việc trên codebase Web/PostgreSQL của 
 TH Clinic đang chuyển dần từ AppSheet/Google Sheets sang ứng dụng Next.js + PostgreSQL. Trong giai đoạn chuyển đổi:
 
 - **AppSheet/Google Sheets vẫn là production source of truth.** Ứng dụng này chưa dual-write dữ liệu production.
-- Các endpoint ghi tồn kho (`/api/inventory/ledger`, `/adjustments`, `/operations` và các phiếu kiểm kê/chuyển kho/xuất kho) **bị chặn khi `NODE_ENV=production`**.
+- Các endpoint ghi tồn kho (`/api/inventory/ledger`, `/operations` và các phiếu kiểm kê/chuyển kho/xuất kho) **bị chặn khi `NODE_ENV=production`**.
 - Kiến trúc hệ thống cũ và quy tắc migrate: [`thclinic.md`](../thclinic.md). Kế hoạch tồn kho, Definition of Done và test case: [`TH_Clinic_KeHoach_TrienKhai_TonKho.md`](../TH_Clinic_KeHoach_TrienKhai_TonKho.md).
 
 ## Mục lục
@@ -17,6 +17,7 @@ TH Clinic đang chuyển dần từ AppSheet/Google Sheets sang ứng dụng Nex
 | [architecture.md](architecture.md) | Stack, cấu trúc thư mục, phân lớp domain → application → adapter, transaction, idempotency, retry, xác thực |
 | [data-model.md](data-model.md) | Các bảng theo nhóm nghiệp vụ, ràng buộc và trigger ở database, migration |
 | [inventory.md](inventory.md) | Ledger và số dư tồn, phiếu nhập/kiểm kê/chuyển kho/xuất kho, operation và correction, cấp mã phiếu, FEFO, cảnh báo, báo cáo |
+| [inventory-flows.md](inventory-flows.md) | Luồng quản lý kho theo màn hình: menu → route → API → điều gì xảy ra ở backend, cho từng nghiệp vụ kho |
 | [clinical.md](clinical.md) | Hồ sơ bệnh nhân, lượt khám, toa thuốc |
 | [api.md](api.md) | Danh sách endpoint, định dạng lỗi, header idempotency |
 | [development.md](development.md) | Cài đặt local, biến môi trường, kiểm thử, migration, quy ước code (đặc biệt là ngày giờ) |

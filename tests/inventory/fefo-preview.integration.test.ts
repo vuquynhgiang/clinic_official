@@ -35,7 +35,7 @@ afterAll(async () => { await resetTestDatabase(prisma); await disconnectPrisma()
 async function seedVisitAndMedicine() {
   const patient = await createPatient({ fullName: "Nguyễn FEFO", gender: "Nữ", birthDate: "1990-01-01", birthYear: null, phoneRaw: "0900000088", address: null, notes: null }, doctorId, patientRepository, { idempotencyKey: "patient-fefo" });
   const visit = await createVisit({ patientId: patient.id, visitDate: "2026-09-21" }, doctorId, visitRepository, { idempotencyKey: "visit-fefo", today: "2026-09-21" });
-  const medicine = await prisma.medicine.create({ data: { name: "Thuốc FEFO", unitBase: "PIECE", priceVnd: 1000, conversionUnit: 1 } });
+  const medicine = await prisma.medicine.create({ data: { name: "Thuốc FEFO", unitBase: "PIECE", price: 1000, conversionUnit: 1 } });
   return { visit, medicine };
 }
 
@@ -48,7 +48,7 @@ async function addStock(medicineId: string, overrides: { lotNumber: string; expi
 describe("FEFO prescription preview", () => {
   it("đủ tồn, chia lô theo FEFO tie-break và không trùng stock giữa các dòng", async () => {
     const { visit, medicine } = await seedVisitAndMedicine();
-    const otherMedicine = await prisma.medicine.create({ data: { name: "Thuốc khác", unitBase: "PIECE", priceVnd: 700, conversionUnit: 1 } });
+    const otherMedicine = await prisma.medicine.create({ data: { name: "Thuốc khác", unitBase: "PIECE", price: 700, conversionUnit: 1 } });
     await createPrescriptionLine(visit.id, { medicineId: medicine.id, quantityBase: 3 }, doctorId, prescriptionRepository);
     await createPrescriptionLine(visit.id, { medicineId: medicine.id, quantityBase: 3 }, doctorId, prescriptionRepository);
     await createPrescriptionLine(visit.id, { medicineId: otherMedicine.id, quantityBase: 1 }, doctorId, prescriptionRepository);

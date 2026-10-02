@@ -4,6 +4,10 @@ import type { ReactNode } from "react";
 import { createContext, useContext, useEffect, useState } from "react";
 import { App as AntdApp, ConfigProvider, theme as antdTheme } from "antd";
 import viVN from "antd/locale/vi_VN";
+import dayjs from "dayjs";
+import "dayjs/locale/vi";
+
+dayjs.locale("vi");
 
 type Theme = "light" | "dark";
 const themeStorageKey = "thclinic.theme";

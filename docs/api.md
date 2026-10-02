@@ -16,7 +16,7 @@ Mọi endpoint nằm dưới `src/app/api/` (Next.js route handler, `runtime = "
   | 400 | `VALIDATION_ERROR` |
   | 401 | `UNAUTHORIZED`, `AUTH_ERROR` |
   | 404 | `NOT_FOUND` |
-  | 409 | `CONFLICT`, `IDEMPOTENCY_CONFLICT`, `INSUFFICIENT_STOCK`, `STALE_STOCK`, `DUPLICATE_CANDIDATES`, `OPERATION_CONFLICT`, `DUPLICATE_BARCODE` |
+  | 409 | `CONFLICT`, `IDEMPOTENCY_CONFLICT`, `INSUFFICIENT_STOCK`, `STALE_STOCK`, `DUPLICATE_CANDIDATES`, `OPERATION_CONFLICT`, `DUPLICATE_BARCODE`, `INACTIVE_REFERENCE` |
   | 500 | `INTERNAL_ERROR` (log server chỉ ghi tên lỗi, không ghi dữ liệu) |
 
 - **Idempotency:** xem [architecture.md](architecture.md#idempotency). Thao tác tạo mới trả `201`; khi replay cùng key và cùng payload, phần lớn endpoint trả `200` với kết quả cũ.
@@ -68,7 +68,7 @@ Mọi endpoint nằm dưới `src/app/api/` (Next.js route handler, `runtime = "
 | Method | Path | Mô tả |
 |---|---|---|
 | GET | `/api/inventory/receipts?date=` | Toàn bộ phiếu (chưa phân trang), kèm `nextReceiptCode` preview theo `date` |
-| POST | `/api/inventory/receipts` | Tạo `DRAFT`. Header `Idempotency-Key` (tùy chọn). Body `{ receiptDate?, locationId, notes?, lines: [{ medicineId, lotNumber?, expiredDate, quantity, purchasePriceVnd, salePriceVnd }] }` |
+| POST | `/api/inventory/receipts` | Tạo `DRAFT`. Header `Idempotency-Key` (tùy chọn). Body `{ receiptDate?, locationId, notes?, lines: [{ medicineId, lotNumber?, expiredDate, quantity, purchasePrice, salePrice }] }` |
 | PATCH | `/api/inventory/receipts/:id` | Sửa phiếu `DRAFT` |
 | POST | `/api/inventory/receipts/:id/close` | `{ action: "CONFIRM" }` ghi nhập kho; `{ action: "CLOSE" }` đóng phiếu, không ghi tồn |
 
@@ -102,7 +102,6 @@ Body khi tạo hoặc sửa. Ngày có thể gửi bằng field chung `date` ho�
 | Method | Path | Mô tả |
 |---|---|---|
 | POST | `/api/inventory/ledger` | **Legacy, chỉ dùng khi dev.** Ghi một biến động `NHAP`/`XUAT`. **Không kiểm tra session**, và `performedBy` do client gửi |
-| POST | `/api/inventory/adjustments` | `{ action: "PREVIEW" \| "CONFIRM", idempotencyKey, reason, items: [{ locationId, medicineId, lotId, actualQty, expectedQtyOnHand }] }` |
 | GET | `/api/inventory/operations` | Danh sách operation |
 | POST | `/api/inventory/operations` | `TRANSFER`, `DISPOSE`, `SUPPLIER_RETURN`, `CORRECTION` (xem [inventory.md](inventory.md#operation-và-correction)) |
 

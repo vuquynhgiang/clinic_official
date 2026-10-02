@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
 import { Alert, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Tag, Typography, Upload } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { ModalTitle } from "@/app/components/modal-title";
 import { PlusOutlined, SearchOutlined, EditOutlined, StopOutlined, DeleteOutlined, StarOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
@@ -12,12 +13,10 @@ import { useConfirm } from "@/app/confirm";
 const { Text, Title } = Typography;
 const { TextArea } = Input;
 
-type Medicine = { id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: "Hộp" | "Cái" | "Vỉ"; description: string | null; imageKey?: string | null; priceVnd: number; purchasePriceVnd: number; conversionUnit: number; reorderThreshold: number; active: boolean };
+type Medicine = { id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: "Hộp" | "Cái"; description: string | null; imageKey?: string | null; price: number; purchasePrice: number; conversionUnit: number; reorderThreshold: number; active: boolean };
 type MedicineSpecification = { id: string; medicineId: string; barcode: string | null; unitBase: Medicine["unitBase"]; conversionUnit: number; effectiveFrom: string; effectiveTo: string | null };
-type MedicineImage = { id: string; isDefault: boolean; url: string; size?: number };
+type MedicineImage = { id: string; isDefault: boolean; url: string; thumbnailUrl: string; size?: number };
 type PendingImage = { file: File; previewUrl: string };
-
-function formatVnd(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 
 export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: Medicine[]; initialTotal: number; initialTotalPages?: number }) {
   const router = useRouter();
@@ -79,7 +78,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     setImages([]); setPendingFiles([]); setPendingDeleteIds([]); setPendingDefaultId(null);
     setSpecifications([]); 
     form.resetFields();
-    form.setFieldsValue({ medicineType: "Thuốc uống", unitBase: "Hộp", conversionUnit: 1, purchasePriceVnd: 0, priceVnd: 0, reorderThreshold: 0 });
+    form.setFieldsValue({ medicineType: "Thuốc uống", unitBase: "Hộp", conversionUnit: 1, purchasePrice: 0, price: 0, reorderThreshold: 0 });
     setSaleTouched(false); 
     setError(""); 
     setModalOpen(true);
@@ -105,8 +104,8 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
       medicineType: item.medicineType, 
       unitBase: item.unitBase, 
       description: item.description ?? "", 
-      priceVnd: item.priceVnd, 
-      purchasePriceVnd: item.purchasePriceVnd, 
+      price: item.price, 
+      purchasePrice: item.purchasePrice, 
       conversionUnit: item.conversionUnit, 
       reorderThreshold: item.reorderThreshold 
     }); 
@@ -126,7 +125,8 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   function handlePurchasePriceChange(value: number | null) {
     if (!value) value = 0;
     if (!saleTouched) {
-      form.setFieldValue("priceVnd", calculateDefaultSalePrice(value));
+      const conversionUnit = Number(form.getFieldValue("conversionUnit")) || 1;
+      form.setFieldValue("price", calculateDefaultSalePrice(value, conversionUnit));
     }
   }
 
@@ -140,8 +140,8 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
         medicineType: values.medicineType, 
         unitBase: values.unitBase, 
         description: values.description || null, 
-        priceVnd: Number(values.priceVnd), 
-        purchasePriceVnd: Number(values.purchasePriceVnd), 
+        price: Number(values.price), 
+        purchasePrice: Number(values.purchasePrice), 
         conversionUnit: Number(values.conversionUnit), 
         reorderThreshold: Number(values.reorderThreshold) 
       };
@@ -178,14 +178,12 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   function setDefaultImage(imageId: string) { setPendingDefaultId(imageId); }
 
   const columns = [
-    { title: "Ảnh", width: 64, render: (_: unknown, r: Medicine) => r.imageKey ? <Image width={36} height={36} style={{ objectFit: "cover", borderRadius: 6 }} preview src={`/api/medicines/${r.id}/image`} alt={`Ảnh ${r.name}`} /> : <Text type="secondary">—</Text> },
+    { title: "Ảnh", width: 64, render: (_: unknown, r: Medicine) => r.imageKey ? <Image width={36} height={36} style={{ objectFit: "cover", borderRadius: 6 }} src={`/api/medicines/${r.id}/image?size=thumb`} preview={{ src: `/api/medicines/${r.id}/image` }} alt={`Ảnh ${r.name}`} /> : <Text type="secondary">—</Text> },
     { title: "Mã thuốc", dataIndex: "barcode", width: 120, render: (v: string) => <Text strong>{v || "—"}</Text> },
     { title: "Tên thuốc", width: 220, render: (_: unknown, r: Medicine) => <div className="medicine-name-cell"><Text strong>{r.name}</Text>{r.description && <Text type="secondary" className="medicine-description">{r.description}</Text>}</div> },
     { title: "Loại", dataIndex: "medicineType", width: 130 },
     { title: "Đơn vị", dataIndex: "unitBase", width: 100 },
     { title: "Đơn vị quy đổi", width: 150, render: (_: unknown, r: Medicine) => `1 ${r.unitBase} = ${r.conversionUnit} cái` },
-    { title: "Giá mua", dataIndex: "purchasePriceVnd", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
-    { title: "Giá bán", dataIndex: "priceVnd", width: 120, render: (v: number) => <Text strong className="medicine-price">{formatVnd(v)} ₫</Text> },
     { title: "Ngưỡng tồn", dataIndex: "reorderThreshold", width: 110, align: "right" as const },
     { title: "Trạng thái", dataIndex: "active", width: 120, render: (active: boolean) => <Tag color={active ? "green" : "default"}>{active ? "Đang dùng" : "Ngừng dùng"}</Tag> },
     { title: "Thao tác", width: 120, align: "center" as const, render: (_: unknown, r: Medicine) => (
@@ -235,7 +233,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
         />
       </div>
 
-      {hydrated && <Modal open={modalOpen} title={editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width="min(800px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }}>
+      {hydrated && <Modal open={modalOpen} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"}</ModalTitle>} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width="min(800px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }}>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         
         <Form form={form} layout="vertical">
@@ -257,13 +255,12 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
                   <Select onChange={(val) => { if (val === "Cái") form.setFieldValue("conversionUnit", 1); }}>
                     <Select.Option value="Hộp">Hộp</Select.Option>
                     <Select.Option value="Cái">Cái</Select.Option>
-                    <Select.Option value="Vỉ">Vỉ</Select.Option>
                   </Select>
                 </Form.Item>
               </Col>
               <Col xs={24} md={8}>
                 <Form.Item name="conversionUnit" label="Đơn vị quy đổi" rules={[{ required: true }]}>
-                  <InputNumber min={1} step={1} disabled={unitBaseValue === "Cái"} style={{ width: "100%" }} />
+                  <InputNumber min={1} step={1} disabled={unitBaseValue === "Cái"} style={{ width: "100%" }} onChange={() => handlePurchasePriceChange(form.getFieldValue("purchasePrice"))} />
                 </Form.Item>
               </Col>
               <Col span={24}><Form.Item name="description" label="Hoạt chất / Mô tả"><TextArea rows={2} maxLength={2000} /></Form.Item></Col>
@@ -271,13 +268,13 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           </Card>
 
           <Row gutter={16}>
-            {editingId && <Col span={24}><Form.Item label={`Hình ảnh thuốc (${images.length - pendingDeleteIds.length + pendingFiles.length}/4)`}><Space wrap align="start">{images.filter((image) => !pendingDeleteIds.includes(image.id)).map((image) => <Card key={image.id} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} preview src={image.url} alt="Ảnh thuốc" /><Flex justify="space-between" align="center" style={{ marginTop: 6 }}><Button size="small" type={(pendingDefaultId === image.id || (!pendingDefaultId && image.isDefault)) ? "primary" : "text"} icon={<StarOutlined />} onClick={() => setDefaultImage(image.id)} aria-label="Đặt ảnh mặc định" title="Đặt làm ảnh mặc định" /><Button size="small" danger type="text" icon={<DeleteOutlined />} onClick={() => void deleteImage(image.id)} aria-label="Xóa ảnh" title="Xóa ảnh khi lưu" /></Flex></Card>)}{pendingFiles.map((pending, index) => <Card key={`${pending.file.name}-${index}`} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} preview src={pending.previewUrl} alt={`Ảnh mới ${pending.file.name}`} /><Text ellipsis style={{ display: "block", marginTop: 4 }}>{pending.file.name}</Text><Text type="secondary" style={{ fontSize: 11 }}>Chờ lưu</Text></Card>)}{images.length - pendingDeleteIds.length + pendingFiles.length < 4 && <Upload accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button icon={<PlusOutlined />}>Thêm ảnh</Button></Upload>}</Space><Text type="secondary" style={{ display: "block", marginTop: 6 }}>Thay đổi ảnh chỉ được lưu khi bấm “Lưu thuốc”. Tối đa 4 ảnh · JPG, PNG, WebP · mỗi ảnh tối đa 5 MB</Text></Form.Item></Col>}
+            {editingId && <Col span={24}><Form.Item label={`Hình ảnh thuốc (${images.length - pendingDeleteIds.length + pendingFiles.length}/4)`}><Space wrap align="start">{images.filter((image) => !pendingDeleteIds.includes(image.id)).map((image) => <Card key={image.id} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} src={image.thumbnailUrl} preview={{ src: image.url }} alt="Ảnh thuốc" /><Flex justify="space-between" align="center" style={{ marginTop: 6 }}><Button size="small" type={(pendingDefaultId === image.id || (!pendingDefaultId && image.isDefault)) ? "primary" : "text"} icon={<StarOutlined />} onClick={() => setDefaultImage(image.id)} aria-label="Đặt ảnh mặc định" title="Đặt làm ảnh mặc định" /><Button size="small" danger type="text" icon={<DeleteOutlined />} onClick={() => void deleteImage(image.id)} aria-label="Xóa ảnh" title="Xóa ảnh khi lưu" /></Flex></Card>)}{pendingFiles.map((pending, index) => <Card key={`${pending.file.name}-${index}`} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} preview src={pending.previewUrl} alt={`Ảnh mới ${pending.file.name}`} /><Text ellipsis style={{ display: "block", marginTop: 4 }}>{pending.file.name}</Text><Text type="secondary" style={{ fontSize: 11 }}>Chờ lưu</Text></Card>)}{images.length - pendingDeleteIds.length + pendingFiles.length < 4 && <Upload accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button icon={<PlusOutlined />}>Thêm ảnh</Button></Upload>}</Space><Text type="secondary" style={{ display: "block", marginTop: 6 }}>Thay đổi ảnh chỉ được lưu khi bấm “Lưu thuốc”. Tối đa 4 ảnh · JPG, PNG, WebP · mỗi ảnh tối đa 5 MB</Text></Form.Item></Col>}
             <Col xs={24} md={12}>
               <Card title="Thông tin giá" size="small" variant="borderless" style={{ background: "var(--muted-surface)", height: "100%" }}>
-                <Form.Item name="purchasePriceVnd" label="Giá mua (VND)" rules={[{ required: true }]}>
+                <Form.Item name="purchasePrice" label={`Giá mua theo ${unitBaseValue || "Hộp"} (VND)`} rules={[{ required: true }]}>
                   <InputNumber min={0} step={1000} style={{ width: "100%" }} onChange={(val) => handlePurchasePriceChange(val)} />
                 </Form.Item>
-                <Form.Item name="priceVnd" label="Giá bán (VND)" rules={[{ required: true }]}>
+                <Form.Item name="price" label="Giá bán theo Cái (VND)" rules={[{ required: true }]}>
                   <InputNumber min={0} step={1000} style={{ width: "100%" }} onChange={() => setSaleTouched(true)} />
                 </Form.Item>
               </Card>

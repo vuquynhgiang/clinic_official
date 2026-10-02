@@ -3,7 +3,7 @@ import type { InventoryAlertSeverity as PrismaInventoryAlertSeverity, MedicineBa
 import { clinicDateFor, dateOnlyFromDate, daysUntilExpiry, alertSeverityLabel, severityForDays, InventoryAlertDomainError, type InventoryAlertSeverity } from "../domain/inventory-alert-command";
 import type { ExpiryAlert, InventoryAlertRepository, InventoryAlertResult, LowStockAlert } from "../application/inventory-alert-service";
 
-const unitFromPrisma: Record<PrismaMedicineBaseUnit, ExpiryAlert["unitBase"]> = { BOX: "Hộp", PIECE: "Cái", BLISTER: "Vỉ" };
+const unitFromPrisma: Record<PrismaMedicineBaseUnit, ExpiryAlert["unitBase"]> = { BOX: "Hộp", PIECE: "Cái" };
 
 type StockExpiryRow = {
   lotId: string;

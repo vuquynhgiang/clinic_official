@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { parseVisitFilter, parseVisitId, parseVisitInput, parseVisitUpdateInput, VisitDomainError, legacyVisitRequestHash, visitRequestHash, type VisitFilter, type VisitInput, type VisitUpdateInput } from "../domain/visit-command";
 
 export type VisitPatient = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: Date | null };
-export type VisitPrescription = { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmountVnd: number };
-export type VisitClinicalFields = { reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; serviceFeeVnd: number };
-export type VisitRecord = { id: string; patientId: string; visitDate: Date; status: "DRAFT" | "CONFIRMED" | "CANCELLED"; patient: VisitPatient; prescription: VisitPrescription } & VisitClinicalFields & { totalAmountVnd: number };
+export type VisitPrescription = { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number };
+export type VisitClinicalFields = { reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; serviceFee: number; revisitDate: Date | null };
+export type VisitRecord = { id: string; patientId: string; visitDate: Date; status: "DRAFT" | "CONFIRMED" | "CANCELLED"; patient: VisitPatient; prescription: VisitPrescription } & VisitClinicalFields & { totalAmount: number };
 export type VisitListResult = { items: VisitRecord[]; page: number; pageSize: number; total: number; totalPages: number };
 
 export interface VisitRepository {

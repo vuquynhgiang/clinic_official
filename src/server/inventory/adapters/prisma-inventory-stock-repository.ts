@@ -3,7 +3,7 @@ import type { MedicineBaseUnit as PrismaMedicineBaseUnit } from "@/generated/pri
 import type { InventoryCardEntry, InventoryCardResult, InventoryStockRepository, ProductStockRecord, StockListResult, StockRecord } from "../application/inventory-stock-service";
 import { InventoryStockDomainError, type StockCardFilter, type StockFilter } from "../domain/inventory-stock-command";
 
-const unitFromPrisma: Record<PrismaMedicineBaseUnit, StockRecord["medicine"]["unitBase"]> = { BOX: "Hộp", PIECE: "Cái", BLISTER: "Vỉ" };
+const unitFromPrisma: Record<PrismaMedicineBaseUnit, StockRecord["medicine"]["unitBase"]> = { BOX: "Hộp", PIECE: "Cái" };
 
 type StockWithRelations = {
   id: string;

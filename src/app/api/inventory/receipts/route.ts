@@ -18,15 +18,34 @@ function receiptRequestHash(actorId: string, input: InventoryReceiptInput) {
   return createHash("sha256").update(JSON.stringify([actorId, input])).digest("hex");
 }
 
+function parsePage(value: string | null, fallback: number, maximum: number) {
+  if (value === null || value.trim() === "") return fallback;
+  const parsed = Number(value);
+  return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= maximum ? parsed : null;
+}
+
 export async function GET(request: Request) {
   if (!(await getCurrentDoctor())) return errorResponse("UNAUTHORIZED", "Phiên đăng nhập đã hết hạn.", 401);
-  const date = parseDateOnly(new URL(request.url).searchParams.get("date") ?? undefined) ?? clinicTodayDate();
+  const params = new URL(request.url).searchParams;
+  const date = parseDateOnly(params.get("date") ?? undefined) ?? clinicTodayDate();
+  const page = parsePage(params.get("page"), 1, 1_000_000);
+  const pageSize = parsePage(params.get("pageSize"), 10, 100);
+  if (page === null || pageSize === null) return errorResponse("VALIDATION_ERROR", "Tham số phân trang không hợp lệ.", 400);
+  const search = (params.get("search") ?? "").trim();
+  if (search.length > 200) return errorResponse("VALIDATION_ERROR", "Từ khóa tìm kiếm quá dài.", 400);
   const db = getPrismaClient();
-  const [items, nextCode] = await Promise.all([
-    db.inventoryReceipt.findMany({ include: { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } } }, orderBy: { createdAt: "desc" } }),
+  const where = search ? { OR: [
+    { receiptCode: { contains: search, mode: "insensitive" as const } },
+    { notes: { contains: search, mode: "insensitive" as const } },
+    { location: { code: { contains: search, mode: "insensitive" as const } } },
+    { lines: { some: { medicine: { name: { contains: search, mode: "insensitive" as const } } } } },
+  ] } : undefined;
+  const [items, total, nextCode] = await Promise.all([
+    db.inventoryReceipt.findMany({ where, include: { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
+    db.inventoryReceipt.count({ where }),
     previewDocumentCode(db, "RECEIPT", date),
   ]);
-  return Response.json({ items, nextReceiptCode: nextCode });
+  return Response.json({ items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), nextReceiptCode: nextCode });
 }
 
 export async function POST(request: Request) {

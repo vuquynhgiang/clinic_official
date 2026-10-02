@@ -1,93 +1,92 @@
 <!-- bmad:context -->
-<!-- Verified 2026-09-21 against 06616e9. Managed by bmad-project-context; edits inside this block are replaced on refresh. -->
+<!-- Verified 2026-09-29 against 7debc30. Managed by bmad-project-context; edits inside this block are replaced on refresh. -->
 
 ## TH Clinic
 
-Hệ thống quản lý phòng khám đang chuyển dần từ AppSheet/Google Sheets sang Web/PostgreSQL. Slice hiện tại là Next.js/Prisma/PostgreSQL cho INV-001 Inventory Ledger; kiến trúc hiện trạng và đích đến nằm trong `thclinic.md`, kế hoạch tồn kho nằm trong `TH_Clinic_KeHoach_TrienKhai_TonKho.md`, artifact BMAD trong `_bmad-output/`.
+Phần mềm quản lý phòng khám, đang chuyển dần từ AppSheet/Google Sheets sang Next.js/Prisma/PostgreSQL. Phạm vi hiện tại đã vượt xa slice khởi điểm INV-001 (chỉ ledger tồn kho): Epic 1 (đăng nhập, app shell) đã `done`; Epic 2 (toàn bộ nghiệp vụ kho — danh mục thuốc, phiếu nhập/kiểm kê/chuyển kho/xuất kho, cảnh báo, báo cáo) và Epic 3 (lâm sàng — bệnh nhân, lượt khám, toa thuốc, FEFO) đa số ở trạng thái `review` (xem `_bmad-output/implementation-artifacts/sprint-status.yaml`). Có thêm app mobile Expo/React Native scaffold ở `apps/mobile/`, đọc cùng API backend.
 
-## Policy
+Kiến trúc hệ thống cũ và quy tắc migrate: `thclinic.md`. Kế hoạch tồn kho — lưu ý đây là kế hoạch triển khai trên nền **AppSheet** (tiền đề lịch sử), không phải kiến trúc Web hiện tại: `TH_Clinic_KeHoach_TrienKhai_TonKho.md`. Artifact BMAD (spec, review, context) trong `_bmad-output/`.
 
-- Giữ AppSheet/Google Sheets là production source of truth cho đến khi từng giai đoạn migration được nghiệm thu.
-- Không sửa cấu trúc 5 bảng production gốc trước khi giai đoạn 0 hoàn tất.
-- Không ghi trực tiếp vào `STOCK_BY_LOCATION`; mọi biến động tồn kho phải đi qua `INVENTORY_LEDGER`.
-- `INVENTORY_LEDGER` là append-only; không update hoặc delete lịch sử kho.
-- Giai đoạn xuất kho từ kê toa phải chạy xác nhận thủ công trước khi bật tự động.
+## Policy — không được phá vỡ
+
+- AppSheet/Google Sheets vẫn là **production source of truth** cho đến khi từng giai đoạn migration được nghiệm thu; ứng dụng Web chưa dual-write dữ liệu production.
+- Không sửa cấu trúc 5 bảng production gốc (AppSheet) trước khi giai đoạn 0 hoàn tất.
+- Không ghi trực tiếp vào `stock_by_location`; mọi biến động tồn kho phải đi qua `inventory_ledger`, thông qua hàm ghi dùng chung `postLedgerEntryInTransaction`.
+- `inventory_ledger` là append-only — có trigger database chặn `UPDATE`/`DELETE`, không chỉ chặn ở tầng ứng dụng. Sửa sai lịch sử phải tạo bút toán mới (điều chỉnh, hoặc correction đảo ngược cho operation), không sửa đè.
+- Xuất kho theo toa (FEFO) chỉ chạy khi bác sĩ bấm xác nhận thủ công ("Trừ tồn kho" trên Phiếu khám, `POST /prescription/dispense`) — **không** có cơ chế tự động trừ tồn khi kê toa hay khi chốt lượt khám. Preview (`/prescription/preview`) vẫn chỉ đề xuất, không ghi ledger.
+- Ghi ledger và cập nhật số dư phải nằm trong cùng một database transaction.
 
 ## Where things are
 
-- Kiến trúc và quy tắc migrate: `thclinic.md`
-- Kế hoạch tồn kho, Definition of Done và test case: `TH_Clinic_KeHoach_TrienKhai_TonKho.md`
-- BMAD planning artifacts: `_bmad-output/planning-artifacts/`
-- BMAD implementation artifacts: `_bmad-output/implementation-artifacts/`
-- Inventory mutation path: `src/server/inventory/application/post-ledger-entry.ts` và `src/server/inventory/adapters/prisma-inventory-repository.ts`
-- HTTP entry point: `src/app/api/inventory/ledger/route.ts`; schema/migration: `prisma/`
+- Kiến trúc & migrate: `thclinic.md` · Kế hoạch tồn kho (AppSheet-track): `TH_Clinic_KeHoach_TrienKhai_TonKho.md`
+- Tài liệu kỹ thuật chi tiết (nguồn tham chiếu chính khi cần biết "hoạt động thế nào"): `docs/` — `architecture.md` (stack, phân lớp, transaction, idempotency), `data-model.md` (bảng, ràng buộc DB), `inventory.md` (cơ chế ledger/phiếu kho), `inventory-flows.md` (luồng theo màn hình), `clinical.md` (bệnh nhân/lượt khám/toa), `api.md`, `development.md`.
+- BMAD planning artifacts: `_bmad-output/planning-artifacts/` · Implementation artifacts (spec từng story, code review, deferred-work backlog): `_bmad-output/implementation-artifacts/`
+- Lõi ghi ledger dùng chung cho mọi phiếu kho: `src/server/inventory/application/post-ledger-entry.ts`, `src/server/inventory/adapters/prisma-inventory-repository.ts`. Phiếu nhập/kiểm kê/chuyển/xuất: `src/server/inventory/adapters/prisma-inventory-document-repository.ts`, `prisma-inventory-receipt-repository.ts`. Operation & correction: `prisma-inventory-operation-repository.ts`.
+- Nghiệp vụ lâm sàng (bệnh nhân, lượt khám, toa thuốc): `src/server/clinical/`
+- App mobile (Expo/React Native): `apps/mobile/` — xem `apps/mobile/README.md`
+- Schema & migration: `prisma/`
 
 ## Running and verifying
 
-- Dùng Node.js 24.11.x (`.nvmrc`); `docker compose up -d db db-test` khởi động PostgreSQL development/test.
-- `npm test` chỉ chạy sau khi `.env.test` trỏ tới local database `thclinic_test`; guard sẽ chặn URL development/production trước migration và reset.
-- Kiểm tra bằng `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`; test integration dùng PostgreSQL thật.
-- Dùng `bmad-project-context` để refresh block này sau thay đổi lớn về package, database migration hoặc CI.
+- Node.js 24.11.x (`.nvmrc`). `docker compose up -d db db-test` khởi động PostgreSQL dev/test; máy dev cá nhân có thể dùng Postgres native thay vì Docker, miễn `.env`/`.env.test` trỏ đúng.
+- `npm test` chỉ chạy khi `.env.test` trỏ tới local database `thclinic_test` — có guard chặn URL development/production trước khi migrate và reset.
+- Kiểm tra trước khi coi là xong: `npm run lint`, `npm run typecheck`, `npm test`, `npm run build`. Test integration chạy trên PostgreSQL thật, không mock DB.
+- Sau thay đổi lớn về package/migration/CI, chạy `bmad-project-context` để refresh block này (nội dung trong `<!-- bmad:context -->` sẽ bị ghi đè khi refresh).
 
-## Conventions that differ from defaults
+## Conventions
 
-- Không lưu các cột dereference hoặc dữ liệu có thể tính lại; dùng quan hệ, truy vấn hoặc backend computation.
-- Mỗi lần đóng phiên nhập kho phải idempotent, không được phát sinh ledger trùng khi retry.
-- Chọn lô xuất kho theo FEFO và kiểm tra đủ tồn tại vị trí trước khi ghi ledger.
-- Thay đổi tồn kho và cập nhật số dư phải nằm trong cùng database transaction.
-- Các màn hình menu dùng bố cục compact: không lặp lại nhóm header ba dòng `eyebrow + tiêu đề màn hình + mô tả` nếu tên menu/sub-menu đã hiển thị trong shell; ưu tiên đưa bảng hoặc form lên ngay sau toolbar.
-- Áp dụng cùng design token và component behavior cho toàn hệ thống: màu chủ đạo xanh, theme sáng/tối phải có parity, màu nền/chữ/border/control phải đi qua token; không hardcode màu làm hỏng một theme.
-- Form theo nhóm phải chiếm toàn bộ chiều ngang; các field trong cùng nhóm dùng grid có cột thẳng hàng, responsive và không làm lệch layout.
-- Field bắt buộc phải có dấu `*` màu đỏ nằm cùng dòng với label; dùng wrapper label riêng để helper text hoặc dấu bắt buộc không bị rớt xuống thành một hàng field mới.
-- Form hồ sơ bệnh nhân dùng một nhóm `Thông tin bệnh nhân`: dòng 1 gồm Mã hồ sơ/Họ tên/Giới tính, dòng 2 gồm Số điện thoại/Ngày sinh/Địa chỉ, dòng 3 gồm Ghi chú full-width; không hiển thị trường Năm sinh trên UI. Khi form có dữ liệu legacy, giữ giá trị backend cần thiết để không vô tình xóa dữ liệu khi lưu.
-- Với list dạng bảng, ưu tiên card full-width có scroll ngang khi cần; hỗ trợ kéo thả đổi vị trí cột, kéo mép để resize, lưu preference phía client, và pagination khi danh sách có thể tăng.
-- Action trong bảng dùng icon có tooltip và `aria-label`; nút tạo mới đặt ngoài card danh sách khi việc đó giúp card dữ liệu giữ trọn chiều rộng; nút primary/search dùng style xanh thống nhất.
-- Thứ tự và độ rộng cột chỉ là presentation preference, không được làm thay đổi contract dữ liệu backend.
-- Ngày giờ tách hai loại, dùng helper trong `src/shared/clinic-date.ts`, không tự dựng `new Date(y, m, d)` hoặc dùng `getDate()` theo giờ local server:
-  - Thời điểm (`createdAt`, `performedAt`...) lưu `timestamptz` UTC, API trả ISO 8601 có offset/`Z`, frontend hiển thị theo giờ local.
-  - Ngày lịch (hạn dùng, ngày sinh, ngày phiếu, ngày khám) lưu `@db.Date`, API truyền chuỗi `YYYY-MM-DD` không kèm timezone; backend biểu diễn bằng `Date` 00:00 UTC và chỉ đọc bằng `getUTC*`/`toISOString`; frontend format bằng `formatDateOnlyVi`, không `toLocaleDateString()` theo timezone trình duyệt.
-  - "Hôm nay"/ngày nghiệp vụ (prefix mã phiếu, ngày mặc định, kiểm tra hạn dùng) do backend xác định theo `CLINIC_TIME_ZONE` (`Asia/Ho_Chi_Minh`), không dùng timezone client gửi lên.
-- Nghiệp vụ có xem/tạo mới/chỉnh sửa/hủy phải được biểu diễn bằng phiếu có mã và trạng thái truy vết; danh sách đặt button `Thêm mới` bên ngoài, mở popup nhập liệu, và mọi thao tác gọi đúng code/API của phiếu đó. Chỉ phiếu nháp được chỉnh/hủy trực tiếp; phiếu đã post phải giữ lịch sử ledger và đi qua correction nếu cần.
-- Với mọi phiếu kho (Nhập kho, Kiểm kê, Chuyển kho, Xuất kho), mã phiếu hiển thị read-only trong popup và phải do backend cấp theo prefix + ngày nghiệp vụ + số tăng dần; client chỉ hiển thị preview, không tự làm source of truth. Sau khi tải lại bằng API, phải normalize các field subtype (`countCode/countDate`, `transferCode/transferDate`, `dispatchCode/dispatchDate`) về contract UI chung để không mất mã/ngày và không phát sinh `Invalid Date` hoặc lỗi edit.
-- Detail của phiếu kho phải chọn qua popup dạng bảng tồn theo vị trí: checkbox ở cột đầu, chọn nhiều, tìm kiếm, OK để fill detail; sau đó người dùng nhập số thực tế/số lượng tương ứng. Popup và bảng detail dùng cùng quy tắc table UI: kéo thả cột, resize cột, lưu preference; giữ đồng nhất giữa cả ba nghiệp vụ.
-- Với nghiệp vụ lâm sàng, phân biệt `Visit` và `Version`: mỗi lần bệnh nhân quay lại tạo một `Visit` mới để tính tái khám; version chỉ là bản kế nhiệm của cùng Visit sau khi đã chốt. Không đếm draft hoặc version như một lần tái khám; bản đã chốt không sửa đè mà phải tạo version mới có liên kết kế nhiệm.
+**Dữ liệu & backend**
+- Không lưu cột dereference hoặc dữ liệu tính lại được (vd tổng tiền toa) song song với nguồn tính — chỉ giữ một nguồn sự thật; nếu cần cache, đọc luôn từ cache đó chứ không tính lại song song.
+- Mọi thao tác ghi có thể retry phải idempotent (idempotency key + request hash); dùng lại `withTransactionRetry`/`isRetryableTransactionError` đã có thay vì viết lại vòng lặp riêng.
+- Chọn lô xuất kho theo FEFO (hạn dùng sớm nhất → ngày nhập đầu sớm nhất → số lô → vị trí → id) và kiểm tra đủ tồn trước khi ghi ledger.
+- Vị trí/thuốc `active=false` chặn mọi ghi ledger mới (kể cả lúc xác nhận phiếu, không chỉ lúc tạo nháp) — **trừ** bước reverse của Correction, cố ý bỏ qua check active vì sửa sai lịch sử không nên bị chặn bởi trạng thái hiện tại của vị trí.
+- Nghiệp vụ có xem/tạo/sửa/hủy dùng mô hình phiếu có mã + trạng thái truy vết; chỉ phiếu `DRAFT` được sửa/hủy trực tiếp, phiếu đã post giữ nguyên lịch sử ledger, sửa sai phải qua correction. Mã phiếu (`<prefix><ddMMyy>-<NNN>`) luôn do backend cấp trong transaction tạo phiếu; client chỉ hiển thị preview, không tự làm source of truth.
+- Ngày giờ tách hai loại, dùng helper `src/shared/clinic-date.ts`, không tự dựng `new Date(y,m,d)` hay `getDate()` theo giờ local server:
+  - Thời điểm (`createdAt`, `performedAt`) lưu `timestamptz` UTC, API trả ISO 8601 có offset.
+  - Ngày lịch (hạn dùng, ngày sinh, ngày phiếu, ngày khám) lưu `@db.Date`, API truyền `YYYY-MM-DD` không timezone, backend chỉ đọc bằng `getUTC*`/`toISOString`, frontend format bằng `formatDateOnlyVi`.
+  - "Hôm nay"/ngày nghiệp vụ luôn do backend xác định theo `CLINIC_TIME_ZONE` (`Asia/Ho_Chi_Minh`), không dùng timezone client gửi lên.
+
+**UI**
+- Bố cục compact: không lặp lại nhóm header ba dòng (eyebrow + tiêu đề + mô tả) nếu tên menu đã hiển thị trong shell; ưu tiên đưa bảng/form lên ngay sau toolbar.
+- Tiêu đề modal form gọn một dòng: icon badge nhỏ (Edit khi sửa, Plus khi tạo mới, hoặc icon phù hợp ngữ cảnh khác như Eye cho xem chi tiết, Search cho popup chọn) + tên hành động, dùng chung component `src/app/components/modal-title.tsx` (`ModalTitle`). Không lặp lại kiểu "eyebrow viết hoa + tiêu đề" của cùng một thông tin trong một modal.
+- Mọi màu đi qua design token trong `globals.css` (`--primary`, `--primary-dark`, `--ink`, `--muted`, `--surface`, `--line`...), không hardcode mã hex — token đã tự đổi giá trị theo `[data-theme="dark"]` nên hardcode sẽ phá parity sáng/tối. `--primary` là tông chủ đạo (ấm, không phải xanh dương) dùng cho nút primary/brand mark/trạng thái active; `--primary-dark` thiên xanh ở theme sáng, dùng cho liên kết/nhấn phụ.
+- Form theo nhóm chiếm toàn bộ chiều ngang, field trong nhóm dùng CSS grid cột thẳng hàng; field span nhiều cột phải tính tổng `span` khớp `column` của hàng đó (antd `Descriptions`/grid tự chia hàng theo tổng span, lệch sẽ warning hoặc vỡ layout).
+- Field bắt buộc có dấu `*` đỏ cùng dòng với label, dùng wrapper label riêng để không rớt hàng.
+- List dạng bảng: card full-width, scroll ngang khi cần, kéo thả đổi cột, kéo mép resize, lưu preference client-side, phân trang khi danh sách có thể tăng. Action trong bảng dùng icon + tooltip + `aria-label`. Thứ tự/độ rộng cột chỉ là presentation preference, không đổi contract dữ liệu backend.
+- Với phiếu kho (Nhập/Kiểm kê/Chuyển/Xuất): detail chọn qua popup bảng tồn theo vị trí (checkbox, chọn nhiều, tìm kiếm), dùng chung quy tắc table UI ở trên. Sau khi tải lại bằng API, normalize field theo subtype (`countCode/countDate`, `transferCode/transferDate`, `dispatchCode/dispatchDate`) về contract UI chung.
+- Khi form có dữ liệu legacy (vd `birthYear` của bệnh nhân), giữ giá trị backend cần thiết khi lưu để không vô tình xóa dữ liệu cũ — đặc biệt khi bớt field khỏi form: bỏ hẳn key đó khỏi payload thay vì gửi chuỗi rỗng, nếu backend coi field vắng mặt là "giữ nguyên giá trị cũ" (partial update).
+
+**Lâm sàng**
+- Phân biệt `Visit` và `Version`: mỗi lần bệnh nhân quay lại tạo một `Visit` mới để tính tái khám; version là bản kế nhiệm sau khi đã "chốt" — **tính năng chốt/version chưa tồn tại trong code hiện tại** (`Visit.status` luôn là `DRAFT`, không có API confirm/cancel nào), thuộc Story 3.5 (`spec-3-5-gan-anh-va-chot-phien-ban-luot-kham.md`), còn `backlog`. Trước khi story đó triển khai, không nới lỏng guard "chỉ sửa được lượt khám DRAFT" ở backend — guard này tồn tại để chuẩn bị cho tính bất biến của phiếu đã chốt.
 
 ## Known pitfalls
 
-- Không đọc preference từ `localStorage` trực tiếp trong render client component nếu làm HTML server/client khác nhau; dùng snapshot được cache và cơ chế subscription/hydration phù hợp để tránh hydration mismatch.
-
-<!-- /bmad:context -->
+- Không đọc preference từ `localStorage` trực tiếp trong render client component nếu làm HTML server/client khác nhau; dùng snapshot cache + subscription/hydration phù hợp để tránh hydration mismatch.
+- File tự sinh (`next-env.d.ts`, block `nextjs-agent-rules` bên dưới) do tooling ghi lại mỗi lần `next dev`/`next build` chạy — commit cùng thay đổi liên quan thay vì cố loại khỏi diff, vì loại ra chỉ khiến nó tái xuất hiện uncommitted ở lần chạy sau.
 
 ## Cross-role execution discipline
 
-Áp dụng cho mọi role/agent trong repository (BA, PM, Architect, UX, Dev, QA và agent điều phối), khi phân tích, thiết kế, code, review hoặc kiểm thử:
+Áp dụng cho mọi role/agent trong repository (BA, PM, Architect, UX, Dev, QA, agent điều phối):
 
-- Nêu rõ giả định quan trọng; chỉ ra mơ hồ và trade-off trước khi chọn hướng xử lý. Nếu mơ hồ làm thay đổi kết quả materially, dừng để xin quyết định.
-- Chọn giải pháp đơn giản nhất đáp ứng yêu cầu đã giao; không tự mở rộng scope, thêm abstraction/configurability hoặc refactor không liên quan.
-- Giữ thay đổi nhỏ và có thể truy nguyên: mỗi dòng/chỉnh sửa phải phục vụ trực tiếp outcome; tuân thủ style hiện có; không sửa dữ liệu/tài liệu ngoài phạm vi.
-- Định nghĩa tiêu chí thành công quan sát được trước khi thực hiện; kiểm tra bằng test/validation phù hợp; báo cáo rõ giới hạn và phần chưa xác minh.
+- Nêu rõ giả định quan trọng; chỉ ra mơ hồ và trade-off trước khi chọn hướng xử lý. Nếu mơ hồ làm thay đổi kết quả materially, dừng lại hỏi thay vì tự quyết.
+- Chọn giải pháp đơn giản nhất đáp ứng đúng yêu cầu đã giao; không tự mở rộng scope, thêm abstraction/configurability hay refactor không liên quan.
+- Thay đổi nhỏ, có thể truy nguyên: mỗi dòng sửa phục vụ trực tiếp outcome, tuân thủ style hiện có, không sửa dữ liệu/tài liệu ngoài phạm vi.
+- Định nghĩa tiêu chí thành công quan sát được trước khi làm; verify bằng test/validation phù hợp; báo cáo rõ giới hạn và phần chưa xác minh.
 
-Role-specific guidance:
-
-- BA/PM: biến giả định và trade-off thành quyết định, acceptance criteria hoặc open item có owner; không tự quyết thay chủ phòng khám khi thiếu dữ liệu nghiệp vụ.
-- Architect/UX: ưu tiên contract, state, source of truth và dependency; không đẩy quyết định sản phẩm chưa chốt sang Dev.
-- Dev/QA: triển khai/test đúng slice được giao, ưu tiên test mục tiêu và không sửa code lân cận không cần thiết.
-- Agent điều phối: chia việc theo phạm vi không chồng lấn, không để nhiều agent cùng sửa một file, review kết quả trước khi tích hợp.
+Theo role: BA/PM biến giả định thành quyết định/acceptance criteria có owner, không tự quyết thay chủ phòng khám khi thiếu dữ liệu nghiệp vụ. Architect/UX ưu tiên contract/state/source of truth, không đẩy quyết định sản phẩm chưa chốt sang Dev. Dev/QA triển khai đúng slice được giao, ưu tiên test mục tiêu, không sửa code lân cận không cần thiết. Agent điều phối chia việc theo phạm vi không chồng lấn, không để nhiều agent cùng sửa một file.
 
 ## Model routing theo role
 
-- Dùng bảng routing chi tiết tại `_bmad-output/planning-artifacts/agent-model-routing.md`.
-- Mặc định dùng Gemini Flash Medium cho đọc/đối chiếu/review/test generation; chỉ dùng Gemini Pro High hoặc Claude Sonnet Thinking cho quyết định architecture/UX tổng hợp và slice transaction, migration, FEFO, versioning có rủi ro cao.
-- Không dùng Opus/Sol mặc định; khi model không khả dụng dùng fallback đã ghi trong bảng và truyền summary/artifact path giữa các role.
-
-Các nguyên tắc này là quy tắc repository-level; skill riêng của role chỉ cần bổ sung checklist đặc thù, không cần sao chép lại toàn bộ nội dung.
+Bảng routing chi tiết: `_bmad-output/planning-artifacts/agent-model-routing.md`. Mặc định dùng model nhẹ cho đọc/đối chiếu/review/test generation; chỉ dùng model mạnh hơn (suy luận sâu) cho quyết định kiến trúc/UX tổng hợp và slice rủi ro cao (transaction, migration, FEFO, versioning). Không thay thế human gate cho quyết định nghiệp vụ, sign-off hay parity audit.
 
 ## Cross-story regression gate
 
-- Mỗi story mới phải giữ được acceptance flow của các story đã `done`; không chỉ chạy test file mới.
-- Với Epic 1, Definition of Done tối thiểu phải chạy flow `đăng nhập → Dashboard → mở route clinic → đăng xuất → đăng nhập lại`, gồm cả trạng thái có session và không có session.
-- Story thêm route hoặc layout phải có smoke test/kiểm tra trực tiếp cho route mới và regression route cũ; nếu phát hiện conflict phải sửa trước khi chuyển story sang `done`.
-- Khi reset test database, mọi bảng auth/audit và dữ liệu nghiệp vụ liên quan phải được reset đúng thứ tự để test isolation không che giấu lỗi tích hợp.
+- Story mới phải giữ được acceptance flow của story đã `done`, không chỉ chạy test file mới của chính nó.
+- Epic 1 tối thiểu phải chạy được flow `đăng nhập → Dashboard → mở route clinic → đăng xuất → đăng nhập lại`, cả khi có và không có session.
+- Story thêm route/layout phải có smoke test cho route mới lẫn regression route cũ; phát hiện conflict phải sửa trước khi chuyển story sang `done`.
+- Reset test database phải reset đúng thứ tự các bảng auth/audit/nghiệp vụ liên quan để test isolation không che giấu lỗi tích hợp.
+
+<!-- /bmad:context -->
 
 <!-- BEGIN:nextjs-agent-rules -->
 

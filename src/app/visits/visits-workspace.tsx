@@ -3,10 +3,11 @@
 import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Tag, Typography, Flex, Card, InputNumber, Row, Col, Descriptions
+  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Typography, Flex, Card, InputNumber, Row, Col, Descriptions, Upload, Image, Tag
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
-import { EditOutlined, PlusOutlined, SearchOutlined, EyeOutlined, DeleteOutlined, SaveOutlined, CloseOutlined } from "@ant-design/icons";
+import { ModalTitle } from "@/app/components/modal-title";
+import { EditOutlined, PlusOutlined, SearchOutlined, EyeOutlined, DeleteOutlined, SaveOutlined, CloseOutlined, PrinterOutlined, UploadOutlined, FileTextOutlined, DownloadOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useTableColumns } from "@/app/table-preferences";
 import { generateUUID } from "@/app/uuid";
@@ -15,29 +16,30 @@ const { Text, Title } = Typography;
 const { TextArea } = Input;
 
 type VisitStatus = "DRAFT" | "CONFIRMED" | "CANCELLED";
-type ClinicalFields = { reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; serviceFeeVnd: number };
-type MedicineOption = { id: string; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; priceVnd: number; conversionUnit: number; active: boolean };
-type PrescriptionLine = { id: string; prescriptionId: string; medicineId: string; quantityBase: number; unitBaseSnapshot: "Hộp" | "Cái" | "Vỉ"; conversionUnitSnapshot: number; unitPriceVndSnapshot: number; lineAmountVnd: number; createdAt: string; medicine: { id: string; name: string; active: boolean } };
-type Prescription = { id: string; visitId: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmountVnd: number; lines: PrescriptionLine[] };
+type ClinicalFields = { reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; serviceFee: number; revisitDate: string | null };
+type MedicineOption = { id: string; name: string; unitBase: "Hộp" | "Cái"; price: number; conversionUnit: number; active: boolean };
+type PrescriptionLine = { id: string; prescriptionId: string; medicineId: string; quantityBase: number; unitBaseSnapshot: "Hộp" | "Cái"; conversionUnitSnapshot: number; unitPriceSnapshot: number; lineAmount: number; notes: string; createdAt: string; medicine: { id: string; name: string; active: boolean } };
+type Prescription = { id: string; visitId: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number; lines: PrescriptionLine[] };
 type FefoAllocation = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; quantityBase: number };
 type FefoExcluded = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string | null; locationId: string; locationCode: string; qtyOnHand: number; reasonCode: string };
 type FefoPreviewLine = { lineId: string; medicineId: string; medicineName: string; quantityRequestedBase: number; quantityAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; allocations: FefoAllocation[]; excluded: FefoExcluded[] };
 type FefoPreview = { prescriptionId: string; visitId: string; clinicDate: string; totalRequestedBase: number; totalAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; lines: FefoPreviewLine[] };
-type Visit = { id: string; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmountVnd: number } } & ClinicalFields & { totalAmountVnd: number };
+type Visit = { id: string; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number } } & ClinicalFields & { totalAmount: number };
 type PatientOption = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: string | null };
+type VisitAttachment = { id: string; fileName: string; contentType: string; size: number; createdAt: string; url: string; thumbnailUrl: string };
 
 function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
-function statusLabel(status: Visit["status"]) { return status === "DRAFT" ? "Nháp" : status === "CONFIRMED" ? "Đã chốt" : "Đã hủy"; }
-function totalFor(visit: Visit) { return visit.totalAmountVnd ?? visit.serviceFeeVnd + visit.prescription.totalAmountVnd; }
+function formatFileSize(bytes: number) { if (bytes < 1024) return `${bytes} B`; if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`; return `${(bytes / (1024 * 1024)).toFixed(1)} MB`; }
+function totalFor(visit: Visit) { return visit.totalAmount ?? visit.serviceFee + visit.prescription.totalAmount; }
 function reasonLabel(reasonCode: string) { return ({ INACTIVE_MEDICINE: "Thuốc ngừng", INACTIVE_LOCATION: "Vị trí ngừng", ZERO_STOCK: "Tồn = 0", MISSING_EXPIRY: "Thiếu HSD", EXPIRED: "Hết hạn" } as Record<string, string>)[reasonCode] ?? reasonCode; }
 
-export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages, initialSelectedVisit, initialPatientId }: { initialItems: Visit[]; initialTotal: number; initialTotalPages: number; initialSelectedVisit: Visit | null; initialPatientId: string | null }) {
+export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages, initialSelectedVisit, initialPatientId, initialSearch = "" }: { initialItems: Visit[]; initialTotal: number; initialTotalPages: number; initialSelectedVisit: Visit | null; initialPatientId: string | null; initialSearch?: string }) {
   const [items, setItems] = useState(initialItems);
   const [total, setTotal] = useState(initialTotal);
   const [totalPages, setTotalPages] = useState(initialTotalPages);
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState("");
-  const [submittedSearch, setSubmittedSearch] = useState("");
+  const [search, setSearch] = useState(initialSearch);
+  const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [selectedVisit, setSelectedVisit] = useState<Visit | null>(initialSelectedVisit);
@@ -59,13 +61,21 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   const [medicineLoading, setMedicineLoading] = useState(false);
   const [lineMedicineId, setLineMedicineId] = useState("");
   const [lineQuantity, setLineQuantity] = useState<number | null>(1);
+  const [lineNotes, setLineNotes] = useState("");
   const [editingLineId, setEditingLineId] = useState<string | null>(null);
   const [editingLineMedicineId, setEditingLineMedicineId] = useState("");
   const [editingLineQuantity, setEditingLineQuantity] = useState<number | null>(null);
+  const [editingLineNotes, setEditingLineNotes] = useState("");
   const [lineSaving, setLineSaving] = useState(false);
   const [preview, setPreview] = useState<FefoPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [dispensing, setDispensing] = useState(false);
+  const [dispenseError, setDispenseError] = useState("");
   const [hydrated, setHydrated] = useState(false);
+  const [attachments, setAttachments] = useState<VisitAttachment[]>([]);
+  const [attachmentsLoading, setAttachmentsLoading] = useState(false);
+  const [attachmentUploading, setAttachmentUploading] = useState(false);
+  const [attachmentError, setAttachmentError] = useState("");
   
   const [form] = Form.useForm();
 
@@ -149,13 +159,56 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     setPrescription(null); setPrescriptionLoading(false); setPrescriptionError("");
     setPreview(null); setPreviewLoading(false);
     setLineSaving(false); setEditingLineId(null); setEditingLineMedicineId(""); setEditingLineQuantity(null);
+    setAttachments([]); setAttachmentsLoading(false); setAttachmentError("");
   }, []);
+
+  const loadAttachments = useCallback(async (visitId: string) => {
+    setAttachmentsLoading(true);
+    try {
+      const response = await fetch(`/api/clinical/visits/${encodeURIComponent(visitId)}/attachments`);
+      const body = await response.json();
+      if (response.ok && activeVisitIdRef.current === visitId) setAttachments(body.items ?? []);
+    } finally { if (activeVisitIdRef.current === visitId) setAttachmentsLoading(false); }
+  }, []);
+
+  async function uploadAttachment(visitId: string, file: File) {
+    setAttachmentUploading(true); setAttachmentError("");
+    try {
+      const data = new FormData();
+      data.append("file", file);
+      const response = await fetch(`/api/clinical/visits/${visitId}/attachments`, { method: "POST", body: data });
+      const body = await response.json();
+      if (!response.ok || !body.item) throw new Error(body.error?.message ?? "Lỗi tải tệp lên.");
+      if (activeVisitIdRef.current === visitId) setAttachments((curr) => [...curr, body.item]);
+    } catch (err: unknown) {
+      if (activeVisitIdRef.current === visitId) setAttachmentError(err instanceof Error ? err.message : "Lỗi tải tệp lên.");
+    } finally { setAttachmentUploading(false); }
+  }
+
+  async function deleteAttachment(visitId: string, attachmentId: string) {
+    setAttachmentError("");
+    try {
+      const response = await fetch(`/api/clinical/visits/${visitId}/attachments/${attachmentId}`, { method: "DELETE" });
+      const body = await response.json();
+      if (!response.ok) throw new Error(body.error?.message ?? "Lỗi xóa tệp.");
+      if (activeVisitIdRef.current === visitId) setAttachments((curr) => curr.filter((a) => a.id !== attachmentId));
+    } catch (err: unknown) {
+      if (activeVisitIdRef.current === visitId) setAttachmentError(err instanceof Error ? err.message : "Lỗi xóa tệp.");
+    }
+  }
+
+  useEffect(() => {
+    const visitId = modalOpen ? editingVisit?.id : detailOpen ? selectedVisit?.id : null;
+    if (!visitId) return;
+    const timer = window.setTimeout(() => { void loadAttachments(visitId); }, 0);
+    return () => window.clearTimeout(timer);
+  }, [detailOpen, editingVisit?.id, loadAttachments, modalOpen, selectedVisit?.id]);
 
   function applyPrescription(next: Prescription) {
     if (activeVisitIdRef.current !== next.visitId) return;
     setPreview(null); setPrescription(next);
-    setSelectedVisit(curr => curr ? { ...curr, prescription: { ...curr.prescription, totalAmountVnd: next.totalAmountVnd }, totalAmountVnd: curr.serviceFeeVnd + next.totalAmountVnd } : curr);
-    setItems(curr => curr.map(item => item.id === next.visitId ? { ...item, prescription: { ...item.prescription, totalAmountVnd: next.totalAmountVnd }, totalAmountVnd: item.serviceFeeVnd + next.totalAmountVnd } : item));
+    setSelectedVisit(curr => curr ? { ...curr, prescription: { ...curr.prescription, totalAmount: next.totalAmount }, totalAmount: curr.serviceFee + next.totalAmount } : curr);
+    setItems(curr => curr.map(item => item.id === next.visitId ? { ...item, prescription: { ...item.prescription, totalAmount: next.totalAmount }, totalAmount: item.serviceFee + next.totalAmount } : item));
   }
 
   async function addPrescriptionLine() {
@@ -164,10 +217,10 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     const requestId = ++prescriptionMutationRef.current;
     setLineSaving(true); setPrescriptionError("");
     try {
-      const response = await fetch(`/api/clinical/visits/${visitId}/prescription`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: lineMedicineId, quantityBase: lineQuantity }) });
+      const response = await fetch(`/api/clinical/visits/${visitId}/prescription`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: lineMedicineId, quantityBase: lineQuantity, notes: lineNotes }) });
       const body = await response.json();
       if (!response.ok || !body.item) throw new Error(body.error?.message ?? "Lỗi thêm dòng toa.");
-      if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) { applyPrescription(body.item); setLineMedicineId(""); setLineQuantity(1); }
+      if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) { applyPrescription(body.item); setLineMedicineId(""); setLineQuantity(1); setLineNotes(""); }
     } catch (err: unknown) {
       if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) setPrescriptionError(err instanceof Error ? err.message : "Lỗi thêm dòng toa.");
     } finally {
@@ -181,7 +234,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     const requestId = ++prescriptionMutationRef.current;
     setLineSaving(true); setPrescriptionError("");
     try {
-      const response = await fetch(`/api/clinical/visits/${visitId}/prescription/lines/${editingLineId}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: editingLineMedicineId, quantityBase: editingLineQuantity }) });
+      const response = await fetch(`/api/clinical/visits/${visitId}/prescription/lines/${editingLineId}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: editingLineMedicineId, quantityBase: editingLineQuantity, notes: editingLineNotes }) });
       const body = await response.json();
       if (!response.ok || !body.item) throw new Error(body.error?.message ?? "Lỗi sửa toa.");
       if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) { applyPrescription(body.item); setEditingLineId(null); }
@@ -218,6 +271,19 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     } finally { if (requestId === previewRequestRef.current) setPreviewLoading(false); }
   }
 
+  async function dispensePrescription(visitId: string) {
+    if (dispensing) return;
+    setDispensing(true); setDispenseError("");
+    try {
+      const response = await fetch(`/api/clinical/visits/${encodeURIComponent(visitId)}/prescription/dispense`, { method: "POST", headers: { "idempotency-key": generateUUID() } });
+      const body = await response.json();
+      if (!response.ok || !body.item) throw new Error(body.error?.message ?? "Lỗi trừ tồn kho.");
+      if (activeVisitIdRef.current === visitId) { await loadPrescription(visitId); setPreview(body.item.preview); }
+    } catch (err: unknown) {
+      if (activeVisitIdRef.current === visitId) setDispenseError(err instanceof Error ? err.message : "Lỗi trừ tồn kho.");
+    } finally { setDispensing(false); }
+  }
+
   function handlePatientSearch(val: string) {
     setPatientSearch(val);
     const requestId = ++patientSearchRequestRef.current;
@@ -250,7 +316,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     setCreateRequestKey(generateUUID());
     setModalError("");
     form.resetFields();
-    form.setFieldsValue({ visitDate: dayjs(), serviceFeeVnd: 0 });
+    form.setFieldsValue({ visitDate: dayjs(), serviceFee: 0 });
     setDetailOpen(false);
     setModalOpen(true);
   }
@@ -268,8 +334,9 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     setModalError("");
     form.setFieldsValue({
       visitDate: dayjs(item.visitDate),
-      reasonForVisit: item.reasonForVisit, symptoms: item.symptoms, examFindings: item.examFindings,
-      diagnosis: item.diagnosis, conclusion: item.conclusion, recommendation: item.recommendation, serviceFeeVnd: item.serviceFeeVnd
+      reasonForVisit: item.reasonForVisit, symptoms: item.symptoms,
+      diagnosis: item.diagnosis, conclusion: item.conclusion, serviceFee: item.serviceFee,
+      revisitDate: item.revisitDate ? dayjs(item.revisitDate) : null,
     });
     setDetailOpen(false);
     setModalOpen(true);
@@ -300,11 +367,10 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         visitDate: values.visitDate.format("YYYY-MM-DD"),
         reasonForVisit: values.reasonForVisit || "",
         symptoms: values.symptoms || "",
-        examFindings: values.examFindings || "",
         diagnosis: values.diagnosis || "",
         conclusion: values.conclusion || "",
-        recommendation: values.recommendation || "",
-        serviceFeeVnd: values.serviceFeeVnd || 0,
+        serviceFee: values.serviceFee || 0,
+        revisitDate: values.revisitDate ? values.revisitDate.format("YYYY-MM-DD") : null,
       };
       const reqKey = createRequestKey || generateUUID();
       const response = await fetch(editingVisit ? `/api/clinical/visits/${editingVisit.id}` : "/api/clinical/visits", {
@@ -319,6 +385,47 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     } catch (e: unknown) {
       if (e instanceof Error && e.message) setModalError(e.message);
     } finally { setSaving(false); }
+  }
+
+  function renderAttachmentsCard(visitId: string) {
+    return (
+      <Card title="Ảnh & tệp đính kèm" size="small">
+        {attachmentError && <Alert type="error" title={attachmentError} showIcon closable onClose={() => setAttachmentError("")} style={{ marginBottom: 12 }} />}
+        <Upload
+          accept="image/jpeg,image/png,image/webp,application/pdf"
+          showUploadList={false}
+          disabled={attachmentUploading || attachments.length >= 10}
+          beforeUpload={(file) => { void uploadAttachment(visitId, file); return false; }}
+        >
+          <Button icon={<UploadOutlined />} loading={attachmentUploading} disabled={attachments.length >= 10}>Tải tệp lên</Button>
+        </Upload>
+        <div style={{ marginTop: 12 }}>
+          {attachmentsLoading ? (
+            <Text type="secondary">Đang tải...</Text>
+          ) : attachments.length === 0 ? (
+            <Text type="secondary">Chưa có tệp đính kèm.</Text>
+          ) : (
+            <Space orientation="vertical" style={{ width: "100%" }} size={0}>
+              {attachments.map((item, index) => (
+                <Flex key={item.id} align="center" justify="space-between" gap={12} style={{ padding: "10px 0", borderTop: index === 0 ? "none" : "1px solid var(--line)" }}>
+                  <Flex align="center" gap={10} style={{ minWidth: 0 }}>
+                    {item.contentType === "application/pdf" ? <FileTextOutlined style={{ color: "var(--muted)", fontSize: 20 }} /> : <Image width={28} height={28} style={{ objectFit: "cover", borderRadius: 4 }} src={item.thumbnailUrl} preview={{ src: item.url }} alt={item.fileName} />}
+                    <div style={{ minWidth: 0 }}>
+                      <a href={item.url} target="_blank" rel="noreferrer" style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.fileName}</a>
+                      <Text type="secondary" style={{ fontSize: 12 }}>{formatFileSize(item.size)}</Text>
+                    </div>
+                  </Flex>
+                  <Space size={4}>
+                    <Button type="text" icon={<DownloadOutlined />} href={item.url} target="_blank" rel="noreferrer" aria-label="Tải xuống" />
+                    <Button type="text" danger icon={<DeleteOutlined />} onClick={() => deleteAttachment(visitId, item.id)} aria-label="Xóa tệp" />
+                  </Space>
+                </Flex>
+              ))}
+            </Space>
+          )}
+        </div>
+      </Card>
+    );
   }
 
   return (
@@ -348,10 +455,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           columns={[
             { title: "Ngày khám", dataIndex: "visitDate", width: 120, render: (v) => formatDateOnlyVi(v) },
             { title: "Bệnh nhân", width: 240, render: (_, r) => <div className="visit-patient-cell"><Text strong>{r.patient.fullName}</Text><Text type="secondary" className="visit-patient-meta">{r.patient.patientCode} {r.patient.phoneRaw ? `· ${r.patient.phoneRaw}` : ""}</Text></div> },
-            { title: "Trạng thái", dataIndex: "status", width: 120, render: (s) => <Tag color={s === "DRAFT" ? "warning" : s === "CONFIRMED" ? "green" : "default"}>{statusLabel(s)}</Tag> },
-            { title: "Toa thuốc", width: 120, render: (_, r) => <Tag>{r.prescription.status === "DRAFT" ? "Nháp" : r.prescription.status}</Tag> },
             { title: "Tổng tiền", width: 120, align: "right", render: (_, r) => <Text strong>{formatMoney(totalFor(r))} ₫</Text> },
-            { title: "Thao tác", width: 80, align: "center", render: (_, r) => r.status === "DRAFT" ? <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); openEdit(r); }} /> : null }
+            { title: "Thao tác", width: 80, align: "center", render: (_, r) => <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); openEdit(r); }} /> }
           ]}
           scroll={{ x: 800 }}
         />
@@ -359,7 +464,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
 
       {hydrated && <Modal
         className="visit-edit-modal"
-        open={modalOpen} title={editingVisit ? "Chỉnh sửa lượt khám" : "Tạo phiếu khám nháp"}
+        open={modalOpen} title={<ModalTitle icon={editingVisit ? <EditOutlined /> : <PlusOutlined />}>{editingVisit ? "Chỉnh sửa lượt khám" : "Tạo phiếu khám nháp"}</ModalTitle>}
         onCancel={closeCreate} onOk={submitVisit} confirmLoading={saving} okText="Lưu phiếu" width="min(800px, calc(100vw - 32px))" destroyOnHidden forceRender
         styles={{ body: { maxHeight: "70vh", overflowX: "hidden", overflowY: "auto" } }}
       >
@@ -385,48 +490,81 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           </Row>
           <Row gutter={16}>
             <Col span={24}><Form.Item name="reasonForVisit" label="Lý do khám"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
-            <Col span={24}><Form.Item name="symptoms" label="Triệu chứng"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
-            <Col span={24}><Form.Item name="examFindings" label="Dấu hiệu khám"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
+            <Col span={24}><Form.Item name="symptoms" label="Mô tả bệnh"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
             <Col span={24}><Form.Item name="diagnosis" label="Chẩn đoán"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
             <Col span={24}><Form.Item name="conclusion" label="Kết luận"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
-            <Col span={24}><Form.Item name="recommendation" label="Khuyến nghị"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
           </Row>
-          <Form.Item name="serviceFeeVnd" label="Phí dịch vụ (VND)" rules={[{ required: true, type: "number", min: 0 }]}><InputNumber step={1000} style={{ width: 200 }} formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")} parser={(v) => Number(v?.replace(/\$\s?|(,*)/g, ""))} /></Form.Item>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="serviceFee" label="Phí dịch vụ (VND)" rules={[{ required: true, type: "number", min: 0 }]}><InputNumber step={1000} style={{ width: "100%" }} formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")} parser={(v) => Number(v?.replace(/\$\s?|(,*)/g, ""))} /></Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item
+                name="revisitDate"
+                label={
+                  <Flex align="center" gap={12} wrap style={{ width: "100%" }}>
+                    <span>Ngày hẹn tái khám</span>
+                    <Space size={4}>
+                      {[{ label: "1 tuần", amount: 1, unit: "week" as const }, { label: "2 tuần", amount: 2, unit: "week" as const }, { label: "1 tháng", amount: 1, unit: "month" as const }].map((option) => (
+                        <Button key={option.label} size="small" onClick={() => { const base = form.getFieldValue("visitDate") ?? dayjs(); form.setFieldValue("revisitDate", base.add(option.amount, option.unit)); }}>{option.label}</Button>
+                      ))}
+                    </Space>
+                  </Flex>
+                }
+                style={{ width: "100%" }}
+              >
+                <DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} placeholder="Không hẹn" allowClear />
+              </Form.Item>
+            </Col>
+          </Row>
         </Form>
         
         {editingVisit && (
-          <Card title="Toa thuốc" size="small" style={{ marginTop: 16 }}>
+          <Card
+            title={<Space>Toa thuốc {prescription && prescription.status !== "DRAFT" && <Tag color="green">Đã trừ tồn kho</Tag>}</Space>}
+            size="small" style={{ marginTop: 16 }}
+          >
             {prescriptionLoading ? <p>Đang tải toa...</p> : (
               <>
-                <Flex gap={8} wrap style={{ marginBottom: 12 }}>
-                  <Select
-                    showSearch placeholder="Chọn thuốc" optionFilterProp="label"
-                    value={lineMedicineId || undefined} onChange={setLineMedicineId} style={{ flex: 1 }}
-                    options={medicines.map(m => ({ label: `${m.name} (${m.unitBase})`, value: m.id }))}
-                  />
-                  <InputNumber min={1} value={lineQuantity} onChange={setLineQuantity} style={{ width: 100 }} />
-                  <Button type="primary" icon={<PlusOutlined />} onClick={addPrescriptionLine} loading={lineSaving} disabled={!lineMedicineId}>Thêm</Button>
-                </Flex>
+                {prescription?.status === "DRAFT" && (
+                  <Flex gap={8} wrap style={{ marginBottom: 12 }}>
+                    <Select
+                      showSearch placeholder="Chọn thuốc" optionFilterProp="label"
+                      value={lineMedicineId || undefined} onChange={setLineMedicineId} style={{ flex: 1 }}
+                      options={medicines.map(m => ({ label: `${m.name} (${m.unitBase})`, value: m.id }))}
+                    />
+                    <InputNumber min={1} value={lineQuantity} onChange={setLineQuantity} style={{ width: 100 }} />
+                    <Input placeholder="Ghi chú (không bắt buộc)" value={lineNotes} onChange={(e) => setLineNotes(e.target.value)} maxLength={500} style={{ flex: 1, minWidth: 160 }} />
+                    <Button type="primary" icon={<PlusOutlined />} onClick={addPrescriptionLine} loading={lineSaving} disabled={!lineMedicineId}>Thêm</Button>
+                  </Flex>
+                )}
                 <div className="visit-prescription-table">
                   <ClinicTable
                     dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small"
-                    scroll={{ x: 650 }}
+                    scroll={{ x: 750 }}
                     columns={[
                     { title: "Thuốc", render: (_, r) => editingLineId === r.id ? <Select showSearch optionFilterProp="label" value={editingLineMedicineId} onChange={setEditingLineMedicineId} style={{width: "100%"}} options={medicines.map(m => ({label: m.name, value: m.id}))}/> : r.medicine.name },
                     { title: "SL", width: 80, render: (_, r) => editingLineId === r.id ? <InputNumber min={1} value={editingLineQuantity} onChange={setEditingLineQuantity} style={{width: 60}} /> : r.quantityBase },
+                    { title: "Ghi chú", width: 160, render: (_, r) => editingLineId === r.id ? <Input value={editingLineNotes} onChange={(e) => setEditingLineNotes(e.target.value)} maxLength={500} /> : (r.notes || <Text type="secondary">—</Text>) },
                     { title: "Quy cách", width: 100, render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` },
-                    { title: "Đơn giá", width: 100, align: "right", render: (_, r) => formatMoney(r.unitPriceVndSnapshot) },
-                    { title: "Thành tiền", width: 100, align: "right", render: (_, r) => formatMoney(r.lineAmountVnd) },
-                    { title: "", width: 100, align: "center", render: (_, r) => editingLineId === r.id ? <Space><Button type="text" icon={<SaveOutlined/>} onClick={savePrescriptionLine} loading={lineSaving} /><Button type="text" icon={<CloseOutlined/>} onClick={() => setEditingLineId(null)} /></Space> : <Space><Button type="text" icon={<EditOutlined/>} onClick={() => { setEditingLineId(r.id); setEditingLineMedicineId(r.medicineId); setEditingLineQuantity(r.quantityBase); }} disabled={lineSaving}/><Button type="text" danger icon={<DeleteOutlined/>} onClick={() => removePrescriptionLine(r.id)} disabled={lineSaving}/></Space> }
+                    { title: "Đơn giá", width: 100, align: "right", render: (_, r) => formatMoney(r.unitPriceSnapshot) },
+                    { title: "Thành tiền", width: 100, align: "right", render: (_, r) => formatMoney(r.lineAmount) },
+                    ...(prescription?.status === "DRAFT" ? [{ title: "", width: 100, align: "center" as const, render: (_: unknown, r: PrescriptionLine) => editingLineId === r.id ? <Space><Button type="text" icon={<SaveOutlined/>} onClick={savePrescriptionLine} loading={lineSaving} /><Button type="text" icon={<CloseOutlined/>} onClick={() => setEditingLineId(null)} /></Space> : <Space><Button type="text" icon={<EditOutlined/>} onClick={() => { setEditingLineId(r.id); setEditingLineMedicineId(r.medicineId); setEditingLineQuantity(r.quantityBase); setEditingLineNotes(r.notes); }} disabled={lineSaving}/><Button type="text" danger icon={<DeleteOutlined/>} onClick={() => removePrescriptionLine(r.id)} disabled={lineSaving}/></Space> }] : [])
                     ]}
                     footer={() => (
                       <Flex justify="space-between" align="center" wrap>
-                        <Button onClick={() => checkPrescriptionStock(editingVisit.id)} loading={previewLoading}>Kiểm tra tồn</Button>
-                        <Text strong>Tổng toa: {formatMoney(prescription?.totalAmountVnd || 0)} ₫</Text>
+                        {prescription?.status === "DRAFT" ? (
+                          <Space>
+                            <Button onClick={() => checkPrescriptionStock(editingVisit.id)} loading={previewLoading}>Kiểm tra tồn</Button>
+                            <Button type="primary" onClick={() => dispensePrescription(editingVisit.id)} loading={dispensing} disabled={!preview?.fullyAvailable || (prescription?.lines.length ?? 0) === 0}>Trừ tồn kho</Button>
+                          </Space>
+                        ) : <span />}
+                        <Text strong>Tổng toa: {formatMoney(prescription?.totalAmount || 0)} ₫</Text>
                       </Flex>
                     )}
                   />
                 </div>
+                {dispenseError && <Alert style={{ marginTop: 12 }} type="error" title={dispenseError} showIcon closable onClose={() => setDispenseError("")} />}
                 {preview && (
                   <Alert
                     style={{ marginTop: 12 }} type={preview.fullyAvailable ? "success" : "warning"}
@@ -444,36 +582,41 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
             )}
           </Card>
         )}
+
+        {editingVisit && <div style={{ marginTop: 16 }}>{renderAttachmentsCard(editingVisit.id)}</div>}
       </Modal>}
 
       <Modal
         className="visit-detail-modal"
-        open={detailOpen} title={`Chi tiết lượt khám - ${selectedVisit?.patient.fullName || ""}`}
-        onCancel={() => setDetailOpen(false)} footer={<Button onClick={() => setDetailOpen(false)}>Đóng</Button>} width={800}
+        open={detailOpen} title={<ModalTitle icon={<EyeOutlined />}>{`Chi tiết lượt khám - ${selectedVisit?.patient.fullName || ""}`}</ModalTitle>}
+        onCancel={() => setDetailOpen(false)}
+        footer={<Space><Button icon={<PrinterOutlined />} onClick={() => selectedVisit && window.open(`/visits/${selectedVisit.id}/print`, "_blank")} disabled={!selectedVisit}>In phiếu</Button><Button icon={<PrinterOutlined />} onClick={() => selectedVisit && window.open(`/visits/${selectedVisit.id}/print-prescription`, "_blank")} disabled={!selectedVisit}>In toa</Button><Button onClick={() => setDetailOpen(false)}>Đóng</Button></Space>}
+        width={800}
         styles={{ body: { maxHeight: "70vh", overflowX: "hidden", overflowY: "auto" } }}
       >
         {detailLoading ? <p>Đang tải...</p> : selectedVisit && (
           <Space orientation="vertical" style={{ width: "100%" }} size="large">
             <Descriptions bordered size="small" column={2}>
               <Descriptions.Item label="Ngày khám">{formatDateOnlyVi(selectedVisit.visitDate)}</Descriptions.Item>
-              <Descriptions.Item label="Trạng thái"><Tag color={selectedVisit.status === "DRAFT" ? "warning" : "green"}>{statusLabel(selectedVisit.status)}</Tag></Descriptions.Item>
-              <Descriptions.Item label="Lý do">{selectedVisit.reasonForVisit || "—"}</Descriptions.Item>
-              <Descriptions.Item label="Triệu chứng">{selectedVisit.symptoms || "—"}</Descriptions.Item>
+              <Descriptions.Item label="Ngày hẹn tái khám">{selectedVisit.revisitDate ? formatDateOnlyVi(selectedVisit.revisitDate) : "—"}</Descriptions.Item>
+              <Descriptions.Item label="Lý do" span={2}>{selectedVisit.reasonForVisit || "—"}</Descriptions.Item>
+              <Descriptions.Item label="Mô tả bệnh" span={2}>{selectedVisit.symptoms || "—"}</Descriptions.Item>
               <Descriptions.Item label="Chẩn đoán" span={2}>{selectedVisit.diagnosis || "—"}</Descriptions.Item>
-              <Descriptions.Item label="Kết luận">{selectedVisit.conclusion || "—"}</Descriptions.Item>
-              <Descriptions.Item label="Khuyến nghị">{selectedVisit.recommendation || "—"}</Descriptions.Item>
+              <Descriptions.Item label="Kết luận" span={2}>{selectedVisit.conclusion || "—"}</Descriptions.Item>
             </Descriptions>
             
-            <Card title="Toa thuốc" size="small">
+            <Card title={<Space>Toa thuốc {prescription && prescription.status !== "DRAFT" && <Tag color="green">Đã trừ tồn kho</Tag>}</Space>} size="small">
               <div className="visit-prescription-table">
-                <ClinicTable dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small" scroll={{ x: 560 }} columns={[{ title: "Thuốc", dataIndex: ["medicine", "name"] }, { title: "SL", dataIndex: "quantityBase" }, { title: "Quy cách", render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` }, { title: "Thành tiền", align: "right", render: (_, r) => formatMoney(r.lineAmountVnd) }]} footer={() => <Text strong style={{ float: "right" }}>Tổng toa: {formatMoney(prescription?.totalAmountVnd || 0)} ₫</Text>} />
+                <ClinicTable dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small" scroll={{ x: 560 }} columns={[{ title: "Thuốc", dataIndex: ["medicine", "name"] }, { title: "SL", dataIndex: "quantityBase" }, { title: "Quy cách", render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` }, { title: "Thành tiền", align: "right", render: (_, r) => formatMoney(r.lineAmount) }]} footer={() => <Text strong style={{ float: "right" }}>Tổng toa: {formatMoney(prescription?.totalAmount || 0)} ₫</Text>} />
               </div>
             </Card>
 
-            <Row gutter={16}>
-              <Col span={12}><Card size="small" title="Phí dịch vụ"><Title level={4}>{formatMoney(selectedVisit.serviceFeeVnd)} ₫</Title></Card></Col>
-              <Col span={12}><Card size="small" title="Tổng tiền"><Title level={4}>{formatMoney(totalFor(selectedVisit))} ₫</Title></Card></Col>
-            </Row>
+            <Space orientation="vertical" style={{ width: "100%" }} size={4}>
+              <Flex justify="space-between"><Text type="secondary">Phí dịch vụ</Text><Text>{formatMoney(selectedVisit.serviceFee)} ₫</Text></Flex>
+              <Flex justify="space-between"><Text strong>Tổng tiền</Text><Text strong style={{ fontSize: 16 }}>{formatMoney(totalFor(selectedVisit))} ₫</Text></Flex>
+            </Space>
+
+            {renderAttachmentsCard(selectedVisit.id)}
           </Space>
         )}
       </Modal>

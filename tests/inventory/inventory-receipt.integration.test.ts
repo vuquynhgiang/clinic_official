@@ -9,10 +9,10 @@ const prisma = getPrismaClient();
 
 async function seedReceipt(expiredDate: Date) {
   const doctor = await prisma.doctorAccount.create({ data: { username: `doctor-${randomUUID()}`, displayName: "Bác sĩ test", passwordHash: "hash" } });
-  const medicine = await prisma.medicine.create({ data: { name: `Thuốc ${randomUUID()}`, unitBase: "BOX", purchasePriceVnd: 1000, priceVnd: 1200 } });
+  const medicine = await prisma.medicine.create({ data: { name: `Thuốc ${randomUUID()}`, unitBase: "BOX", purchasePrice: 1000, price: 1200 } });
   const location = await prisma.location.create({ data: { code: `LOC-${randomUUID()}`, warehouse: "Kho chính", storageType: "THUONG", level: 1 } });
   const receiptDate = new Date();
-  const receipt = await prisma.inventoryReceipt.create({ data: { receiptCode: `NK${randomUUID().slice(0, 6)}`, receiptDate, locationId: location.id, lines: { create: { medicineId: medicine.id, lotNumber: `LOT-${randomUUID()}`, expiredDate, quantity: 10, purchasePriceVnd: 1000, salePriceVnd: 1200 } } } });
+  const receipt = await prisma.inventoryReceipt.create({ data: { receiptCode: `NK${randomUUID().slice(0, 6)}`, receiptDate, locationId: location.id, lines: { create: { medicineId: medicine.id, lotNumber: `LOT-${randomUUID()}`, expiredDate, quantity: 10, purchasePrice: 1000, salePrice: 1200 } } } });
   return { doctor, medicine, location, receipt };
 }
 
@@ -38,7 +38,7 @@ describe("closeInventoryReceipt", () => {
   it("xác nhận đủ tất cả detail trong một phiếu", async () => {
     const expiry = new Date(); expiry.setDate(expiry.getDate() + 30);
     const seed = await seedReceipt(expiry);
-    await prisma.inventoryReceiptLine.create({ data: { receiptId: seed.receipt.id, medicineId: seed.medicine.id, lotNumber: `LOT-SECOND-${randomUUID()}`, expiredDate: expiry, quantity: 7, purchasePriceVnd: 2000, salePriceVnd: 2400 } });
+    await prisma.inventoryReceiptLine.create({ data: { receiptId: seed.receipt.id, medicineId: seed.medicine.id, lotNumber: `LOT-SECOND-${randomUUID()}`, expiredDate: expiry, quantity: 7, purchasePrice: 2000, salePrice: 2400 } });
     const repository = new PrismaInventoryReceiptRepository(prisma);
 
     await finalizeInventoryReceipt(seed.receipt.id, seed.doctor.id, "CONFIRM", repository);
@@ -77,7 +77,7 @@ describe("closeInventoryReceipt", () => {
     const expiry = new Date(); expiry.setDate(expiry.getDate() + 30);
     const seed = await seedReceipt(expiry);
     const invalidExpiry = new Date(); invalidExpiry.setDate(invalidExpiry.getDate() - 1);
-    await prisma.inventoryReceiptLine.create({ data: { receiptId: seed.receipt.id, medicineId: seed.medicine.id, lotNumber: `LOT-INVALID-${randomUUID()}`, expiredDate: invalidExpiry, quantity: 4, purchasePriceVnd: 1000, salePriceVnd: 1200 } });
+    await prisma.inventoryReceiptLine.create({ data: { receiptId: seed.receipt.id, medicineId: seed.medicine.id, lotNumber: `LOT-INVALID-${randomUUID()}`, expiredDate: invalidExpiry, quantity: 4, purchasePrice: 1000, salePrice: 1200 } });
     const repository = new PrismaInventoryReceiptRepository(prisma);
 
     await expect(finalizeInventoryReceipt(seed.receipt.id, seed.doctor.id, "CONFIRM", repository)).rejects.toMatchObject({ code: "VALIDATION_ERROR" });

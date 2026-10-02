@@ -4,7 +4,7 @@ export type StockReportItem = {
   id: string;
   medicineId: string;
   medicineName: string;
-  unitBase: "Hộp" | "Cái" | "Vỉ";
+  unitBase: "Hộp" | "Cái";
   medicineActive: boolean;
   lotId: string;
   lotNumber: string;

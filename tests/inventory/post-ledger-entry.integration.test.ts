@@ -237,6 +237,26 @@ describe("POST /api/inventory/ledger", () => {
     expect(await prisma.stockByLocation.count()).toBe(0);
   });
 
+  it("từ chối ghi ledger tại vị trí đã ngừng sử dụng", async () => {
+    const seed = await seedReferences();
+    await prisma.location.update({ where: { id: seed.locationId }, data: { active: false } });
+    const response = await post(command(seed));
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe("INACTIVE_REFERENCE");
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+  });
+
+  it("từ chối ghi ledger cho thuốc đã ngừng sử dụng", async () => {
+    const seed = await seedReferences();
+    await prisma.medicine.update({ where: { id: seed.medicineId }, data: { active: false } });
+    const response = await post(command(seed));
+
+    expect(response.status).toBe(409);
+    expect((await response.json()).error.code).toBe("INACTIVE_REFERENCE");
+    expect(await prisma.inventoryLedger.count()).toBe(0);
+  });
+
   it("serialize hai lần xuất đồng thời để không làm âm tồn", async () => {
     const seed = await seedReferences();
     await post(command(seed, { qtyDelta: 10 }));

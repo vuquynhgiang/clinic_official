@@ -9,7 +9,7 @@ import { SearchOutlined, EyeOutlined, MedicineBoxOutlined } from "@ant-design/ic
 const { Text, Title } = Typography;
 
 type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
-type MedicineSummary = { id: string; barcode: string | null; name: string; unitBase: "Hộp" | "Cái" | "Vỉ"; active: boolean; imageKey: string | null };
+type MedicineSummary = { id: string; barcode: string | null; name: string; unitBase: "Hộp" | "Cái"; active: boolean; imageKey: string | null };
 type ProductStockItem = { scope: "product"; id: string; medicineId: string; qtyOnHand: number; updatedAt: string; medicine: MedicineSummary; status: { medicineActive: boolean } };
 type LocationStockItem = { scope: "location"; id: string; medicineId: string; lotId: string; locationId: string; qtyOnHand: number; updatedAt: string; medicine: MedicineSummary; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: LocationOption; status: { medicineActive: boolean; locationActive: boolean } };
 type StockItem = ProductStockItem | LocationStockItem;
@@ -127,7 +127,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
 
   function medicineCell(medicine: MedicineSummary, includeCode = false) {
     const image = medicine.imageKey
-      ? <Image width={36} height={36} preview src={`/api/medicines/${medicine.id}/image`} alt={`Ảnh ${medicine.name}`} style={{ objectFit: "cover", borderRadius: 6 }} />
+      ? <Image width={36} height={36} src={`/api/medicines/${medicine.id}/image?size=thumb`} preview={{ src: `/api/medicines/${medicine.id}/image` }} alt={`Ảnh ${medicine.name}`} style={{ objectFit: "cover", borderRadius: 6 }} />
       : <Flex align="center" justify="center" style={{ width: 36, height: 36, borderRadius: 6, color: "var(--muted)", background: "var(--muted-surface)", border: "1px solid var(--line)" }} aria-label="Chưa có ảnh thuốc"><MedicineBoxOutlined /></Flex>;
     return <Space size={8} align="center">{image}<div style={{ lineHeight: 1.2 }}><Text strong style={{ display: "block", lineHeight: 1.25 }}>{medicine.name}</Text>{includeCode && <Text type="secondary" style={{ display: "block", fontSize: 12, lineHeight: 1.2, marginTop: 2 }}>Mã: {medicine.barcode || "—"}</Text>}</div></Space>;
   }
@@ -136,7 +136,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
     { title: "Mã thuốc", width: 140, render: (_: unknown, r: ProductStockItem) => r.medicine.barcode || "—" },
     { title: "Thuốc", width: 280, render: (_: unknown, r: ProductStockItem) => medicineCell(r.medicine) },
     { title: "Số lượng", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> },
-    { title: "Đơn vị cơ sở", dataIndex: ["medicine", "unitBase"], width: 120 },
+    { title: "Đơn vị cơ sở", width: 120, render: () => "Cái" },
     { title: "Trạng thái", width: 150, render: (_: unknown, r: ProductStockItem) => r.status.medicineActive ? <Tag color="green">Đang dùng</Tag> : <Tag color="error">Thuốc ngừng dùng</Tag> },
     { title: "Thao tác", width: 100, align: "center" as const, render: (_: unknown, r: ProductStockItem) => <Button type="text" icon={<EyeOutlined />} onClick={(e) => { e.stopPropagation(); toggleCard(r); }} /> }
   ];
@@ -147,7 +147,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
     { title: "Hạn dùng", width: 120, render: (_: unknown, r: LocationStockItem) => r.lot?.expiredDate ? formatDateOnlyVi(r.lot.expiredDate) : "Không hạn" },
     { title: "Vị trí", width: 150, render: (_: unknown, r: LocationStockItem) => r.location ? <div style={{ lineHeight: 1.2 }}><Text strong style={{ display: "block", lineHeight: 1.25 }}>Tầng {r.location.level}</Text><Text type="secondary" style={{ display: "block", fontSize: 12, lineHeight: 1.2, marginTop: 2 }}>{r.location.code}</Text></div> : <Text type="secondary">Chưa xác định</Text> },
     { title: "Số lượng", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> },
-    { title: "Đơn vị cơ sở", dataIndex: ["medicine", "unitBase"], width: 120 },
+    { title: "Đơn vị cơ sở", width: 120, render: () => "Cái" },
     { title: "Trạng thái", width: 150, render: (_: unknown, r: LocationStockItem) => {
         const inactive = [];
         if (!r.status.medicineActive) inactive.push("Thuốc ngừng dùng");

@@ -20,7 +20,7 @@ let medicineId = "";
 async function seed() {
   const doctor = await prisma.doctorAccount.create({ data: { username: `doctor-${randomUUID()}`, displayName: "Bác sĩ test", passwordHash: "hash" } });
   const location = await prisma.location.create({ data: { code: `LOC-${randomUUID()}`, warehouse: "Kho chính", storageType: "KE", level: 1 } });
-  const medicine = await prisma.medicine.create({ data: { name: `Thuốc ${randomUUID()}`, unitBase: "BOX", purchasePriceVnd: 1000, priceVnd: 1200 } });
+  const medicine = await prisma.medicine.create({ data: { name: `Thuốc ${randomUUID()}`, unitBase: "BOX", purchasePrice: 1000, price: 1200 } });
   doctorId = doctor.id;
   locationId = location.id;
   medicineId = medicine.id;
@@ -32,7 +32,7 @@ function payload(overrides: Record<string, unknown> = {}) {
   expiry.setDate(expiry.getDate() + 30);
   const expiredDate = expiry.toISOString().slice(0, 10);
   const receiptDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
-  return { receiptCode: `NK-${randomUUID()}`, receiptDate, locationId, lines: [{ medicineId, lotNumber: "LOT-SHARED", expiredDate, quantity: 5, purchasePriceVnd: 1000, salePriceVnd: 1200 }], ...overrides };
+  return { receiptCode: `NK-${randomUUID()}`, receiptDate, locationId, lines: [{ medicineId, lotNumber: "LOT-SHARED", expiredDate, quantity: 5, purchasePrice: 1000, salePrice: 1200 }], ...overrides };
 }
 
 beforeEach(async () => { await resetTestDatabase(prisma); await seed(); });
@@ -64,8 +64,25 @@ describe("Inventory receipt API", () => {
     expect(body.nextReceiptCode).toMatch(/^NK\d{6}-002$/);
   });
 
+  it("GET hỗ trợ phân trang và tìm kiếm theo ghi chú", async () => {
+    await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload({ notes: "Phiếu A" })) }));
+    await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload({ notes: "Phiếu B đặc biệt" })) }));
+    await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload({ notes: "Phiếu C" })) }));
+    const page1 = await listReceipts(new Request("http://localhost/api/inventory/receipts?page=1&pageSize=2"));
+    const page1Body = await page1.json() as { items: unknown[]; page: number; pageSize: number; total: number; totalPages: number };
+    expect(page1.status).toBe(200);
+    expect(page1Body).toMatchObject({ page: 1, pageSize: 2, total: 3, totalPages: 2 });
+    expect(page1Body.items).toHaveLength(2);
+    const page2Body = await (await listReceipts(new Request("http://localhost/api/inventory/receipts?page=2&pageSize=2"))).json() as { items: unknown[] };
+    expect(page2Body.items).toHaveLength(1);
+    const searchedBody = await (await listReceipts(new Request(`http://localhost/api/inventory/receipts?search=${encodeURIComponent("đặc biệt")}`))).json() as { items: Array<{ notes: string | null }>; total: number };
+    expect(searchedBody.total).toBe(1);
+    expect(searchedBody.items[0].notes).toBe("Phiếu B đặc biệt");
+    expect((await listReceipts(new Request("http://localhost/api/inventory/receipts?page=0"))).status).toBe(400);
+  });
+
   it("tạo phiếu Nháp, mặc định số lô ddMMyyyy và chưa ghi ledger", async () => {
-    const body = payload({ lines: [{ medicineId, expiredDate: payload().lines[0].expiredDate, quantity: 2, purchasePriceVnd: 1000, salePriceVnd: 1200 }] });
+    const body = payload({ lines: [{ medicineId, expiredDate: payload().lines[0].expiredDate, quantity: 2, purchasePrice: 1000, salePrice: 1200 }] });
     const response = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(body) }));
     expect(response.status).toBe(201);
     const receipt = await prisma.inventoryReceipt.findFirstOrThrow({ include: { lines: true } });

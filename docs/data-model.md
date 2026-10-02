@@ -51,7 +51,7 @@ inventory_ledger >─ inventory_adjustment_requests  (điều chỉnh, kiểm k�
 | Bảng | Mục đích | Ràng buộc đáng chú ý |
 |---|---|---|
 | `locations` | Vị trí kệ/tầng | `code` unique; unique (`warehouse`, `shelf_code`, `level`); `level` từ 1 đến 4 |
-| `lots` | Lô thuốc | Unique (`medicine_id`, `lot_number`, `expired_date`); unique (`id`, `medicine_id`) để làm composite FK; `expired_date >= first_received_date` |
+| `lots` | Lô thuốc | Unique (`medicine_id`, `lot_number`, `expired_date`) với `NULLS NOT DISTINCT` (chặn trùng lô khi chưa có hạn dùng); unique (`id`, `medicine_id`) để làm composite FK; `expired_date >= first_received_date` |
 | `stock_by_location` | **Số dư** theo (vị trí, thuốc, lô) | Unique bộ ba; `qty_on_hand >= 0`. Chỉ được cập nhật cùng transaction với ledger |
 | `inventory_ledger` | **Sổ biến động tồn**, append-only | Xem bên dưới |
 | `inventory_alert_acknowledgements` | Bác sĩ đánh dấu đã xem cảnh báo hạn dùng | Unique (`doctor_id`, `lot_id`, `severity`) |
@@ -96,7 +96,7 @@ Ràng buộc line: số lượng > 0; mỗi phiếu không lặp dòng tồn (un
 
 | Bảng | Mục đích |
 |---|---|
-| `inventory_adjustment_requests` | Một lần điều chỉnh tồn (qua API điều chỉnh hoặc xác nhận phiếu kiểm kê). `idempotency_key` unique; `result` lưu kết quả để replay |
+| `inventory_adjustment_requests` | Một lần điều chỉnh tồn (qua xác nhận phiếu kiểm kê). `idempotency_key` unique; `result` lưu kết quả để replay |
 | `inventory_operation_requests` | Một lần chuyển vị trí, hủy, trả nhà cung cấp hoặc correction. `corrects_operation_id` unique: mỗi operation chỉ được sửa sai một lần; `reason` không rỗng |
 
 ## Lâm sàng
@@ -106,10 +106,10 @@ Ràng buộc line: số lượng > 0; mỗi phiếu không lặp dòng tồn (un
 | `patients` | Hồ sơ bệnh nhân | `patient_code` dạng `BNyyMMdd-NNN`; `phone_normalized` phục vụ tìm kiếm và phát hiện trùng; `birth_year` là dữ liệu legacy (UI không hiển thị) |
 | `patient_code_sequences` | Số cuối đã cấp theo ngày | Khóa chính là `sequence_date` |
 | `patient_create_requests` | Idempotency khi tạo hồ sơ | |
-| `clinical_visits` | Lượt khám | `status` ∈ {DRAFT, CONFIRMED, CANCELLED}; nội dung khám dạng text; `service_fee_vnd >= 0` và chia hết cho 1.000 |
+| `clinical_visits` | Lượt khám | `status` ∈ {DRAFT, CONFIRMED, CANCELLED}; nội dung khám dạng text; `service_fee >= 0` và chia hết cho 1.000 |
 | `visit_create_requests` | Idempotency khi tạo lượt khám | |
-| `prescriptions` | Toa thuốc, 1–1 với lượt khám | Tạo cùng lúc với lượt khám (DRAFT); `total_amount_vnd` được tính lại mỗi khi dòng toa thay đổi |
-| `prescription_lines` | Dòng toa thuốc | `quantity_base > 0`; snapshot đơn vị, quy đổi, đơn giá tại thời điểm kê |
+| `prescriptions` | Toa thuốc, 1–1 với lượt khám | Tạo cùng lúc với lượt khám (DRAFT); `total_amount` được tính lại mỗi khi dòng toa thay đổi |
+| `prescription_lines` | Dòng toa thuốc | `quantity_base > 0`; snapshot đơn vị, quy đổi, đơn giá tại thời điểm kê; `notes` ghi chú tự do không bắt buộc |
 
 ## Migration
 

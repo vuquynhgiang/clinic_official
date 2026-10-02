@@ -3,9 +3,9 @@ import type { MedicineBaseUnit as PrismaMedicineBaseUnit, MedicineType as Prisma
 import type { MedicineRepository, MedicineListResult, MedicineRecord, MedicineSpecificationRecord } from "../application/medicine-service";
 import { MedicineDomainError, type MedicineFilter, type MedicineInput, type MedicineSpecificationInput } from "../domain/medicine-command";
 
-const unitToPrisma = { Hộp: "BOX", Cái: "PIECE", Vỉ: "BLISTER" } as const;
+const unitToPrisma = { Hộp: "BOX", Cái: "PIECE" } as const;
 const typeToPrisma = { "Thuốc uống": "ORAL", "Thuốc tiêm": "INJECTABLE", "Dụng cụ y tế": "MEDICAL_DEVICE" } as const;
-const unitFromPrisma: Record<PrismaMedicineBaseUnit, MedicineRecord["unitBase"]> = { BOX: "Hộp", PIECE: "Cái", BLISTER: "Vỉ" };
+const unitFromPrisma: Record<PrismaMedicineBaseUnit, MedicineRecord["unitBase"]> = { BOX: "Hộp", PIECE: "Cái" };
 const typeFromPrisma: Record<PrismaMedicineType, MedicineRecord["medicineType"]> = { ORAL: "Thuốc uống", INJECTABLE: "Thuốc tiêm", MEDICAL_DEVICE: "Dụng cụ y tế" };
 type PrismaMedicineRecord = Omit<MedicineRecord, "unitBase" | "medicineType"> & { unitBase: PrismaMedicineBaseUnit; medicineType: PrismaMedicineType };
 

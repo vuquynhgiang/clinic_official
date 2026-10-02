@@ -6,10 +6,11 @@ export type PrescriptionLineRecord = {
   prescriptionId: string;
   medicineId: string;
   quantityBase: number;
-  unitBaseSnapshot: "Hộp" | "Cái" | "Vỉ";
+  unitBaseSnapshot: "Hộp" | "Cái";
   conversionUnitSnapshot: number;
-  unitPriceVndSnapshot: number;
-  lineAmountVnd: number;
+  unitPriceSnapshot: number;
+  lineAmount: number;
+  notes: string;
   createdAt: Date;
   medicine: { id: string; name: string; active: boolean };
 };
@@ -18,7 +19,7 @@ export type PrescriptionRecord = {
   id: string;
   visitId: string;
   status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED";
-  totalAmountVnd: number;
+  totalAmount: number;
   lines: PrescriptionLineRecord[];
 };
 

@@ -1,5 +1,5 @@
-export type PatientColumnKey = "patientCode" | "fullName" | "phoneRaw" | "gender" | "birth" | "status" | "actions";
-export const defaultPatientColumns: PatientColumnKey[] = ["patientCode", "fullName", "phoneRaw", "gender", "birth", "status", "actions"];
+export type PatientColumnKey = "patientCode" | "fullName" | "phoneRaw" | "gender" | "birth" | "actions";
+export const defaultPatientColumns: PatientColumnKey[] = ["patientCode", "fullName", "phoneRaw", "gender", "birth", "actions"];
 
 export function parsePatientColumnOrder(value: string | null): PatientColumnKey[] {
   if (!value) return defaultPatientColumns;

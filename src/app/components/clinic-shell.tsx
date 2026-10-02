@@ -12,6 +12,8 @@ import {
 import {
   HomeOutlined, UserAddOutlined, UserOutlined, FileTextOutlined, InboxOutlined,
   BellOutlined, BarChartOutlined, LogoutOutlined, DownOutlined,
+  MedicineBoxOutlined, DatabaseOutlined, WarningOutlined, AuditOutlined,
+  SwapOutlined, ImportOutlined, ExportOutlined,
 } from "@ant-design/icons";
 
 const { Sider, Header, Content } = Layout;
@@ -25,13 +27,13 @@ const mainItems: MenuProps["items"] = [
   {
     key: "/inventory", icon: <InboxOutlined />, label: "Quản lý kho",
     children: [
-      { key: "/inventory/medicines", label: <Link href="/inventory/medicines">Danh mục thuốc</Link> },
-      { key: "/inventory/stock", label: <Link href="/inventory/stock">Tồn kho</Link> },
-      { key: "/inventory/alerts", label: <Link href="/inventory/alerts">Cảnh báo hạn dùng</Link> },
-      { key: "/inventory/count", label: <Link href="/inventory/count">Kiểm kê</Link> },
-      { key: "/inventory/operations", label: <Link href="/inventory/operations">Chuyển kho</Link> },
-      { key: "/inventory/receipts", label: <Link href="/inventory/receipts">Nhập kho</Link> },
-      { key: "/inventory/dispatch", label: <Link href="/inventory/dispatch">Xuất kho</Link> },
+      { key: "/inventory/medicines", icon: <MedicineBoxOutlined />, label: <Link href="/inventory/medicines">Danh mục thuốc</Link> },
+      { key: "/inventory/stock", icon: <DatabaseOutlined />, label: <Link href="/inventory/stock">Tồn kho</Link> },
+      { key: "/inventory/alerts", icon: <WarningOutlined />, label: <Link href="/inventory/alerts">Cảnh báo hạn dùng</Link> },
+      { key: "/inventory/count", icon: <AuditOutlined />, label: <Link href="/inventory/count">Kiểm kê</Link> },
+      { key: "/inventory/operations", icon: <SwapOutlined />, label: <Link href="/inventory/operations">Chuyển kho</Link> },
+      { key: "/inventory/receipts", icon: <ImportOutlined />, label: <Link href="/inventory/receipts">Nhập kho</Link> },
+      { key: "/inventory/dispatch", icon: <ExportOutlined />, label: <Link href="/inventory/dispatch">Xuất kho</Link> },
     ],
   },
   { key: "/reminders", icon: <BellOutlined />, label: <Link href="/reminders">Nhắc hẹn</Link> },
@@ -55,9 +57,14 @@ function openKey(pathname: string): string[] {
 // --- Notification types ---
 type NotificationState = {
   total: number;
-  expiryAlerts: Array<{ id: string; medicineName: string; lotNumber: string; severityLabel: string }>;
+  expiryAlerts: Array<{ id: string; medicineName: string; lotNumber: string; severityLabel: string; acknowledged: boolean }>;
   lowStockAlerts: Array<{ id: string; medicineName: string; qtyOnHand: number; reorderThreshold: number }>;
 };
+
+function unacknowledgedCount(state: NotificationState | null): number {
+  if (!state) return 0;
+  return state.expiryAlerts.filter((item) => !item.acknowledged).length + state.lowStockAlerts.length;
+}
 
 function NotificationContent({ state, error, loading, onClose }: {
   state: NotificationState | null; error: boolean; loading: boolean; onClose: () => void;
@@ -68,19 +75,19 @@ function NotificationContent({ state, error, loading, onClose }: {
   return (
     <div style={{ display: "grid", gap: 6, width: 320 }}>
       {state.expiryAlerts.slice(0, 5).map((a) => (
-          <Link key={a.id} href="/reports?tab=stock" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
+          <Link key={a.id} href="/inventory/alerts" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
           <Text strong style={{ fontSize: 13 }}>{a.medicineName}</Text>
           <Text type="secondary" style={{ fontSize: 12 }}>Lô {a.lotNumber} · {a.severityLabel}</Text>
         </Link>
       ))}
       {state.lowStockAlerts.slice(0, 5).map((a) => (
-        <Link key={a.id} href="/reports?tab=stock" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
+        <Link key={a.id} href="/inventory/alerts" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
           <Text strong style={{ fontSize: 13 }}>{a.medicineName}</Text>
           <Text type="secondary" style={{ fontSize: 12 }}>Tồn {a.qtyOnHand} / ngưỡng {a.reorderThreshold}</Text>
         </Link>
       ))}
-      <Link href="/reports?tab=stock" onClick={onClose} style={{ borderTop: "1px solid var(--line)", paddingTop: 10, marginTop: 4, fontSize: 13, fontWeight: 700, color: "var(--primary-dark)" }}>
-        Xem báo cáo tồn →
+      <Link href="/inventory/alerts" onClick={onClose} style={{ borderTop: "1px solid var(--line)", paddingTop: 10, marginTop: 4, fontSize: 13, fontWeight: 700, color: "var(--primary-dark)" }}>
+        Xem tất cả cảnh báo →
       </Link>
     </div>
   );
@@ -109,7 +116,7 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
       finally { setNotifLoading(false); }
     }, 0);
     return () => window.clearTimeout(timer);
-  }, []);
+  }, [pathname]);
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -158,7 +165,7 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
           </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginLeft: "auto" }}>
             <Popover open={notifOpen} onOpenChange={setNotifOpen} title="Cảnh báo tồn kho" content={<NotificationContent state={notifState} error={notifError} loading={notifLoading} onClose={() => setNotifOpen(false)} />} trigger="click" placement="bottomRight">
-              <Badge count={notifState?.total ?? 0} overflowCount={99} size="small">
+              <Badge count={unacknowledgedCount(notifState)} overflowCount={99} size="small">
                 <Button shape="circle" icon={<BellOutlined />} aria-label="Thông báo tồn kho" />
               </Badge>
             </Popover>
