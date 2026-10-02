@@ -18,8 +18,6 @@ type MedicineSpecification = { id: string; medicineId: string; barcode: string |
 type MedicineImage = { id: string; isDefault: boolean; url: string; thumbnailUrl: string; size?: number };
 type PendingImage = { file: File; previewUrl: string };
 
-function formatVnd(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
-
 export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: Medicine[]; initialTotal: number; initialTotalPages?: number }) {
   const router = useRouter();
   const [items, setItems] = useState<Medicine[]>(initialItems);
@@ -185,8 +183,6 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     { title: "Loại", dataIndex: "medicineType", width: 130 },
     { title: "Đơn vị", dataIndex: "unitBase", width: 100 },
     { title: "Đơn vị quy đổi", width: 150, render: (_: unknown, r: Medicine) => `1 ${r.unitBase} = ${r.conversionUnit} cái` },
-    { title: "Giá mua", dataIndex: "purchasePrice", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
-    { title: "Giá bán", dataIndex: "price", width: 120, render: (v: number) => <Text strong className="medicine-price">{formatVnd(v)} ₫</Text> },
     { title: "Ngưỡng tồn", dataIndex: "reorderThreshold", width: 110, align: "right" as const },
     { title: "Trạng thái", dataIndex: "active", width: 120, render: (active: boolean) => <Tag color={active ? "green" : "default"}>{active ? "Đang dùng" : "Ngừng dùng"}</Tag> },
     { title: "Thao tác", width: 120, align: "center" as const, render: (_: unknown, r: Medicine) => (
