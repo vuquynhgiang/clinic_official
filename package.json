@@ -22,6 +22,7 @@
     "db:deploy": "prisma migrate deploy",
     "auth:seed": "node --env-file=.env scripts/create-doctor.mjs",
     "medicines:seed": "node --env-file=.env seed/medicines.mjs",
+    "inventory:reset": "node --env-file=.env scripts/reset-inventory-data.mjs",
     "addresses:seed": "node --env-file=.env seed/vietnam-addresses.mjs",
     "mobile:start": "npm --prefix apps/mobile run start",
     "mobile:typecheck": "npm --prefix apps/mobile run typecheck"
