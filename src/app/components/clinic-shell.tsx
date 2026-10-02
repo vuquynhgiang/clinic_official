@@ -12,6 +12,8 @@ import {
 import {
   HomeOutlined, UserAddOutlined, UserOutlined, FileTextOutlined, InboxOutlined,
   BellOutlined, BarChartOutlined, LogoutOutlined, DownOutlined,
+  MedicineBoxOutlined, DatabaseOutlined, WarningOutlined, AuditOutlined,
+  SwapOutlined, ImportOutlined, ExportOutlined,
 } from "@ant-design/icons";
 
 const { Sider, Header, Content } = Layout;
@@ -25,13 +27,13 @@ const mainItems: MenuProps["items"] = [
   {
     key: "/inventory", icon: <InboxOutlined />, label: "Quản lý kho",
     children: [
-      { key: "/inventory/medicines", label: <Link href="/inventory/medicines">Danh mục thuốc</Link> },
-      { key: "/inventory/stock", label: <Link href="/inventory/stock">Tồn kho</Link> },
-      { key: "/inventory/alerts", label: <Link href="/inventory/alerts">Cảnh báo hạn dùng</Link> },
-      { key: "/inventory/count", label: <Link href="/inventory/count">Kiểm kê</Link> },
-      { key: "/inventory/operations", label: <Link href="/inventory/operations">Chuyển kho</Link> },
-      { key: "/inventory/receipts", label: <Link href="/inventory/receipts">Nhập kho</Link> },
-      { key: "/inventory/dispatch", label: <Link href="/inventory/dispatch">Xuất kho</Link> },
+      { key: "/inventory/medicines", icon: <MedicineBoxOutlined />, label: <Link href="/inventory/medicines">Danh mục thuốc</Link> },
+      { key: "/inventory/stock", icon: <DatabaseOutlined />, label: <Link href="/inventory/stock">Tồn kho</Link> },
+      { key: "/inventory/alerts", icon: <WarningOutlined />, label: <Link href="/inventory/alerts">Cảnh báo hạn dùng</Link> },
+      { key: "/inventory/count", icon: <AuditOutlined />, label: <Link href="/inventory/count">Kiểm kê</Link> },
+      { key: "/inventory/operations", icon: <SwapOutlined />, label: <Link href="/inventory/operations">Chuyển kho</Link> },
+      { key: "/inventory/receipts", icon: <ImportOutlined />, label: <Link href="/inventory/receipts">Nhập kho</Link> },
+      { key: "/inventory/dispatch", icon: <ExportOutlined />, label: <Link href="/inventory/dispatch">Xuất kho</Link> },
     ],
   },
   { key: "/reminders", icon: <BellOutlined />, label: <Link href="/reminders">Nhắc hẹn</Link> },
