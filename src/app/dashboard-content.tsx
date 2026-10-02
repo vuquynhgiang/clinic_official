@@ -13,11 +13,9 @@ import { Card, Col, Empty, Flex, Row, Space, Tag, Typography } from "antd";
 
 const { Paragraph, Text, Title } = Typography;
 
-const otherDashboardItems = [
-  { href: "/reports", icon: <DollarOutlined />, label: "Doanh thu hôm nay", description: "Chỉ tính lượt khám đã chốt.", linkLabel: "Mở báo cáo", primary: false },
-] as const;
+function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 
-export function DashboardContent({ todayVisitCount, expiringMedicineCount, revisitReminderCount }: { todayVisitCount: number; expiringMedicineCount: number; revisitReminderCount: number }) {
+export function DashboardContent({ todayVisitCount, expiringMedicineCount, revisitReminderCount, todayRevenue }: { todayVisitCount: number; expiringMedicineCount: number; revisitReminderCount: number; todayRevenue: number }) {
   return (
     <>
       <section aria-label="Tổng quan phòng khám">
@@ -55,19 +53,17 @@ export function DashboardContent({ todayVisitCount, expiringMedicineCount, revis
               <Link href="/reminders">Xem nhắc hẹn <RightOutlined aria-hidden="true" /></Link>
             </Card>
           </Col>
-          {otherDashboardItems.map((item) => (
-            <Col key={item.href} xs={24} sm={12} xl={6}>
-              <Card className={`overview-card${item.primary ? " overview-card-primary" : ""}`} styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
-                <Space className="card-label" size={9}>
-                  <span className="card-icon" aria-hidden="true">{item.icon}</span>
-                  <span>{item.label}</span>
-                </Space>
-                <Text strong>Chưa có dữ liệu</Text>
-                <Paragraph>{item.description}</Paragraph>
-                <Link href={item.href}>{item.linkLabel} <RightOutlined aria-hidden="true" /></Link>
-              </Card>
-            </Col>
-          ))}
+          <Col xs={24} sm={12} xl={6}>
+            <Card className="overview-card" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
+              <Space className="card-label" size={9}>
+                <span className="card-icon" aria-hidden="true"><DollarOutlined /></span>
+                <span>Doanh thu hôm nay</span>
+              </Space>
+              <Text strong style={{ fontSize: 28 }}>{formatMoney(todayRevenue)} ₫</Text>
+              <Paragraph>{todayVisitCount > 0 ? "Phí dịch vụ và toa thuốc của lượt khám trong ngày." : "Chưa có lượt khám nào hôm nay."}</Paragraph>
+              <Link href="/visits">Mở phiếu khám <RightOutlined aria-hidden="true" /></Link>
+            </Card>
+          </Col>
         </Row>
       </section>
 
