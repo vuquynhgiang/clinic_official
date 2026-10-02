@@ -90,7 +90,7 @@ export function StockReportManagement({ initial, initialError = "" }: { initial:
   );
 
   const columns = [
-    { title: "Thuốc", width: 220, render: (_: unknown, r: ReportItem) => <Space orientation="vertical" size={0}><Text strong>{r.medicineName}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.unitBase}</Text></Space> },
+    { title: "Thuốc", width: 220, render: (_: unknown, r: ReportItem) => <Space orientation="vertical" size={0}><Text strong>{r.medicineName}</Text><Text type="secondary" style={{ fontSize: 12 }}>Cái</Text></Space> },
     { title: "Số lô", dataIndex: "lotNumber", width: 140 },
     { title: "Hạn dùng", width: 140, render: (_: unknown, r: ReportItem) => (
       <Space orientation="vertical" size={0}>

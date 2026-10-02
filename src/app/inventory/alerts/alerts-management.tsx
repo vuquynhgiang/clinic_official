@@ -63,7 +63,7 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
   );
 
   const expiryColumns = [
-    { title: "Thuốc", width: 200, render: (_: unknown, r: ExpiryAlert) => <Space orientation="vertical" size={0}><Text strong>{r.medicineName}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.unitBase}</Text></Space> },
+    { title: "Thuốc", width: 200, render: (_: unknown, r: ExpiryAlert) => <Space orientation="vertical" size={0}><Text strong>{r.medicineName}</Text><Text type="secondary" style={{ fontSize: 12 }}>Cái</Text></Space> },
     { title: "Số lô", dataIndex: "lotNumber", width: 120 },
     { title: "Hạn dùng", dataIndex: "expiryDate", width: 120, render: (v: string) => formatDateOnlyVi(v) },
     { title: "Trạng thái", width: 160, render: (_: unknown, r: ExpiryAlert) => <Space orientation="vertical" size={0}><Tag color={severityColor[r.severity]}>{r.severityLabel}</Tag><Text type="secondary" style={{ fontSize: 12 }}>{expiryText(r.daysUntilExpiry)}</Text></Space> },
@@ -85,7 +85,7 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
   ];
 
   const lowStockColumns = [
-    { title: "Thuốc", width: 200, render: (_: unknown, r: LowStockAlert) => <Space orientation="vertical" size={0}><Text strong>{r.medicineName}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.unitBase}</Text></Space> },
+    { title: "Thuốc", width: 200, render: (_: unknown, r: LowStockAlert) => <Space orientation="vertical" size={0}><Text strong>{r.medicineName}</Text><Text type="secondary" style={{ fontSize: 12 }}>Cái</Text></Space> },
     { title: "Tồn hiện tại", dataIndex: "qtyOnHand", width: 120, align: "right" as const },
     { title: "Ngưỡng tồn", dataIndex: "reorderThreshold", width: 120, align: "right" as const },
     { title: "Trạng thái", width: 150, render: (_: unknown, r: LowStockAlert) => <Tag color={r.medicineActive ? "warning" : "default"}>{r.medicineActive ? "Dưới ngưỡng" : "Thuốc ngừng dùng"}</Tag> },

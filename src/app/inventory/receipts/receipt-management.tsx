@@ -160,7 +160,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
           { title: "Số lô", dataIndex: "lotNumber", width: 100 },
           { title: "Hạn dùng", dataIndex: "expiredDate", width: 120, render: (v: string) => formatDateOnlyVi(v) },
           { title: "Số lượng", dataIndex: "quantity", width: 100 },
-          { title: "Đơn vị", dataIndex: ["medicine", "unitBase"], width: 100 },
+          { title: "Đơn vị", width: 100, render: () => "Cái" },
           { title: "Giá mua", dataIndex: "purchasePrice", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
           { title: "Giá bán", dataIndex: "salePrice", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
         ]}
@@ -213,7 +213,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
             columns={[
               { title: "Thuốc", render: (_: unknown, r: ReceiptLine) => medicines.find((item) => item.id === r.medicineId)?.name ?? "—", width: 200 },
               { title: "Số lượng", width: 100, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={1} value={r.quantity as unknown as number} onChange={(val) => updateLine(i, { quantity: String(val || 1) })} style={{ width: "100%" }} /> },
-              { title: "Đơn vị", render: (_: unknown, r: ReceiptLine) => medicines.find((item) => item.id === r.medicineId)?.unitBase ?? "—", width: 100 },
+              { title: "Đơn vị", width: 100, render: () => "Cái" },
               { title: "Số lô", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <Input value={r.lotNumber || lotNumberForDate(form.getFieldValue("receiptDate")?.format("YYYY-MM-DD") || clinicToday())} onChange={(e) => updateLine(i, { lotNumber: e.target.value })} /> },
               { title: "Hạn dùng", width: 150, render: (_: unknown, r: ReceiptLine, i: number) => <DatePicker value={r.expiredDate ? dayjs(r.expiredDate) : null} format="DD/MM/YYYY" onChange={(d) => updateLine(i, { expiredDate: d ? d.format("YYYY-MM-DD") : "" })} style={{ width: "100%" }} /> },
               { title: "Giá mua", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} step={1000} value={r.purchasePrice as unknown as number} onChange={(val) => changePurchase(i, String(val || 0))} style={{ width: "100%" }} /> },

@@ -145,7 +145,7 @@ export function OperationManagement({ stockOptions, locations, initialOperations
   const summaryText = useMemo(() => {
     if (!source) return "Chưa chọn dòng tồn nguồn.";
     const targetText = action === "TRANSFER" ? "sang tầng " + (destination?.level ?? "?") + " (" + (destination?.code ?? "?") + ")" : action === "DISPOSE" ? "ra khu vực hủy" : "cho nhà cung cấp";
-    return actionLabels[action] + " " + formatNumber(parsedQuantity) + " " + source.medicine.unitBase + " của " + source.medicine.name + ", lô " + source.lot.lotNumber + ", tại tầng " + source.location.level + " " + targetText + ".";
+    return actionLabels[action] + " " + formatNumber(parsedQuantity) + " Cái " + source.medicine.name + ", lô " + source.lot.lotNumber + ", tại tầng " + source.location.level + " " + targetText + ".";
   }, [action, destination, parsedQuantity, source]);
 
   const columns = [
@@ -203,7 +203,7 @@ export function OperationManagement({ stockOptions, locations, initialOperations
             </Col>
             
             <Col span={24}>
-              <Form.Item name="sourceId" label="Thuốc · lô · vị trí nguồn" rules={[{ required: true, message: "Chọn dòng tồn nguồn" }]} extra={source ? `Hạn dùng: ${formatDateOnlyVi(source.lot.expiredDate)} · Tồn hiện tại: ${formatNumber(source.qtyOnHand)} ${source.medicine.unitBase}` : undefined}>
+              <Form.Item name="sourceId" label="Thuốc · lô · vị trí nguồn" rules={[{ required: true, message: "Chọn dòng tồn nguồn" }]} extra={source ? `Hạn dùng: ${formatDateOnlyVi(source.lot.expiredDate)} · Tồn hiện tại: ${formatNumber(source.qtyOnHand)} Cái` : undefined}>
                 <Select placeholder="Chọn dòng tồn" onChange={invalidateReview} optionFilterProp="children" showSearch>
                   {stockOptions.map((item) => (
                     <Option key={item.id} value={item.id}>{stockLabel(item)}</Option>
