@@ -127,7 +127,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
 
   function medicineCell(medicine: MedicineSummary, includeCode = false) {
     const image = medicine.imageKey
-      ? <Image width={36} height={36} preview src={`/api/medicines/${medicine.id}/image`} alt={`Ảnh ${medicine.name}`} style={{ objectFit: "cover", borderRadius: 6 }} />
+      ? <Image width={36} height={36} src={`/api/medicines/${medicine.id}/image?size=thumb`} preview={{ src: `/api/medicines/${medicine.id}/image` }} alt={`Ảnh ${medicine.name}`} style={{ objectFit: "cover", borderRadius: 6 }} />
       : <Flex align="center" justify="center" style={{ width: 36, height: 36, borderRadius: 6, color: "var(--muted)", background: "var(--muted-surface)", border: "1px solid var(--line)" }} aria-label="Chưa có ảnh thuốc"><MedicineBoxOutlined /></Flex>;
     return <Space size={8} align="center">{image}<div style={{ lineHeight: 1.2 }}><Text strong style={{ display: "block", lineHeight: 1.25 }}>{medicine.name}</Text>{includeCode && <Text type="secondary" style={{ display: "block", fontSize: 12, lineHeight: 1.2, marginTop: 2 }}>Mã: {medicine.barcode || "—"}</Text>}</div></Space>;
   }

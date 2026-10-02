@@ -264,6 +264,7 @@ model VisitAttachment {
   id             String   @id @default(uuid()) @db.Uuid
   visitId        String   @map("visit_id") @db.Uuid
   storageKey     String   @map("storage_key") @db.VarChar(500)
+  thumbnailKey   String?  @map("thumbnail_key") @db.VarChar(500)
   fileName       String   @map("file_name") @db.VarChar(255)
   contentType    String   @map("content_type") @db.VarChar(100)
   size           Int
@@ -306,6 +307,7 @@ model Medicine {
   unitBase         MedicineBaseUnit @map("unit_base")
   description      String?  @db.Text
   imageKey         String?  @map("image_key") @db.VarChar(500)
+  imageThumbnailKey String? @map("image_thumbnail_key") @db.VarChar(500)
   imageContentType String?  @map("image_content_type") @db.VarChar(100)
   imageSize        Int?     @map("image_size")
   price            Int      @default(0) @map("price")
@@ -334,6 +336,7 @@ model MedicineImage {
   id             String   @id @default(uuid()) @db.Uuid
   medicineId     String   @map("medicine_id") @db.Uuid
   storageKey     String   @map("storage_key") @db.VarChar(500)
+  thumbnailKey   String?  @map("thumbnail_key") @db.VarChar(500)
   contentType    String   @map("content_type") @db.VarChar(100)
   size           Int
   isDefault      Boolean  @default(false) @map("is_default")

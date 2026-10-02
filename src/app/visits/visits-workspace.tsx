@@ -3,11 +3,11 @@
 import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Typography, Flex, Card, InputNumber, Row, Col, Descriptions, Upload
+  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Typography, Flex, Card, InputNumber, Row, Col, Descriptions, Upload, Image
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
-import { EditOutlined, PlusOutlined, SearchOutlined, EyeOutlined, DeleteOutlined, SaveOutlined, CloseOutlined, PrinterOutlined, UploadOutlined, FileTextOutlined, FileImageOutlined, DownloadOutlined } from "@ant-design/icons";
+import { EditOutlined, PlusOutlined, SearchOutlined, EyeOutlined, DeleteOutlined, SaveOutlined, CloseOutlined, PrinterOutlined, UploadOutlined, FileTextOutlined, DownloadOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useTableColumns } from "@/app/table-preferences";
 import { generateUUID } from "@/app/uuid";
@@ -26,7 +26,7 @@ type FefoPreviewLine = { lineId: string; medicineId: string; medicineName: strin
 type FefoPreview = { prescriptionId: string; visitId: string; clinicDate: string; totalRequestedBase: number; totalAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; lines: FefoPreviewLine[] };
 type Visit = { id: string; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number } } & ClinicalFields & { totalAmount: number };
 type PatientOption = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: string | null };
-type VisitAttachment = { id: string; fileName: string; contentType: string; size: number; createdAt: string; url: string };
+type VisitAttachment = { id: string; fileName: string; contentType: string; size: number; createdAt: string; url: string; thumbnailUrl: string };
 
 function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 function formatFileSize(bytes: number) { if (bytes < 1024) return `${bytes} B`; if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`; return `${(bytes / (1024 * 1024)).toFixed(1)} MB`; }
@@ -392,7 +392,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
               {attachments.map((item, index) => (
                 <Flex key={item.id} align="center" justify="space-between" gap={12} style={{ padding: "10px 0", borderTop: index === 0 ? "none" : "1px solid var(--line)" }}>
                   <Flex align="center" gap={10} style={{ minWidth: 0 }}>
-                    {item.contentType === "application/pdf" ? <FileTextOutlined style={{ color: "var(--muted)" }} /> : <FileImageOutlined style={{ color: "var(--muted)" }} />}
+                    {item.contentType === "application/pdf" ? <FileTextOutlined style={{ color: "var(--muted)", fontSize: 20 }} /> : <Image width={28} height={28} style={{ objectFit: "cover", borderRadius: 4 }} src={item.thumbnailUrl} preview={{ src: item.url }} alt={item.fileName} />}
                     <div style={{ minWidth: 0 }}>
                       <a href={item.url} target="_blank" rel="noreferrer" style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.fileName}</a>
                       <Text type="secondary" style={{ fontSize: 12 }}>{formatFileSize(item.size)}</Text>
