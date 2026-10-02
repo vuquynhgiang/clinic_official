@@ -163,8 +163,8 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
           { title: "Hạn dùng", dataIndex: "expiredDate", width: 120, render: (v: string) => formatDateOnlyVi(v) },
           { title: "Số lượng", dataIndex: "quantity", width: 100 },
           { title: "Đơn vị", width: 100, render: () => "Cái" },
-          { title: "Giá mua", dataIndex: "purchasePrice", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
-          { title: "Giá bán", dataIndex: "salePrice", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
+          { title: "Giá mua / Cái", dataIndex: "purchasePrice", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
+          { title: "Giá bán / Cái", dataIndex: "salePrice", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
         ]}
       />
     </Card>
@@ -218,8 +218,8 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
               { title: "Đơn vị", width: 100, render: () => "Cái" },
               { title: "Số lô", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <Input value={r.lotNumber || lotNumberForDate(form.getFieldValue("receiptDate")?.format("YYYY-MM-DD") || clinicToday())} onChange={(e) => updateLine(i, { lotNumber: e.target.value })} /> },
               { title: "Hạn dùng", width: 150, render: (_: unknown, r: ReceiptLine, i: number) => <DatePicker value={r.expiredDate ? dayjs(r.expiredDate) : null} format="DD/MM/YYYY" onChange={(d) => updateLine(i, { expiredDate: d ? d.format("YYYY-MM-DD") : "" })} style={{ width: "100%" }} /> },
-              { title: "Giá mua", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} step={1000} value={r.purchasePrice as unknown as number} onChange={(val) => changePurchase(i, String(val || 0))} style={{ width: "100%" }} /> },
-              { title: "Giá bán", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} value={r.salePrice as unknown as number} onChange={(val) => updateLine(i, { salePrice: String(val || 0) })} style={{ width: "100%" }} /> },
+              { title: "Giá mua / Cái", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} step={1000} value={r.purchasePrice as unknown as number} onChange={(val) => changePurchase(i, String(val || 0))} style={{ width: "100%" }} /> },
+              { title: "Giá bán / Cái", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} value={r.salePrice as unknown as number} onChange={(val) => updateLine(i, { salePrice: String(val || 0) })} style={{ width: "100%" }} /> },
             ]}
           />
         </Card>
