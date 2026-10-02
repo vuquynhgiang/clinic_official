@@ -14,11 +14,10 @@ import { Card, Col, Empty, Flex, Row, Space, Tag, Typography } from "antd";
 const { Paragraph, Text, Title } = Typography;
 
 const otherDashboardItems = [
-  { href: "/reminders", icon: <CalendarOutlined />, label: "Lịch tái khám", description: "Nhắc hẹn trước 2 ngày sẽ nối vào Epic 5.", linkLabel: "Xem nhắc hẹn", primary: false },
   { href: "/reports", icon: <DollarOutlined />, label: "Doanh thu hôm nay", description: "Chỉ tính lượt khám đã chốt.", linkLabel: "Mở báo cáo", primary: false },
 ] as const;
 
-export function DashboardContent({ todayVisitCount, expiringMedicineCount }: { todayVisitCount: number; expiringMedicineCount: number }) {
+export function DashboardContent({ todayVisitCount, expiringMedicineCount, revisitReminderCount }: { todayVisitCount: number; expiringMedicineCount: number; revisitReminderCount: number }) {
   return (
     <>
       <section aria-label="Tổng quan phòng khám">
@@ -43,6 +42,17 @@ export function DashboardContent({ todayVisitCount, expiringMedicineCount }: { t
               <Text strong style={{ fontSize: 28 }}>{expiringMedicineCount}</Text>
               <Paragraph>{expiringMedicineCount > 0 ? "Số lô thuốc quá hạn hoặc còn hạn trong 90 ngày." : "Chưa có lô thuốc nào sắp hết hạn."}</Paragraph>
               <Link href="/inventory/alerts">Xem cảnh báo <RightOutlined aria-hidden="true" /></Link>
+            </Card>
+          </Col>
+          <Col xs={24} sm={12} xl={6}>
+            <Card className="overview-card" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
+              <Space className="card-label" size={9}>
+                <span className="card-icon" aria-hidden="true"><CalendarOutlined /></span>
+                <span>Lịch tái khám</span>
+              </Space>
+              <Text strong style={{ fontSize: 28 }}>{revisitReminderCount}</Text>
+              <Paragraph>{revisitReminderCount > 0 ? "Số bệnh nhân cần nhắc hôm nay hoặc đã quá hạn." : "Chưa có bệnh nhân nào cần nhắc tái khám."}</Paragraph>
+              <Link href="/reminders">Xem nhắc hẹn <RightOutlined aria-hidden="true" /></Link>
             </Card>
           </Col>
           {otherDashboardItems.map((item) => (

@@ -7,7 +7,6 @@ const sectionCopy = {
   patients: { eyebrow: "HỒ SƠ", title: "Bệnh nhân", description: "Tìm kiếm và quản lý hồ sơ bệnh nhân sẽ được triển khai ở Epic 3." },
   visits: { eyebrow: "LÂM SÀNG", title: "Phiếu khám", description: "Workspace khám bệnh, siêu âm và toa thuốc sẽ được triển khai ở Epic 3." },
   inventory: { eyebrow: "VẬN HÀNH", title: "Thuốc & kho", description: "Danh mục thuốc, nhập kho, tồn và FEFO sẽ được triển khai ở Epic 2." },
-  reminders: { eyebrow: "THEO DÕI", title: "Nhắc hẹn", description: "Lịch tái khám và nhắc trước 2 ngày sẽ được triển khai ở Epic 5." },
   reports: { eyebrow: "TỔNG HỢP", title: "Báo cáo", description: "Báo cáo doanh thu và vận hành sẽ được triển khai ở Epic 5." },
 } as const;
 
