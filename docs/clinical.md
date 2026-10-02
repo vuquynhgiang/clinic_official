@@ -49,6 +49,7 @@ POST   /api/clinical/visits/:id/prescription                   thêm dòng { med
 PUT    /api/clinical/visits/:id/prescription/lines/:lineId     sửa dòng
 DELETE /api/clinical/visits/:id/prescription/lines/:lineId     xóa dòng
 POST   /api/clinical/visits/:id/prescription/preview           kiểm tra tồn và đề xuất FEFO
+POST   /api/clinical/visits/:id/prescription/dispense          trừ tồn kho theo FEFO, chốt toa (header Idempotency-Key)
 ```
 
 - Chỉ sửa được khi **cả** lượt khám và toa đều `DRAFT`. Repository khóa hai dòng bằng `SELECT ... FOR UPDATE OF p, v` trước khi ghi.
@@ -57,4 +58,5 @@ POST   /api/clinical/visits/:id/prescription/preview           kiểm tra tồn 
 - `notes` là ghi chú tự do theo từng dòng (vd cách dùng, liều lượng chi tiết), tối đa 500 ký tự, không bắt buộc.
 - `prescriptions.total_amount` được tính lại và lưu sau mỗi thay đổi dòng — đây là **nguồn duy nhất** khi đọc (không tính lại từ các dòng ở tầng đọc), kèm validate chặn vượt giới hạn `Int32`.
 - Không kê được thuốc đã ngừng sử dụng.
-- Preview FEFO chỉ đề xuất lô và vị trí, **chưa trừ tồn** (xem [inventory.md](inventory.md#fefo)). Trạng thái `PENDING_DISPENSE` dành cho luồng xuất kho theo toa, hiện chưa triển khai.
+- Preview FEFO (`/prescription/preview`) chỉ đề xuất lô và vị trí, **không trừ tồn**, chỉ dùng để xem trước.
+- **Trừ tồn kho** (`/prescription/dispense`, UI nút "Trừ tồn kho") thực sự ghi ledger: chạy lại phân bổ FEFO trong cùng transaction Serializable (không dùng kết quả preview cũ, tránh race condition giữa lúc xem trước và lúc xác nhận), từ chối nếu không đủ tồn (`INSUFFICIENT_STOCK`), rồi ghi một dòng `XUAT` cho mỗi lô được phân bổ qua `postLedgerEntryInTransaction` và chuyển `Prescription.status` sang `CONFIRMED`. Sau khi `CONFIRMED`, toa bị khóa cứng — không thêm/sửa/xóa dòng được nữa; muốn sửa sai phải có cơ chế điều chỉnh riêng (chưa triển khai). Idempotency key của request được lưu trong `prescription_dispense_requests` kèm kết quả phân bổ, nên gọi lại cùng key trả về y nguyên kết quả cũ thay vì trừ tồn lần hai. `Visit.status` không đổi khi trừ tồn — việc chốt/version hóa Visit vẫn thuộc Story 3.5, chưa triển khai.

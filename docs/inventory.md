@@ -111,9 +111,11 @@ Response trả về tên field theo từng loại (`countCode/countDate`, `trans
 
 ## FEFO
 
-`POST /api/clinical/visits/:id/prescription/preview` gọi `previewPrescription()` (`application/fefo-preview-service.ts`). Hàm này **chỉ đề xuất**, chưa ghi ledger; xuất kho theo toa phải xác nhận thủ công trước khi được bật tự động.
+Logic phân bổ lô dùng chung giữa hai endpoint, tách thành hàm thuần `allocateFefo()` (`application/fefo-preview-service.ts`) không IO, nhận danh sách dòng toa + danh sách tồn ứng viên + ngày phòng khám, trả về kết quả phân bổ — để preview và dispense luôn tính giống hệt nhau.
 
-- Chỉ chạy cho toa `DRAFT` của lượt khám `DRAFT`, có ít nhất một dòng, và mọi thuốc đang hoạt động.
+- `POST /api/clinical/visits/:id/prescription/preview` gọi `previewPrescription()`: đọc tồn ngoài transaction, **chỉ đề xuất, không ghi ledger**. Dùng để xem trước trước khi quyết định.
+- `POST /api/clinical/visits/:id/prescription/dispense` gọi `dispensePrescription()` (`application/dispense-prescription-service.ts`, repository `PrismaDispensePrescriptionRepository`): **thực sự trừ tồn**. Chạy trong một transaction Serializable duy nhất — khóa dòng `prescriptions`/`clinical_visits` bằng `SELECT ... FOR UPDATE`, đọc tồn kho mới nhất, chạy lại `allocateFefo()` (không tái dùng kết quả preview phía client vì tồn có thể đã đổi giữa lúc xem trước và lúc xác nhận), từ chối nếu không đủ tồn (`INSUFFICIENT_STOCK`), rồi gọi `postLedgerEntryInTransaction()` ghi một dòng `XUAT` cho mỗi lô được phân bổ và chuyển `Prescription.status` sang `CONFIRMED`. Idempotency key của request lưu ở bảng `prescription_dispense_requests` kèm kết quả phân bổ (cột `result`); gọi lại cùng key trả về nguyên kết quả cũ, không trừ tồn lần hai. Sau khi `CONFIRMED`, toa bị khóa — không còn sửa/xóa dòng được (muốn sửa sai cần cơ chế điều chỉnh riêng, chưa triển khai).
+- Chỉ chạy cho toa `DRAFT` của lượt khám `DRAFT`, có ít nhất một dòng, và mọi thuốc đang hoạt động. Dispense dùng cùng điều kiện này — nếu prescription không còn `DRAFT` (ví dụ đã dispense trước đó bằng key khác) thì bị từ chối ngay ở bước validate, trước khi chạy allocation.
 - Thứ tự ưu tiên lô: hạn dùng sớm nhất → ngày nhập đầu sớm nhất → số lô → mã vị trí → id.
 - Loại khỏi danh sách phân bổ, kèm lý do: thuốc ngừng (`INACTIVE_MEDICINE`), vị trí ngừng (`INACTIVE_LOCATION`), hết tồn (`ZERO_STOCK`), thiếu hạn dùng (`MISSING_EXPIRY`), và lô có hạn ≤ hôm nay (`EXPIRED`, theo ngày phòng khám).
 - Kết quả của từng dòng gồm số yêu cầu, số phân bổ được, số thiếu (`shortageBase`), danh sách phân bổ theo lô/vị trí và danh sách bị loại.

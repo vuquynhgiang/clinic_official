@@ -45,20 +45,18 @@ function excludedReason(candidate: FefoStockCandidate, clinicDate: string): Fefo
   return null;
 }
 
-export async function previewPrescription(visitId: string, repository: FefoPreviewRepository, options?: { now?: Date; clinicDate?: string }): Promise<FefoPreviewResult> {
-  const parsedVisitId = parseFefoPreviewVisitId(visitId);
-  const prescription = await repository.findPrescriptionForPreview(parsedVisitId);
-  if (!prescription) throw new FefoPreviewDomainError("NOT_FOUND", "Không tìm thấy toa thuốc của lượt khám.");
+export function validatePrescriptionForFefo(prescription: FefoPreviewPrescription): void {
   if (prescription.visitStatus !== "DRAFT" || prescription.status !== "DRAFT") throw new FefoPreviewDomainError("CONFLICT", "Chỉ toa thuốc nháp của lượt khám nháp mới được kiểm tra tồn.");
   if (prescription.lines.length === 0) throw new FefoPreviewDomainError("CONFLICT", "Toa thuốc chưa có dòng thuốc để kiểm tra tồn.");
   if (prescription.lines.some((line) => !line.medicine.active)) throw new FefoPreviewDomainError("CONFLICT", "Toa thuốc có thuốc đã ngừng sử dụng.");
   if (prescription.lines.some((line) => !Number.isInteger(line.quantityBase) || line.quantityBase <= 0)) throw new FefoPreviewDomainError("CONFLICT", "Toa thuốc có số lượng không hợp lệ.");
+}
 
-  const clinicDate = options?.clinicDate ?? clinicDateFor(options?.now ?? new Date());
-  const candidates = (await repository.listStockCandidates([...new Set(prescription.lines.map((line) => line.medicineId))])).sort(compareCandidates);
+export function allocateFefo(lines: FefoPrescriptionLine[], candidatesInput: FefoStockCandidate[], clinicDate: string): FefoPreviewLine[] {
+  const candidates = [...candidatesInput].sort(compareCandidates);
   const remaining = new Map(candidates.map((candidate) => [candidate.id, candidate.qtyOnHand]));
   const allocatedStockIds = new Set<string>();
-  const lines: FefoPreviewLine[] = prescription.lines.map((line) => {
+  return lines.map((line) => {
     const allocations: FefoAllocation[] = [];
     const excluded: FefoExcludedCandidate[] = [];
     let required = line.quantityBase;
@@ -81,6 +79,17 @@ export async function previewPrescription(visitId: string, repository: FefoPrevi
     const quantityAllocatedBase = line.quantityBase - required;
     return { lineId: line.id, medicineId: line.medicineId, medicineName: line.medicine.name, quantityRequestedBase: line.quantityBase, quantityAllocatedBase, shortageBase: required, fullyAvailable: required === 0, allocations, excluded };
   });
+}
+
+export async function previewPrescription(visitId: string, repository: FefoPreviewRepository, options?: { now?: Date; clinicDate?: string }): Promise<FefoPreviewResult> {
+  const parsedVisitId = parseFefoPreviewVisitId(visitId);
+  const prescription = await repository.findPrescriptionForPreview(parsedVisitId);
+  if (!prescription) throw new FefoPreviewDomainError("NOT_FOUND", "Không tìm thấy toa thuốc của lượt khám.");
+  validatePrescriptionForFefo(prescription);
+
+  const clinicDate = options?.clinicDate ?? clinicDateFor(options?.now ?? new Date());
+  const candidates = await repository.listStockCandidates([...new Set(prescription.lines.map((line) => line.medicineId))]);
+  const lines = allocateFefo(prescription.lines, candidates, clinicDate);
   const totalRequestedBase = lines.reduce((total, line) => total + line.quantityRequestedBase, 0);
   const totalAllocatedBase = lines.reduce((total, line) => total + line.quantityAllocatedBase, 0);
   return { prescriptionId: prescription.id, visitId: prescription.visitId, clinicDate, totalRequestedBase, totalAllocatedBase, shortageBase: totalRequestedBase - totalAllocatedBase, fullyAvailable: lines.every((line) => line.fullyAvailable), lines };

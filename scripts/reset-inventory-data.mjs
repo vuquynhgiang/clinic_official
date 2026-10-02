@@ -1,6 +1,8 @@
 // Xóa toàn bộ dữ liệu giao dịch kho (phiếu nhập, lô, ledger, tồn kho, phiếu
-// kiểm kê/chuyển/xuất, operation/adjustment, cảnh báo đã xem) để test lại
-// từ đầu. GIỮ NGUYÊN danh mục thuốc (medicines) và vị trí kệ (locations).
+// kiểm kê/chuyển/xuất, operation/adjustment, cảnh báo đã xem, lịch sử trừ tồn
+// theo toa) để test lại từ đầu. Toa thuốc đang CONFIRMED (đã trừ tồn) được mở
+// lại về DRAFT vì ledger chứng minh việc trừ tồn đó đã bị xóa sạch.
+// GIỮ NGUYÊN danh mục thuốc (medicines) và vị trí kệ (locations).
 //
 // Dùng TRUNCATE thay vì DELETE vì inventory_ledger có trigger chặn DELETE
 // theo từng dòng (append-only); TRUNCATE không kích hoạt row-level trigger
@@ -36,6 +38,7 @@ const tablesToTruncate = [
   "inventory_receipt_lines",
   "inventory_receipts",
   "inventory_document_code_sequences",
+  "prescription_dispense_requests",
   "lots",
 ];
 
@@ -45,7 +48,12 @@ try {
   const quoted = tablesToTruncate.map((name) => `"${name}"`).join(", ");
   await client.query(`TRUNCATE TABLE ${quoted} CASCADE;`);
   console.log(`Đã xóa dữ liệu kho ở ${tablesToTruncate.length} bảng: ${tablesToTruncate.join(", ")}`);
-  console.log("Giữ nguyên: medicines, locations, và toàn bộ dữ liệu lâm sàng (patients/visits/prescriptions).");
+
+  // prescription_dispense_requests vừa bị xóa, nên không còn ledger nào chứng
+  // minh các toa đã CONFIRMED thực sự đã trừ tồn — mở lại DRAFT để test lại từ đầu.
+  const { rowCount } = await client.query(`UPDATE "prescriptions" SET "status" = 'DRAFT' WHERE "status" = 'CONFIRMED';`);
+  console.log(`Đã mở lại ${rowCount} toa thuốc từ CONFIRMED về DRAFT.`);
+  console.log("Giữ nguyên: medicines, locations, và toàn bộ dữ liệu lâm sàng (patients/visits/prescriptions, trừ status toa vừa mở lại).");
 } finally {
   await client.end();
 }

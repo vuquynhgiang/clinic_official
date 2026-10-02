@@ -236,8 +236,23 @@ model Prescription {
 
   visit          Visit              @relation(fields: [visitId], references: [id], onDelete: Cascade)
   lines          PrescriptionLine[]
+  dispenseRequests PrescriptionDispenseRequest[]
 
   @@map("prescriptions")
+}
+
+model PrescriptionDispenseRequest {
+  idempotencyKey String   @id @map("idempotency_key") @db.VarChar(100)
+  visitId        String   @map("visit_id") @db.Uuid
+  prescriptionId String   @map("prescription_id") @db.Uuid
+  clinicDate     String   @map("clinic_date") @db.VarChar(10)
+  result         Json
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+
+  @@index([prescriptionId], map: "prescription_dispense_requests_prescription_idx")
+  @@map("prescription_dispense_requests")
 }
 
 model PrescriptionLine {

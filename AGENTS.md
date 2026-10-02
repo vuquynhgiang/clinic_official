@@ -13,7 +13,7 @@ Kiến trúc hệ thống cũ và quy tắc migrate: `thclinic.md`. Kế hoạch
 - Không sửa cấu trúc 5 bảng production gốc (AppSheet) trước khi giai đoạn 0 hoàn tất.
 - Không ghi trực tiếp vào `stock_by_location`; mọi biến động tồn kho phải đi qua `inventory_ledger`, thông qua hàm ghi dùng chung `postLedgerEntryInTransaction`.
 - `inventory_ledger` là append-only — có trigger database chặn `UPDATE`/`DELETE`, không chỉ chặn ở tầng ứng dụng. Sửa sai lịch sử phải tạo bút toán mới (điều chỉnh, hoặc correction đảo ngược cho operation), không sửa đè.
-- Xuất kho tự động từ kê toa (FEFO) **chưa được bật**; hiện chỉ là preview, phải chạy xác nhận thủ công một thời gian trước khi tự động hóa.
+- Xuất kho theo toa (FEFO) chỉ chạy khi bác sĩ bấm xác nhận thủ công ("Trừ tồn kho" trên Phiếu khám, `POST /prescription/dispense`) — **không** có cơ chế tự động trừ tồn khi kê toa hay khi chốt lượt khám. Preview (`/prescription/preview`) vẫn chỉ đề xuất, không ghi ledger.
 - Ghi ledger và cập nhật số dư phải nằm trong cùng một database transaction.
 
 ## Where things are

@@ -3,7 +3,7 @@
 import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
-  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Typography, Flex, Card, InputNumber, Row, Col, Descriptions, Upload, Image
+  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Typography, Flex, Card, InputNumber, Row, Col, Descriptions, Upload, Image, Tag
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
@@ -69,6 +69,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   const [lineSaving, setLineSaving] = useState(false);
   const [preview, setPreview] = useState<FefoPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  const [dispensing, setDispensing] = useState(false);
+  const [dispenseError, setDispenseError] = useState("");
   const [hydrated, setHydrated] = useState(false);
   const [attachments, setAttachments] = useState<VisitAttachment[]>([]);
   const [attachmentsLoading, setAttachmentsLoading] = useState(false);
@@ -267,6 +269,19 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         setPreview(body.preview);
       }
     } finally { if (requestId === previewRequestRef.current) setPreviewLoading(false); }
+  }
+
+  async function dispensePrescription(visitId: string) {
+    if (dispensing) return;
+    setDispensing(true); setDispenseError("");
+    try {
+      const response = await fetch(`/api/clinical/visits/${encodeURIComponent(visitId)}/prescription/dispense`, { method: "POST", headers: { "idempotency-key": generateUUID() } });
+      const body = await response.json();
+      if (!response.ok || !body.item) throw new Error(body.error?.message ?? "Lỗi trừ tồn kho.");
+      if (activeVisitIdRef.current === visitId) { await loadPrescription(visitId); setPreview(body.item.preview); }
+    } catch (err: unknown) {
+      if (activeVisitIdRef.current === visitId) setDispenseError(err instanceof Error ? err.message : "Lỗi trừ tồn kho.");
+    } finally { setDispensing(false); }
   }
 
   function handlePatientSearch(val: string) {
@@ -481,19 +496,24 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         </Form>
         
         {editingVisit && (
-          <Card title="Toa thuốc" size="small" style={{ marginTop: 16 }}>
+          <Card
+            title={<Space>Toa thuốc {prescription && prescription.status !== "DRAFT" && <Tag color="green">Đã trừ tồn kho</Tag>}</Space>}
+            size="small" style={{ marginTop: 16 }}
+          >
             {prescriptionLoading ? <p>Đang tải toa...</p> : (
               <>
-                <Flex gap={8} wrap style={{ marginBottom: 12 }}>
-                  <Select
-                    showSearch placeholder="Chọn thuốc" optionFilterProp="label"
-                    value={lineMedicineId || undefined} onChange={setLineMedicineId} style={{ flex: 1 }}
-                    options={medicines.map(m => ({ label: `${m.name} (${m.unitBase})`, value: m.id }))}
-                  />
-                  <InputNumber min={1} value={lineQuantity} onChange={setLineQuantity} style={{ width: 100 }} />
-                  <Input placeholder="Ghi chú (không bắt buộc)" value={lineNotes} onChange={(e) => setLineNotes(e.target.value)} maxLength={500} style={{ flex: 1, minWidth: 160 }} />
-                  <Button type="primary" icon={<PlusOutlined />} onClick={addPrescriptionLine} loading={lineSaving} disabled={!lineMedicineId}>Thêm</Button>
-                </Flex>
+                {prescription?.status === "DRAFT" && (
+                  <Flex gap={8} wrap style={{ marginBottom: 12 }}>
+                    <Select
+                      showSearch placeholder="Chọn thuốc" optionFilterProp="label"
+                      value={lineMedicineId || undefined} onChange={setLineMedicineId} style={{ flex: 1 }}
+                      options={medicines.map(m => ({ label: `${m.name} (${m.unitBase})`, value: m.id }))}
+                    />
+                    <InputNumber min={1} value={lineQuantity} onChange={setLineQuantity} style={{ width: 100 }} />
+                    <Input placeholder="Ghi chú (không bắt buộc)" value={lineNotes} onChange={(e) => setLineNotes(e.target.value)} maxLength={500} style={{ flex: 1, minWidth: 160 }} />
+                    <Button type="primary" icon={<PlusOutlined />} onClick={addPrescriptionLine} loading={lineSaving} disabled={!lineMedicineId}>Thêm</Button>
+                  </Flex>
+                )}
                 <div className="visit-prescription-table">
                   <ClinicTable
                     dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small"
@@ -505,16 +525,22 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
                     { title: "Quy cách", width: 100, render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` },
                     { title: "Đơn giá", width: 100, align: "right", render: (_, r) => formatMoney(r.unitPriceSnapshot) },
                     { title: "Thành tiền", width: 100, align: "right", render: (_, r) => formatMoney(r.lineAmount) },
-                    { title: "", width: 100, align: "center", render: (_, r) => editingLineId === r.id ? <Space><Button type="text" icon={<SaveOutlined/>} onClick={savePrescriptionLine} loading={lineSaving} /><Button type="text" icon={<CloseOutlined/>} onClick={() => setEditingLineId(null)} /></Space> : <Space><Button type="text" icon={<EditOutlined/>} onClick={() => { setEditingLineId(r.id); setEditingLineMedicineId(r.medicineId); setEditingLineQuantity(r.quantityBase); setEditingLineNotes(r.notes); }} disabled={lineSaving}/><Button type="text" danger icon={<DeleteOutlined/>} onClick={() => removePrescriptionLine(r.id)} disabled={lineSaving}/></Space> }
+                    ...(prescription?.status === "DRAFT" ? [{ title: "", width: 100, align: "center" as const, render: (_: unknown, r: PrescriptionLine) => editingLineId === r.id ? <Space><Button type="text" icon={<SaveOutlined/>} onClick={savePrescriptionLine} loading={lineSaving} /><Button type="text" icon={<CloseOutlined/>} onClick={() => setEditingLineId(null)} /></Space> : <Space><Button type="text" icon={<EditOutlined/>} onClick={() => { setEditingLineId(r.id); setEditingLineMedicineId(r.medicineId); setEditingLineQuantity(r.quantityBase); setEditingLineNotes(r.notes); }} disabled={lineSaving}/><Button type="text" danger icon={<DeleteOutlined/>} onClick={() => removePrescriptionLine(r.id)} disabled={lineSaving}/></Space> }] : [])
                     ]}
                     footer={() => (
                       <Flex justify="space-between" align="center" wrap>
-                        <Button onClick={() => checkPrescriptionStock(editingVisit.id)} loading={previewLoading}>Kiểm tra tồn</Button>
+                        {prescription?.status === "DRAFT" ? (
+                          <Space>
+                            <Button onClick={() => checkPrescriptionStock(editingVisit.id)} loading={previewLoading}>Kiểm tra tồn</Button>
+                            <Button type="primary" onClick={() => dispensePrescription(editingVisit.id)} loading={dispensing} disabled={!preview?.fullyAvailable || (prescription?.lines.length ?? 0) === 0}>Trừ tồn kho</Button>
+                          </Space>
+                        ) : <span />}
                         <Text strong>Tổng toa: {formatMoney(prescription?.totalAmount || 0)} ₫</Text>
                       </Flex>
                     )}
                   />
                 </div>
+                {dispenseError && <Alert style={{ marginTop: 12 }} type="error" title={dispenseError} showIcon closable onClose={() => setDispenseError("")} />}
                 {preview && (
                   <Alert
                     style={{ marginTop: 12 }} type={preview.fullyAvailable ? "success" : "warning"}
@@ -554,7 +580,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
               <Descriptions.Item label="Kết luận" span={2}>{selectedVisit.conclusion || "—"}</Descriptions.Item>
             </Descriptions>
             
-            <Card title="Toa thuốc" size="small">
+            <Card title={<Space>Toa thuốc {prescription && prescription.status !== "DRAFT" && <Tag color="green">Đã trừ tồn kho</Tag>}</Space>} size="small">
               <div className="visit-prescription-table">
                 <ClinicTable dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small" scroll={{ x: 560 }} columns={[{ title: "Thuốc", dataIndex: ["medicine", "name"] }, { title: "SL", dataIndex: "quantityBase" }, { title: "Quy cách", render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` }, { title: "Thành tiền", align: "right", render: (_, r) => formatMoney(r.lineAmount) }]} footer={() => <Text strong style={{ float: "right" }}>Tổng toa: {formatMoney(prescription?.totalAmount || 0)} ₫</Text>} />
               </div>
