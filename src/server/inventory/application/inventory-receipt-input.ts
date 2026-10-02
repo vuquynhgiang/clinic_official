@@ -5,8 +5,8 @@ export type InventoryReceiptLineInput = {
   lotNumber: string;
   expiredDate: Date;
   quantity: number;
-  purchasePriceVnd: number;
-  salePriceVnd: number;
+  purchasePrice: number;
+  salePrice: number;
 };
 
 export type InventoryReceiptInput = {
@@ -61,8 +61,8 @@ export function parseInventoryReceiptInput(input: unknown): InventoryReceiptInpu
       lotNumber,
       expiredDate,
       quantity: parseInteger(rawLine.quantity, "Số lượng", 1),
-      purchasePriceVnd: parseInteger(rawLine.purchasePriceVnd, "Giá mua", 0),
-      salePriceVnd: parseInteger(rawLine.salePriceVnd, "Giá bán", 0),
+      purchasePrice: parseInteger(rawLine.purchasePrice, "Giá mua", 0),
+      salePrice: parseInteger(rawLine.salePrice, "Giá bán", 0),
     };
   });
 

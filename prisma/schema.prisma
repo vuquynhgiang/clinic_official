@@ -211,7 +211,7 @@ model Visit {
   diagnosis       String       @default("") @db.Text
   conclusion      String       @default("") @db.Text
   recommendation  String       @default("") @db.Text
-  serviceFeeVnd   Int          @default(0) @map("service_fee_vnd")
+  serviceFee      Int          @default(0) @map("service_fee")
   createdBy       String       @map("created_by") @db.Uuid
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -230,7 +230,7 @@ model Prescription {
   id             String             @id @default(uuid()) @db.Uuid
   visitId        String             @unique @map("visit_id") @db.Uuid
   status         PrescriptionStatus @default(DRAFT)
-  totalAmountVnd Int                @default(0) @map("total_amount_vnd")
+  totalAmount    Int                @default(0) @map("total_amount")
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -247,7 +247,7 @@ model PrescriptionLine {
   quantityBase          Int              @map("quantity_base")
   unitBaseSnapshot      MedicineBaseUnit @map("unit_base_snapshot")
   conversionUnitSnapshot Int             @map("conversion_unit_snapshot")
-  unitPriceVndSnapshot  Int              @map("unit_price_vnd_snapshot")
+  unitPriceSnapshot     Int              @map("unit_price_snapshot")
   notes                 String           @default("") @db.Text
   createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -308,8 +308,8 @@ model Medicine {
   imageKey         String?  @map("image_key") @db.VarChar(500)
   imageContentType String?  @map("image_content_type") @db.VarChar(100)
   imageSize        Int?     @map("image_size")
-  priceVnd         Int      @default(0) @map("price_vnd")
-  purchasePriceVnd Int      @default(0) @map("purchase_price_vnd")
+  price            Int      @default(0) @map("price")
+  purchasePrice    Int      @default(0) @map("purchase_price")
   conversionUnit   Int      @default(1) @map("conversion_unit")
   reorderThreshold Int      @default(0) @map("reorder_threshold")
   active           Boolean  @default(true)
@@ -415,8 +415,8 @@ model InventoryReceiptLine {
   lotNumber String @map("lot_number") @db.VarChar(100)
   expiredDate DateTime @map("expired_date") @db.Date
   quantity Int
-  purchasePriceVnd Int @map("purchase_price_vnd")
-  salePriceVnd Int @map("sale_price_vnd")
+  purchasePrice Int @map("purchase_price")
+  salePrice Int @map("sale_price")
   receipt InventoryReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
   medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
   @@map("inventory_receipt_lines")

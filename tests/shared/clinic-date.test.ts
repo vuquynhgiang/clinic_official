@@ -36,7 +36,7 @@ describe("ngày phiếu nhập kho", () => {
   it("giữ nguyên ngày nhập và hạn dùng client gửi, biểu diễn ở 00:00 UTC", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-09-24T03:00:00.000Z"));
-    const input = parseInventoryReceiptInput({ receiptDate: "2026-09-24", locationId, lines: [{ medicineId, expiredDate: "2027-03-31", quantity: 1, purchasePriceVnd: 0, salePriceVnd: 0 }] });
+    const input = parseInventoryReceiptInput({ receiptDate: "2026-09-24", locationId, lines: [{ medicineId, expiredDate: "2027-03-31", quantity: 1, purchasePrice: 0, salePrice: 0 }] });
     expect(input.receiptDate.toISOString()).toBe("2026-09-24T00:00:00.000Z");
     expect(input.lines[0].expiredDate.toISOString()).toBe("2027-03-31T00:00:00.000Z");
     expect(input.lines[0].lotNumber).toBe("24092026");
@@ -45,7 +45,7 @@ describe("ngày phiếu nhập kho", () => {
   it("mặc định ngày nhập theo ngày phòng khám lúc 0h-7h sáng", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-09-23T18:30:00.000Z"));
-    const input = parseInventoryReceiptInput({ locationId, lines: [{ medicineId, expiredDate: "2026-09-24", quantity: 1, purchasePriceVnd: 0, salePriceVnd: 0 }] });
+    const input = parseInventoryReceiptInput({ locationId, lines: [{ medicineId, expiredDate: "2026-09-24", quantity: 1, purchasePrice: 0, salePrice: 0 }] });
     expect(input.receiptDate.toISOString()).toBe("2026-09-24T00:00:00.000Z");
     expect(defaultLotNumber(input.receiptDate)).toBe("24092026");
   });
@@ -53,7 +53,7 @@ describe("ngày phiếu nhập kho", () => {
   it("chấp nhận hạn dùng đúng hôm nay theo ngày phòng khám, từ chối hôm qua", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-09-23T18:30:00.000Z"));
-    const line = { medicineId, quantity: 1, purchasePriceVnd: 0, salePriceVnd: 0 };
+    const line = { medicineId, quantity: 1, purchasePrice: 0, salePrice: 0 };
     expect(() => parseInventoryReceiptInput({ receiptDate: "2026-09-24", locationId, lines: [{ ...line, expiredDate: "2026-09-24" }] })).not.toThrow();
     expect(() => parseInventoryReceiptInput({ receiptDate: "2026-09-23", locationId, lines: [{ ...line, expiredDate: "2026-09-23" }] })).toThrow();
   });

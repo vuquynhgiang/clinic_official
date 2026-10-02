@@ -82,17 +82,17 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
                 <td>{line.medicine.name}</td>
                 <td>{line.quantityBase}</td>
                 <td>{line.unitBaseSnapshot} x {line.conversionUnitSnapshot}</td>
-                <td className="print-money">{formatMoney(line.unitPriceVndSnapshot)}</td>
-                <td className="print-money">{formatMoney(line.lineAmountVnd)}</td>
+                <td className="print-money">{formatMoney(line.unitPriceSnapshot)}</td>
+                <td className="print-money">{formatMoney(line.lineAmount)}</td>
                 <td>{line.notes || ""}</td>
               </tr>
             )) : <tr><td colSpan={7} className="print-empty">Không có thuốc trong toa</td></tr>}
           </tbody>
         </table>
         <div className="print-totals">
-          <div>Phí dịch vụ: {formatMoney(visit.serviceFeeVnd)} ₫</div>
-          <div>Tổng tiền toa: {formatMoney(prescription?.totalAmountVnd ?? 0)} ₫</div>
-          <div className="print-grand-total">Tổng cộng: {formatMoney(visit.totalAmountVnd)} ₫</div>
+          <div>Phí dịch vụ: {formatMoney(visit.serviceFee)} ₫</div>
+          <div>Tổng tiền toa: {formatMoney(prescription?.totalAmount ?? 0)} ₫</div>
+          <div className="print-grand-total">Tổng cộng: {formatMoney(visit.totalAmount)} ₫</div>
         </div>
       </section>
 

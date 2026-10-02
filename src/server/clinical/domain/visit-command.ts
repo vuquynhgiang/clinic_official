@@ -47,7 +47,7 @@ const visitClinicalInput = {
   diagnosis: clinicalText("Chẩn đoán").default(""),
   conclusion: clinicalText("Kết luận").default(""),
   recommendation: clinicalText("Khuyến nghị").default(""),
-  serviceFeeVnd: serviceFee.default(0),
+  serviceFee: serviceFee.default(0),
 };
 
 const visitClinicalUpdateInput = {
@@ -57,7 +57,7 @@ const visitClinicalUpdateInput = {
   diagnosis: optionalClinicalText("Chẩn đoán"),
   conclusion: optionalClinicalText("Kết luận"),
   recommendation: optionalClinicalText("Khuyến nghị"),
-  serviceFeeVnd: optionalServiceFee,
+  serviceFee: optionalServiceFee,
 };
 
 export const VisitInputSchema = z.object({
@@ -118,7 +118,7 @@ export function visitRequestHash(input: VisitInput, visitDate: string): string {
     diagnosis: input.diagnosis,
     conclusion: input.conclusion,
     recommendation: input.recommendation,
-    serviceFeeVnd: input.serviceFeeVnd,
+    serviceFee: input.serviceFee,
   });
 }
 

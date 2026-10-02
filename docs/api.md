@@ -68,7 +68,7 @@ Mọi endpoint nằm dưới `src/app/api/` (Next.js route handler, `runtime = "
 | Method | Path | Mô tả |
 |---|---|---|
 | GET | `/api/inventory/receipts?date=` | Toàn bộ phiếu (chưa phân trang), kèm `nextReceiptCode` preview theo `date` |
-| POST | `/api/inventory/receipts` | Tạo `DRAFT`. Header `Idempotency-Key` (tùy chọn). Body `{ receiptDate?, locationId, notes?, lines: [{ medicineId, lotNumber?, expiredDate, quantity, purchasePriceVnd, salePriceVnd }] }` |
+| POST | `/api/inventory/receipts` | Tạo `DRAFT`. Header `Idempotency-Key` (tùy chọn). Body `{ receiptDate?, locationId, notes?, lines: [{ medicineId, lotNumber?, expiredDate, quantity, purchasePrice, salePrice }] }` |
 | PATCH | `/api/inventory/receipts/:id` | Sửa phiếu `DRAFT` |
 | POST | `/api/inventory/receipts/:id/close` | `{ action: "CONFIRM" }` ghi nhập kho; `{ action: "CLOSE" }` đóng phiếu, không ghi tồn |
 

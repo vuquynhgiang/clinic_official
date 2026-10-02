@@ -25,7 +25,7 @@ Code nằm ở `src/server/clinical/`. Mô hình dữ liệu xem [data-model.md]
   - Lượt khám tạo ra ở trạng thái `DRAFT`, **kèm một toa thuốc `DRAFT` rỗng** trong cùng transaction.
   - Thiếu `visitDate` thì server lấy ngày phòng khám hôm nay.
 - **Nội dung khám** (text, mặc định rỗng): lý do khám, triệu chứng, dấu hiệu khám, chẩn đoán, kết luận, khuyến nghị.
-- **Phí dịch vụ:** `serviceFeeVnd` nguyên, không âm, bội số của 1.000.
+- **Phí dịch vụ:** `serviceFee` nguyên, không âm, bội số của 1.000.
 - **Tổng tiền** trả về = phí dịch vụ + tổng tiền toa.
 - **Sửa:** chỉ khi lượt khám còn `DRAFT` (`updateMany ... where status = DRAFT` để chống race). Được đổi bệnh nhân, ngày khám và các trường nội dung.
 - **Danh sách:** tìm theo mã hồ sơ, họ tên hoặc số điện thoại; sắp theo ngày khám mới nhất; phân trang.
@@ -52,9 +52,9 @@ POST   /api/clinical/visits/:id/prescription/preview           kiểm tra tồn 
 ```
 
 - Chỉ sửa được khi **cả** lượt khám và toa đều `DRAFT`. Repository khóa hai dòng bằng `SELECT ... FOR UPDATE OF p, v` trước khi ghi.
-- Mỗi dòng lưu **snapshot** đơn vị cơ sở, hệ số quy đổi và đơn giá (`price_vnd` của thuốc) tại thời điểm kê. Đổi giá thuốc sau đó không ảnh hưởng toa đã kê.
-- `quantityBase` là số lượng theo đơn vị cơ sở. Thành tiền dòng = `quantityBase × unitPriceVndSnapshot`.
+- Mỗi dòng lưu **snapshot** đơn vị cơ sở, hệ số quy đổi và đơn giá (`price` của thuốc) tại thời điểm kê. Đổi giá thuốc sau đó không ảnh hưởng toa đã kê.
+- `quantityBase` là số lượng theo đơn vị cơ sở. Thành tiền dòng = `quantityBase × unitPriceSnapshot`.
 - `notes` là ghi chú tự do theo từng dòng (vd cách dùng, liều lượng chi tiết), tối đa 500 ký tự, không bắt buộc.
-- `prescriptions.total_amount_vnd` được tính lại và lưu sau mỗi thay đổi dòng — đây là **nguồn duy nhất** khi đọc (không tính lại từ các dòng ở tầng đọc), kèm validate chặn vượt giới hạn `Int32`.
+- `prescriptions.total_amount` được tính lại và lưu sau mỗi thay đổi dòng — đây là **nguồn duy nhất** khi đọc (không tính lại từ các dòng ở tầng đọc), kèm validate chặn vượt giới hạn `Int32`.
 - Không kê được thuốc đã ngừng sử dụng.
 - Preview FEFO chỉ đề xuất lô và vị trí, **chưa trừ tồn** (xem [inventory.md](inventory.md#fefo)). Trạng thái `PENDING_DISPENSE` dành cho luồng xuất kho theo toa, hiện chưa triển khai.

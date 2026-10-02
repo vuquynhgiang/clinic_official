@@ -16,21 +16,21 @@ const { Text, Title } = Typography;
 const { TextArea } = Input;
 
 type VisitStatus = "DRAFT" | "CONFIRMED" | "CANCELLED";
-type ClinicalFields = { reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; serviceFeeVnd: number };
-type MedicineOption = { id: string; name: string; unitBase: "Hộp" | "Cái"; priceVnd: number; conversionUnit: number; active: boolean };
-type PrescriptionLine = { id: string; prescriptionId: string; medicineId: string; quantityBase: number; unitBaseSnapshot: "Hộp" | "Cái"; conversionUnitSnapshot: number; unitPriceVndSnapshot: number; lineAmountVnd: number; notes: string; createdAt: string; medicine: { id: string; name: string; active: boolean } };
-type Prescription = { id: string; visitId: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmountVnd: number; lines: PrescriptionLine[] };
+type ClinicalFields = { reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; serviceFee: number };
+type MedicineOption = { id: string; name: string; unitBase: "Hộp" | "Cái"; price: number; conversionUnit: number; active: boolean };
+type PrescriptionLine = { id: string; prescriptionId: string; medicineId: string; quantityBase: number; unitBaseSnapshot: "Hộp" | "Cái"; conversionUnitSnapshot: number; unitPriceSnapshot: number; lineAmount: number; notes: string; createdAt: string; medicine: { id: string; name: string; active: boolean } };
+type Prescription = { id: string; visitId: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number; lines: PrescriptionLine[] };
 type FefoAllocation = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; quantityBase: number };
 type FefoExcluded = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string | null; locationId: string; locationCode: string; qtyOnHand: number; reasonCode: string };
 type FefoPreviewLine = { lineId: string; medicineId: string; medicineName: string; quantityRequestedBase: number; quantityAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; allocations: FefoAllocation[]; excluded: FefoExcluded[] };
 type FefoPreview = { prescriptionId: string; visitId: string; clinicDate: string; totalRequestedBase: number; totalAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; lines: FefoPreviewLine[] };
-type Visit = { id: string; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmountVnd: number } } & ClinicalFields & { totalAmountVnd: number };
+type Visit = { id: string; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number } } & ClinicalFields & { totalAmount: number };
 type PatientOption = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: string | null };
 type VisitAttachment = { id: string; fileName: string; contentType: string; size: number; createdAt: string; url: string };
 
 function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 function formatFileSize(bytes: number) { if (bytes < 1024) return `${bytes} B`; if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`; return `${(bytes / (1024 * 1024)).toFixed(1)} MB`; }
-function totalFor(visit: Visit) { return visit.totalAmountVnd ?? visit.serviceFeeVnd + visit.prescription.totalAmountVnd; }
+function totalFor(visit: Visit) { return visit.totalAmount ?? visit.serviceFee + visit.prescription.totalAmount; }
 function reasonLabel(reasonCode: string) { return ({ INACTIVE_MEDICINE: "Thuốc ngừng", INACTIVE_LOCATION: "Vị trí ngừng", ZERO_STOCK: "Tồn = 0", MISSING_EXPIRY: "Thiếu HSD", EXPIRED: "Hết hạn" } as Record<string, string>)[reasonCode] ?? reasonCode; }
 
 export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages, initialSelectedVisit, initialPatientId, initialSearch = "" }: { initialItems: Visit[]; initialTotal: number; initialTotalPages: number; initialSelectedVisit: Visit | null; initialPatientId: string | null; initialSearch?: string }) {
@@ -205,8 +205,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   function applyPrescription(next: Prescription) {
     if (activeVisitIdRef.current !== next.visitId) return;
     setPreview(null); setPrescription(next);
-    setSelectedVisit(curr => curr ? { ...curr, prescription: { ...curr.prescription, totalAmountVnd: next.totalAmountVnd }, totalAmountVnd: curr.serviceFeeVnd + next.totalAmountVnd } : curr);
-    setItems(curr => curr.map(item => item.id === next.visitId ? { ...item, prescription: { ...item.prescription, totalAmountVnd: next.totalAmountVnd }, totalAmountVnd: item.serviceFeeVnd + next.totalAmountVnd } : item));
+    setSelectedVisit(curr => curr ? { ...curr, prescription: { ...curr.prescription, totalAmount: next.totalAmount }, totalAmount: curr.serviceFee + next.totalAmount } : curr);
+    setItems(curr => curr.map(item => item.id === next.visitId ? { ...item, prescription: { ...item.prescription, totalAmount: next.totalAmount }, totalAmount: item.serviceFee + next.totalAmount } : item));
   }
 
   async function addPrescriptionLine() {
@@ -301,7 +301,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     setCreateRequestKey(generateUUID());
     setModalError("");
     form.resetFields();
-    form.setFieldsValue({ visitDate: dayjs(), serviceFeeVnd: 0 });
+    form.setFieldsValue({ visitDate: dayjs(), serviceFee: 0 });
     setDetailOpen(false);
     setModalOpen(true);
   }
@@ -320,7 +320,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     form.setFieldsValue({
       visitDate: dayjs(item.visitDate),
       reasonForVisit: item.reasonForVisit, symptoms: item.symptoms,
-      diagnosis: item.diagnosis, conclusion: item.conclusion, serviceFeeVnd: item.serviceFeeVnd
+      diagnosis: item.diagnosis, conclusion: item.conclusion, serviceFee: item.serviceFee
     });
     setDetailOpen(false);
     setModalOpen(true);
@@ -353,7 +353,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         symptoms: values.symptoms || "",
         diagnosis: values.diagnosis || "",
         conclusion: values.conclusion || "",
-        serviceFeeVnd: values.serviceFeeVnd || 0,
+        serviceFee: values.serviceFee || 0,
       };
       const reqKey = createRequestKey || generateUUID();
       const response = await fetch(editingVisit ? `/api/clinical/visits/${editingVisit.id}` : "/api/clinical/visits", {
@@ -477,7 +477,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
             <Col span={24}><Form.Item name="diagnosis" label="Chẩn đoán"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
             <Col span={24}><Form.Item name="conclusion" label="Kết luận"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
           </Row>
-          <Form.Item name="serviceFeeVnd" label="Phí dịch vụ (VND)" rules={[{ required: true, type: "number", min: 0 }]}><InputNumber step={1000} style={{ width: 200 }} formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")} parser={(v) => Number(v?.replace(/\$\s?|(,*)/g, ""))} /></Form.Item>
+          <Form.Item name="serviceFee" label="Phí dịch vụ (VND)" rules={[{ required: true, type: "number", min: 0 }]}><InputNumber step={1000} style={{ width: 200 }} formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")} parser={(v) => Number(v?.replace(/\$\s?|(,*)/g, ""))} /></Form.Item>
         </Form>
         
         {editingVisit && (
@@ -503,14 +503,14 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
                     { title: "SL", width: 80, render: (_, r) => editingLineId === r.id ? <InputNumber min={1} value={editingLineQuantity} onChange={setEditingLineQuantity} style={{width: 60}} /> : r.quantityBase },
                     { title: "Ghi chú", width: 160, render: (_, r) => editingLineId === r.id ? <Input value={editingLineNotes} onChange={(e) => setEditingLineNotes(e.target.value)} maxLength={500} /> : (r.notes || <Text type="secondary">—</Text>) },
                     { title: "Quy cách", width: 100, render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` },
-                    { title: "Đơn giá", width: 100, align: "right", render: (_, r) => formatMoney(r.unitPriceVndSnapshot) },
-                    { title: "Thành tiền", width: 100, align: "right", render: (_, r) => formatMoney(r.lineAmountVnd) },
+                    { title: "Đơn giá", width: 100, align: "right", render: (_, r) => formatMoney(r.unitPriceSnapshot) },
+                    { title: "Thành tiền", width: 100, align: "right", render: (_, r) => formatMoney(r.lineAmount) },
                     { title: "", width: 100, align: "center", render: (_, r) => editingLineId === r.id ? <Space><Button type="text" icon={<SaveOutlined/>} onClick={savePrescriptionLine} loading={lineSaving} /><Button type="text" icon={<CloseOutlined/>} onClick={() => setEditingLineId(null)} /></Space> : <Space><Button type="text" icon={<EditOutlined/>} onClick={() => { setEditingLineId(r.id); setEditingLineMedicineId(r.medicineId); setEditingLineQuantity(r.quantityBase); setEditingLineNotes(r.notes); }} disabled={lineSaving}/><Button type="text" danger icon={<DeleteOutlined/>} onClick={() => removePrescriptionLine(r.id)} disabled={lineSaving}/></Space> }
                     ]}
                     footer={() => (
                       <Flex justify="space-between" align="center" wrap>
                         <Button onClick={() => checkPrescriptionStock(editingVisit.id)} loading={previewLoading}>Kiểm tra tồn</Button>
-                        <Text strong>Tổng toa: {formatMoney(prescription?.totalAmountVnd || 0)} ₫</Text>
+                        <Text strong>Tổng toa: {formatMoney(prescription?.totalAmount || 0)} ₫</Text>
                       </Flex>
                     )}
                   />
@@ -556,12 +556,12 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
             
             <Card title="Toa thuốc" size="small">
               <div className="visit-prescription-table">
-                <ClinicTable dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small" scroll={{ x: 560 }} columns={[{ title: "Thuốc", dataIndex: ["medicine", "name"] }, { title: "SL", dataIndex: "quantityBase" }, { title: "Quy cách", render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` }, { title: "Thành tiền", align: "right", render: (_, r) => formatMoney(r.lineAmountVnd) }]} footer={() => <Text strong style={{ float: "right" }}>Tổng toa: {formatMoney(prescription?.totalAmountVnd || 0)} ₫</Text>} />
+                <ClinicTable dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small" scroll={{ x: 560 }} columns={[{ title: "Thuốc", dataIndex: ["medicine", "name"] }, { title: "SL", dataIndex: "quantityBase" }, { title: "Quy cách", render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` }, { title: "Thành tiền", align: "right", render: (_, r) => formatMoney(r.lineAmount) }]} footer={() => <Text strong style={{ float: "right" }}>Tổng toa: {formatMoney(prescription?.totalAmount || 0)} ₫</Text>} />
               </div>
             </Card>
 
             <Space orientation="vertical" style={{ width: "100%" }} size={4}>
-              <Flex justify="space-between"><Text type="secondary">Phí dịch vụ</Text><Text>{formatMoney(selectedVisit.serviceFeeVnd)} ₫</Text></Flex>
+              <Flex justify="space-between"><Text type="secondary">Phí dịch vụ</Text><Text>{formatMoney(selectedVisit.serviceFee)} ₫</Text></Flex>
               <Flex justify="space-between"><Text strong>Tổng tiền</Text><Text strong style={{ fontSize: 16 }}>{formatMoney(totalFor(selectedVisit))} ₫</Text></Flex>
             </Space>
 

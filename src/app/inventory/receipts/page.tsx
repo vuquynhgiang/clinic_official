@@ -16,7 +16,7 @@ export default async function ReceiptsPage() {
     await initializeLocations(doctor.id, new PrismaLocationLotRepository(db));
     locations = await db.location.findMany({ where: { active: true }, orderBy: { level: "asc" } });
   }
-  const medicines = await db.medicine.findMany({ where: { active: true }, select: { id: true, name: true, unitBase: true, purchasePriceVnd: true, priceVnd: true }, orderBy: { name: "asc" } });
+  const medicines = await db.medicine.findMany({ where: { active: true }, select: { id: true, name: true, unitBase: true, purchasePrice: true, price: true }, orderBy: { name: "asc" } });
   const unitLabels = { BOX: "Hộp", PIECE: "Cái" } as const;
   const medicineOptions = medicines.map((medicine) => ({ ...medicine, unitBase: unitLabels[medicine.unitBase] }));
   return <ClinicShell displayName={doctor.displayName}><ReceiptManagement locations={locations} medicines={medicineOptions} /></ClinicShell>;

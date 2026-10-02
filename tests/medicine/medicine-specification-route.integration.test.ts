@@ -32,7 +32,7 @@ describe("Medicine specification API", () => {
   });
 
   it("lookup và list specification trả đúng HTTP contract", async () => {
-    const medicine = await createMedicine({ barcode: "893000000001", name: "Paracetamol", unitBase: "Hộp", description: null, priceVnd: 1200, purchasePriceVnd: 1000, conversionUnit: 10, reorderThreshold: 20 }, doctorId, repository);
+    const medicine = await createMedicine({ barcode: "893000000001", name: "Paracetamol", unitBase: "Hộp", description: null, price: 1200, purchasePrice: 1000, conversionUnit: 10, reorderThreshold: 20 }, doctorId, repository);
     const lookup = await lookupBarcode(new Request("http://localhost/api/medicines/lookup?barcode=893000000001"));
     expect(lookup.status).toBe(200);
     await expect(lookup.json()).resolves.toMatchObject({ medicine: { id: medicine.id }, specification: { barcode: "893000000001" } });
@@ -42,7 +42,7 @@ describe("Medicine specification API", () => {
   });
 
   it("trả conflict khi POST tạo version chồng lấn", async () => {
-    const medicine = await createMedicine({ barcode: "893000000002", name: "Amoxicillin", unitBase: "Hộp", description: null, priceVnd: 1200, purchasePriceVnd: 1000, conversionUnit: 10, reorderThreshold: 20 }, doctorId, repository);
+    const medicine = await createMedicine({ barcode: "893000000002", name: "Amoxicillin", unitBase: "Hộp", description: null, price: 1200, purchasePrice: 1000, conversionUnit: 10, reorderThreshold: 20 }, doctorId, repository);
     const response = await createSpecification(new Request("http://localhost/api/medicines/specifications", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: medicine.id, barcode: "893000000003", unitBase: "Hộp", conversionUnit: 10, effectiveFrom: new Date().toISOString() }) }));
     expect(response.status).toBe(409);
   });

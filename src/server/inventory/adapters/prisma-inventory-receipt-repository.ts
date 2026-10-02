@@ -42,7 +42,7 @@ export class PrismaInventoryReceiptRepository implements InventoryReceiptReposit
       for (const line of receipt.lines) {
         const medicine = medicineById.get(line.medicineId);
         if (!medicine?.active) throw new InventoryReceiptDomainError("CONFLICT", "Phiếu chứa thuốc đã ngừng sử dụng.");
-        if (line.quantity <= 0 || line.purchasePriceVnd < 0 || line.salePriceVnd < 0 || line.expiredDate < receipt.receiptDate || line.expiredDate < clinicTodayDate()) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Detail có số lượng, giá hoặc hạn dùng không hợp lệ hoặc đã hết hạn.");
+        if (line.quantity <= 0 || line.purchasePrice < 0 || line.salePrice < 0 || line.expiredDate < receipt.receiptDate || line.expiredDate < clinicTodayDate()) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Detail có số lượng, giá hoặc hạn dùng không hợp lệ hoặc đã hết hạn.");
         const lineKey = `${line.medicineId}:${line.lotNumber}:${line.expiredDate.getTime()}`;
         if (uniqueLineKeys.has(lineKey)) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Không được lặp thuốc và số lô trong cùng phiếu.");
         uniqueLineKeys.add(lineKey);

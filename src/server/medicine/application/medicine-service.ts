@@ -7,8 +7,8 @@ export type MedicineRecord = {
   medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế";
   unitBase: "Hộp" | "Cái";
   description: string | null;
-  priceVnd: number;
-  purchasePriceVnd: number;
+  price: number;
+  purchasePrice: number;
   conversionUnit: number;
   reorderThreshold: number;
   active: boolean;
