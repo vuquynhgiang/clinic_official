@@ -15,7 +15,9 @@ const { Paragraph, Text, Title } = Typography;
 
 function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 
-export function DashboardContent({ todayVisitCount, expiringMedicineCount, revisitReminderCount, todayRevenue }: { todayVisitCount: number; expiringMedicineCount: number; revisitReminderCount: number; todayRevenue: number }) {
+export type DashboardTask = { key: string; label: string; href: string; tag: string; tagColor: "error" | "processing" };
+
+export function DashboardContent({ todayVisitCount, expiringMedicineCount, revisitReminderCount, todayRevenue, tasks }: { todayVisitCount: number; expiringMedicineCount: number; revisitReminderCount: number; todayRevenue: number; tasks: DashboardTask[] }) {
   return (
     <>
       <section aria-label="Tổng quan phòng khám">
@@ -68,21 +70,29 @@ export function DashboardContent({ todayVisitCount, expiringMedicineCount, revis
       </section>
 
       <Row className="dashboard-panels" gutter={[16, 16]}>
-        <Col className="dashboard-panel-column" xs={24} lg={15}>
+        <Col className="dashboard-panel-column" span={24}>
           <Card className="panel dashboard-panel" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
             <Flex className="panel-heading dashboard-panel-heading" justify="space-between" align="center" gap={12}>
               <div><Text className="eyebrow">CẦN XỬ LÝ</Text><Title className="dashboard-panel-title" level={2}>Công việc trong ngày</Title></div>
-              <Tag className="neutral-badge">0 mục</Tag>
+              <Tag className="neutral-badge">{tasks.length} mục</Tag>
             </Flex>
-            <Empty className="dashboard-empty" image={<CheckCircleOutlined />} description={<Space orientation="vertical" size={4}><Text strong>Chưa có công việc</Text><Text type="secondary">Các việc cần xử lý sẽ xuất hiện ở đây.</Text></Space>} />
-          </Card>
-        </Col>
-        <Col className="dashboard-panel-column" xs={24} lg={9}>
-          <Card className="panel clinic-note dashboard-panel" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
-            <Text className="eyebrow">TH CLINIC</Text>
-            <Title className="dashboard-panel-title" level={2}>Nền tảng vận hành phòng khám</Title>
-            <Paragraph>App shell đã sẵn sàng để kết nối các module nghiệp vụ theo từng epic.</Paragraph>
-            <Link className="dashboard-cta" href="/patients">Bắt đầu với hồ sơ bệnh nhân <RightOutlined aria-hidden="true" /></Link>
+            {tasks.length === 0 ? (
+              <Empty className="dashboard-empty" image={<CheckCircleOutlined />} description={<Space orientation="vertical" size={4}><Text strong>Chưa có công việc</Text><Text type="secondary">Các việc cần xử lý sẽ xuất hiện ở đây.</Text></Space>} />
+            ) : (
+              <Space orientation="vertical" style={{ width: "100%" }} size={0}>
+                {tasks.map((task, index) => (
+                  <Link key={task.key} href={task.href} style={{ display: "block" }}>
+                    <Flex align="center" justify="space-between" gap={12} style={{ padding: "12px 0", borderTop: index === 0 ? "none" : "1px solid var(--line)" }}>
+                      <Flex align="center" gap={10}>
+                        <Tag color={task.tagColor} style={{ margin: 0 }}>{task.tag}</Tag>
+                        <Text>{task.label}</Text>
+                      </Flex>
+                      <RightOutlined aria-hidden="true" style={{ color: "var(--muted)" }} />
+                    </Flex>
+                  </Link>
+                ))}
+              </Space>
+            )}
           </Card>
         </Col>
       </Row>

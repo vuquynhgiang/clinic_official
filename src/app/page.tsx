@@ -1,6 +1,6 @@
 import { redirect } from "next/navigation";
 import { ClinicShell } from "@/app/components/clinic-shell";
-import { DashboardContent } from "@/app/dashboard-content";
+import { DashboardContent, type DashboardTask } from "@/app/dashboard-content";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { clinicTodayDate } from "@/shared/clinic-date";
@@ -24,9 +24,16 @@ export default async function DashboardPage() {
   // trạng thái hiện tại — Story 3.5 chưa triển khai chốt/hủy phiếu), không lọc theo status.
   const todayRevenue = todayVisits.reduce((total, visit) => total + visit.serviceFee + (visit.prescription?.totalAmount ?? 0), 0);
 
+  const urgentExpiryAlerts = alerts.expiryAlerts.filter((item) => item.severity === "EXPIRED" || item.severity === "TODAY");
+  const tasks: DashboardTask[] = [
+    ...reminders.overdue.map((item) => ({ key: `revisit-${item.visitId}`, label: `${item.patientName} quá hạn tái khám ${item.overdueDays} ngày`, href: `/visits?visitId=${item.visitId}`, tag: "Tái khám", tagColor: "error" as const })),
+    ...reminders.dueToday.map((item) => ({ key: `revisit-${item.visitId}`, label: `${item.patientName} cần nhắc tái khám hôm nay`, href: `/visits?visitId=${item.visitId}`, tag: "Tái khám", tagColor: "processing" as const })),
+    ...urgentExpiryAlerts.map((item) => ({ key: `expiry-${item.id}`, label: `${item.medicineName} (lô ${item.lotNumber}) ${item.severity === "EXPIRED" ? "đã quá hạn" : "hết hạn hôm nay"}`, href: "/inventory/alerts", tag: "Hạn dùng", tagColor: "error" as const })),
+  ];
+
   return (
     <ClinicShell displayName={doctor.displayName}>
-      <DashboardContent todayVisitCount={todayVisits.length} expiringMedicineCount={alerts.expiryAlerts.length} revisitReminderCount={reminders.total} todayRevenue={todayRevenue} />
+      <DashboardContent todayVisitCount={todayVisits.length} expiringMedicineCount={alerts.expiryAlerts.length} revisitReminderCount={reminders.total} todayRevenue={todayRevenue} tasks={tasks} />
     </ClinicShell>
   );
 }
