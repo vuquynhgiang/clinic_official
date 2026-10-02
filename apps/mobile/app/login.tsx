@@ -9,6 +9,51 @@ export default function LoginScreen() {
   const { tokens, mode } = useTheme();
   const [username, setUsername] = useState(""); const [password, setPassword] = useState(""); const [loading, setLoading] = useState(false);
   async function submit() { setLoading(true); try { await loginMobile(username, password); router.replace("/(tabs)"); } catch (error) { Alert.alert("Đăng nhập thất bại", error instanceof Error ? error.message : "Không thể đăng nhập."); } finally { setLoading(false); } }
-  return <><StatusBar style={mode === "dark" ? "light" : "dark"} backgroundColor={tokens.background} /><SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]}><View style={[styles.card, { backgroundColor: tokens.surface }]}><Text style={[styles.title, { color: tokens.primary }]}>TH Clinic</Text><Text style={[styles.subtitle, { color: tokens.muted }]}>Đăng nhập phòng khám</Text><TextInput autoCapitalize="none" placeholder="Tên đăng nhập" placeholderTextColor={tokens.muted} value={username} onChangeText={setUsername} style={[styles.input, { borderColor: tokens.inputBorder, color: tokens.text }]} /><TextInput secureTextEntry placeholder="Mật khẩu" placeholderTextColor={tokens.muted} value={password} onChangeText={setPassword} style={[styles.input, { borderColor: tokens.inputBorder, color: tokens.text }]} /><Pressable disabled={loading || !username || !password} onPress={() => void submit()} style={[styles.button, { backgroundColor: tokens.primary }, (loading || !username || !password) && styles.disabled]}><Text style={[styles.buttonText, { color: tokens.buttonText }]}>{loading ? "Đang đăng nhập…" : "Đăng nhập"}</Text></Pressable></View></SafeAreaView></>;
+  const canSubmit = !loading && !!username && !!password;
+  return (
+    <>
+      <StatusBar style={mode === "dark" ? "light" : "dark"} backgroundColor={tokens.background} />
+      <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]}>
+        <View style={[styles.card, { backgroundColor: tokens.surface, shadowColor: tokens.primary }]}>
+          <Text style={[styles.title, { color: tokens.primary }]}>TH Clinic</Text>
+          <Text style={[styles.subtitle, { color: tokens.muted }]}>Đăng nhập phòng khám</Text>
+          <TextInput
+            autoCapitalize="none" placeholder="Tên đăng nhập" placeholderTextColor={tokens.muted} value={username} onChangeText={setUsername}
+            style={[styles.input, { borderColor: tokens.inputBorder, color: tokens.text }]}
+          />
+          <TextInput
+            secureTextEntry placeholder="Mật khẩu" placeholderTextColor={tokens.muted} value={password} onChangeText={setPassword}
+            style={[styles.input, { borderColor: tokens.inputBorder, color: tokens.text }]}
+          />
+          <Pressable
+            disabled={!canSubmit}
+            onPress={() => void submit()}
+            style={({ pressed }) => [
+              styles.button,
+              { backgroundColor: tokens.primary },
+              !canSubmit && styles.disabled,
+              pressed && canSubmit && styles.pressed,
+            ]}
+          >
+            <Text style={[styles.buttonText, { color: tokens.buttonText }]}>{loading ? "Đang đăng nhập…" : "Đăng nhập"}</Text>
+          </Pressable>
+        </View>
+      </SafeAreaView>
+    </>
+  );
 }
-const styles = StyleSheet.create({ safe: { flex: 1, justifyContent: "center", padding: 24 }, card: { borderRadius: 16, padding: 24, gap: 12 }, title: { fontSize: 28, fontWeight: "700" }, subtitle: { marginBottom: 8 }, input: { borderRadius: 8, borderWidth: 1, padding: 12 }, button: { alignItems: "center", borderRadius: 8, padding: 14 }, disabled: { opacity: 0.5 }, buttonText: { fontWeight: "700" } });
+
+const styles = StyleSheet.create({
+  safe: { flex: 1, justifyContent: "center", padding: 24 },
+  card: {
+    borderRadius: 20, padding: 24, gap: 12,
+    shadowOffset: { width: 0, height: 8 }, shadowOpacity: 0.12, shadowRadius: 20, elevation: 4,
+  },
+  title: { fontSize: 30, fontWeight: "700", letterSpacing: -0.5 },
+  subtitle: { marginBottom: 8 },
+  input: { borderRadius: 10, borderWidth: 1, padding: 12 },
+  button: { alignItems: "center", borderRadius: 12, padding: 14 },
+  pressed: { transform: [{ scale: 0.98 }], opacity: 0.92 },
+  disabled: { opacity: 0.5 },
+  buttonText: { fontWeight: "700" },
+});

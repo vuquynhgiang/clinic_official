@@ -1,6 +1,6 @@
-import { clearRefreshToken, getRefreshToken, saveRefreshToken } from "./auth";
+import { clearDisplayName, clearRefreshToken, getRefreshToken, saveDisplayName, saveRefreshToken } from "./auth";
 
-const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://192.168.1.9:3000";
+export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://192.168.1.9:3000";
 let accessToken: string | null = null;
 let refreshPromise: Promise<boolean> | null = null;
 
@@ -19,7 +19,7 @@ async function refreshAccessToken() {
 }
 
 export async function mobileFetch<T>(path: string, init: RequestInit = {}, retry = true): Promise<T> {
-  const response = await fetch(`${API_URL}${path}`, { ...init, headers: { ...(init.body ? { "content-type": "application/json" } : {}), ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}), ...init.headers } });
+  const response = await fetch(`${API_URL}${path}`, { ...init, headers: { ...(init.body && !(init.body instanceof FormData) ? { "content-type": "application/json" } : {}), ...(accessToken ? { authorization: `Bearer ${accessToken}` } : {}), ...init.headers } });
   if (response.status === 401 && retry) {
     refreshPromise ??= refreshAccessToken().finally(() => { refreshPromise = null; });
     if (await refreshPromise) return mobileFetch<T>(path, init, false);
@@ -33,7 +33,10 @@ export async function loginMobile(username: string, password: string) {
   const body = await mobileFetch<{ accessToken: string; refreshToken: string; user: { displayName: string } }>("/api/auth/mobile/login", { method: "POST", body: JSON.stringify({ username, password }) }, false);
   accessToken = body.accessToken;
   await saveRefreshToken(body.refreshToken);
+  await saveDisplayName(body.user.displayName);
   return body.user;
 }
 
-export async function logoutMobile() { const token = await getRefreshToken(); if (token) await fetch(`${API_URL}/api/auth/mobile/logout`, { method: "POST", headers: { authorization: `Bearer ${token}` } }); accessToken = null; await clearRefreshToken(); }
+export function getAccessToken(): string | null { return accessToken; }
+
+export async function logoutMobile() { const token = await getRefreshToken(); if (token) await fetch(`${API_URL}/api/auth/mobile/logout`, { method: "POST", headers: { authorization: `Bearer ${token}` } }); accessToken = null; await clearRefreshToken(); await clearDisplayName(); }
