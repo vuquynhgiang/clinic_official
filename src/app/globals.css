@@ -404,6 +404,7 @@ td strong, td small { display: block; } td small { max-width: 300px; margin-top:
 .visit-detail-modal .ant-modal-content, .visit-detail-modal .ant-modal-body { max-width: 100%; min-width: 0; }
 .visit-prescription-table { width: 100%; max-width: 100%; min-width: 0; overflow-x: auto; }
 .visit-prescription-table .ant-table-wrapper { max-width: 100%; }
+.visit-prescription-table .ant-table-footer { background: transparent !important; }
 
 @media (max-width: 767px) {
   .section-heading.dashboard-heading { margin-bottom: 20px; }
