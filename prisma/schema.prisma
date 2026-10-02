@@ -212,6 +212,7 @@ model Visit {
   conclusion      String       @default("") @db.Text
   recommendation  String       @default("") @db.Text
   serviceFee      Int          @default(0) @map("service_fee")
+  revisitDate     DateTime?    @map("revisit_date") @db.Date
   createdBy       String       @map("created_by") @db.Uuid
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -223,6 +224,7 @@ model Visit {
 
   @@index([patientId, visitDate], map: "clinical_visits_patient_date_idx")
   @@index([status, visitDate], map: "clinical_visits_status_date_idx")
+  @@index([revisitDate], map: "clinical_visits_revisit_date_idx")
   @@map("clinical_visits")
 }
 

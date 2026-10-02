@@ -40,6 +40,12 @@ const serviceFeeValue = z.union([z.number(), z.string()]).transform((value, cont
 const serviceFee = z.preprocess((value) => value === "" || value === null ? 0 : value, serviceFeeValue);
 const optionalServiceFee = z.preprocess((value) => value === "" || value === null ? undefined : value, serviceFeeValue.optional());
 
+// Tạo mới: "" hoặc thiếu đều nghĩa là không hẹn tái khám (undefined, không lưu).
+const optionalClinicDate = z.preprocess((value) => value === "" || value === null || value === undefined ? undefined : value, ClinicDateSchema.optional());
+// Sửa: thiếu field (undefined) = giữ nguyên giá trị cũ (partial update); null tường minh = xóa ngày hẹn.
+// Phải phân biệt được 3 trạng thái nên không coerce "" về undefined như optionalClinicDate.
+const nullableClinicDateForUpdate = z.preprocess((value) => value === "" ? null : value, ClinicDateSchema.nullable().optional());
+
 const visitClinicalInput = {
   reasonForVisit: clinicalText("Lý do khám").default(""),
   symptoms: clinicalText("Triệu chứng").default(""),
@@ -48,6 +54,7 @@ const visitClinicalInput = {
   conclusion: clinicalText("Kết luận").default(""),
   recommendation: clinicalText("Khuyến nghị").default(""),
   serviceFee: serviceFee.default(0),
+  revisitDate: optionalClinicDate,
 };
 
 const visitClinicalUpdateInput = {
@@ -58,6 +65,7 @@ const visitClinicalUpdateInput = {
   conclusion: optionalClinicalText("Kết luận"),
   recommendation: optionalClinicalText("Khuyến nghị"),
   serviceFee: optionalServiceFee,
+  revisitDate: nullableClinicDateForUpdate,
 };
 
 export const VisitInputSchema = z.object({
@@ -119,6 +127,7 @@ export function visitRequestHash(input: VisitInput, visitDate: string): string {
     conclusion: input.conclusion,
     recommendation: input.recommendation,
     serviceFee: input.serviceFee,
+    revisitDate: input.revisitDate ?? null,
   });
 }
 

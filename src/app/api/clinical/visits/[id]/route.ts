@@ -8,7 +8,7 @@ import { domainErrorResponse, internalErrorResponse } from "@/server/shared/doma
 export const runtime = "nodejs";
 
 function serializeVisit(item: Awaited<ReturnType<typeof getVisit>>) {
-  return { ...item, visitDate: item.visitDate.toISOString().slice(0, 10), patient: { ...item.patient, birthDate: item.patient.birthDate?.toISOString().slice(0, 10) ?? null } };
+  return { ...item, visitDate: item.visitDate.toISOString().slice(0, 10), revisitDate: item.revisitDate?.toISOString().slice(0, 10) ?? null, patient: { ...item.patient, birthDate: item.patient.birthDate?.toISOString().slice(0, 10) ?? null } };
 }
 
 export async function GET(_request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {

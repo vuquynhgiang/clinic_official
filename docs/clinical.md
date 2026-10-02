@@ -27,6 +27,7 @@ Code nằm ở `src/server/clinical/`. Mô hình dữ liệu xem [data-model.md]
 - **Nội dung khám** (text, mặc định rỗng): lý do khám, triệu chứng, dấu hiệu khám, chẩn đoán, kết luận, khuyến nghị.
 - **Phí dịch vụ:** `serviceFee` nguyên, không âm, bội số của 1.000.
 - **Tổng tiền** trả về = phí dịch vụ + tổng tiền toa.
+- **Ngày hẹn tái khám** (`revisitDate`, ngày lịch, tùy chọn): khi tạo, bỏ trống nghĩa là không hẹn (lưu `null`). Khi sửa, **phải phân biệt rõ 3 trạng thái**: thiếu field trong body = giữ nguyên giá trị cũ (theo đúng cơ chế partial-update chung của update endpoint); gửi `null` tường minh = xóa ngày hẹn; gửi chuỗi `YYYY-MM-DD` = đặt/đổi ngày hẹn. Đây là field nền tảng cho Story 5.3 (nhắc lịch tái khám trước 2 ngày) — trang `/reminders` đọc dữ liệu này chưa được triển khai.
 - **Sửa:** chỉ khi lượt khám còn `DRAFT` (`updateMany ... where status = DRAFT` để chống race). Được đổi bệnh nhân, ngày khám và các trường nội dung.
 - **Danh sách:** tìm theo mã hồ sơ, họ tên hoặc số điện thoại; sắp theo ngày khám mới nhất; phân trang.
 

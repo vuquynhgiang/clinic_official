@@ -7,7 +7,7 @@ import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-r
 import { getPrismaClient } from "@/server/db/prisma";
 
 function toVisitProps(item: Awaited<ReturnType<typeof listVisits>>["items"][number]) {
-  return { ...item, visitDate: item.visitDate.toISOString().slice(0, 10), patient: { ...item.patient, birthDate: item.patient.birthDate?.toISOString().slice(0, 10) ?? null } };
+  return { ...item, visitDate: item.visitDate.toISOString().slice(0, 10), revisitDate: item.revisitDate?.toISOString().slice(0, 10) ?? null, patient: { ...item.patient, birthDate: item.patient.birthDate?.toISOString().slice(0, 10) ?? null } };
 }
 
 export default async function VisitsPage({ searchParams }: { searchParams: Promise<{ visitId?: string | string[]; patientId?: string | string[]; search?: string | string[] }> }) {

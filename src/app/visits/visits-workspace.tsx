@@ -16,7 +16,7 @@ const { Text, Title } = Typography;
 const { TextArea } = Input;
 
 type VisitStatus = "DRAFT" | "CONFIRMED" | "CANCELLED";
-type ClinicalFields = { reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; serviceFee: number };
+type ClinicalFields = { reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; serviceFee: number; revisitDate: string | null };
 type MedicineOption = { id: string; name: string; unitBase: "Hộp" | "Cái"; price: number; conversionUnit: number; active: boolean };
 type PrescriptionLine = { id: string; prescriptionId: string; medicineId: string; quantityBase: number; unitBaseSnapshot: "Hộp" | "Cái"; conversionUnitSnapshot: number; unitPriceSnapshot: number; lineAmount: number; notes: string; createdAt: string; medicine: { id: string; name: string; active: boolean } };
 type Prescription = { id: string; visitId: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number; lines: PrescriptionLine[] };
@@ -335,7 +335,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     form.setFieldsValue({
       visitDate: dayjs(item.visitDate),
       reasonForVisit: item.reasonForVisit, symptoms: item.symptoms,
-      diagnosis: item.diagnosis, conclusion: item.conclusion, serviceFee: item.serviceFee
+      diagnosis: item.diagnosis, conclusion: item.conclusion, serviceFee: item.serviceFee,
+      revisitDate: item.revisitDate ? dayjs(item.revisitDate) : null,
     });
     setDetailOpen(false);
     setModalOpen(true);
@@ -369,6 +370,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         diagnosis: values.diagnosis || "",
         conclusion: values.conclusion || "",
         serviceFee: values.serviceFee || 0,
+        revisitDate: values.revisitDate ? values.revisitDate.format("YYYY-MM-DD") : null,
       };
       const reqKey = createRequestKey || generateUUID();
       const response = await fetch(editingVisit ? `/api/clinical/visits/${editingVisit.id}` : "/api/clinical/visits", {
@@ -492,7 +494,29 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
             <Col span={24}><Form.Item name="diagnosis" label="Chẩn đoán"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
             <Col span={24}><Form.Item name="conclusion" label="Kết luận"><TextArea autoSize={{ minRows: 1, maxRows: 6 }} /></Form.Item></Col>
           </Row>
-          <Form.Item name="serviceFee" label="Phí dịch vụ (VND)" rules={[{ required: true, type: "number", min: 0 }]}><InputNumber step={1000} style={{ width: 200 }} formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")} parser={(v) => Number(v?.replace(/\$\s?|(,*)/g, ""))} /></Form.Item>
+          <Row gutter={16}>
+            <Col span={12}>
+              <Form.Item name="serviceFee" label="Phí dịch vụ (VND)" rules={[{ required: true, type: "number", min: 0 }]}><InputNumber step={1000} style={{ width: "100%" }} formatter={(v) => `${v}`.replace(/\B(?=(\d{3})+(?!\d))/g, ",")} parser={(v) => Number(v?.replace(/\$\s?|(,*)/g, ""))} /></Form.Item>
+            </Col>
+            <Col span={12}>
+              <Form.Item
+                name="revisitDate"
+                label={
+                  <Flex align="center" gap={12} wrap style={{ width: "100%" }}>
+                    <span>Ngày hẹn tái khám</span>
+                    <Space size={4}>
+                      {[{ label: "1 tuần", amount: 1, unit: "week" as const }, { label: "2 tuần", amount: 2, unit: "week" as const }, { label: "1 tháng", amount: 1, unit: "month" as const }].map((option) => (
+                        <Button key={option.label} size="small" onClick={() => { const base = form.getFieldValue("visitDate") ?? dayjs(); form.setFieldValue("revisitDate", base.add(option.amount, option.unit)); }}>{option.label}</Button>
+                      ))}
+                    </Space>
+                  </Flex>
+                }
+                style={{ width: "100%" }}
+              >
+                <DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} placeholder="Không hẹn" allowClear />
+              </Form.Item>
+            </Col>
+          </Row>
         </Form>
         
         {editingVisit && (
@@ -574,7 +598,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           <Space orientation="vertical" style={{ width: "100%" }} size="large">
             <Descriptions bordered size="small" column={2}>
               <Descriptions.Item label="Ngày khám">{formatDateOnlyVi(selectedVisit.visitDate)}</Descriptions.Item>
-              <Descriptions.Item label="Lý do">{selectedVisit.reasonForVisit || "—"}</Descriptions.Item>
+              <Descriptions.Item label="Ngày hẹn tái khám">{selectedVisit.revisitDate ? formatDateOnlyVi(selectedVisit.revisitDate) : "—"}</Descriptions.Item>
+              <Descriptions.Item label="Lý do" span={2}>{selectedVisit.reasonForVisit || "—"}</Descriptions.Item>
               <Descriptions.Item label="Mô tả bệnh" span={2}>{selectedVisit.symptoms || "—"}</Descriptions.Item>
               <Descriptions.Item label="Chẩn đoán" span={2}>{selectedVisit.diagnosis || "—"}</Descriptions.Item>
               <Descriptions.Item label="Kết luận" span={2}>{selectedVisit.conclusion || "—"}</Descriptions.Item>
