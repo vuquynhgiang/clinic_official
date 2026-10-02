@@ -13,19 +13,29 @@ import { Card, Col, Empty, Flex, Row, Space, Tag, Typography } from "antd";
 
 const { Paragraph, Text, Title } = Typography;
 
-const dashboardItems = [
-  { href: "/visits", icon: <FileTextOutlined />, label: "Lượt khám hôm nay", description: "Thông tin sẽ cập nhật khi Epic 3 được triển khai.", linkLabel: "Mở phiếu khám", primary: true },
+const otherDashboardItems = [
   { href: "/inventory/medicines", icon: <MedicineBoxOutlined />, label: "Thuốc sắp hết hạn", description: "FEFO và cảnh báo hạn dùng sẽ nối vào Epic 2.", linkLabel: "Mở danh mục thuốc", primary: false },
   { href: "/reminders", icon: <CalendarOutlined />, label: "Lịch tái khám", description: "Nhắc hẹn trước 2 ngày sẽ nối vào Epic 5.", linkLabel: "Xem nhắc hẹn", primary: false },
   { href: "/reports", icon: <DollarOutlined />, label: "Doanh thu hôm nay", description: "Chỉ tính lượt khám đã chốt.", linkLabel: "Mở báo cáo", primary: false },
 ] as const;
 
-export function DashboardContent() {
+export function DashboardContent({ todayVisitCount }: { todayVisitCount: number }) {
   return (
     <>
       <section aria-label="Tổng quan phòng khám">
         <Row gutter={[16, 16]}>
-          {dashboardItems.map((item) => (
+          <Col xs={24} sm={12} xl={6}>
+            <Card className="overview-card overview-card-primary" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
+              <Space className="card-label" size={9}>
+                <span className="card-icon" aria-hidden="true"><FileTextOutlined /></span>
+                <span>Lượt khám hôm nay</span>
+              </Space>
+              <Text strong style={{ fontSize: 28 }}>{todayVisitCount}</Text>
+              <Paragraph>{todayVisitCount > 0 ? "Số lượt khám đã tạo trong ngày." : "Chưa có lượt khám nào hôm nay."}</Paragraph>
+              <Link href="/visits">Mở phiếu khám <RightOutlined aria-hidden="true" /></Link>
+            </Card>
+          </Col>
+          {otherDashboardItems.map((item) => (
             <Col key={item.href} xs={24} sm={12} xl={6}>
               <Card className={`overview-card${item.primary ? " overview-card-primary" : ""}`} styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
                 <Space className="card-label" size={9}>

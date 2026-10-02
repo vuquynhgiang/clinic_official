@@ -2,14 +2,18 @@ import { redirect } from "next/navigation";
 import { ClinicShell } from "@/app/components/clinic-shell";
 import { DashboardContent } from "@/app/dashboard-content";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { getPrismaClient } from "@/server/db/prisma";
+import { clinicTodayDate } from "@/shared/clinic-date";
 
 export default async function DashboardPage() {
   const doctor = await getCurrentDoctor();
   if (!doctor) redirect("/login");
 
+  const todayVisitCount = await getPrismaClient().visit.count({ where: { visitDate: clinicTodayDate() } });
+
   return (
     <ClinicShell displayName={doctor.displayName}>
-      <DashboardContent />
+      <DashboardContent todayVisitCount={todayVisitCount} />
     </ClinicShell>
   );
 }
