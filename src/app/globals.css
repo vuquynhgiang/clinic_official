@@ -179,10 +179,10 @@ h2 { margin-bottom: 8px; font-size: 20px; }
 .table-filters { display: flex; align-items: center; gap: 8px; }
 .table-filters input { width: 220px; }.table-filters select { width: 130px; }
 .table-wrap { overflow-x: auto; }
-table { width: 100%; min-width: 1070px; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
-th { background: var(--muted-surface); color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; }
-th, td { border-bottom: 1px solid var(--line); padding: 13px 12px; vertical-align: middle; }
-tbody tr:hover { background: var(--muted-surface); }
+.clinic-table table { width: 100%; min-width: 1070px; border-collapse: collapse; table-layout: fixed; font-size: 13px; }
+.clinic-table th { background: var(--muted-surface); color: var(--muted); font-size: 12px; font-weight: 600; text-align: left; }
+.clinic-table th, .clinic-table td { border-bottom: 1px solid var(--line); padding: 13px 12px; vertical-align: middle; }
+.clinic-table tbody tr:hover { background: var(--muted-surface); }
 td strong, td small { display: block; } td small { max-width: 300px; margin-top: 4px; overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
 .status-badge { display: inline-flex; border-radius: 4px; padding: 3px 8px; font-size: 12px; font-weight: 600; }.status-badge.is-active { background: #f6ffed; color: #389e0d; }.status-badge.is-inactive { background: #fff1f0; color: #cf1322; }
 .row-actions { white-space: nowrap; }.icon-button { display: inline-grid; width: 30px; height: 30px; place-items: center; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--primary-dark); }.icon-button + .icon-button { margin-left: 5px; }.icon-button svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-linecap: round; stroke-linejoin: round; stroke-width: 1.8; }.icon-button:hover { border-color: var(--line); background: var(--surface); color: var(--primary); }.icon-button.danger-button { color: var(--danger); }.icon-button.danger-button:hover { color: var(--danger); }
