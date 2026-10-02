@@ -3,7 +3,8 @@ import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 export const MedicineBaseUnitSchema = z.enum(["Hộp", "Cái"]);
 export const MedicineTypeSchema = z.enum(["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"]);
-export function calculateDefaultSalePrice(purchasePrice: number) { return Math.round(purchasePrice * 1.2); }
+/** purchasePrice là giá mua theo đơn vị bán (vd theo Hộp); kết quả trả về là giá bán theo Cái (đơn vị cơ sở). */
+export function calculateDefaultSalePrice(purchasePrice: number, conversionUnit: number) { return Math.round((purchasePrice / conversionUnit) * 1.2); }
 export const MedicineSpecificationInputSchema = z.object({
   barcode: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().trim().max(100, "Mã thuốc tối đa 100 ký tự.").nullable().optional()),
   unitBase: MedicineBaseUnitSchema,

@@ -23,7 +23,9 @@ function lotNumberForDate(value: string) { const [year, month, day] = value.spli
 function dateForInput(value: string) { return value.slice(0, 10); }
 function formatVnd(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 export function toggleExpandedReceipt(currentId: string | null, nextId: string) { return currentId === nextId ? null : nextId; }
-function defaultLine(medicine?: Option): ReceiptLine { return { medicineId: medicine?.id ?? "", lotNumber: "", expiredDate: "", quantity: "1", purchasePrice: String(medicine?.purchasePrice ?? 0), salePrice: String(medicine?.price ?? 0) }; }
+// purchasePrice không auto-fill từ medicine.purchasePrice: giá mua mặc định của thuốc tính theo
+// đơn vị bán (vd theo Hộp), còn dòng phiếu nhập luôn nhập giá theo Cái (khớp quantity) — hai đơn vị khác nhau.
+function defaultLine(medicine?: Option): ReceiptLine { return { medicineId: medicine?.id ?? "", lotNumber: "", expiredDate: "", quantity: "1", purchasePrice: "0", salePrice: String(medicine?.price ?? 0) }; }
 
 export function ReceiptManagement({ locations, medicines }: { locations: Option[]; medicines: Option[] }) {
   const [items, setItems] = useState<ReceiptItem[]>([]);
@@ -231,8 +233,8 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
           columns={[
             { title: "Tên thuốc", dataIndex: "name" },
             { title: "Đơn vị", dataIndex: "unitBase", width: 120 },
-            { title: "Giá mua", dataIndex: "purchasePrice", width: 120, render: (v: number) => formatVnd(v ?? 0) },
-            { title: "Giá bán", dataIndex: "price", width: 120, render: (v: number) => formatVnd(v ?? 0) },
+            { title: "Giá mua (theo đơn vị)", dataIndex: "purchasePrice", width: 150, render: (v: number) => formatVnd(v ?? 0) },
+            { title: "Giá bán (theo Cái)", dataIndex: "price", width: 150, render: (v: number) => formatVnd(v ?? 0) },
           ]}
         />
       </Modal>

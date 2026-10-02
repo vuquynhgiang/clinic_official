@@ -75,7 +75,8 @@ describe("Medicine catalog", () => {
   });
 
   it("tính giá bán mặc định và giữ thứ tự cột hợp lệ", () => {
-    expect(calculateDefaultSalePrice(10000)).toBe(12000);
+    expect(calculateDefaultSalePrice(10000, 1)).toBe(12000);
+    expect(calculateDefaultSalePrice(100000, 10)).toBe(12000);
     const reordered = reorderMedicineColumns(defaultMedicineColumns, "purchase", "name");
     expect(reordered[0]).toBe("barcode");
     expect(reordered[1]).toBe("purchase");

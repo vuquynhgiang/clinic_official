@@ -125,7 +125,8 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   function handlePurchasePriceChange(value: number | null) {
     if (!value) value = 0;
     if (!saleTouched) {
-      form.setFieldValue("price", calculateDefaultSalePrice(value));
+      const conversionUnit = Number(form.getFieldValue("conversionUnit")) || 1;
+      form.setFieldValue("price", calculateDefaultSalePrice(value, conversionUnit));
     }
   }
 
@@ -259,7 +260,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
               </Col>
               <Col xs={24} md={8}>
                 <Form.Item name="conversionUnit" label="Đơn vị quy đổi" rules={[{ required: true }]}>
-                  <InputNumber min={1} step={1} disabled={unitBaseValue === "Cái"} style={{ width: "100%" }} />
+                  <InputNumber min={1} step={1} disabled={unitBaseValue === "Cái"} style={{ width: "100%" }} onChange={() => handlePurchasePriceChange(form.getFieldValue("purchasePrice"))} />
                 </Form.Item>
               </Col>
               <Col span={24}><Form.Item name="description" label="Hoạt chất / Mô tả"><TextArea rows={2} maxLength={2000} /></Form.Item></Col>
@@ -270,10 +271,10 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
             {editingId && <Col span={24}><Form.Item label={`Hình ảnh thuốc (${images.length - pendingDeleteIds.length + pendingFiles.length}/4)`}><Space wrap align="start">{images.filter((image) => !pendingDeleteIds.includes(image.id)).map((image) => <Card key={image.id} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} src={image.thumbnailUrl} preview={{ src: image.url }} alt="Ảnh thuốc" /><Flex justify="space-between" align="center" style={{ marginTop: 6 }}><Button size="small" type={(pendingDefaultId === image.id || (!pendingDefaultId && image.isDefault)) ? "primary" : "text"} icon={<StarOutlined />} onClick={() => setDefaultImage(image.id)} aria-label="Đặt ảnh mặc định" title="Đặt làm ảnh mặc định" /><Button size="small" danger type="text" icon={<DeleteOutlined />} onClick={() => void deleteImage(image.id)} aria-label="Xóa ảnh" title="Xóa ảnh khi lưu" /></Flex></Card>)}{pendingFiles.map((pending, index) => <Card key={`${pending.file.name}-${index}`} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} preview src={pending.previewUrl} alt={`Ảnh mới ${pending.file.name}`} /><Text ellipsis style={{ display: "block", marginTop: 4 }}>{pending.file.name}</Text><Text type="secondary" style={{ fontSize: 11 }}>Chờ lưu</Text></Card>)}{images.length - pendingDeleteIds.length + pendingFiles.length < 4 && <Upload accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button icon={<PlusOutlined />}>Thêm ảnh</Button></Upload>}</Space><Text type="secondary" style={{ display: "block", marginTop: 6 }}>Thay đổi ảnh chỉ được lưu khi bấm “Lưu thuốc”. Tối đa 4 ảnh · JPG, PNG, WebP · mỗi ảnh tối đa 5 MB</Text></Form.Item></Col>}
             <Col xs={24} md={12}>
               <Card title="Thông tin giá" size="small" variant="borderless" style={{ background: "var(--muted-surface)", height: "100%" }}>
-                <Form.Item name="purchasePrice" label="Giá mua (VND)" rules={[{ required: true }]}>
+                <Form.Item name="purchasePrice" label={`Giá mua theo ${unitBaseValue || "Hộp"} (VND)`} rules={[{ required: true }]}>
                   <InputNumber min={0} step={1000} style={{ width: "100%" }} onChange={(val) => handlePurchasePriceChange(val)} />
                 </Form.Item>
-                <Form.Item name="price" label="Giá bán (VND)" rules={[{ required: true }]}>
+                <Form.Item name="price" label="Giá bán theo Cái (VND)" rules={[{ required: true }]}>
                   <InputNumber min={0} step={1000} style={{ width: "100%" }} onChange={() => setSaleTouched(true)} />
                 </Form.Item>
               </Card>
