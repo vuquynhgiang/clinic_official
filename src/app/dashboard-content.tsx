@@ -14,12 +14,11 @@ import { Card, Col, Empty, Flex, Row, Space, Tag, Typography } from "antd";
 const { Paragraph, Text, Title } = Typography;
 
 const otherDashboardItems = [
-  { href: "/inventory/medicines", icon: <MedicineBoxOutlined />, label: "Thuốc sắp hết hạn", description: "FEFO và cảnh báo hạn dùng sẽ nối vào Epic 2.", linkLabel: "Mở danh mục thuốc", primary: false },
   { href: "/reminders", icon: <CalendarOutlined />, label: "Lịch tái khám", description: "Nhắc hẹn trước 2 ngày sẽ nối vào Epic 5.", linkLabel: "Xem nhắc hẹn", primary: false },
   { href: "/reports", icon: <DollarOutlined />, label: "Doanh thu hôm nay", description: "Chỉ tính lượt khám đã chốt.", linkLabel: "Mở báo cáo", primary: false },
 ] as const;
 
-export function DashboardContent({ todayVisitCount }: { todayVisitCount: number }) {
+export function DashboardContent({ todayVisitCount, expiringMedicineCount }: { todayVisitCount: number; expiringMedicineCount: number }) {
   return (
     <>
       <section aria-label="Tổng quan phòng khám">
@@ -33,6 +32,17 @@ export function DashboardContent({ todayVisitCount }: { todayVisitCount: number 
               <Text strong style={{ fontSize: 28 }}>{todayVisitCount}</Text>
               <Paragraph>{todayVisitCount > 0 ? "Số lượt khám đã tạo trong ngày." : "Chưa có lượt khám nào hôm nay."}</Paragraph>
               <Link href="/visits">Mở phiếu khám <RightOutlined aria-hidden="true" /></Link>
+            </Card>
+          </Col>
+          <Col xs={24} sm={12} xl={6}>
+            <Card className="overview-card" styles={{ body: { display: "flex", flexDirection: "column", height: "100%", padding: 20 } }}>
+              <Space className="card-label" size={9}>
+                <span className="card-icon" aria-hidden="true"><MedicineBoxOutlined /></span>
+                <span>Thuốc sắp hết hạn</span>
+              </Space>
+              <Text strong style={{ fontSize: 28 }}>{expiringMedicineCount}</Text>
+              <Paragraph>{expiringMedicineCount > 0 ? "Số lô thuốc quá hạn hoặc còn hạn trong 90 ngày." : "Chưa có lô thuốc nào sắp hết hạn."}</Paragraph>
+              <Link href="/inventory/alerts">Xem cảnh báo <RightOutlined aria-hidden="true" /></Link>
             </Card>
           </Col>
           {otherDashboardItems.map((item) => (

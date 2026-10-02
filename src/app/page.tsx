@@ -4,16 +4,22 @@ import { DashboardContent } from "@/app/dashboard-content";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { clinicTodayDate } from "@/shared/clinic-date";
+import { listInventoryAlerts } from "@/server/inventory/application/inventory-alert-service";
+import { PrismaInventoryAlertRepository } from "@/server/inventory/adapters/prisma-inventory-alert-repository";
 
 export default async function DashboardPage() {
   const doctor = await getCurrentDoctor();
   if (!doctor) redirect("/login");
 
-  const todayVisitCount = await getPrismaClient().visit.count({ where: { visitDate: clinicTodayDate() } });
+  const db = getPrismaClient();
+  const [todayVisitCount, alerts] = await Promise.all([
+    db.visit.count({ where: { visitDate: clinicTodayDate() } }),
+    listInventoryAlerts(new PrismaInventoryAlertRepository(db), doctor.id),
+  ]);
 
   return (
     <ClinicShell displayName={doctor.displayName}>
-      <DashboardContent todayVisitCount={todayVisitCount} />
+      <DashboardContent todayVisitCount={todayVisitCount} expiringMedicineCount={alerts.expiryAlerts.length} />
     </ClinicShell>
   );
 }
