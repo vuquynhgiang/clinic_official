@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { Alert, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
 import { router } from "expo-router";
+import { Ionicons } from "@expo/vector-icons";
 import { loginMobile } from "../lib/api";
 import { useTheme } from "../lib/theme";
 import { StatusBar } from "expo-status-bar";
@@ -8,6 +9,7 @@ import { StatusBar } from "expo-status-bar";
 export default function LoginScreen() {
   const { tokens, mode } = useTheme();
   const [username, setUsername] = useState(""); const [password, setPassword] = useState(""); const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
   async function submit() { setLoading(true); try { await loginMobile(username, password); router.replace("/(tabs)"); } catch (error) { Alert.alert("Đăng nhập thất bại", error instanceof Error ? error.message : "Không thể đăng nhập."); } finally { setLoading(false); } }
   const canSubmit = !loading && !!username && !!password;
   return (
@@ -21,10 +23,20 @@ export default function LoginScreen() {
             autoCapitalize="none" placeholder="Tên đăng nhập" placeholderTextColor={tokens.muted} value={username} onChangeText={setUsername}
             style={[styles.input, { borderColor: tokens.inputBorder, color: tokens.text }]}
           />
-          <TextInput
-            secureTextEntry placeholder="Mật khẩu" placeholderTextColor={tokens.muted} value={password} onChangeText={setPassword}
-            style={[styles.input, { borderColor: tokens.inputBorder, color: tokens.text }]}
-          />
+          <View style={[styles.passwordRow, { borderColor: tokens.inputBorder }]}>
+            <TextInput
+              secureTextEntry={!showPassword} placeholder="Mật khẩu" placeholderTextColor={tokens.muted} value={password} onChangeText={setPassword}
+              style={[styles.passwordInput, { color: tokens.text }]}
+            />
+            <Pressable
+              onPress={() => setShowPassword((value) => !value)}
+              accessibilityRole="button"
+              accessibilityLabel={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+              hitSlop={8}
+            >
+              <Ionicons name={showPassword ? "eye-off-outline" : "eye-outline"} size={20} color={tokens.muted} />
+            </Pressable>
+          </View>
           <Pressable
             disabled={!canSubmit}
             onPress={() => void submit()}
@@ -52,6 +64,8 @@ const styles = StyleSheet.create({
   title: { fontSize: 30, fontWeight: "700", letterSpacing: -0.5 },
   subtitle: { marginBottom: 8 },
   input: { borderRadius: 10, borderWidth: 1, padding: 12 },
+  passwordRow: { flexDirection: "row", alignItems: "center", borderRadius: 10, borderWidth: 1, paddingHorizontal: 12 },
+  passwordInput: { flex: 1, paddingVertical: 12 },
   button: { alignItems: "center", borderRadius: 12, padding: 14 },
   pressed: { transform: [{ scale: 0.98 }], opacity: 0.92 },
   disabled: { opacity: 0.5 },
