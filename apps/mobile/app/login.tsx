@@ -1,5 +1,6 @@
 import { useState } from "react";
-import { Alert, Pressable, SafeAreaView, StyleSheet, Text, TextInput, View } from "react-native";
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { loginMobile } from "../lib/api";
@@ -14,7 +15,7 @@ export default function LoginScreen() {
   const canSubmit = !loading && !!username && !!password;
   return (
     <>
-      <StatusBar style={mode === "dark" ? "light" : "dark"} backgroundColor={tokens.background} />
+      <StatusBar style={mode === "dark" ? "light" : "dark"} />
       <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]}>
         <View style={[styles.card, { backgroundColor: tokens.surface, shadowColor: tokens.primary }]}>
           <Text style={[styles.title, { color: tokens.primary }]}>TH Clinic</Text>

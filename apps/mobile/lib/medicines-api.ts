@@ -1,4 +1,4 @@
-import { API_URL, ApiRequestError, getAccessToken, mobileFetch } from "./api";
+import { ApiRequestError, mobileFetch, mobileUploadFile } from "./api";
 
 export type MedicineType = "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế";
 export type MedicineUnitBase = "Hộp" | "Cái";
@@ -66,17 +66,10 @@ export async function lookupMedicineByBarcode(barcode: string): Promise<{ medici
   }
 }
 
-export function getMedicineImageUrl(id: string): string {
-  return `${API_URL}/api/medicines/${id}/image`;
-}
-
-export function getMedicineImageHeaders(): Record<string, string> {
-  const token = getAccessToken();
-  return token ? { authorization: `Bearer ${token}` } : {};
+export function getMedicineImagePath(id: string): string {
+  return `/api/medicines/${id}/image`;
 }
 
 export function uploadMedicineImage(id: string, photo: { uri: string; name: string; type: string }) {
-  const formData = new FormData();
-  formData.append("image", { uri: photo.uri, name: photo.name, type: photo.type } as unknown as Blob);
-  return mobileFetch<{ item: { id: string; isDefault: boolean } }>(`/api/medicines/${id}/images`, { method: "POST", body: formData });
+  return mobileUploadFile<{ item: { id: string; isDefault: boolean } }>(`/api/medicines/${id}/images`, "image", photo);
 }

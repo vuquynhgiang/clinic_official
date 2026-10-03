@@ -1,16 +1,17 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, RefreshControl, SafeAreaView, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { router, useLocalSearchParams } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsync, requestMediaLibraryPermissionsAsync, type ImagePickerAsset } from "expo-image-picker";
 import { ApiRequestError } from "../../lib/api";
 import { useTheme } from "../../lib/theme";
+import { AuthImage } from "../../components/ui/auth-image";
 import {
   createMedicine,
   deactivateMedicine,
-  getMedicineImageHeaders,
-  getMedicineImageUrl,
+  getMedicineImagePath,
   listMedicines,
   lookupMedicineByBarcode,
   updateMedicine,
@@ -147,7 +148,7 @@ export default function MedicinesScreen() {
             <View style={styles.cardRow}>
               {item.imageKey ? (
                 <Pressable onPress={() => setPreviewImage(item)} accessibilityRole="button" accessibilityLabel="Xem ảnh thuốc">
-                  <Image source={{ uri: getMedicineImageUrl(item.id), headers: getMedicineImageHeaders() }} style={styles.thumb} />
+                  <AuthImage path={getMedicineImagePath(item.id)} style={styles.thumb} />
                 </Pressable>
               ) : (
                 <View style={[styles.thumb, styles.thumbPlaceholder, { backgroundColor: tokens.border }]}>
@@ -179,8 +180,8 @@ export default function MedicinesScreen() {
       <Modal visible={previewImage !== null} transparent animationType="fade" onRequestClose={() => setPreviewImage(null)}>
         <Pressable style={imagePreviewStyles.backdrop} onPress={() => setPreviewImage(null)}>
           {previewImage ? (
-            <Image
-              source={{ uri: getMedicineImageUrl(previewImage.id), headers: getMedicineImageHeaders() }}
+            <AuthImage
+              path={getMedicineImagePath(previewImage.id)}
               style={imagePreviewStyles.image}
               resizeMode="contain"
             />
@@ -350,7 +351,7 @@ function MedicineFormModal({ visible, initial, onClose, onSaved, onDeactivated }
       let photoFailed = false;
       if (stagedPhoto) {
         try { await uploadMedicineImage(savedItem.id, stagedPhoto); }
-        catch { photoFailed = true; }
+        catch (uploadError) { photoFailed = true; console.error("medicine_image_upload_failed", uploadError); }
       }
       onSaved(savedItem);
       onClose();
