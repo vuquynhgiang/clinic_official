@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Modal, Platform, Pressable, StyleSheet, Text, View } from "react-native";
-import DateTimePicker, { type DateTimePickerEvent } from "@react-native-community/datetimepicker";
+import DateTimePicker from "@react-native-community/datetimepicker";
 import { useTheme } from "../../lib/theme";
 
 const DATE_ONLY_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
@@ -29,10 +29,13 @@ export function DateField({ value, onChange, editable = true, placeholder = "Chá
   const { tokens } = useTheme();
   const [visible, setVisible] = useState(false);
 
-  function handleChange(event: DateTimePickerEvent, selected?: Date) {
+  function handleValueChange(_event: unknown, selected: Date) {
     if (Platform.OS === "android") setVisible(false);
-    if (event.type === "dismissed" || !selected) return;
     onChange(toDateOnly(selected));
+  }
+
+  function handleDismiss() {
+    if (Platform.OS === "android") setVisible(false);
   }
 
   return (
@@ -45,7 +48,7 @@ export function DateField({ value, onChange, editable = true, placeholder = "Chá
         <Text style={[styles.text, { color: value ? tokens.text : tokens.muted }]}>{value ? formatDateOnlyDisplay(value) : placeholder}</Text>
       </Pressable>
       {visible && Platform.OS === "android" ? (
-        <DateTimePicker value={parseDateOnly(value)} mode="date" display="default" onChange={handleChange} />
+        <DateTimePicker value={parseDateOnly(value)} mode="date" display="default" onValueChange={handleValueChange} onDismiss={handleDismiss} />
       ) : null}
       {visible && Platform.OS === "ios" ? (
         <Modal visible transparent animationType="slide" onRequestClose={() => setVisible(false)}>
@@ -54,7 +57,7 @@ export function DateField({ value, onChange, editable = true, placeholder = "Chá
             <View style={styles.sheetHeader}>
               <Pressable onPress={() => setVisible(false)}><Text style={{ color: tokens.primary, fontWeight: "700" }}>Xong</Text></Pressable>
             </View>
-            <DateTimePicker value={parseDateOnly(value)} mode="date" display="spinner" onChange={handleChange} />
+            <DateTimePicker value={parseDateOnly(value)} mode="date" display="spinner" onValueChange={handleValueChange} />
           </View>
         </Modal>
       ) : null}
