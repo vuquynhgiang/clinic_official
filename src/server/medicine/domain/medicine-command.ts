@@ -33,6 +33,9 @@ export const MedicineInputSchema = z.object({
   if (value.unitBase === "Cái" && value.conversionUnit !== 1) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["conversionUnit"], message: "Đơn vị cơ sở Cái phải có đơn vị quy đổi bằng 1." });
   }
+  if (value.price < value.purchasePrice / value.conversionUnit) {
+    context.addIssue({ code: z.ZodIssueCode.custom, path: ["price"], message: "Giá bán không được thấp hơn giá mua." });
+  }
 });
 
 export const MedicineFilterSchema = z.object({

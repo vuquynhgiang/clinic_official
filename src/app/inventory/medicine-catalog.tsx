@@ -133,17 +133,21 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   async function submit() {
     try {
       const values = await form.validateFields();
+      const price = Number(values.price);
+      const purchasePrice = Number(values.purchasePrice);
+      const conversionUnit = Number(values.conversionUnit);
+      if (price < purchasePrice / conversionUnit) { setError("Giá bán không được thấp hơn giá mua."); return; }
       setSaving(true); setError("");
-      const payload = { 
-        barcode: values.barcode || null, 
-        name: values.name, 
-        medicineType: values.medicineType, 
-        unitBase: values.unitBase, 
-        description: values.description || null, 
-        price: Number(values.price), 
-        purchasePrice: Number(values.purchasePrice), 
-        conversionUnit: Number(values.conversionUnit), 
-        reorderThreshold: Number(values.reorderThreshold) 
+      const payload = {
+        barcode: values.barcode || null,
+        name: values.name,
+        medicineType: values.medicineType,
+        unitBase: values.unitBase,
+        description: values.description || null,
+        price,
+        purchasePrice,
+        conversionUnit,
+        reorderThreshold: Number(values.reorderThreshold)
       };
       
       const response = await fetch("/api/medicines", { method: editingId ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(editingId ? { ...payload, id: editingId } : payload) });

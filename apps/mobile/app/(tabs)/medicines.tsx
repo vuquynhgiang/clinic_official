@@ -329,6 +329,7 @@ function MedicineFormModal({ visible, initial, onClose, onSaved, onDeactivated }
       return;
     }
     if (unitBase === "Cái" && conversion !== 1) { setError("Đơn vị quy đổi phải bằng 1 khi đơn vị cơ sở là Cái."); return; }
+    if (salePrice < purchase / conversion) { setError("Giá bán không được thấp hơn giá mua."); return; }
 
     const input: MedicineInput = {
       barcode: barcode.trim() ? barcode.trim() : null,

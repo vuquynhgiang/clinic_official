@@ -211,6 +211,7 @@ function ReceiptFormModal({ visible, initial, onClose, onSaved }: {
     for (const line of lines) {
       if (!DATE_ONLY_PATTERN.test(line.expiredDate)) { setError(`Chọn hạn dùng cho "${line.medicineName}".`); return; }
       if (!line.quantity || line.quantity < 1) { setError(`Số lượng của "${line.medicineName}" phải lớn hơn 0.`); return; }
+      if (line.salePrice < line.purchasePrice) { setError(`Giá bán của "${line.medicineName}" không được thấp hơn giá mua.`); return; }
     }
     const input = {
       receiptDate, locationId, notes: notes.trim() ? notes.trim() : null,

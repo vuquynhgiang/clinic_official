@@ -118,6 +118,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
     try {
       const values = await form.validateFields();
       if (lines.length === 0) { setError("Phải chọn ít nhất 1 detail thuốc."); return; }
+      if (lines.some((line) => Number(line.salePrice) < Number(line.purchasePrice))) { setError("Giá bán không được thấp hơn giá mua."); return; }
       setSubmitting(true); setError("");
       const payload = {
         receiptDate: values.receiptDate.format("YYYY-MM-DD"),
