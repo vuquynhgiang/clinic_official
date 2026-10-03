@@ -44,7 +44,7 @@ export async function apiFetch<T = unknown>(path: string, options: ApiFetchOptio
       body: body !== undefined ? JSON.stringify(body) : undefined,
     });
     let response = await request();
-    if (response.status === 401 && path !== "/api/auth/refresh" && method === "GET") {
+    if (response.status === 401 && path !== "/api/auth/refresh") {
       refreshPromise ??= fetch("/api/auth/refresh", { method: "POST" }).then((refreshed) => refreshed.ok).catch(() => false).finally(() => { refreshPromise = null; });
       if (await refreshPromise) response = await request();
     }
