@@ -2,15 +2,12 @@ import { notFound, redirect } from "next/navigation";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getVisit } from "@/server/clinical/application/visit-service";
-import { getPrescription } from "@/server/clinical/application/prescription-service";
 import { getPatient } from "@/server/clinical/application/patient-service";
 import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-repository";
-import { PrismaPrescriptionRepository } from "@/server/clinical/adapters/prisma-prescription-repository";
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
 import { formatDateOnlyVi, clinicToday } from "@/shared/clinic-date";
 import { PrintTrigger } from "./print-trigger";
 
-function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 function dateOnly(value: Date) { return value.toISOString().slice(0, 10); }
 
 export default async function VisitPrintPage({ params }: { params: Promise<{ id: string }> }) {
@@ -19,87 +16,78 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
   const { id } = await params;
   const db = getPrismaClient();
   const visitRepository = new PrismaVisitRepository(db);
-  const prescriptionRepository = new PrismaPrescriptionRepository(db);
   const patientRepository = new PrismaPatientRepository(db);
 
   const visit = await getVisit(id, visitRepository).catch(() => null);
   if (!visit) notFound();
-  const [prescription, patient] = await Promise.all([
-    getPrescription(id, prescriptionRepository).catch(() => null),
-    getPatient(visit.patientId, patientRepository).catch(() => null),
-  ]);
+  const patient = await getPatient(visit.patientId, patientRepository).catch(() => null);
 
   const addressParts = [patient?.address, patient?.ward?.name, patient?.province?.name].filter(Boolean);
 
+  const [revisitCount, attachment] = await Promise.all([
+    db.visit.count({ where: { patientId: visit.patientId, visitDate: { lte: visit.visitDate } } }),
+    db.visitAttachment.findFirst({ where: { visitId: id }, orderBy: { createdAt: "asc" }, select: { id: true } }),
+  ]);
+
   return (
-    <div className="print-sheet">
+    <div className="print-sheet print-sheet-ultrasound">
       <PrintTrigger />
-      <header className="print-header">
-        <div>
-          <div className="print-brand">TH CLINIC</div>
-          <div className="print-subtitle">Phiếu khám bệnh</div>
-        </div>
-        <div className="print-meta">Ngày in: {formatDateOnlyVi(clinicToday())}</div>
+      <div className="print-revisit">Tái khám lần &lt;&lt;{revisitCount}&gt;&gt;</div>
+
+      <header className="print-clinic-header">
+        <div className="print-clinic-name">PHÒNG KHÁM TH CLINIC</div>
+        <div className="print-clinic-tagline">BỤNG, TUYẾN GIÁP, VÚ, KHỚP (VAI, GỐI, CỔ, CỔ TAY, KHUỶU, CỔ CHÂN),...</div>
+        <div className="print-clinic-hours">(Ngoài giờ: 17-20h từ T2-T6 &amp; cả ngày T7 - CN)</div>
+        <div className="print-clinic-address">Địa chỉ: 64 Huỳnh Tấu, xã Bình Sơn, tỉnh Quảng Ngãi</div>
+        <div className="print-clinic-contact">Sđt: Bs. Thảo (0394555311) - Bs. Hương (0364598002)</div>
       </header>
 
       <section className="print-section">
+        <h2 className="print-section-title print-roman">I. THÔNG TIN CHUNG</h2>
         <div className="print-grid">
-          <div><strong>Mã hồ sơ:</strong> {visit.patient.patientCode}</div>
-          <div><strong>Ngày khám:</strong> {formatDateOnlyVi(dateOnly(visit.visitDate))}</div>
-          <div><strong>Họ tên:</strong> {visit.patient.fullName}</div>
-          <div><strong>Giới tính:</strong> {visit.patient.gender}</div>
-          <div><strong>Ngày sinh:</strong> {visit.patient.birthDate ? formatDateOnlyVi(dateOnly(visit.patient.birthDate)) : "—"}</div>
-          <div><strong>Điện thoại:</strong> {visit.patient.phoneRaw || "—"}</div>
+          <div><strong>Họ tên bệnh nhân:</strong> {patient?.fullName ?? "—"}</div>
+          <div><strong>Giới tính:</strong> {patient?.gender ?? "—"}</div>
           <div className="print-grid-full"><strong>Địa chỉ:</strong> {addressParts.length ? addressParts.join(", ") : "—"}</div>
+          <div><strong>Ngày sinh:</strong> {patient?.birthDate ? formatDateOnlyVi(dateOnly(patient.birthDate)) : patient?.birthYear ? patient.birthYear : "—"}</div>
+          <div><strong>Chẩn đoán:</strong> {visit.diagnosis || "—"}</div>
+          <div><strong>Số điện thoại:</strong> {patient?.phoneRaw || "—"}</div>
         </div>
       </section>
 
       <section className="print-section">
-        <div className="print-field"><strong>Lý do khám:</strong> {visit.reasonForVisit || "—"}</div>
-        <div className="print-field"><strong>Mô tả bệnh:</strong> {visit.symptoms || "—"}</div>
-        <div className="print-field"><strong>Chẩn đoán:</strong> {visit.diagnosis || "—"}</div>
-        <div className="print-field"><strong>Kết luận:</strong> {visit.conclusion || "—"}</div>
-      </section>
-
-      <section className="print-section">
-        <h2 className="print-section-title">Toa thuốc</h2>
-        <table className="print-table">
-          <thead>
-            <tr>
-              <th style={{ width: 32 }}>#</th>
-              <th>Thuốc</th>
-              <th style={{ width: 60 }}>SL</th>
-              <th style={{ width: 90 }}>Quy cách</th>
-              <th style={{ width: 100 }}>Đơn giá</th>
-              <th style={{ width: 110 }}>Thành tiền</th>
-              <th>Ghi chú</th>
-            </tr>
-          </thead>
+        <h2 className="print-section-title print-roman">II. MÔ TẢ SIÊU ÂM</h2>
+        <table className="print-ultrasound-table">
           <tbody>
-            {prescription && prescription.lines.length > 0 ? prescription.lines.map((line, index) => (
-              <tr key={line.id}>
-                <td>{index + 1}</td>
-                <td>{line.medicine.name}</td>
-                <td>{line.quantityBase}</td>
-                <td>{line.unitBaseSnapshot} x {line.conversionUnitSnapshot}</td>
-                <td className="print-money">{formatMoney(line.unitPriceSnapshot)}</td>
-                <td className="print-money">{formatMoney(line.lineAmount)}</td>
-                <td>{line.notes || ""}</td>
-              </tr>
-            )) : <tr><td colSpan={7} className="print-empty">Không có thuốc trong toa</td></tr>}
+            <tr>
+              <td className="print-ultrasound-desc">{visit.symptoms || ""}</td>
+              <td className="print-ultrasound-picture">
+                {attachment ? (
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={`/api/clinical/visits/${id}/attachments/${attachment.id}`} alt="Ảnh siêu âm" className="print-ultrasound-img" />
+                ) : null}
+              </td>
+            </tr>
           </tbody>
         </table>
-        <div className="print-totals">
-          <div>Phí dịch vụ: {formatMoney(visit.serviceFee)} ₫</div>
-          <div>Tổng tiền toa: {formatMoney(prescription?.totalAmount ?? 0)} ₫</div>
-          <div className="print-grand-total">Tổng cộng: {formatMoney(visit.totalAmount)} ₫</div>
-        </div>
       </section>
 
-      <footer className="print-signature">
-        <div>Bác sĩ khám</div>
-        <div className="print-signature-hint">(Ký, ghi rõ họ tên)</div>
-      </footer>
+      <section className="print-section">
+        <h2 className="print-section-title print-roman">III. KẾT LUẬN</h2>
+        <div className="print-conclusion">{visit.conclusion || ""}</div>
+      </section>
+
+      <section className="print-footer-grid">
+        <div className="print-footer-left">
+          <div className="print-footer-label">Lời dặn của BS:</div>
+          <div className="print-recommendation">{visit.recommendation || ""}</div>
+        </div>
+        <div className="print-footer-right">
+          <div className="print-date">Bình Sơn, ngày {formatDateOnlyVi(clinicToday())}</div>
+          <div className="print-signature-title">BÁC SĨ SIÊU ÂM</div>
+          <div className="print-signature-space" />
+          <div className="print-signature-name">{doctor.displayName}</div>
+        </div>
+      </section>
     </div>
   );
 }

@@ -442,4 +442,31 @@ html.theme-pending::before { content: ""; position: fixed; z-index: 9999; top: 5
 .print-signature-hint { color: var(--muted); font-size: 12px; }
 .print-trigger-button { position: fixed; top: 16px; right: 16px; display: inline-flex; align-items: center; gap: 8px; border: 0; border-radius: 8px; padding: 10px 16px; background: var(--primary); color: #fff; font-weight: 600; cursor: pointer; }
 @media print { .no-print { display: none !important; } .print-sheet { max-width: none; padding: 0; } body { background: #fff; } }
+
+/* Visit print slip - ultrasound template */
+.print-sheet-ultrasound { font-size: 14px; }
+.print-revisit { text-align: right; font-style: italic; color: var(--muted); font-size: 13px; margin-bottom: 4px; }
+.print-clinic-header { text-align: center; margin-bottom: 20px; }
+.print-clinic-name { font-size: 22px; font-weight: 700; color: var(--primary-dark); letter-spacing: .02em; }
+.print-clinic-tagline { font-style: italic; font-weight: 700; color: var(--primary-dark); margin-top: 4px; }
+.print-clinic-hours { font-style: italic; margin-top: 2px; }
+.print-clinic-address { font-weight: 700; margin-top: 6px; }
+.print-clinic-contact { font-weight: 700; }
+.print-roman { color: var(--primary-dark); }
+.print-ultrasound-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.print-ultrasound-table td { border: 1px solid var(--ink); vertical-align: top; padding: 10px; height: 160px; }
+.print-ultrasound-desc { width: 50%; white-space: pre-wrap; }
+.print-ultrasound-picture { width: 50%; text-align: center; }
+.print-ultrasound-img { max-width: 100%; max-height: 160px; object-fit: contain; }
+.print-conclusion { white-space: pre-wrap; min-height: 48px; }
+.print-footer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; border: 1px solid var(--ink); }
+.print-footer-left, .print-footer-right { padding: 12px; }
+.print-footer-left { border-right: 1px solid var(--ink); }
+.print-footer-label { font-weight: 700; text-decoration: underline; margin-bottom: 6px; }
+.print-recommendation { white-space: pre-wrap; }
+.print-footer-right { text-align: center; }
+.print-date { font-style: italic; text-align: right; margin-bottom: 8px; }
+.print-signature-title { font-weight: 700; }
+.print-signature-space { height: 64px; }
+.print-signature-name { font-weight: 700; }
 @page { size: A4; margin: 16mm; }
