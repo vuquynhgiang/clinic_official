@@ -422,7 +422,7 @@ html.theme-pending::before { content: ""; position: fixed; z-index: 9999; top: 5
 @keyframes theme-pending-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 
 /* Visit print slip */
-.print-sheet { max-width: 800px; margin: 0 auto; padding: 32px 24px; background: var(--surface); color: var(--ink); box-sizing: border-box; }
+.print-sheet { max-width: 800px; margin: 0 auto; padding: 32px 24px; background: var(--surface); color: var(--ink); box-sizing: border-box; font-family: "Times New Roman", Times, serif; }
 .print-header { display: flex; justify-content: space-between; align-items: flex-start; margin-bottom: 20px; padding-bottom: 16px; border-bottom: 2px solid var(--primary); }
 .print-brand { font-family: "Fira Code", monospace; font-size: 13px; font-weight: 700; letter-spacing: .1em; color: var(--primary); }
 .print-subtitle { margin-top: 4px; font-size: 22px; font-weight: 700; }
@@ -430,6 +430,8 @@ html.theme-pending::before { content: ""; position: fixed; z-index: 9999; top: 5
 .print-section { margin-bottom: 18px; }
 .print-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; font-size: 14px; }
 .print-grid-full { grid-column: 1 / -1; }
+.print-info-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 24px; font-size: 14px; }
+.print-info-span2 { grid-column: 1 / -1; }
 .print-field { margin-bottom: 6px; font-size: 14px; }
 .print-section-title { margin: 0 0 10px; font-size: 15px; font-weight: 700; }
 .print-table { width: 100%; min-width: 0; table-layout: fixed; border-collapse: collapse; font-size: 13px; }
@@ -454,14 +456,14 @@ html.theme-pending::before { content: ""; position: fixed; z-index: 9999; top: 5
 .print-clinic-contact { font-weight: 700; }
 .print-roman { color: var(--primary-dark); }
 .print-ultrasound-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.print-ultrasound-table td { border: 1px solid var(--ink); vertical-align: top; padding: 10px; height: 160px; }
-.print-ultrasound-desc { width: 50%; white-space: pre-wrap; }
-.print-ultrasound-picture { width: 50%; text-align: center; }
-.print-ultrasound-img { max-width: 100%; max-height: 160px; object-fit: contain; }
+.print-ultrasound-table td { border: 1px solid var(--ink); vertical-align: top; padding: 10px; height: 280px; }
+.print-ultrasound-desc { width: 50%; white-space: pre-wrap; line-height: 1.25; }
+.print-ultrasound-picture { width: 50%; text-align: center; padding: 2px; }
+.print-ultrasound-img { width: 100%; height: 100%; max-width: 100%; max-height: 276px; object-fit: contain; }
 .print-conclusion { white-space: pre-wrap; min-height: 48px; }
-.print-footer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; border: 1px solid var(--ink); }
+.print-section-tight { margin-bottom: 4px; }
+.print-footer-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 4px; }
 .print-footer-left, .print-footer-right { padding: 12px; }
-.print-footer-left { border-right: 1px solid var(--ink); }
 .print-footer-label { font-weight: 700; text-decoration: underline; margin-bottom: 6px; }
 .print-recommendation { white-space: pre-wrap; }
 .print-footer-right { text-align: center; }

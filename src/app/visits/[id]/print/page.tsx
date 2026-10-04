@@ -8,8 +8,6 @@ import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patie
 import { formatDateOnlyVi, clinicToday } from "@/shared/clinic-date";
 import { PrintTrigger } from "./print-trigger";
 
-function dateOnly(value: Date) { return value.toISOString().slice(0, 10); }
-
 export default async function VisitPrintPage({ params }: { params: Promise<{ id: string }> }) {
   const doctor = await getCurrentDoctor();
   if (!doctor) redirect("/login");
@@ -32,7 +30,7 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
   return (
     <div className="print-sheet print-sheet-ultrasound">
       <PrintTrigger />
-      <div className="print-revisit">Tái khám lần &lt;&lt;{revisitCount}&gt;&gt;</div>
+      <div className="print-revisit">Tái khám lần {revisitCount}</div>
 
       <header className="print-clinic-header">
         <div className="print-clinic-name">PHÒNG KHÁM TH CLINIC</div>
@@ -44,13 +42,13 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
 
       <section className="print-section">
         <h2 className="print-section-title print-roman">I. THÔNG TIN CHUNG</h2>
-        <div className="print-grid">
-          <div><strong>Họ tên bệnh nhân:</strong> {patient?.fullName ?? "—"}</div>
+        <div className="print-info-grid">
+          <div className="print-info-span2"><strong>Họ tên bệnh nhân:</strong> {patient?.fullName ?? "—"}</div>
           <div><strong>Giới tính:</strong> {patient?.gender ?? "—"}</div>
-          <div className="print-grid-full"><strong>Địa chỉ:</strong> {addressParts.length ? addressParts.join(", ") : "—"}</div>
-          <div><strong>Ngày sinh:</strong> {patient?.birthDate ? formatDateOnlyVi(dateOnly(patient.birthDate)) : patient?.birthYear ? patient.birthYear : "—"}</div>
-          <div><strong>Chẩn đoán:</strong> {visit.diagnosis || "—"}</div>
+          <div><strong>Năm sinh:</strong> {patient?.birthDate ? patient.birthDate.getUTCFullYear() : patient?.birthYear ? patient.birthYear : "—"}</div>
+          <div><strong>Địa chỉ:</strong> {addressParts.length ? addressParts.join(", ") : "—"}</div>
           <div><strong>Số điện thoại:</strong> {patient?.phoneRaw || "—"}</div>
+          <div className="print-info-span2"><strong>Chẩn đoán:</strong> {visit.diagnosis || "—"}</div>
         </div>
       </section>
 
@@ -71,7 +69,7 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
         </table>
       </section>
 
-      <section className="print-section">
+      <section className="print-section print-section-tight">
         <h2 className="print-section-title print-roman">III. KẾT LUẬN</h2>
         <div className="print-conclusion">{visit.conclusion || ""}</div>
       </section>
