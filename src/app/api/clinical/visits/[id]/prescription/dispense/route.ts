@@ -14,7 +14,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   const idempotencyKey = request.headers.get("idempotency-key");
   try {
     const { id } = await context.params;
-    const result = await dispensePrescription(id, doctor.id, idempotencyKey, new PrismaDispensePrescriptionRepository(getPrismaClient()));
+    const body = await request.json().catch(() => ({}));
+    const result = await dispensePrescription(id, doctor.id, idempotencyKey, new PrismaDispensePrescriptionRepository(getPrismaClient()), body?.allocations);
     return Response.json({ item: result });
   } catch (error) {
     if (error instanceof DispensePrescriptionDomainError) return domainErrorResponse(error);

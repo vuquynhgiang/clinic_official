@@ -26,6 +26,9 @@ export type ProductStockRecord = {
   id: string;
   medicineId: string;
   qtyOnHand: number;
+  // Tổng tồn chỉ tính từ lô còn hợp lệ để xuất (còn hạn, vị trí active, tồn > 0) — khác
+  // qtyOnHand (cộng cả lô hết hạn/inactive), dùng khi cần biết số thực sự có thể xuất.
+  usableQtyOnHand: number;
   updatedAt: Date;
   medicine: { id: string; barcode: string | null; name: string; unitBase: "Hộp" | "Cái"; active: boolean; imageKey: string | null };
   status: ProductStockStatus;

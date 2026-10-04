@@ -16,7 +16,10 @@ export type FefoStockCandidate = {
 
 export type FefoAllocation = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; quantityBase: number };
 export type FefoExcludedCandidate = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string | null; locationId: string; locationCode: string; qtyOnHand: number; reasonCode: "INACTIVE_MEDICINE" | "INACTIVE_LOCATION" | "ZERO_STOCK" | "MISSING_EXPIRY" | "EXPIRED" };
-export type FefoPreviewLine = { lineId: string; medicineId: string; medicineName: string; quantityRequestedBase: number; quantityAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; allocations: FefoAllocation[]; excluded: FefoExcludedCandidate[] };
+// Lô hợp lệ (còn hạn, thuốc/vị trí active, tồn > 0) cho đúng thuốc của dòng toa — dùng để
+// hiển thị picker cho người dùng tự chọn lại phân bổ thay FEFO, không mở rộng ra lô bị loại.
+export type FefoAvailableCandidate = { stockId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; qtyOnHand: number };
+export type FefoPreviewLine = { lineId: string; medicineId: string; medicineName: string; quantityRequestedBase: number; quantityAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; allocations: FefoAllocation[]; excluded: FefoExcludedCandidate[]; availableCandidates: FefoAvailableCandidate[] };
 export type FefoPreviewResult = { prescriptionId: string; visitId: string; clinicDate: string; totalRequestedBase: number; totalAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; lines: FefoPreviewLine[] };
 
 export interface FefoPreviewRepository {
@@ -52,6 +55,12 @@ export function validatePrescriptionForFefo(prescription: FefoPreviewPrescriptio
   if (prescription.lines.some((line) => !Number.isInteger(line.quantityBase) || line.quantityBase <= 0)) throw new FefoPreviewDomainError("CONFLICT", "Toa thuốc có số lượng không hợp lệ.");
 }
 
+function buildAvailableCandidates(medicineId: string, candidates: FefoStockCandidate[], clinicDate: string): FefoAvailableCandidate[] {
+  return candidates
+    .filter((candidate) => candidate.medicineId === medicineId && !excludedReason(candidate, clinicDate))
+    .map((candidate) => ({ stockId: candidate.id, lotId: candidate.lot.id, lotNumber: candidate.lot.lotNumber, expiryDate: dateOnlyFromDate(candidate.lot.expiryDate!), locationId: candidate.location.id, locationCode: candidate.location.code, qtyOnHand: candidate.qtyOnHand }));
+}
+
 export function allocateFefo(lines: FefoPrescriptionLine[], candidatesInput: FefoStockCandidate[], clinicDate: string): FefoPreviewLine[] {
   const candidates = [...candidatesInput].sort(compareCandidates);
   const remaining = new Map(candidates.map((candidate) => [candidate.id, candidate.qtyOnHand]));
@@ -77,7 +86,40 @@ export function allocateFefo(lines: FefoPrescriptionLine[], candidatesInput: Fef
       required -= quantityBase;
     }
     const quantityAllocatedBase = line.quantityBase - required;
-    return { lineId: line.id, medicineId: line.medicineId, medicineName: line.medicine.name, quantityRequestedBase: line.quantityBase, quantityAllocatedBase, shortageBase: required, fullyAvailable: required === 0, allocations, excluded };
+    return { lineId: line.id, medicineId: line.medicineId, medicineName: line.medicine.name, quantityRequestedBase: line.quantityBase, quantityAllocatedBase, shortageBase: required, fullyAvailable: required === 0, allocations, excluded, availableCandidates: buildAvailableCandidates(line.medicineId, candidates, clinicDate) };
+  });
+}
+
+// Phân bổ thủ công: người dùng tự chọn lô/vị trí thay cho đề xuất FEFO mặc định, miễn tổng
+// số lượng mỗi dòng khớp đúng quantityBase. Chỉ cho chọn trong các lô hợp lệ (còn hạn, thuốc/vị
+// trí active, đủ tồn) — cùng tập ứng viên hợp lệ mà allocateFefo xét, không mở thêm ngoại lệ.
+export function allocateManual(lines: FefoPrescriptionLine[], candidatesInput: FefoStockCandidate[], manualAllocations: Array<{ lineId: string; stockId: string; quantityBase: number }>, clinicDate: string): FefoPreviewLine[] {
+  const candidatesById = new Map(candidatesInput.map((candidate) => [candidate.id, candidate]));
+  const remaining = new Map(candidatesInput.map((candidate) => [candidate.id, candidate.qtyOnHand]));
+  const byLine = new Map<string, Array<{ stockId: string; quantityBase: number }>>();
+  for (const allocation of manualAllocations) {
+    if (!byLine.has(allocation.lineId)) byLine.set(allocation.lineId, []);
+    byLine.get(allocation.lineId)!.push(allocation);
+  }
+
+  return lines.map((line) => {
+    const requestedAllocations = byLine.get(line.id) ?? [];
+    const allocations: FefoAllocation[] = [];
+    let allocatedTotal = 0;
+    for (const requested of requestedAllocations) {
+      const candidate = candidatesById.get(requested.stockId);
+      if (!candidate) throw new FefoPreviewDomainError("VALIDATION_ERROR", `Lô tồn kho đã chọn không tồn tại cho dòng "${line.medicine.name}".`);
+      if (candidate.medicineId !== line.medicineId) throw new FefoPreviewDomainError("VALIDATION_ERROR", `Lô tồn kho đã chọn không khớp thuốc "${line.medicine.name}".`);
+      const reason = excludedReason(candidate, clinicDate);
+      if (reason) throw new FefoPreviewDomainError("CONFLICT", `Lô đã chọn cho "${line.medicine.name}" không hợp lệ (${reason}).`);
+      const available = remaining.get(candidate.id) ?? 0;
+      if (requested.quantityBase > available) throw new FefoPreviewDomainError("CONFLICT", `Lô đã chọn cho "${line.medicine.name}" không đủ tồn.`);
+      allocations.push({ stockId: candidate.id, medicineId: candidate.medicineId, lotId: candidate.lot.id, lotNumber: candidate.lot.lotNumber, expiryDate: dateOnlyFromDate(candidate.lot.expiryDate!), locationId: candidate.location.id, locationCode: candidate.location.code, quantityBase: requested.quantityBase });
+      remaining.set(candidate.id, available - requested.quantityBase);
+      allocatedTotal += requested.quantityBase;
+    }
+    const shortageBase = line.quantityBase - allocatedTotal;
+    return { lineId: line.id, medicineId: line.medicineId, medicineName: line.medicine.name, quantityRequestedBase: line.quantityBase, quantityAllocatedBase: allocatedTotal, shortageBase, fullyAvailable: shortageBase === 0, allocations, excluded: [], availableCandidates: buildAvailableCandidates(line.medicineId, candidatesInput, clinicDate) };
   });
 }
 

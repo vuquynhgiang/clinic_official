@@ -22,7 +22,8 @@ type PrescriptionLine = { id: string; prescriptionId: string; medicineId: string
 type Prescription = { id: string; visitId: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number; lines: PrescriptionLine[] };
 type FefoAllocation = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; quantityBase: number };
 type FefoExcluded = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string | null; locationId: string; locationCode: string; qtyOnHand: number; reasonCode: string };
-type FefoPreviewLine = { lineId: string; medicineId: string; medicineName: string; quantityRequestedBase: number; quantityAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; allocations: FefoAllocation[]; excluded: FefoExcluded[] };
+type FefoAvailableCandidate = { stockId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; qtyOnHand: number };
+type FefoPreviewLine = { lineId: string; medicineId: string; medicineName: string; quantityRequestedBase: number; quantityAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; allocations: FefoAllocation[]; excluded: FefoExcluded[]; availableCandidates: FefoAvailableCandidate[] };
 type FefoPreview = { prescriptionId: string; visitId: string; clinicDate: string; totalRequestedBase: number; totalAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; lines: FefoPreviewLine[] };
 type Visit = { id: string; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number } } & ClinicalFields & { totalAmount: number };
 type PatientOption = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: string | null };
@@ -79,6 +80,10 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   const [editingLineUnitPrice, setEditingLineUnitPrice] = useState<number | null>(null);
   const [preview, setPreview] = useState<FefoPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
+  // Phân bổ lô đang chỉnh cho từng dòng toa — khởi tạo theo đề xuất FEFO mỗi khi preview mới về,
+  // người dùng có thể sửa lại (đổi số lượng, thêm/xóa lô) miễn tổng mỗi dòng khớp quantityBase.
+  const [lineAllocations, setLineAllocations] = useState<Record<string, Array<{ stockId: string; quantityBase: number }>>>({});
+  const [expandedLineKeys, setExpandedLineKeys] = useState<readonly string[]>([]);
   const [dispensing, setDispensing] = useState(false);
   const [dispenseError, setDispenseError] = useState("");
   const [hydrated, setHydrated] = useState(false);
@@ -142,8 +147,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     const response = await fetch("/api/inventory/stock?view=product&page=1&pageSize=100");
     const body = await response.json();
     if (response.ok) {
-      const entries = (body.items ?? []) as Array<{ medicineId: string; qtyOnHand: number }>;
-      setMedicineStock(Object.fromEntries(entries.map((item) => [item.medicineId, item.qtyOnHand])));
+      const entries = (body.items ?? []) as Array<{ medicineId: string; usableQtyOnHand: number }>;
+      setMedicineStock(Object.fromEntries(entries.map((item) => [item.medicineId, item.usableQtyOnHand])));
     }
   }, []);
 
@@ -309,15 +314,37 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
       const body = await response.json();
       if (response.ok && body.preview && requestId === previewRequestRef.current && activeVisitIdRef.current === visitId) {
         setPreview(body.preview);
+        const nextAllocations: Record<string, Array<{ stockId: string; quantityBase: number }>> = {};
+        for (const line of body.preview.lines as FefoPreviewLine[]) {
+          nextAllocations[line.lineId] = line.allocations.map((a) => ({ stockId: a.stockId, quantityBase: a.quantityBase }));
+        }
+        setLineAllocations(nextAllocations);
       }
     } finally { if (requestId === previewRequestRef.current) setPreviewLoading(false); }
+  }
+
+  // Sửa phân bổ lô cho 1 dòng toa: đổi số lượng 1 lô, thêm lô mới (SL 0 để người dùng tự nhập),
+  // hoặc xóa 1 lô khỏi danh sách đã chọn.
+  function setAllocationQuantity(lineId: string, stockId: string, quantityBase: number) {
+    setLineAllocations((curr) => ({ ...curr, [lineId]: (curr[lineId] ?? []).map((a) => a.stockId === stockId ? { ...a, quantityBase } : a) }));
+  }
+  function addAllocation(lineId: string, stockId: string) {
+    setLineAllocations((curr) => {
+      const existing = curr[lineId] ?? [];
+      if (existing.some((a) => a.stockId === stockId)) return curr;
+      return { ...curr, [lineId]: [...existing, { stockId, quantityBase: 0 }] };
+    });
+  }
+  function removeAllocation(lineId: string, stockId: string) {
+    setLineAllocations((curr) => ({ ...curr, [lineId]: (curr[lineId] ?? []).filter((a) => a.stockId !== stockId) }));
   }
 
   async function dispensePrescription(visitId: string) {
     if (dispensing) return;
     setDispensing(true); setDispenseError("");
     try {
-      const response = await fetch(`/api/clinical/visits/${encodeURIComponent(visitId)}/prescription/dispense`, { method: "POST", headers: { "idempotency-key": generateUUID() } });
+      const allocations = Object.entries(lineAllocations).flatMap(([lineId, lineAllocs]) => lineAllocs.map((a) => ({ lineId, stockId: a.stockId, quantityBase: a.quantityBase })));
+      const response = await fetch(`/api/clinical/visits/${encodeURIComponent(visitId)}/prescription/dispense`, { method: "POST", headers: { "idempotency-key": generateUUID(), "content-type": "application/json" }, body: JSON.stringify({ allocations }) });
       const body = await response.json();
       if (!response.ok || !body.item) throw new Error(body.error?.message ?? "Lỗi trừ tồn kho.");
       if (activeVisitIdRef.current === visitId) { await loadPrescription(visitId); setPreview(body.item.preview); }
@@ -596,13 +623,16 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
                   <div className="visit-prescription-table">
                     {(() => {
                       const draftTotal = draftLines.reduce((sum, l) => sum + l.quantityBase * l.unitPrice, 0);
+                      // Hợp lệ để trừ tồn: đã có preview, và tổng phân bổ hiện tại (sau khi người dùng
+                      // có thể đã sửa lại) khớp đúng quantityBase của mọi dòng toa.
+                      const allocationsValid = Boolean(preview) && preview!.lines.every((line) => {
+                        const total = (lineAllocations[line.lineId] ?? []).reduce((sum, a) => sum + (a.quantityBase || 0), 0);
+                        return total === line.quantityRequestedBase;
+                      });
                       const renderFooter = (totalAmount: number) => (
                         <Flex justify="space-between" align="center" wrap>
                           {editingVisit && editable ? (
-                            <Space>
-                              <Button onClick={() => checkPrescriptionStock(editingVisit.id)} loading={previewLoading}>Kiểm tra tồn</Button>
-                              <Button type="primary" onClick={() => dispensePrescription(editingVisit.id)} loading={dispensing} disabled={!preview?.fullyAvailable || draftLines.length === 0}>Trừ tồn kho</Button>
-                            </Space>
+                            <Button type="primary" onClick={() => dispensePrescription(editingVisit.id)} loading={dispensing} disabled={!allocationsValid || draftLines.length === 0}>Trừ tồn kho</Button>
                           ) : <span />}
                           <Space orientation="vertical" size={0} style={{ alignItems: "flex-end" }}>
                             <Text>Tổng toa: {formatMoney(totalAmount)} ₫</Text>
@@ -626,6 +656,57 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
                       ) : (
                         <ClinicTable<DraftLine>
                           dataSource={draftLines} rowKey="tempId" pagination={false} size="small" scroll={{ x: 750 }}
+                          expandable={editable && editingVisit ? {
+                            expandedRowKeys: expandedLineKeys,
+                            onExpand: (expanded, record) => setExpandedLineKeys(expanded ? [record.tempId] : []),
+                            rowExpandable: (record) => Boolean(record.lineId),
+                            expandedRowRender: (record) => {
+                              const line = preview?.lines.find((l) => l.lineId === record.lineId);
+                              if (previewLoading) return <p>Đang kiểm tra tồn...</p>;
+                              if (!line) return null;
+                              const currentAllocations = lineAllocations[line.lineId] ?? [];
+                              const allocatedTotal = currentAllocations.reduce((sum, a) => sum + (a.quantityBase || 0), 0);
+                              const matched = allocatedTotal === line.quantityRequestedBase;
+                              const usedStockIds = new Set(currentAllocations.map((a) => a.stockId));
+                              const addableCandidates = line.availableCandidates.filter((c) => !usedStockIds.has(c.stockId));
+                              return (
+                                <div>
+                                  <Flex justify="space-between" align="center" style={{ marginBottom: 8 }}>
+                                    <Text type="secondary">Chọn lô/vị trí xuất cho &quot;{line.medicineName}&quot;</Text>
+                                    <Text type={matched ? "success" : "danger"} strong>{allocatedTotal}/{line.quantityRequestedBase}</Text>
+                                  </Flex>
+                                  <ClinicTable
+                                    dataSource={currentAllocations} rowKey="stockId" size="small" pagination={false}
+                                    locale={{ emptyText: "Chưa có lô nào được chọn" }}
+                                    columns={[
+                                      { title: "Vị trí", render: (_, a) => line.availableCandidates.find((c) => c.stockId === a.stockId)?.locationCode ?? "—" },
+                                      { title: "Số lô", render: (_, a) => line.availableCandidates.find((c) => c.stockId === a.stockId)?.lotNumber ?? "—" },
+                                      { title: "Hạn dùng", render: (_, a) => formatDateOnlyVi(line.availableCandidates.find((c) => c.stockId === a.stockId)?.expiryDate ?? null) },
+                                      { title: "Tồn lô", width: 90, align: "right", render: (_, a) => line.availableCandidates.find((c) => c.stockId === a.stockId)?.qtyOnHand ?? 0 },
+                                      { title: "SL lấy", width: 100, render: (_, a) => <InputNumber min={0} max={line.availableCandidates.find((c) => c.stockId === a.stockId)?.qtyOnHand} value={a.quantityBase} onChange={(val) => setAllocationQuantity(line.lineId, a.stockId, val || 0)} style={{ width: "100%" }} /> },
+                                      { title: "", width: 50, align: "center", render: (_, a) => <Button type="text" danger icon={<DeleteOutlined />} onClick={() => removeAllocation(line.lineId, a.stockId)} /> },
+                                    ]}
+                                  />
+                                  {addableCandidates.length > 0 && (
+                                    <Select
+                                      showSearch placeholder="Thêm lô khác" style={{ width: "100%", marginTop: 8 }} value={null}
+                                      optionFilterProp="label"
+                                      onChange={(stockId) => { if (stockId) addAllocation(line.lineId, stockId); }}
+                                      options={addableCandidates.map((c) => ({ value: c.stockId, label: `${c.locationCode} · Lô ${c.lotNumber} · HD ${formatDateOnlyVi(c.expiryDate)} · Tồn ${c.qtyOnHand}` }))}
+                                    />
+                                  )}
+                                </div>
+                              );
+                            },
+                          } : undefined}
+                          onRow={(record) => editable && editingVisit && record.lineId ? {
+                            onClick: () => {
+                              const willExpand = !expandedLineKeys.includes(record.tempId);
+                              setExpandedLineKeys(willExpand ? [record.tempId] : []);
+                              if (willExpand && !preview) void checkPrescriptionStock(editingVisit.id);
+                            },
+                            style: { cursor: "pointer" },
+                          } : {}}
                           columns={[
                             { title: "Thuốc", render: (_, r) => editingLineId === r.tempId ? <Select showSearch optionFilterProp="label" value={editingLineMedicineId} onChange={setEditingLineMedicineId} style={{width: "100%"}} options={medicines.map(m => ({label: m.name, value: m.id}))}/> : r.medicineName },
                             { title: "SL", width: 80, render: (_, r) => editingLineId === r.tempId ? <InputNumber min={1} value={editingLineQuantity} onChange={setEditingLineQuantity} style={{width: 60}} /> : <Text strong type={r.quantityBase < (medicineStock[r.medicineId] ?? 0) ? "success" : "danger"}>{r.quantityBase}</Text> },
@@ -633,7 +714,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
                             { title: "Đơn giá", width: 120, align: "right", render: (_, r) => editingLineId === r.tempId ? <InputNumber min={0} step={1000} value={editingLineUnitPrice} onChange={setEditingLineUnitPrice} style={{width: "100%"}} /> : formatMoney(r.unitPrice) },
                             { title: "Thành tiền", width: 120, align: "right", render: (_, r) => formatMoney(r.quantityBase * r.unitPrice) },
                             { title: "Ghi chú", width: 160, render: (_, r) => editingLineId === r.tempId ? <Input value={editingLineNotes} onChange={(e) => setEditingLineNotes(e.target.value)} maxLength={500} /> : (r.notes || <Text type="secondary">—</Text>) },
-                            { title: "", width: 100, align: "center", render: (_, r) => editingLineId === r.tempId ? <Space><Button type="text" icon={<SaveOutlined/>} onClick={saveDraftLineEdit} /><Button type="text" icon={<CloseOutlined/>} onClick={() => setEditingLineId(null)} /></Space> : <Space><Button type="text" icon={<EditOutlined/>} onClick={() => { setEditingLineId(r.tempId); setEditingLineMedicineId(r.medicineId); setEditingLineQuantity(r.quantityBase); setEditingLineNotes(r.notes); setEditingLineUnitPrice(r.unitPrice); }}/><Button type="text" danger icon={<DeleteOutlined/>} onClick={() => removeDraftLine(r.tempId)}/></Space> },
+                            { title: "", width: 100, align: "center", render: (_, r) => editingLineId === r.tempId ? <Space onClick={(e) => e.stopPropagation()}><Button type="text" icon={<SaveOutlined/>} onClick={saveDraftLineEdit} /><Button type="text" icon={<CloseOutlined/>} onClick={() => setEditingLineId(null)} /></Space> : <Space onClick={(e) => e.stopPropagation()}><Button type="text" icon={<EditOutlined/>} onClick={() => { setEditingLineId(r.tempId); setEditingLineMedicineId(r.medicineId); setEditingLineQuantity(r.quantityBase); setEditingLineNotes(r.notes); setEditingLineUnitPrice(r.unitPrice); }}/><Button type="text" danger icon={<DeleteOutlined/>} onClick={() => removeDraftLine(r.tempId)}/></Space> },
                           ]}
                           footer={() => renderFooter(draftTotal)}
                         />
@@ -641,19 +722,6 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
                     })()}
                   </div>
                   {dispenseError && <Alert style={{ marginTop: 12 }} type="error" title={dispenseError} showIcon closable onClose={() => setDispenseError("")} />}
-                  {preview && (
-                    <Alert
-                      style={{ marginTop: 12 }} type={preview.fullyAvailable ? "success" : "warning"}
-                      title={preview.fullyAvailable ? "Đủ tồn theo FEFO" : `Thiếu ${preview.shortageBase} đơn vị cơ sở`}
-                      description={
-                        <ul style={{ paddingLeft: 16, margin: 0 }}>
-                          {preview.lines.map(l => (
-                            <li key={l.lineId}>{l.medicineName}: {l.fullyAvailable ? "Đủ" : `Thiếu ${l.shortageBase}`} {l.allocations.length > 0 && `(Lô: ${l.allocations.map(a => a.lotNumber).join(", ")})`}</li>
-                          ))}
-                        </ul>
-                      }
-                    />
-                  )}
                 </>
               )}
             </Card>

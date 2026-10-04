@@ -2,6 +2,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import type { MedicineBaseUnit as PrismaMedicineBaseUnit } from "@/generated/prisma/enums";
 import type { InventoryCardEntry, InventoryCardResult, InventoryStockRepository, ProductStockRecord, StockListResult, StockRecord } from "../application/inventory-stock-service";
 import { InventoryStockDomainError, type StockCardFilter, type StockFilter } from "../domain/inventory-stock-command";
+import { clinicDateFor, dateOnlyFromDate } from "../domain/inventory-alert-command";
 
 const unitFromPrisma: Record<PrismaMedicineBaseUnit, StockRecord["medicine"]["unitBase"]> = { BOX: "Hộp", PIECE: "Cái" };
 
@@ -38,12 +39,13 @@ type ProductWithMedicine = {
   _max: { updatedAt: Date | null };
 };
 
-function toProductStockRecord(group: ProductWithMedicine, medicine: { id: string; barcode: string | null; name: string; unitBase: PrismaMedicineBaseUnit; active: boolean; imageKey: string | null }): ProductStockRecord {
+function toProductStockRecord(group: ProductWithMedicine, medicine: { id: string; barcode: string | null; name: string; unitBase: PrismaMedicineBaseUnit; active: boolean; imageKey: string | null }, usableQtyOnHand: number): ProductStockRecord {
   return {
     scope: "product",
     id: medicine.id,
     medicineId: medicine.id,
     qtyOnHand: group._sum.qtyOnHand ?? 0,
+    usableQtyOnHand,
     updatedAt: group._max.updatedAt ?? new Date(0),
     medicine: { id: medicine.id, barcode: medicine.barcode, name: medicine.name, unitBase: unitFromPrisma[medicine.unitBase], active: medicine.active, imageKey: medicine.imageKey },
     status: { medicineActive: medicine.active },
@@ -99,7 +101,20 @@ export class PrismaInventoryStockRepository implements InventoryStockRepository 
       .map((group) => ({ group: group as ProductWithMedicine, medicine: medicineById.get(group.medicineId) }))
       .filter((item): item is { group: ProductWithMedicine; medicine: (typeof medicines)[number] } => Boolean(item.medicine))
       .sort((left, right) => left.medicine.name.localeCompare(right.medicine.name, "vi"));
-    const items = sorted.slice((filter.page - 1) * filter.pageSize, filter.page * filter.pageSize).map(({ group, medicine }) => toProductStockRecord(group, medicine));
+    const pageItems = sorted.slice((filter.page - 1) * filter.pageSize, filter.page * filter.pageSize);
+
+    const clinicDate = clinicDateFor();
+    const usableRows = pageItems.length > 0 ? await this.prisma.stockByLocation.findMany({
+      where: { medicineId: { in: pageItems.map((item) => item.medicine.id) }, qtyOnHand: { gt: 0 }, location: { active: true }, lot: { medicine: { active: true } } },
+      select: { medicineId: true, qtyOnHand: true, lot: { select: { expiredDate: true } } },
+    }) : [];
+    const usableByMedicineId = new Map<string, number>();
+    for (const row of usableRows) {
+      if (!row.lot.expiredDate || dateOnlyFromDate(row.lot.expiredDate) <= clinicDate) continue;
+      usableByMedicineId.set(row.medicineId, (usableByMedicineId.get(row.medicineId) ?? 0) + row.qtyOnHand);
+    }
+
+    const items = pageItems.map(({ group, medicine }) => toProductStockRecord(group, medicine, usableByMedicineId.get(medicine.id) ?? 0));
     return { items, page: filter.page, pageSize: filter.pageSize, total: sorted.length, totalPages: Math.max(1, Math.ceil(sorted.length / filter.pageSize)), view: "product" };
   }
 
@@ -120,7 +135,8 @@ export class PrismaInventoryStockRepository implements InventoryStockRepository 
       const medicine = await this.prisma.medicine.findUnique({ where: { id: filter.medicineId }, select: { id: true, barcode: true, name: true, unitBase: true, active: true, imageKey: true } });
       if (!medicine) throw new InventoryStockDomainError("NOT_FOUND", "Không tìm thấy thuốc đã chọn.");
       const aggregate = await this.prisma.stockByLocation.aggregate({ where: { medicineId: filter.medicineId }, _sum: { qtyOnHand: true }, _max: { updatedAt: true } });
-      const product: ProductStockRecord = { scope: "product", id: medicine.id, medicineId: medicine.id, qtyOnHand: aggregate._sum.qtyOnHand ?? 0, updatedAt: aggregate._max.updatedAt ?? new Date(0), medicine: { id: medicine.id, barcode: medicine.barcode, name: medicine.name, unitBase: unitFromPrisma[medicine.unitBase], active: medicine.active, imageKey: medicine.imageKey }, status: { medicineActive: medicine.active } };
+      const totalQtyOnHand = aggregate._sum.qtyOnHand ?? 0;
+      const product: ProductStockRecord = { scope: "product", id: medicine.id, medicineId: medicine.id, qtyOnHand: totalQtyOnHand, usableQtyOnHand: totalQtyOnHand, updatedAt: aggregate._max.updatedAt ?? new Date(0), medicine: { id: medicine.id, barcode: medicine.barcode, name: medicine.name, unitBase: unitFromPrisma[medicine.unitBase], active: medicine.active, imageKey: medicine.imageKey }, status: { medicineActive: medicine.active } };
       return { scope: "product", stock: product, items, page: filter.page, pageSize: filter.pageSize, total, totalPages: Math.max(1, Math.ceil(total / filter.pageSize)) };
     }
     return { scope: "location", stock: toStockRecord(stock as StockWithRelations), items, page: filter.page, pageSize: filter.pageSize, total, totalPages: Math.max(1, Math.ceil(total / filter.pageSize)) };
