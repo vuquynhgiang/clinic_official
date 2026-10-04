@@ -102,6 +102,7 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
   const [notifState, setNotifState] = useState<NotificationState | null>(null);
   const [notifError, setNotifError] = useState(false);
   const [notifLoading, setNotifLoading] = useState(false);
+  const [backendOnline, setBackendOnline] = useState<boolean | null>(null);
   const { theme, toggleTheme } = useTheme();
 
   useEffect(() => {
@@ -117,6 +118,21 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
     }, 0);
     return () => window.clearTimeout(timer);
   }, [pathname]);
+
+  // Health check backend mỗi 30s, hiển thị ở cuối sidebar — không gắn vào DB, chỉ xác nhận
+  // app Next.js đang trả lời được (xem src/app/api/health/route.ts).
+  useEffect(() => {
+    let cancelled = false;
+    async function checkHealth() {
+      try {
+        const res = await fetch("/api/health", { cache: "no-store" });
+        if (!cancelled) setBackendOnline(res.ok);
+      } catch { if (!cancelled) setBackendOnline(false); }
+    }
+    void checkHealth();
+    const interval = window.setInterval(checkHealth, 30_000);
+    return () => { cancelled = true; window.clearInterval(interval); };
+  }, []);
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -154,15 +170,25 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
           )}
           {!collapsed && <Button type="text" icon={<LogoutOutlined />} onClick={logout} aria-label="Đăng xuất" style={{ color: "#ffffffa6" }} />}
         </div>
+        <div style={{ padding: collapsed ? "8px 0" : "8px 16px 14px", display: "flex", alignItems: "center", gap: 8, justifyContent: collapsed ? "center" : "flex-start" }}>
+          <span
+            style={{
+              width: 7, height: 7, borderRadius: "50%", flexShrink: 0,
+              background: backendOnline === null ? "#8c8c8c" : backendOnline ? "#52c41a" : "#ff4d4f",
+              boxShadow: backendOnline === null ? "0 0 0 3px #8c8c8c33" : backendOnline ? "0 0 0 3px #52c41a33" : "0 0 0 3px #ff4d4f33",
+            }}
+          />
+          {!collapsed && (
+            <span style={{ color: "#ffffffa6", fontSize: 11 }}>
+              {backendOnline === null ? "Đang kiểm tra kết nối..." : backendOnline ? "Phòng khám đang hoạt động" : "Mất kết nối máy chủ"}
+            </span>
+          )}
+        </div>
       </Sider>
 
       <Layout style={{ marginLeft: collapsed ? 80 : 248, transition: "margin-left 0.2s" }}>
         <Header style={{ display: "flex", alignItems: "center", gap: 16, padding: "0 32px", background: "var(--surface)", borderBottom: "1px solid var(--line)", position: "sticky", top: 0, zIndex: 10 }}>
           <Button type="text" icon={<DownOutlined rotate={collapsed ? -90 : 90} />} onClick={() => setCollapsed((c) => !c)} aria-label={collapsed ? "Mở sidebar" : "Thu sidebar"} style={{ fontSize: 16 }} />
-          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--muted)", fontSize: 13 }}>
-            <span style={{ width: 7, height: 7, borderRadius: "50%", background: "#52c41a", boxShadow: "0 0 0 3px #dcfce7", display: "inline-block" }} />
-            Phòng khám đang hoạt động
-          </div>
           <div style={{ display: "flex", alignItems: "center", gap: 12, marginLeft: "auto" }}>
             <Popover open={notifOpen} onOpenChange={setNotifOpen} title="Cảnh báo tồn kho" content={<NotificationContent state={notifState} error={notifError} loading={notifLoading} onClose={() => setNotifOpen(false)} />} trigger="click" placement="bottomRight">
               <Badge count={unacknowledgedCount(notifState)} overflowCount={99} size="small">
