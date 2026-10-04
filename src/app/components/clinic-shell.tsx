@@ -61,9 +61,11 @@ type NotificationState = {
   lowStockAlerts: Array<{ id: string; medicineName: string; qtyOnHand: number; reorderThreshold: number }>;
 };
 
+// Tồn thấp không gắn với 1 lô cụ thể nên không có cơ chế "đã xem" (khác cảnh báo hạn dùng,
+// acknowledge theo lotId) — không tính vào badge để tránh số đếm không bao giờ về 0 dù đã xem.
 function unacknowledgedCount(state: NotificationState | null): number {
   if (!state) return 0;
-  return state.expiryAlerts.filter((item) => !item.acknowledged).length + state.lowStockAlerts.length;
+  return state.expiryAlerts.filter((item) => !item.acknowledged).length;
 }
 
 function NotificationContent({ state, error, loading, onClose }: {
