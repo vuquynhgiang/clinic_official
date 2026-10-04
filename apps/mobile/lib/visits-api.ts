@@ -8,15 +8,15 @@ export type VisitRecord = {
   visitDate: string;
   status: VisitStatus;
   patient: { id: string; patientCode: string; fullName: string; gender: string; phoneRaw: string | null; birthDate: string | null };
-  prescription: { id: string; status: string; totalAmountVnd: number };
+  prescription: { id: string; status: string; totalAmount: number };
   reasonForVisit: string;
   symptoms: string;
   examFindings: string;
   diagnosis: string;
   conclusion: string;
   recommendation: string;
-  serviceFeeVnd: number;
-  totalAmountVnd: number;
+  serviceFee: number;
+  totalAmount: number;
 };
 
 export type VisitListResponse = { items: VisitRecord[]; page: number; pageSize: number; total: number; totalPages: number };

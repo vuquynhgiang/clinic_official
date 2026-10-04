@@ -6,12 +6,12 @@ export type PrescriptionLineRecord = {
   quantityBase: number;
   unitBaseSnapshot: string;
   conversionUnitSnapshot: number;
-  unitPriceVndSnapshot: number;
+  unitPriceSnapshot: number;
   medicine: { id: string; name: string; active: boolean };
-  lineAmountVnd: number;
+  lineAmount: number;
 };
 
-export type PrescriptionRecord = { id: string; visitId: string; status: string; totalAmountVnd: number; lines: PrescriptionLineRecord[] };
+export type PrescriptionRecord = { id: string; visitId: string; status: string; totalAmount: number; lines: PrescriptionLineRecord[] };
 
 export function getPrescriptionForVisit(visitId: string) {
   return mobileFetch<{ item: PrescriptionRecord }>(`/api/clinical/visits/${visitId}/prescription`);
