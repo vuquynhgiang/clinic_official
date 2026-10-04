@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { ClinicShell } from "@/app/components/clinic-shell";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
@@ -7,6 +8,8 @@ import type { ProductStockRecord } from "@/server/inventory/application/inventor
 import type { StockRecord } from "@/server/inventory/application/inventory-stock-service";
 import { PrismaInventoryStockRepository } from "@/server/inventory/adapters/prisma-inventory-stock-repository";
 import { StockManagement } from "./stock-management";
+
+export const metadata: Metadata = { title: "Tồn kho" };
 
 export default async function StockPage({ searchParams }: { searchParams: Promise<{ search?: string | string[]; medicineId?: string | string[]; lotId?: string | string[]; locationId?: string | string[]; openCard?: string | string[]; view?: string | string[] }> }) {
   const doctor = await getCurrentDoctor();

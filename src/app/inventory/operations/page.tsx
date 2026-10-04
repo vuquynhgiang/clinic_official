@@ -1,10 +1,13 @@
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { ClinicShell } from "@/app/components/clinic-shell";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { PrismaInventoryDocumentRepository } from "@/server/inventory/adapters/prisma-inventory-document-repository";
 import { InventoryDocumentManagement, type DocumentItem } from "../document-management";
 import { loadDocumentOptions } from "../document-page-data";
+
+export const metadata: Metadata = { title: "Chuyển kho" };
 
 export default async function OperationsPage() {
   const doctor = await getCurrentDoctor();

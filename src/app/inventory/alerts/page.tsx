@@ -1,10 +1,13 @@
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { ClinicShell } from "@/app/components/clinic-shell";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { listInventoryAlerts } from "@/server/inventory/application/inventory-alert-service";
 import { PrismaInventoryAlertRepository } from "@/server/inventory/adapters/prisma-inventory-alert-repository";
 import { AlertsManagement } from "./alerts-management";
+
+export const metadata: Metadata = { title: "Cảnh báo hạn dùng" };
 
 export default async function InventoryAlertsPage() {
   const doctor = await getCurrentDoctor();

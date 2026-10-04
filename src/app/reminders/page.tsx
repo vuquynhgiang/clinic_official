@@ -1,10 +1,13 @@
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { ClinicShell } from "@/app/components/clinic-shell";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { listRevisitReminders } from "@/server/reminders/application/revisit-reminder-service";
 import { PrismaRevisitReminderRepository } from "@/server/reminders/adapters/prisma-revisit-reminder-repository";
 import { RemindersManagement } from "./reminders-management";
+
+export const metadata: Metadata = { title: "Nhắc hẹn" };
 
 export default async function RemindersPage() {
   const doctor = await getCurrentDoctor();

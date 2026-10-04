@@ -1,10 +1,13 @@
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { ClinicShell } from "@/app/components/clinic-shell";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { initializeLocations } from "@/server/inventory/application/location-lot-service";
 import { PrismaLocationLotRepository } from "@/server/inventory/adapters/prisma-location-lot-repository";
 import { ReceiptManagement } from "./receipt-management";
+
+export const metadata: Metadata = { title: "Nhập kho" };
 
 export default async function ReceiptsPage() {
   const doctor = await getCurrentDoctor();

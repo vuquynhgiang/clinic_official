@@ -1,10 +1,13 @@
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { ClinicShell } from "@/app/components/clinic-shell";
 import { VisitsWorkspace } from "@/app/visits/visits-workspace";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getVisit, listVisits } from "@/server/clinical/application/visit-service";
 import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-repository";
 import { getPrismaClient } from "@/server/db/prisma";
+
+export const metadata: Metadata = { title: "Phiếu khám" };
 
 function toVisitProps(item: Awaited<ReturnType<typeof listVisits>>["items"][number]) {
   return { ...item, visitDate: item.visitDate.toISOString().slice(0, 10), revisitDate: item.revisitDate?.toISOString().slice(0, 10) ?? null, patient: { ...item.patient, birthDate: item.patient.birthDate?.toISOString().slice(0, 10) ?? null } };

@@ -1,4 +1,5 @@
 import { redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { ClinicShell } from "@/app/components/clinic-shell";
 import { DashboardContent, type DashboardTask } from "@/app/dashboard-content";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
@@ -8,6 +9,8 @@ import { listInventoryAlerts } from "@/server/inventory/application/inventory-al
 import { PrismaInventoryAlertRepository } from "@/server/inventory/adapters/prisma-inventory-alert-repository";
 import { listRevisitReminders } from "@/server/reminders/application/revisit-reminder-service";
 import { PrismaRevisitReminderRepository } from "@/server/reminders/adapters/prisma-revisit-reminder-repository";
+
+export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage() {
   const doctor = await getCurrentDoctor();
