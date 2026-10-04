@@ -158,9 +158,7 @@ export default function MedicinesScreen() {
               <View style={styles.cardBody}>
                 <View style={styles.cardTop}>
                   <Text style={[styles.name, { color: tokens.text }]} numberOfLines={1}>{item.name}</Text>
-                  <Text style={[styles.status, item.active ? { color: tokens.success, backgroundColor: tokens.successSurface } : { color: tokens.danger, backgroundColor: tokens.dangerSurface }]}>
-                    {item.active ? "Đang bán" : "Ngừng kinh doanh"}
-                  </Text>
+                  <View accessible accessibilityLabel={item.active ? "Đang bán" : "Ngừng kinh doanh"} style={[styles.statusDot, { backgroundColor: item.active ? tokens.success : tokens.danger }]} />
                 </View>
                 <Text style={[styles.code, { color: tokens.code }]}>{item.barcode || "Chưa có mã thuốc"}</Text>
                 <View style={styles.details}>
@@ -530,7 +528,7 @@ const styles = StyleSheet.create({
   thumbPlaceholder: { alignItems: "center", justifyContent: "center" },
   cardTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
   name: { flex: 1, fontSize: 16, fontWeight: "700" }, code: { fontSize: 13, fontWeight: "600", marginTop: 3 },
-  status: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3, fontSize: 11, overflow: "hidden" },
+  statusDot: { width: 10, height: 10, borderRadius: 5, marginTop: 5 },
   details: { flexDirection: "row", gap: 16, marginTop: 10 }, detail: { fontSize: 13 }, subtitle: { fontSize: 12, marginTop: 6 },
   errorBox: { borderRadius: 8, padding: 10, marginTop: 8, gap: 6 }, errorText: {}, retry: { fontWeight: "700" },
   empty: { textAlign: "center", paddingVertical: 40 }, loader: { paddingVertical: 40 }, footer: { paddingVertical: 14 },
