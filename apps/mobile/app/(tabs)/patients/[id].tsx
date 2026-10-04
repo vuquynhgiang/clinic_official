@@ -89,8 +89,10 @@ export default function PatientDetailScreen() {
     if (tab === "prescriptions" && visits !== null) void ensurePrescriptionsLoaded();
   }, [tab, visits, ensurePrescriptionsLoaded]);
 
+  // edges=bottom: màn hình này nằm trong Stack (patients/_layout.tsx) đã có header riêng
+  // xử lý safe-area-top; thêm top ở đây gây khoảng trống kép phía trên.
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]}>
+    <SafeAreaView edges={["bottom"]} style={[styles.safe, { backgroundColor: tokens.background }]}>
       <View style={[styles.tabRow, { borderBottomColor: tokens.border, backgroundColor: tokens.surface }]}>
         {([["info", "Thông tin"], ["visits", "Hồ sơ bệnh"], ["prescriptions", "Đơn thuốc"]] as const).map(([key, label]) => (
           <Pressable key={key} onPress={() => selectTab(key)} style={styles.tabButton}>

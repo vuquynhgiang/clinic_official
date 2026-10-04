@@ -51,8 +51,10 @@ export default function PatientsScreen() {
   function refresh() { setRefreshing(true); void load(1, true); }
   function loadMore() { if (!loading && !loadingMore && page < totalPages) void load(page + 1, false); }
 
+  // edges=bottom: màn hình này nằm trong Stack (patients/_layout.tsx) đã có header riêng
+  // xử lý safe-area-top; thêm top ở đây gây khoảng trống kép phía trên.
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]}>
+    <SafeAreaView edges={["bottom"]} style={[styles.safe, { backgroundColor: tokens.background }]}>
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}

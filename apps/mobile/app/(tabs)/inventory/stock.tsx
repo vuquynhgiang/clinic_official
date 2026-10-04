@@ -55,8 +55,10 @@ export default function InventoryScreen() {
   function submitSearch() { setSubmittedSearch(search.trim()); setPage(1); }
   function loadMore() { if (!loading && !loadingMore && page < totalPages) void load(page + 1, false); }
 
+  // edges=bottom: màn hình này nằm trong Stack (inventory/_layout.tsx) đã có header riêng
+  // xử lý safe-area-top; thêm top ở đây gây khoảng trống kép phía trên.
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]}>
+    <SafeAreaView edges={["bottom"]} style={[styles.safe, { backgroundColor: tokens.background }]}>
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}

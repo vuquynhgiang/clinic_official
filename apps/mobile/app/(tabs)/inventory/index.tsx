@@ -107,7 +107,7 @@ export default function WarehouseHubScreen() {
   }, []);
 
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]}>
+    <SafeAreaView edges={["bottom"]} style={[styles.safe, { backgroundColor: tokens.background }]}>
       <ScrollView contentContainerStyle={styles.content}>
         <View style={styles.statsRow}>
           <View style={[styles.statCard, { backgroundColor: tokens.surface, borderColor: tokens.border, shadowColor: tokens.primary }]}>

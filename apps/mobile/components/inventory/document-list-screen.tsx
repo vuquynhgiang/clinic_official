@@ -93,8 +93,10 @@ export function DocumentListScreen({ kind }: { kind: DocumentKind }) {
     });
   }
 
+  // edges=bottom: component này được render trong Stack (inventory/_layout.tsx) đã có
+  // header riêng xử lý safe-area-top; thêm top ở đây gây khoảng trống kép phía trên.
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]}>
+    <SafeAreaView edges={["bottom"]} style={[styles.safe, { backgroundColor: tokens.background }]}>
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}
