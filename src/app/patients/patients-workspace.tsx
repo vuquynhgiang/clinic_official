@@ -46,8 +46,8 @@ type FormValues = {
 };
 
 function formatBirth(patient: Pick<Patient, "birthDate" | "birthYear">) {
-  if (patient.birthDate) return `Năm ${patient.birthDate.slice(0, 4)}`;
-  if (patient.birthYear) return `Năm ${patient.birthYear}`;
+  if (patient.birthDate) return patient.birthDate.slice(0, 4);
+  if (patient.birthYear) return String(patient.birthYear);
   return "—";
 }
 
@@ -228,13 +228,13 @@ export function PatientsWorkspace({
             type="text" icon={<EditOutlined />} size="small"
             aria-label={`Sửa hồ sơ ${record.fullName}`}
             title={`Sửa hồ sơ ${record.fullName}`}
-            onClick={() => openEdit(record)}
+            onClick={(e) => { e.stopPropagation(); openEdit(record); }}
           />
           <Button
             type="text" icon={<FileTextOutlined />} size="small"
             aria-label={`Xem lịch sử khám của ${record.fullName}`}
             title={`Xem lịch sử khám của ${record.fullName}`}
-            onClick={() => router.push(`/visits?search=${encodeURIComponent(record.patientCode)}`)}
+            onClick={(e) => { e.stopPropagation(); router.push(`/visits?search=${encodeURIComponent(record.patientCode)}`); }}
           />
         </Space>
       ),
@@ -293,6 +293,7 @@ export function PatientsWorkspace({
           columns={columns}
           dataSource={items}
           loading={loading}
+          onRow={(record) => ({ onClick: () => openEdit(record), style: { cursor: "pointer" } })}
           scroll={{ x: 980 }}
           pagination={{
             current: page,
