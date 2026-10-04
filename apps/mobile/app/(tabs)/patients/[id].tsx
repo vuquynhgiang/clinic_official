@@ -5,15 +5,12 @@ import { useLocalSearchParams } from "expo-router";
 import { ApiRequestError } from "../../../lib/api";
 import { useTheme } from "../../../lib/theme";
 import { getPatient, type PatientRecord } from "../../../lib/patients-api";
-import { listVisitsForPatient, type VisitRecord, type VisitStatus } from "../../../lib/visits-api";
+import { listVisitsForPatient, type VisitRecord } from "../../../lib/visits-api";
 import { getPrescriptionForVisit, type PrescriptionRecord } from "../../../lib/prescriptions-api";
 import { Card } from "../../../components/ui/card";
 import { Badge } from "../../../components/ui/badge";
 
 type TabKey = "info" | "visits" | "prescriptions";
-
-const VISIT_STATUS_LABEL: Record<VisitStatus, string> = { DRAFT: "Nháp", CONFIRMED: "Đã xác nhận", CANCELLED: "Đã hủy" };
-const VISIT_STATUS_TONE: Record<VisitStatus, "neutral" | "success" | "danger"> = { DRAFT: "neutral", CONFIRMED: "success", CANCELLED: "danger" };
 
 function formatDateOnly(value: string) {
   if (!value) return "";
@@ -134,9 +131,8 @@ export default function PatientDetailScreen() {
                   <Card style={styles.visitCard}>
                     <View style={styles.infoHeaderRow}>
                       <Text style={[styles.visitDate, { color: tokens.text }]}>{formatDateOnly(visit.visitDate)}</Text>
-                      <Badge label={VISIT_STATUS_LABEL[visit.status]} tone={VISIT_STATUS_TONE[visit.status]} />
                     </View>
-                    <Text style={[styles.visitReason, { color: tokens.muted }]}>{visit.reasonForVisit || "Chưa ghi lý do khám"}</Text>
+                    <Text style={[styles.visitReason, { color: tokens.muted }]}>{visit.conclusion || "Chưa có kết luận"}</Text>
                     {expanded ? (
                       <View style={styles.visitDetail}>
                         {visit.symptoms ? <InfoRow label="Triệu chứng" value={visit.symptoms} tokens={tokens} /> : null}
@@ -144,7 +140,7 @@ export default function PatientDetailScreen() {
                         {visit.diagnosis ? <InfoRow label="Chẩn đoán" value={visit.diagnosis} tokens={tokens} /> : null}
                         {visit.conclusion ? <InfoRow label="Kết luận" value={visit.conclusion} tokens={tokens} /> : null}
                         {visit.recommendation ? <InfoRow label="Hướng dẫn" value={visit.recommendation} tokens={tokens} /> : null}
-                        <InfoRow label="Phí khám" value={formatVnd(visit.serviceFeeVnd)} tokens={tokens} />
+                        <InfoRow label="Phí khám" value={formatVnd(visit.serviceFee)} tokens={tokens} />
                       </View>
                     ) : null}
                   </Card>
@@ -163,7 +159,7 @@ export default function PatientDetailScreen() {
                 <Card key={visit.id} style={styles.visitCard}>
                   <View style={styles.infoHeaderRow}>
                     <Text style={[styles.visitDate, { color: tokens.text }]}>{formatDateOnly(visit.visitDate)}</Text>
-                    <Text style={[styles.detail, { color: tokens.muted }]}>{prescription ? formatVnd(prescription.totalAmountVnd) : "—"}</Text>
+                    <Text style={[styles.detail, { color: tokens.muted }]}>{prescription ? formatVnd(prescription.totalAmount) : "—"}</Text>
                   </View>
                   {!prescription || prescription.lines.length === 0 ? (
                     <Text style={[styles.empty, { color: tokens.muted, paddingVertical: 8 }]}>Chưa có thuốc.</Text>
@@ -171,7 +167,7 @@ export default function PatientDetailScreen() {
                     prescription.lines.map((line) => (
                       <View key={line.id} style={styles.lineRow}>
                         <Text style={[styles.lineName, { color: tokens.text }]} numberOfLines={1}>{line.medicine.name}</Text>
-                        <Text style={[styles.detail, { color: tokens.muted }]}>{line.quantityBase} {line.unitBaseSnapshot} · {formatVnd(line.lineAmountVnd)}</Text>
+                        <Text style={[styles.detail, { color: tokens.muted }]}>{line.quantityBase} {line.unitBaseSnapshot} · {formatVnd(line.lineAmount)}</Text>
                       </View>
                     ))
                   )}

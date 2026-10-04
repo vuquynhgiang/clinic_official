@@ -12,7 +12,7 @@ function generateUUID(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
+import { clinicToday as clinicTodayIso } from "@/shared/clinic-date";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import {
@@ -46,7 +46,7 @@ type FormValues = {
 };
 
 function formatBirth(patient: Pick<Patient, "birthDate" | "birthYear">) {
-  if (patient.birthDate) return formatDateOnlyVi(patient.birthDate);
+  if (patient.birthDate) return `Năm ${patient.birthDate.slice(0, 4)}`;
   if (patient.birthYear) return `Năm ${patient.birthYear}`;
   return "—";
 }

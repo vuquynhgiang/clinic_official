@@ -7,13 +7,13 @@ import { ApiRequestError } from "../../../lib/api";
 import { useTheme } from "../../../lib/theme";
 import { listPatients, type PatientRecord } from "../../../lib/patients-api";
 import { Card } from "../../../components/ui/card";
-import { Badge } from "../../../components/ui/badge";
 
 function formatBirth(patient: PatientRecord) {
-  if (patient.birthDate) { const [year, month, day] = patient.birthDate.slice(0, 10).split("-"); return `${day}/${month}/${year}`; }
-  return patient.birthYear ? `Năm ${patient.birthYear}` : "Chưa cập nhật ngày sinh";
+  if (patient.birthDate) return patient.birthDate.slice(0, 4);
+  return patient.birthYear ? String(patient.birthYear) : "Chưa cập nhật ngày sinh";
 }
 function genderIcon(gender: string) { return gender === "Nam" ? "male-outline" : gender === "Nữ" ? "female-outline" : "transgender-outline"; }
+function genderColor(gender: string, fallback: string) { return gender === "Nam" ? "#2563EB" : gender === "Nữ" ? "#EC4899" : fallback; }
 
 export default function PatientsScreen() {
   const { tokens } = useTheme();
@@ -91,12 +91,12 @@ export default function PatientsScreen() {
             <Card style={styles.card}>
               <View style={styles.cardTop}>
                 <Text style={[styles.name, { color: tokens.text }]}>{item.fullName}</Text>
-                <Badge label={item.active ? "Đang theo dõi" : "Ngừng theo dõi"} tone={item.active ? "success" : "danger"} />
+                <View accessible accessibilityLabel={item.active ? "Đang theo dõi" : "Ngừng theo dõi"} style={[styles.statusDot, { backgroundColor: item.active ? tokens.success : tokens.danger }]} />
               </View>
               <Text style={[styles.code, { color: tokens.code }]}>{item.patientCode}</Text>
               <View style={styles.details}>
                 <View accessible accessibilityLabel={`Giới tính: ${item.gender}`}>
-                  <Ionicons name={genderIcon(item.gender) as "male-outline" | "female-outline" | "transgender-outline"} size={17} color={tokens.muted} />
+                  <Ionicons name={genderIcon(item.gender) as "male-outline" | "female-outline" | "transgender-outline"} size={17} color={genderColor(item.gender, tokens.muted)} />
                 </View>
                 <Text style={[styles.detail, { color: tokens.muted }]}>{formatBirth(item)}</Text>
                 <Text style={[styles.detail, { color: tokens.muted }]}>{item.phoneRaw || "Chưa có SĐT"}</Text>
@@ -129,6 +129,7 @@ const styles = StyleSheet.create({
   pressed: { transform: [{ scale: 0.98 }], opacity: 0.92 },
   card: { marginBottom: 10 },
   cardTop: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-between", gap: 8 },
+  statusDot: { width: 10, height: 10, borderRadius: 5, marginTop: 5 },
   name: { flex: 1, fontSize: 17, fontWeight: "700" },
   code: { fontSize: 13, fontWeight: "600", marginTop: 3 },
   details: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 12, marginTop: 12 },
