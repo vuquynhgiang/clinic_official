@@ -49,9 +49,12 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   const [expandedKeys, setExpandedKeys] = useState<readonly React.Key[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [hydrated, setHydrated] = useState(false);
 
   const [form] = Form.useForm();
   const confirm = useConfirm();
+
+  useEffect(() => { setHydrated(true); }, []);
 
   const load = useCallback(async (targetPage: number, searchValue: string) => {
     setLoading(true);
@@ -199,7 +202,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
         />
       </div>
 
-      <Modal open={open} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"}</ModalTitle>} onCancel={closeCreate} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width="min(1000px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
+      {hydrated && <Modal open={open} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"}</ModalTitle>} onCancel={closeCreate} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width="min(1000px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         <Form form={form} layout="vertical">
           <Row gutter={16}>
@@ -224,9 +227,9 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
             ]}
           />
         </Card>
-      </Modal>
+      </Modal>}
 
-      <Modal open={pickerOpen} title={<ModalTitle icon={<SearchOutlined />}>Chọn thuốc đang sử dụng</ModalTitle>} onCancel={() => setPickerOpen(false)} onOk={confirmPicker} okText="OK" width="min(800px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
+      {hydrated && <Modal open={pickerOpen} title={<ModalTitle icon={<SearchOutlined />}>Chọn thuốc đang sử dụng</ModalTitle>} onCancel={() => setPickerOpen(false)} onOk={confirmPicker} okText="OK" width="min(800px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
         <Input placeholder="Tìm theo tên thuốc" value={pickerSearch} onChange={e => setPickerSearch(e.target.value)} prefix={<SearchOutlined />} style={{ marginBottom: 16 }} />
           <ClinicTable
           dataSource={filteredMedicines} rowKey="id" size="small" scroll={{ y: 400 }} pagination={false}
@@ -238,7 +241,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
             { title: "Giá bán (theo Cái)", dataIndex: "price", width: 150, render: (v: number) => formatVnd(v ?? 0) },
           ]}
         />
-      </Modal>
+      </Modal>}
     </div>
   );
 }

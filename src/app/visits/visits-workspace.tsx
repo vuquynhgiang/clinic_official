@@ -27,6 +27,11 @@ type FefoPreview = { prescriptionId: string; visitId: string; clinicDate: string
 type Visit = { id: string; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number } } & ClinicalFields & { totalAmount: number };
 type PatientOption = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: string | null };
 type VisitAttachment = { id: string; fileName: string; contentType: string; size: number; createdAt: string; url: string; thumbnailUrl: string };
+// Dòng toa thuốc đang soạn trong form (chưa gửi server). lineId có giá trị nghĩa là dòng
+// này đã tồn tại trên server (đang Sửa) — dùng để so sánh lúc Lưu: biết dòng nào mới thêm
+// (không có lineId), dòng nào đổi nội dung (có lineId, khác bản gốc), dòng nào bị xóa
+// (có lineId trong bản gốc nhưng không còn trong draftLines).
+type DraftLine = { tempId: string; lineId: string | null; medicineId: string; medicineName: string; quantityBase: number; notes: string; unitPrice: number };
 
 function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 function formatFileSize(bytes: number) { if (bytes < 1024) return `${bytes} B`; if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`; return `${(bytes / (1024 * 1024)).toFixed(1)} MB`; }
@@ -59,14 +64,18 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   const [prescriptionError, setPrescriptionError] = useState("");
   const [medicines, setMedicines] = useState<MedicineOption[]>([]);
   const [medicineLoading, setMedicineLoading] = useState(false);
-  const [lineMedicineId, setLineMedicineId] = useState("");
-  const [lineQuantity, setLineQuantity] = useState<number | null>(1);
-  const [lineNotes, setLineNotes] = useState("");
+  // Toa thuốc đang soạn trong form Tạo/Sửa — chỉ là state cục bộ, không gọi API cho tới
+  // khi bấm "Lưu phiếu". draftLinesRef giữ bản gốc (snapshot lúc mở form Sửa) để diff lúc lưu.
+  const [draftLines, setDraftLines] = useState<DraftLine[]>([]);
+  const draftLinesOriginalRef = useRef<DraftLine[]>([]);
+  const [medicinePickerOpen, setMedicinePickerOpen] = useState(false);
+  const [medicinePickerSearch, setMedicinePickerSearch] = useState("");
+  const [selectedMedicineIds, setSelectedMedicineIds] = useState<string[]>([]);
   const [editingLineId, setEditingLineId] = useState<string | null>(null);
   const [editingLineMedicineId, setEditingLineMedicineId] = useState("");
   const [editingLineQuantity, setEditingLineQuantity] = useState<number | null>(null);
   const [editingLineNotes, setEditingLineNotes] = useState("");
-  const [lineSaving, setLineSaving] = useState(false);
+  const [editingLineUnitPrice, setEditingLineUnitPrice] = useState<number | null>(null);
   const [preview, setPreview] = useState<FefoPreview | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [dispensing, setDispensing] = useState(false);
@@ -78,6 +87,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   const [attachmentError, setAttachmentError] = useState("");
   
   const [form] = Form.useForm();
+  const watchedServiceFee: number = Form.useWatch("serviceFee", form) || 0;
 
   useEffect(() => { setHydrated(true); }, []);
   
@@ -85,7 +95,6 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   const patientSearchRequestRef = useRef(0);
   const detailRequestRef = useRef(0);
   const prescriptionRequestRef = useRef(0);
-  const prescriptionMutationRef = useRef(0);
   const activeVisitIdRef = useRef<string | null>(initialSelectedVisit?.id ?? null);
   const previewRequestRef = useRef(0);
   const createFlowRef = useRef(0);
@@ -135,11 +144,26 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     return () => window.clearTimeout(timer);
   }, [detailOpen, editingVisit?.id, loadPrescription, modalOpen, selectedVisit?.id]);
 
+  // Nạp draftLines từ prescription thật khi mở form Sửa (1 lần, ngay khi prescription của
+  // đúng visit đang sửa vừa tải xong) — không ghi đè lại nếu người dùng đã bắt đầu sửa draft.
+  const draftLinesHydratedForRef = useRef<string | null>(null);
   useEffect(() => {
-    if (!modalOpen || !editingVisit?.id) return;
+    if (!modalOpen || !editingVisit?.id || !prescription || prescription.visitId !== editingVisit.id) return;
+    if (draftLinesHydratedForRef.current === editingVisit.id) return;
+    draftLinesHydratedForRef.current = editingVisit.id;
+    const fromServer: DraftLine[] = prescription.lines.map((line) => ({
+      tempId: line.id, lineId: line.id, medicineId: line.medicineId, medicineName: line.medicine.name,
+      quantityBase: line.quantityBase, notes: line.notes, unitPrice: line.unitPriceSnapshot,
+    }));
+    setDraftLines(fromServer);
+    draftLinesOriginalRef.current = fromServer;
+  }, [modalOpen, editingVisit?.id, prescription]);
+
+  useEffect(() => {
+    if (!modalOpen) return;
     const timer = window.setTimeout(() => { void loadMedicines(); }, 0);
     return () => window.clearTimeout(timer);
-  }, [editingVisit?.id, loadMedicines, modalOpen]);
+  }, [loadMedicines, modalOpen]);
 
   useEffect(() => {
     if (!initialPatientId) return;
@@ -155,11 +179,11 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   const activateVisit = useCallback((visitId: string | null) => {
     activeVisitIdRef.current = visitId;
     prescriptionRequestRef.current += 1;
-    prescriptionMutationRef.current += 1;
     setPrescription(null); setPrescriptionLoading(false); setPrescriptionError("");
     setPreview(null); setPreviewLoading(false);
-    setLineSaving(false); setEditingLineId(null); setEditingLineMedicineId(""); setEditingLineQuantity(null);
+    setEditingLineId(null); setEditingLineMedicineId(""); setEditingLineQuantity(null);
     setAttachments([]); setAttachmentsLoading(false); setAttachmentError("");
+    draftLinesHydratedForRef.current = null;
   }, []);
 
   const loadAttachments = useCallback(async (visitId: string) => {
@@ -204,58 +228,66 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     return () => window.clearTimeout(timer);
   }, [detailOpen, editingVisit?.id, loadAttachments, modalOpen, selectedVisit?.id]);
 
-  function applyPrescription(next: Prescription) {
-    if (activeVisitIdRef.current !== next.visitId) return;
-    setPreview(null); setPrescription(next);
-    setSelectedVisit(curr => curr ? { ...curr, prescription: { ...curr.prescription, totalAmount: next.totalAmount }, totalAmount: curr.serviceFee + next.totalAmount } : curr);
-    setItems(curr => curr.map(item => item.id === next.visitId ? { ...item, prescription: { ...item.prescription, totalAmount: next.totalAmount }, totalAmount: item.serviceFee + next.totalAmount } : item));
+  // Thêm/sửa/xóa dòng toa thuốc đều chỉ thao tác trên draftLines (local) — không gọi API.
+  // Dữ liệu chỉ thực sự gửi lên server khi bấm "Lưu phiếu" (xem syncPrescriptionLines).
+  // Chọn thuốc qua picker đa chọn (giống trang Nhập kho): mở popup đã tick sẵn các thuốc
+  // đang có trong draftLines, xác nhận sẽ thêm thuốc mới (SL mặc định 1) và giữ nguyên
+  // dòng đã có, bỏ tick sẽ xóa dòng khỏi draftLines.
+  function openMedicinePicker() {
+    setSelectedMedicineIds(draftLines.map((line) => line.medicineId));
+    setMedicinePickerSearch("");
+    setMedicinePickerOpen(true);
   }
 
-  async function addPrescriptionLine() {
-    if (!editingVisit || lineSaving || !lineMedicineId || !lineQuantity) return;
-    const visitId = editingVisit.id;
-    const requestId = ++prescriptionMutationRef.current;
-    setLineSaving(true); setPrescriptionError("");
-    try {
-      const response = await fetch(`/api/clinical/visits/${visitId}/prescription`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: lineMedicineId, quantityBase: lineQuantity, notes: lineNotes }) });
-      const body = await response.json();
-      if (!response.ok || !body.item) throw new Error(body.error?.message ?? "Lỗi thêm dòng toa.");
-      if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) { applyPrescription(body.item); setLineMedicineId(""); setLineQuantity(1); setLineNotes(""); }
-    } catch (err: unknown) {
-      if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) setPrescriptionError(err instanceof Error ? err.message : "Lỗi thêm dòng toa.");
-    } finally {
-      if (requestId === prescriptionMutationRef.current) setLineSaving(false);
+  function confirmMedicinePicker() {
+    setDraftLines((curr) => selectedMedicineIds.map((medicineId) => {
+      const existing = curr.find((line) => line.medicineId === medicineId);
+      if (existing) return existing;
+      const medicine = medicines.find((m) => m.id === medicineId);
+      return { tempId: generateUUID(), lineId: null, medicineId, medicineName: medicine?.name ?? "", quantityBase: 1, notes: "", unitPrice: medicine?.price ?? 0 };
+    }));
+    setMedicinePickerOpen(false);
+  }
+
+  function saveDraftLineEdit() {
+    if (!editingLineId || !editingLineQuantity || editingLineUnitPrice === null) return;
+    const medicine = medicines.find((m) => m.id === editingLineMedicineId);
+    setDraftLines((curr) => curr.map((line) => line.tempId === editingLineId ? { ...line, medicineId: editingLineMedicineId, medicineName: medicine?.name ?? line.medicineName, quantityBase: editingLineQuantity, notes: editingLineNotes, unitPrice: editingLineUnitPrice } : line));
+    setEditingLineId(null);
+  }
+
+  function removeDraftLine(tempId: string) {
+    setDraftLines((curr) => curr.filter((line) => line.tempId !== tempId));
+    if (editingLineId === tempId) setEditingLineId(null);
+  }
+
+  // So sánh draftLines hiện tại với bản gốc (draftLinesOriginalRef, snapshot lúc mở form
+  // Sửa — rỗng khi Tạo mới) để gửi đúng request cho từng dòng thay đổi: dòng không có
+  // lineId là mới thêm (POST), dòng có lineId nhưng nội dung khác bản gốc là sửa (PUT),
+  // dòng có lineId trong bản gốc nhưng không còn trong draftLines là bị xóa (DELETE).
+  // Chạy tuần tự (không Promise.all) để lỗi 1 dòng không làm rối trạng thái các dòng khác.
+  async function syncPrescriptionLines(visitId: string) {
+    const original = draftLinesOriginalRef.current;
+    const originalById = new Map(original.filter((l) => l.lineId).map((l) => [l.lineId as string, l]));
+    const currentLineIds = new Set(draftLines.filter((l) => l.lineId).map((l) => l.lineId as string));
+
+    for (const removed of original) {
+      if (removed.lineId && !currentLineIds.has(removed.lineId)) {
+        const response = await fetch(`/api/clinical/visits/${visitId}/prescription/lines/${removed.lineId}`, { method: "DELETE" });
+        if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.error?.message ?? `Lỗi xóa dòng "${removed.medicineName}".`); }
+      }
     }
-  }
-
-  async function savePrescriptionLine() {
-    if (!editingVisit || !editingLineId || lineSaving || !editingLineQuantity) return;
-    const visitId = editingVisit.id;
-    const requestId = ++prescriptionMutationRef.current;
-    setLineSaving(true); setPrescriptionError("");
-    try {
-      const response = await fetch(`/api/clinical/visits/${visitId}/prescription/lines/${editingLineId}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: editingLineMedicineId, quantityBase: editingLineQuantity, notes: editingLineNotes }) });
-      const body = await response.json();
-      if (!response.ok || !body.item) throw new Error(body.error?.message ?? "Lỗi sửa toa.");
-      if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) { applyPrescription(body.item); setEditingLineId(null); }
-    } catch (err: unknown) {
-      if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) setPrescriptionError(err instanceof Error ? err.message : "Lỗi sửa toa.");
-    } finally { if (requestId === prescriptionMutationRef.current) setLineSaving(false); }
-  }
-
-  async function removePrescriptionLine(lineId: string) {
-    if (!editingVisit || lineSaving) return;
-    const visitId = editingVisit.id;
-    const requestId = ++prescriptionMutationRef.current;
-    setLineSaving(true); setPrescriptionError("");
-    try {
-      const response = await fetch(`/api/clinical/visits/${visitId}/prescription/lines/${lineId}`, { method: "DELETE" });
-      const body = await response.json();
-      if (!response.ok || !body.item) throw new Error(body.error?.message ?? "Lỗi xóa dòng.");
-      if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) { applyPrescription(body.item); if (editingLineId === lineId) setEditingLineId(null); }
-    } catch (err: unknown) {
-      if (requestId === prescriptionMutationRef.current && activeVisitIdRef.current === visitId) setPrescriptionError(err instanceof Error ? err.message : "Lỗi xóa dòng.");
-    } finally { if (requestId === prescriptionMutationRef.current) setLineSaving(false); }
+    for (const line of draftLines) {
+      if (!line.lineId) {
+        const response = await fetch(`/api/clinical/visits/${visitId}/prescription`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: line.medicineId, quantityBase: line.quantityBase, notes: line.notes, unitPrice: line.unitPrice }) });
+        if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.error?.message ?? `Lỗi thêm dòng "${line.medicineName}".`); }
+        continue;
+      }
+      const prev = originalById.get(line.lineId);
+      if (prev && prev.medicineId === line.medicineId && prev.quantityBase === line.quantityBase && prev.notes === line.notes && prev.unitPrice === line.unitPrice) continue;
+      const response = await fetch(`/api/clinical/visits/${visitId}/prescription/lines/${line.lineId}`, { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: line.medicineId, quantityBase: line.quantityBase, notes: line.notes, unitPrice: line.unitPrice }) });
+      if (!response.ok) { const body = await response.json().catch(() => ({})); throw new Error(body.error?.message ?? `Lỗi sửa dòng "${line.medicineName}".`); }
+    }
   }
 
   async function checkPrescriptionStock(visitId: string) {
@@ -303,6 +335,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     setModalOpen(false);
     setEditingVisit(null);
     setModalError("");
+    setDraftLines([]);
+    draftLinesOriginalRef.current = [];
   }
 
   function openCreate() {
@@ -317,6 +351,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     setModalError("");
     form.resetFields();
     form.setFieldsValue({ visitDate: dayjs(), serviceFee: 0 });
+    setDraftLines([]);
+    draftLinesOriginalRef.current = [];
     setDetailOpen(false);
     setModalOpen(true);
   }
@@ -338,6 +374,9 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
       diagnosis: item.diagnosis, conclusion: item.conclusion, serviceFee: item.serviceFee,
       revisitDate: item.revisitDate ? dayjs(item.revisitDate) : null,
     });
+    // draftLines được nạp từ prescription khi tải xong (xem effect theo dõi prescription/editingVisit.id).
+    setDraftLines([]);
+    draftLinesOriginalRef.current = [];
     setDetailOpen(false);
     setModalOpen(true);
   }
@@ -380,7 +419,20 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
       });
       const body = await response.json();
       if (!response.ok || !body.item) throw new Error(body.error?.message ?? "Lỗi lưu phiếu.");
-      setModalOpen(false); setEditingVisit(null); activateVisit(body.item.id); setSelectedVisit(body.item); setDetailOpen(true);
+      const visitId = body.item.id as string;
+
+      // Visit đã lưu thành công tại đây. Đồng bộ các dòng toa thuốc đã soạn (draftLines) lên
+      // server — lỗi ở bước này không rollback visit (đã lưu xong), chỉ báo lỗi để người dùng
+      // biết toa thuốc chưa đồng bộ đầy đủ và có thể thử lại (mở lại Sửa, sync lại từ draft).
+      try {
+        await syncPrescriptionLines(visitId);
+      } catch (syncError: unknown) {
+        setModalError(syncError instanceof Error ? syncError.message : "Đã lưu phiếu khám nhưng lỗi khi lưu toa thuốc.");
+        await load(1, submittedSearch);
+        return;
+      }
+
+      closeCreate();
       await load(1, submittedSearch);
     } catch (e: unknown) {
       if (e instanceof Error && e.message) setModalError(e.message);
@@ -519,72 +571,109 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           </Row>
         </Form>
         
-        {editingVisit && (
-          <Card
-            title={<Space>Toa thuốc {prescription && prescription.status !== "DRAFT" && <Tag color="green">Đã trừ tồn kho</Tag>}</Space>}
-            size="small" style={{ marginTop: 16 }}
-          >
-            {prescriptionLoading ? <p>Đang tải toa...</p> : (
-              <>
-                {prescription?.status === "DRAFT" && (
-                  <Flex gap={8} wrap style={{ marginBottom: 12 }}>
-                    <Select
-                      showSearch placeholder="Chọn thuốc" optionFilterProp="label"
-                      value={lineMedicineId || undefined} onChange={setLineMedicineId} style={{ flex: 1 }}
-                      options={medicines.map(m => ({ label: `${m.name} (${m.unitBase})`, value: m.id }))}
-                    />
-                    <InputNumber min={1} value={lineQuantity} onChange={setLineQuantity} style={{ width: 100 }} />
-                    <Input placeholder="Ghi chú (không bắt buộc)" value={lineNotes} onChange={(e) => setLineNotes(e.target.value)} maxLength={500} style={{ flex: 1, minWidth: 160 }} />
-                    <Button type="primary" icon={<PlusOutlined />} onClick={addPrescriptionLine} loading={lineSaving} disabled={!lineMedicineId}>Thêm</Button>
-                  </Flex>
-                )}
-                <div className="visit-prescription-table">
-                  <ClinicTable
-                    dataSource={prescription?.lines || []} rowKey="id" pagination={false} size="small"
-                    scroll={{ x: 750 }}
-                    columns={[
-                    { title: "Thuốc", render: (_, r) => editingLineId === r.id ? <Select showSearch optionFilterProp="label" value={editingLineMedicineId} onChange={setEditingLineMedicineId} style={{width: "100%"}} options={medicines.map(m => ({label: m.name, value: m.id}))}/> : r.medicine.name },
-                    { title: "SL", width: 80, render: (_, r) => editingLineId === r.id ? <InputNumber min={1} value={editingLineQuantity} onChange={setEditingLineQuantity} style={{width: 60}} /> : r.quantityBase },
-                    { title: "Ghi chú", width: 160, render: (_, r) => editingLineId === r.id ? <Input value={editingLineNotes} onChange={(e) => setEditingLineNotes(e.target.value)} maxLength={500} /> : (r.notes || <Text type="secondary">—</Text>) },
-                    { title: "Quy cách", width: 100, render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` },
-                    { title: "Đơn giá", width: 100, align: "right", render: (_, r) => formatMoney(r.unitPriceSnapshot) },
-                    { title: "Thành tiền", width: 100, align: "right", render: (_, r) => formatMoney(r.lineAmount) },
-                    ...(prescription?.status === "DRAFT" ? [{ title: "", width: 100, align: "center" as const, render: (_: unknown, r: PrescriptionLine) => editingLineId === r.id ? <Space><Button type="text" icon={<SaveOutlined/>} onClick={savePrescriptionLine} loading={lineSaving} /><Button type="text" icon={<CloseOutlined/>} onClick={() => setEditingLineId(null)} /></Space> : <Space><Button type="text" icon={<EditOutlined/>} onClick={() => { setEditingLineId(r.id); setEditingLineMedicineId(r.medicineId); setEditingLineQuantity(r.quantityBase); setEditingLineNotes(r.notes); }} disabled={lineSaving}/><Button type="text" danger icon={<DeleteOutlined/>} onClick={() => removePrescriptionLine(r.id)} disabled={lineSaving}/></Space> }] : [])
-                    ]}
-                    footer={() => (
-                      <Flex justify="space-between" align="center" wrap>
-                        {prescription?.status === "DRAFT" ? (
-                          <Space>
-                            <Button onClick={() => checkPrescriptionStock(editingVisit.id)} loading={previewLoading}>Kiểm tra tồn</Button>
-                            <Button type="primary" onClick={() => dispensePrescription(editingVisit.id)} loading={dispensing} disabled={!preview?.fullyAvailable || (prescription?.lines.length ?? 0) === 0}>Trừ tồn kho</Button>
+        {(() => {
+          // prescription.status khác DRAFT nghĩa là đã trừ tồn kho (dispense) — toa khóa, chỉ xem.
+          const dispensed = editingVisit && prescription && prescription.status !== "DRAFT";
+          const editable = !dispensed;
+          return (
+            <Card
+              title={<Space>Toa thuốc {dispensed && <Tag color="green">Đã trừ tồn kho</Tag>}</Space>}
+              extra={editable && <Button type="primary" icon={<PlusOutlined />} onClick={openMedicinePicker}>Thêm thuốc</Button>}
+              size="small" style={{ marginTop: 16 }}
+            >
+              {editingVisit && prescriptionLoading ? <p>Đang tải toa...</p> : (
+                <>
+                  <div className="visit-prescription-table">
+                    {(() => {
+                      const draftTotal = draftLines.reduce((sum, l) => sum + l.quantityBase * l.unitPrice, 0);
+                      const renderFooter = (totalAmount: number) => (
+                        <Flex justify="space-between" align="center" wrap>
+                          {editingVisit && editable ? (
+                            <Space>
+                              <Button onClick={() => checkPrescriptionStock(editingVisit.id)} loading={previewLoading}>Kiểm tra tồn</Button>
+                              <Button type="primary" onClick={() => dispensePrescription(editingVisit.id)} loading={dispensing} disabled={!preview?.fullyAvailable || draftLines.length === 0}>Trừ tồn kho</Button>
+                            </Space>
+                          ) : <span />}
+                          <Space orientation="vertical" size={0} style={{ alignItems: "flex-end" }}>
+                            <Text>Tổng toa: {formatMoney(totalAmount)} ₫</Text>
+                            <Text strong>Tổng tiền: {formatMoney(watchedServiceFee + totalAmount)} ₫</Text>
                           </Space>
-                        ) : <span />}
-                        <Text strong>Tổng toa: {formatMoney(prescription?.totalAmount || 0)} ₫</Text>
-                      </Flex>
-                    )}
-                  />
-                </div>
-                {dispenseError && <Alert style={{ marginTop: 12 }} type="error" title={dispenseError} showIcon closable onClose={() => setDispenseError("")} />}
-                {preview && (
-                  <Alert
-                    style={{ marginTop: 12 }} type={preview.fullyAvailable ? "success" : "warning"}
-                    title={preview.fullyAvailable ? "Đủ tồn theo FEFO" : `Thiếu ${preview.shortageBase} đơn vị cơ sở`}
-                    description={
-                      <ul style={{ paddingLeft: 16, margin: 0 }}>
-                        {preview.lines.map(l => (
-                          <li key={l.lineId}>{l.medicineName}: {l.fullyAvailable ? "Đủ" : `Thiếu ${l.shortageBase}`} {l.allocations.length > 0 && `(Lô: ${l.allocations.map(a => a.lotNumber).join(", ")})`}</li>
-                        ))}
-                      </ul>
-                    }
-                  />
-                )}
-              </>
-            )}
-          </Card>
-        )}
+                        </Flex>
+                      );
+                      return dispensed ? (
+                        <ClinicTable<PrescriptionLine>
+                          dataSource={prescription.lines} rowKey="id" pagination={false} size="small" scroll={{ x: 750 }}
+                          columns={[
+                            { title: "Thuốc", render: (_, r) => r.medicine.name },
+                            { title: "SL", width: 80, dataIndex: "quantityBase" },
+                            { title: "Ghi chú", width: 160, render: (_, r) => r.notes || <Text type="secondary">—</Text> },
+                            { title: "Quy cách", width: 100, render: (_, r) => `${r.unitBaseSnapshot} x ${r.conversionUnitSnapshot}` },
+                            { title: "Đơn giá", width: 100, align: "right", render: (_, r) => formatMoney(r.unitPriceSnapshot) },
+                            { title: "Thành tiền", width: 100, align: "right", render: (_, r) => formatMoney(r.lineAmount) },
+                          ]}
+                          footer={() => renderFooter(prescription.totalAmount)}
+                        />
+                      ) : (
+                        <ClinicTable<DraftLine>
+                          dataSource={draftLines} rowKey="tempId" pagination={false} size="small" scroll={{ x: 750 }}
+                          columns={[
+                            { title: "Thuốc", render: (_, r) => editingLineId === r.tempId ? <Select showSearch optionFilterProp="label" value={editingLineMedicineId} onChange={setEditingLineMedicineId} style={{width: "100%"}} options={medicines.map(m => ({label: m.name, value: m.id}))}/> : r.medicineName },
+                            { title: "SL", width: 80, render: (_, r) => editingLineId === r.tempId ? <InputNumber min={1} value={editingLineQuantity} onChange={setEditingLineQuantity} style={{width: 60}} /> : r.quantityBase },
+                            { title: "Đơn giá", width: 120, align: "right", render: (_, r) => editingLineId === r.tempId ? <InputNumber min={0} step={1000} value={editingLineUnitPrice} onChange={setEditingLineUnitPrice} style={{width: "100%"}} /> : formatMoney(r.unitPrice) },
+                            { title: "Thành tiền", width: 120, align: "right", render: (_, r) => formatMoney(r.quantityBase * r.unitPrice) },
+                            { title: "Ghi chú", width: 160, render: (_, r) => editingLineId === r.tempId ? <Input value={editingLineNotes} onChange={(e) => setEditingLineNotes(e.target.value)} maxLength={500} /> : (r.notes || <Text type="secondary">—</Text>) },
+                            { title: "", width: 100, align: "center", render: (_, r) => editingLineId === r.tempId ? <Space><Button type="text" icon={<SaveOutlined/>} onClick={saveDraftLineEdit} /><Button type="text" icon={<CloseOutlined/>} onClick={() => setEditingLineId(null)} /></Space> : <Space><Button type="text" icon={<EditOutlined/>} onClick={() => { setEditingLineId(r.tempId); setEditingLineMedicineId(r.medicineId); setEditingLineQuantity(r.quantityBase); setEditingLineNotes(r.notes); setEditingLineUnitPrice(r.unitPrice); }}/><Button type="text" danger icon={<DeleteOutlined/>} onClick={() => removeDraftLine(r.tempId)}/></Space> },
+                          ]}
+                          footer={() => renderFooter(draftTotal)}
+                        />
+                      );
+                    })()}
+                  </div>
+                  {dispenseError && <Alert style={{ marginTop: 12 }} type="error" title={dispenseError} showIcon closable onClose={() => setDispenseError("")} />}
+                  {preview && (
+                    <Alert
+                      style={{ marginTop: 12 }} type={preview.fullyAvailable ? "success" : "warning"}
+                      title={preview.fullyAvailable ? "Đủ tồn theo FEFO" : `Thiếu ${preview.shortageBase} đơn vị cơ sở`}
+                      description={
+                        <ul style={{ paddingLeft: 16, margin: 0 }}>
+                          {preview.lines.map(l => (
+                            <li key={l.lineId}>{l.medicineName}: {l.fullyAvailable ? "Đủ" : `Thiếu ${l.shortageBase}`} {l.allocations.length > 0 && `(Lô: ${l.allocations.map(a => a.lotNumber).join(", ")})`}</li>
+                          ))}
+                        </ul>
+                      }
+                    />
+                  )}
+                </>
+              )}
+            </Card>
+          );
+        })()}
 
         {editingVisit && <div style={{ marginTop: 16 }}>{renderAttachmentsCard(editingVisit.id)}</div>}
       </Modal>}
+
+      <Modal
+        open={medicinePickerOpen} title={<ModalTitle icon={<SearchOutlined />}>Chọn thuốc</ModalTitle>}
+        onCancel={() => setMedicinePickerOpen(false)} onOk={confirmMedicinePicker} okText="OK"
+        width="min(800px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }}
+        styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}
+      >
+        <Input
+          placeholder="Tìm theo tên thuốc" value={medicinePickerSearch}
+          onChange={(e) => setMedicinePickerSearch(e.target.value)} prefix={<SearchOutlined />}
+          style={{ marginBottom: 16 }}
+        />
+        <ClinicTable
+          dataSource={medicines.filter((m) => m.name.toLocaleLowerCase().includes(medicinePickerSearch.trim().toLocaleLowerCase()))}
+          rowKey="id" size="small" scroll={{ y: 400 }} pagination={false}
+          rowSelection={{ selectedRowKeys: selectedMedicineIds, onChange: (selectedKeys) => setSelectedMedicineIds(selectedKeys as string[]) }}
+          columns={[
+            { title: "Tên thuốc", dataIndex: "name" },
+            { title: "Đơn vị", dataIndex: "unitBase", width: 100 },
+            { title: "Giá", dataIndex: "price", width: 120, render: (v: number) => formatMoney(v ?? 0) },
+          ]}
+        />
+      </Modal>
 
       <Modal
         className="visit-detail-modal"

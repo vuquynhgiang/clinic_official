@@ -13,10 +13,17 @@ const noteText = z.preprocess(
   z.string().trim().max(500, "Ghi chú tối đa 500 ký tự."),
 ).default("");
 
+const optionalNonNegativeInteger = (label: string) => z.preprocess((value) => {
+  if (value === null || value === undefined || value === "") return undefined;
+  if (typeof value === "string") return Number(value);
+  return value;
+}, z.number().int(`${label} phải là số nguyên.`).nonnegative(`${label} không được âm.`).max(2147483647, `${label} vượt quá giới hạn.`).optional());
+
 export const PrescriptionLineInputSchema = z.object({
   medicineId: uuid("Mã thuốc"),
   quantityBase: positiveInteger("Số lượng đơn vị cơ sở"),
   notes: noteText,
+  unitPrice: optionalNonNegativeInteger("Đơn giá"),
 });
 
 export type PrescriptionLineInput = z.infer<typeof PrescriptionLineInputSchema>;
