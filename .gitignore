@@ -10,3 +10,5 @@ dist/
 .vitest/
 src/generated/
 *.tsbuildinfo
+old_data/
+scripts/migrate-old-data/_data/
