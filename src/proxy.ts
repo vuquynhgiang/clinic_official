@@ -1,0 +1,42 @@
+import { NextResponse } from "next/server";
+import type { NextRequest } from "next/server";
+import { getPrismaClient } from "@/server/db/prisma";
+import { getAuthenticatedDoctor, refreshSession } from "@/server/auth/application/auth-service";
+import { SESSION_COOKIE, REFRESH_COOKIE } from "@/server/auth/domain/session";
+
+export const config = {
+  matcher: [
+    // Mọi route trừ: route auth (tự quản lý cookie riêng), static assets, favicon/icon.
+    "/((?!api/auth|_next/static|_next/image|favicon.ico|icon.svg).*)",
+  ],
+};
+
+// Session guard (session-guard.ts) trước đây chỉ verify access token (15') — hết hạn là đá
+// về /login ngay, dù refresh token (7 ngày) còn nguyên, vì không có gì tự gọi refresh trước
+// khi trang/API render. Proxy này chạy trước mọi request để lấp chỗ đó: access token còn
+// sống thì đi tiếp bình thường (không động vào cookie); hết hạn mà refresh token còn hạn thì
+// tự rotate và ghi đè cookie mới lên response trước khi request tới route/trang thật.
+export async function proxy(request: NextRequest) {
+  const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;
+  if (sessionToken) {
+    const doctor = await getAuthenticatedDoctor(getPrismaClient(), sessionToken);
+    if (doctor) return NextResponse.next();
+  }
+
+  const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
+  if (!refreshToken) return NextResponse.next();
+
+  const result = await refreshSession(getPrismaClient(), refreshToken);
+  if (!result) return NextResponse.next();
+
+  // Ghi token mới vào cookie của chính request đang forward tiếp, không chỉ response trả về
+  // trình duyệt — nếu không, trang/API phía sau (Server Component, route handler) vẫn đọc
+  // được cookie session CŨ (đã hết hạn) trong chính request này và vẫn đá về /login ngay.
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set("cookie", [`${SESSION_COOKIE}=${result.token}`, `${REFRESH_COOKIE}=${result.refreshToken}`].join("; "));
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  const secure = process.env.NODE_ENV === "production";
+  response.cookies.set(SESSION_COOKIE, result.token, { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: 900 });
+  response.cookies.set(REFRESH_COOKIE, result.refreshToken, { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: 604800 });
+  return response;
+}
