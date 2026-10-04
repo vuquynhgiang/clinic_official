@@ -32,9 +32,22 @@ beforeEach(async () => {
 
 afterAll(async () => { await resetTestDatabase(prisma); await disconnectPrisma(); });
 
+// Ngày nghiệp vụ "hôm nay" dùng xuyên suốt test, tính tương đối theo ngày chạy thực tế (không
+// hardcode tuyệt đối) để test không trở thành time-bomb: các lô/visit bên dưới đặt hạn dùng
+// và ngày khám tương đối quanh mốc này nên không bao giờ "hết hạn" so với ngày test tự khai báo,
+// bất kể ngày chạy test trong tương lai xa đến đâu. previewRoute (route handler) vẫn dùng
+// new Date() thật — nó luôn nằm SAU mốc TODAY này (vì TODAY lùi theo ngày chạy thật), nên các lô
+// còn hạn tại TODAY vẫn còn hạn khi route handler chạy.
+function isoDate(daysOffset: number): string {
+  const date = new Date();
+  date.setUTCDate(date.getUTCDate() + daysOffset);
+  return date.toISOString().slice(0, 10);
+}
+const TODAY = isoDate(0);
+
 async function seedVisitAndMedicine() {
   const patient = await createPatient({ fullName: "Nguyễn FEFO", gender: "Nữ", birthDate: "1990-01-01", birthYear: null, phoneRaw: "0900000088", address: null, notes: null }, doctorId, patientRepository, { idempotencyKey: "patient-fefo" });
-  const visit = await createVisit({ patientId: patient.id, visitDate: "2026-09-21" }, doctorId, visitRepository, { idempotencyKey: "visit-fefo", today: "2026-09-21" });
+  const visit = await createVisit({ patientId: patient.id, visitDate: TODAY }, doctorId, visitRepository, { idempotencyKey: "visit-fefo", today: TODAY });
   const medicine = await prisma.medicine.create({ data: { name: "Thuốc FEFO", unitBase: "PIECE", price: 1000, conversionUnit: 1 } });
   return { visit, medicine };
 }
@@ -52,10 +65,10 @@ describe("FEFO prescription preview", () => {
     await createPrescriptionLine(visit.id, { medicineId: medicine.id, quantityBase: 3 }, doctorId, prescriptionRepository);
     await createPrescriptionLine(visit.id, { medicineId: medicine.id, quantityBase: 3 }, doctorId, prescriptionRepository);
     await createPrescriptionLine(visit.id, { medicineId: otherMedicine.id, quantityBase: 1 }, doctorId, prescriptionRepository);
-    await addStock(otherMedicine.id, { lotNumber: "OTHER-EARLY", expiry: "2026-09-23", firstReceived: "2026-09-01", quantity: 1, locationCode: "LOC-OTHER" });
-    const first = await addStock(medicine.id, { lotNumber: "LOT-B", expiry: "2026-10-01", firstReceived: "2026-09-10", quantity: 3, locationCode: "LOC-B" });
-    const second = await addStock(medicine.id, { lotNumber: "LOT-A", expiry: "2026-10-01", firstReceived: "2026-09-09", quantity: 3, locationCode: "LOC-A" });
-    const preview = await previewPrescription(visit.id, previewRepository, { clinicDate: "2026-09-21" });
+    await addStock(otherMedicine.id, { lotNumber: "OTHER-EARLY", expiry: isoDate(2), firstReceived: isoDate(-20), quantity: 1, locationCode: "LOC-OTHER" });
+    const first = await addStock(medicine.id, { lotNumber: "LOT-B", expiry: isoDate(10), firstReceived: isoDate(-11), quantity: 3, locationCode: "LOC-B" });
+    const second = await addStock(medicine.id, { lotNumber: "LOT-A", expiry: isoDate(10), firstReceived: isoDate(-12), quantity: 3, locationCode: "LOC-A" });
+    const preview = await previewPrescription(visit.id, previewRepository);
     expect(preview).toMatchObject({ fullyAvailable: true, totalRequestedBase: 7, totalAllocatedBase: 7, shortageBase: 0 });
     expect(preview.lines[0]?.allocations).toMatchObject([{ stockId: second.id, quantityBase: 3 }]);
     expect(preview.lines[1]?.allocations).toMatchObject([{ stockId: first.id, quantityBase: 3 }]);
@@ -84,7 +97,7 @@ describe("FEFO prescription preview", () => {
       lotId: `${id}-lot`,
       locationId: `${id}-location`,
       qtyOnHand: 1,
-      lot: { id: `${id}-lot`, lotNumber: "LOT-SAME", expiryDate: new Date("2026-10-05T00:00:00.000Z"), firstReceivedDate: new Date("2026-09-01T00:00:00.000Z"), ...overrides },
+      lot: { id: `${id}-lot`, lotNumber: "LOT-SAME", expiryDate: new Date(`${isoDate(14)}T00:00:00.000Z`), firstReceivedDate: new Date(`${isoDate(-20)}T00:00:00.000Z`), ...overrides },
       medicine: { id: medicine.id, name: medicine.name, active: true },
       location: { id: `${id}-location`, code: overrides.locationCode ?? "LOC-SAME", active: true },
     });
@@ -92,8 +105,8 @@ describe("FEFO prescription preview", () => {
       candidate("stock-id-b"),
       candidate("stock-location-b", { locationCode: "LOC-B" }),
       candidate("stock-lot-b", { lotNumber: "LOT-B" }),
-      candidate("stock-received", { firstReceivedDate: new Date("2026-08-01T00:00:00.000Z") }),
-      candidate("stock-expiry", { expiryDate: new Date("2026-10-01T00:00:00.000Z") }),
+      candidate("stock-received", { firstReceivedDate: new Date(`${isoDate(-50)}T00:00:00.000Z`) }),
+      candidate("stock-expiry", { expiryDate: new Date(`${isoDate(10)}T00:00:00.000Z`) }),
       candidate("stock-id-a"),
       candidate("stock-location-a", { locationCode: "LOC-A" }),
       candidate("stock-lot-a", { lotNumber: "LOT-A" }),
@@ -102,7 +115,7 @@ describe("FEFO prescription preview", () => {
       findPrescriptionForPreview: (visitId) => previewRepository.findPrescriptionForPreview(visitId),
       listStockCandidates: async () => candidates,
     };
-    const preview = await previewPrescription(visit.id, repository, { clinicDate: "2026-09-21" });
+    const preview = await previewPrescription(visit.id, repository);
     expect(preview.lines[0]?.allocations.map((allocation) => allocation.stockId)).toEqual([
       "stock-expiry",
       "stock-received",
@@ -118,11 +131,11 @@ describe("FEFO prescription preview", () => {
   it("loại candidate không hợp lệ và trả shortage 200", async () => {
     const { visit, medicine } = await seedVisitAndMedicine();
     await createPrescriptionLine(visit.id, { medicineId: medicine.id, quantityBase: 5 }, doctorId, prescriptionRepository);
-    await addStock(medicine.id, { lotNumber: "EXPIRED", expiry: "2026-09-21", firstReceived: "2026-09-01", quantity: 10, locationCode: "LOC-EXPIRED" });
-    await addStock(medicine.id, { lotNumber: "MISSING", expiry: null, firstReceived: "2026-09-02", quantity: 10, locationCode: "LOC-MISSING" });
-    await addStock(medicine.id, { lotNumber: "ZERO", expiry: "2026-10-01", firstReceived: "2026-09-03", quantity: 0, locationCode: "LOC-ZERO" });
-    const inactive = await addStock(medicine.id, { lotNumber: "INACTIVE-LOCATION", expiry: "2026-10-01", firstReceived: "2026-09-04", quantity: 10, locationCode: "LOC-INACTIVE", locationActive: false });
-    const preview = await previewPrescription(visit.id, previewRepository, { clinicDate: "2026-09-21" });
+    await addStock(medicine.id, { lotNumber: "EXPIRED", expiry: TODAY, firstReceived: isoDate(-20), quantity: 10, locationCode: "LOC-EXPIRED" });
+    await addStock(medicine.id, { lotNumber: "MISSING", expiry: null, firstReceived: isoDate(-19), quantity: 10, locationCode: "LOC-MISSING" });
+    await addStock(medicine.id, { lotNumber: "ZERO", expiry: isoDate(10), firstReceived: isoDate(-18), quantity: 0, locationCode: "LOC-ZERO" });
+    const inactive = await addStock(medicine.id, { lotNumber: "INACTIVE-LOCATION", expiry: isoDate(10), firstReceived: isoDate(-17), quantity: 10, locationCode: "LOC-INACTIVE", locationActive: false });
+    const preview = await previewPrescription(visit.id, previewRepository);
     expect(preview).toMatchObject({ fullyAvailable: false, totalRequestedBase: 5, totalAllocatedBase: 0, shortageBase: 5 });
     expect(preview.lines[0]?.excluded.map((candidate) => candidate.reasonCode)).toEqual(expect.arrayContaining(["EXPIRED", "MISSING_EXPIRY", "ZERO_STOCK", "INACTIVE_LOCATION"]));
     expect(await prisma.inventoryLedger.count()).toBe(0);
