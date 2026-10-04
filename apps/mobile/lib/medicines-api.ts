@@ -57,6 +57,10 @@ export function deactivateMedicine(id: string) {
   return mobileFetch<{ item: MedicineRecord }>("/api/medicines", { method: "PATCH", body: JSON.stringify({ id, active: false }) });
 }
 
+export function activateMedicine(id: string) {
+  return mobileFetch<{ item: MedicineRecord }>("/api/medicines", { method: "PATCH", body: JSON.stringify({ id, active: true }) });
+}
+
 export async function lookupMedicineByBarcode(barcode: string): Promise<{ medicine: MedicineRecord; specification: MedicineSpecificationRecord } | null> {
   try {
     return await mobileFetch<{ medicine: MedicineRecord; specification: MedicineSpecificationRecord }>(`/api/medicines/lookup?barcode=${encodeURIComponent(barcode)}`);

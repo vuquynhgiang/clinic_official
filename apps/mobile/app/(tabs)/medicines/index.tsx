@@ -2,13 +2,14 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Alert, FlatList, Image, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { router, useLocalSearchParams } from "expo-router";
+import { router, useLocalSearchParams, useNavigation } from "expo-router";
 import { CameraView, useCameraPermissions } from "expo-camera";
 import { launchCameraAsync, launchImageLibraryAsync, requestCameraPermissionsAsync, requestMediaLibraryPermissionsAsync, type ImagePickerAsset } from "expo-image-picker";
-import { ApiRequestError } from "../../lib/api";
-import { useTheme } from "../../lib/theme";
-import { AuthImage } from "../../components/ui/auth-image";
+import { ApiRequestError } from "../../../lib/api";
+import { useTheme } from "../../../lib/theme";
+import { AuthImage } from "../../../components/ui/auth-image";
 import {
+  activateMedicine,
   createMedicine,
   deactivateMedicine,
   getMedicineImagePath,
@@ -20,7 +21,7 @@ import {
   type MedicineRecord,
   type MedicineType,
   type MedicineUnitBase,
-} from "../../lib/medicines-api";
+} from "../../../lib/medicines-api";
 
 const MEDICINE_TYPES: MedicineType[] = ["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"];
 const UNIT_BASES: MedicineUnitBase[] = ["Hộp", "Cái"];
@@ -76,6 +77,17 @@ export default function MedicinesScreen() {
   function refresh() { setRefreshing(true); void load(1, true); }
   function loadMore() { if (!loading && !loadingMore && page < totalPages) void load(page + 1, false); }
   function openCreate() { setEditingMedicine(null); setFormVisible(true); }
+
+  const navigation = useNavigation();
+  useEffect(() => {
+    navigation.setOptions({
+      headerRight: () => (
+        <Pressable onPress={openCreate} accessibilityRole="button" accessibilityLabel="Thêm thuốc mới" hitSlop={8}>
+          <Ionicons name="add-circle-outline" size={26} color={tokens.primary} />
+        </Pressable>
+      ),
+    });
+  }, [navigation, tokens.primary]);
   function openEdit(item: MedicineRecord) { setEditingMedicine(item); setFormVisible(true); }
   function closeForm() { setFormVisible(false); }
 
@@ -93,8 +105,10 @@ export default function MedicinesScreen() {
     setItems((previous) => previous.filter((medicine) => medicine.id !== id));
   }
 
+  // edges=bottom: màn hình này nằm trong Stack (medicines/_layout.tsx) đã có header riêng
+  // xử lý safe-area-top; thêm top ở đây gây khoảng trống kép phía trên.
   return (
-    <SafeAreaView style={[styles.safe, { backgroundColor: tokens.background }]}>
+    <SafeAreaView edges={["bottom"]} style={[styles.safe, { backgroundColor: tokens.background }]}>
       <FlatList
         data={items}
         keyExtractor={(item) => item.id}
@@ -103,12 +117,8 @@ export default function MedicinesScreen() {
         ListHeaderComponent={
           <View style={styles.header}>
             <View style={styles.titleRow}>
-              <Text style={[styles.title, { color: tokens.text }]}>Danh sách thuốc</Text>
               <Text style={[styles.badge, { color: tokens.primary, backgroundColor: `${tokens.primary}1A` }]}>{total}</Text>
               <View style={styles.spacer} />
-              <Pressable onPress={openCreate} accessibilityRole="button" accessibilityLabel="Thêm thuốc mới">
-                <Ionicons name="add-circle-outline" size={30} color={tokens.primary} />
-              </Pressable>
             </View>
             <View style={styles.searchRow}>
               <TextInput
@@ -316,6 +326,20 @@ function MedicineFormModal({ visible, initial, onClose, onSaved, onDeactivated }
     }
   }
 
+  async function doActivate() {
+    if (!id) return;
+    setSaving(true);
+    try {
+      const result = await activateMedicine(id);
+      onSaved(result.item);
+      onClose();
+    } catch (cause) {
+      setError(cause instanceof ApiRequestError ? cause.message : "Không thể kích hoạt lại thuốc.");
+    } finally {
+      setSaving(false);
+    }
+  }
+
   async function handleSave() {
     setError("");
     if (!name.trim()) { setError("Nhập tên thuốc."); return; }
@@ -453,9 +477,14 @@ function MedicineFormModal({ visible, initial, onClose, onSaved, onDeactivated }
             {saving ? <ActivityIndicator color={tokens.buttonText} /> : <Text style={[formStyles.saveButtonText, { color: tokens.buttonText }]}>Lưu</Text>}
           </Pressable>
 
-          {id ? (
+          {id && initial?.active ? (
             <Pressable disabled={saving} onPress={confirmDeactivate} style={[formStyles.dangerButton, { borderColor: tokens.danger }]}>
               <Text style={{ color: tokens.danger, fontWeight: "700" }}>Ngừng kinh doanh</Text>
+            </Pressable>
+          ) : null}
+          {id && initial?.active === false ? (
+            <Pressable disabled={saving} onPress={() => void doActivate()} style={[formStyles.dangerButton, { borderColor: tokens.success }]}>
+              <Text style={{ color: tokens.success, fontWeight: "700" }}>Kích hoạt lại</Text>
             </Pressable>
           ) : null}
         </ScrollView>
@@ -513,7 +542,7 @@ function BarcodeScannerModal({ visible, onScanned, onClose }: { visible: boolean
 
 const styles = StyleSheet.create({
   safe: { flex: 1 }, list: { padding: 16, paddingTop: 28, paddingBottom: 32 }, header: { gap: 6, marginBottom: 10 },
-  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 }, title: { fontSize: 24, fontWeight: "700" },
+  titleRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   badge: { borderRadius: 12, paddingHorizontal: 8, paddingVertical: 3, fontSize: 12, fontWeight: "700", overflow: "hidden" },
   spacer: { flex: 1 }, searchRow: { flexDirection: "row", gap: 8, marginTop: 8 },
   input: { flex: 1, minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12 },
