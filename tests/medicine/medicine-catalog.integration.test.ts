@@ -5,7 +5,7 @@ import { resetTestDatabase } from "../inventory/test-database";
 import { PrismaMedicineRepository } from "@/server/medicine/adapters/prisma-medicine-repository";
 import { createMedicine, createMedicineSpecification, deactivateMedicine, listMedicines, listMedicineSpecifications, lookupMedicineBarcode, parseMedicineInput, updateMedicine } from "@/server/medicine/application/medicine-service";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
-import { defaultMedicineColumns, parseMedicineColumnOrder, reorderMedicineColumns } from "@/app/inventory/medicine-table-columns";
+import { defaultMedicineColumns, parseMedicineColumnOrder, reorderMedicineColumns } from "@/app/(clinic)/inventory/medicine-table-columns";
 
 const prisma = getPrismaClient();
 const repository = new PrismaMedicineRepository(prisma);

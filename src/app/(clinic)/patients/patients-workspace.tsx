@@ -25,7 +25,7 @@ import { apiErrorMessage, apiFetch, isUnauthorized } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
 import { useTableColumns } from "@/app/table-preferences";
-import { defaultPatientColumns, type PatientColumnKey } from "@/app/patients/patient-table-columns";
+import { defaultPatientColumns, type PatientColumnKey } from "./patient-table-columns";
 
 const { Text, Link: AntLink } = Typography;
 

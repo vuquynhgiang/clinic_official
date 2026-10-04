@@ -1,7 +1,5 @@
-import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { ClinicShell } from "@/app/components/clinic-shell";
-import { PatientsWorkspace } from "@/app/patients/patients-workspace";
+import { PatientsWorkspace } from "./patients-workspace";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPatient, listPatients } from "@/server/clinical/application/patient-service";
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
@@ -15,11 +13,11 @@ function toPatientProps(item: Awaited<ReturnType<typeof listPatients>>["items"][
 
 export default async function PatientsPage({ searchParams }: { searchParams: Promise<{ patientId?: string | string[] }> }) {
   const doctor = await getCurrentDoctor();
-  if (!doctor) redirect("/login");
+  if (!doctor) return null;
   const repository = new PrismaPatientRepository(getPrismaClient());
   const initial = await listPatients({ page: 1, pageSize: 10, search: "" }, repository);
   const requestedPatientId = (await searchParams).patientId;
   const patientId = Array.isArray(requestedPatientId) ? requestedPatientId[0] : requestedPatientId;
   const selected = patientId ? await getPatient(patientId, repository).catch(() => null) : null;
-  return <ClinicShell displayName={doctor.displayName}><PatientsWorkspace initialItems={initial.items.map(toPatientProps)} initialTotal={initial.total} initialTotalPages={initial.totalPages} initialSelectedPatient={selected ? toPatientProps(selected) : null} /></ClinicShell>;
+  return <PatientsWorkspace initialItems={initial.items.map(toPatientProps)} initialTotal={initial.total} initialTotalPages={initial.totalPages} initialSelectedPatient={selected ? toPatientProps(selected) : null} />;
 }

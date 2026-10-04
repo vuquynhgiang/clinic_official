@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { toggleExpandedReceipt } from "@/app/inventory/receipts/receipt-management";
+import { toggleExpandedReceipt } from "@/app/(clinic)/inventory/receipts/receipt-management";
 
 describe("receipt list interaction contract", () => {
   it("mở đúng một detail và click lần hai đóng detail", () => {

@@ -1,6 +1,4 @@
-import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { ClinicShell } from "@/app/components/clinic-shell";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { PrismaInventoryDocumentRepository } from "@/server/inventory/adapters/prisma-inventory-document-repository";
@@ -11,7 +9,7 @@ export const metadata: Metadata = { title: "Xuất kho" };
 
 export default async function DispatchPage() {
   const doctor = await getCurrentDoctor();
-  if (!doctor) redirect("/login");
+  if (!doctor) return null;
   const prisma = getPrismaClient();
   const [initial, options] = await Promise.all([
     new PrismaInventoryDocumentRepository(prisma).list("DISPATCH", 1, 20),
@@ -27,5 +25,5 @@ export default async function DispatchPage() {
     supplierName: "supplierName" in item ? item.supplierName : null,
     lines: "dispatchCode" in item ? item.lines.map((line) => ({ id: line.id, locationId: line.locationId, medicineId: line.medicineId, lotId: line.lotId, quantity: line.quantity, medicine: line.medicine, lot: { ...line.lot, expiredDate: line.lot.expiredDate?.toISOString() ?? null }, location: line.location })) : [],
   }));
-  return <ClinicShell displayName={doctor.displayName}><InventoryDocumentManagement kind="DISPATCH" initialItems={items} initialTotal={initial.total} initialTotalPages={initial.totalPages} initialNextCode={initial.nextCode} stockOptions={options.stockOptions} locations={options.locations} /></ClinicShell>;
+  return <InventoryDocumentManagement kind="DISPATCH" initialItems={items} initialTotal={initial.total} initialTotalPages={initial.totalPages} initialNextCode={initial.nextCode} stockOptions={options.stockOptions} locations={options.locations} />;
 }

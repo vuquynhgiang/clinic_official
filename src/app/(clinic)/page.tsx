@@ -1,6 +1,4 @@
-import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { ClinicShell } from "@/app/components/clinic-shell";
 import { DashboardContent, type DashboardTask } from "@/app/dashboard-content";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
@@ -13,8 +11,10 @@ import { PrismaRevisitReminderRepository } from "@/server/reminders/adapters/pri
 export const metadata: Metadata = { title: "Dashboard" };
 
 export default async function DashboardPage() {
+  // Layout (clinic) đã redirect /login nếu chưa đăng nhập; gọi lại ở đây (dedupe qua
+  // React cache()) chỉ để lấy doctor.id cho query bên dưới.
   const doctor = await getCurrentDoctor();
-  if (!doctor) redirect("/login");
+  if (!doctor) return null;
 
   const db = getPrismaClient();
   const today = clinicTodayDate();
@@ -34,9 +34,5 @@ export default async function DashboardPage() {
     ...urgentExpiryAlerts.map((item) => ({ key: `expiry-${item.id}`, label: `${item.medicineName} (lô ${item.lotNumber}) ${item.severity === "EXPIRED" ? "đã quá hạn" : "hết hạn hôm nay"}`, href: "/inventory/alerts", tag: "Hạn dùng", tagColor: "error" as const })),
   ];
 
-  return (
-    <ClinicShell displayName={doctor.displayName}>
-      <DashboardContent todayVisitCount={todayVisits.length} expiringMedicineCount={alerts.expiryAlerts.length} revisitReminderCount={reminders.total} todayRevenue={todayRevenue} tasks={tasks} />
-    </ClinicShell>
-  );
+  return <DashboardContent todayVisitCount={todayVisits.length} expiringMedicineCount={alerts.expiryAlerts.length} revisitReminderCount={reminders.total} todayRevenue={todayRevenue} tasks={tasks} />;
 }

@@ -1,6 +1,4 @@
-import { redirect } from "next/navigation";
 import type { Metadata } from "next";
-import { ClinicShell } from "@/app/components/clinic-shell";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { listStock } from "@/server/inventory/application/inventory-stock-service";
@@ -13,7 +11,7 @@ export const metadata: Metadata = { title: "Tồn kho" };
 
 export default async function StockPage({ searchParams }: { searchParams: Promise<{ search?: string | string[]; medicineId?: string | string[]; lotId?: string | string[]; locationId?: string | string[]; openCard?: string | string[]; view?: string | string[] }> }) {
   const doctor = await getCurrentDoctor();
-  if (!doctor) redirect("/login");
+  if (!doctor) return null;
   const query = await searchParams;
   const rawInitialSearch = typeof query.search === "string" ? query.search.trim() : "";
   const initialSearch = rawInitialSearch.length <= 200 ? rawInitialSearch : "";
@@ -30,5 +28,5 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
   const initialItems = initialView === "product"
     ? initial.items.filter((item): item is ProductStockRecord => item.scope === "product").map((item) => ({ ...item, updatedAt: item.updatedAt.toISOString() }))
     : initial.items.filter((item): item is StockRecord => item.scope === "location").map((item) => ({ ...item, updatedAt: item.updatedAt.toISOString(), lot: { ...item.lot, expiredDate: item.lot.expiredDate?.toISOString() ?? null } }));
-  return <ClinicShell displayName={doctor.displayName}><StockManagement initialItems={initialItems} initialView={initialView} initialSearch={initialSearch} initialOpenCard={query.openCard === "1"} initialLocationId={locationId ?? ""} initialTotal={initial.total} initialTotalPages={initial.totalPages} locations={locations} /></ClinicShell>;
+  return <StockManagement initialItems={initialItems} initialView={initialView} initialSearch={initialSearch} initialOpenCard={query.openCard === "1"} initialLocationId={locationId ?? ""} initialTotal={initial.total} initialTotalPages={initial.totalPages} locations={locations} />;
 }
