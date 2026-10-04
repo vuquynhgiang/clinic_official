@@ -64,6 +64,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   const [prescriptionError, setPrescriptionError] = useState("");
   const [medicines, setMedicines] = useState<MedicineOption[]>([]);
   const [medicineLoading, setMedicineLoading] = useState(false);
+  const [medicineStock, setMedicineStock] = useState<Record<string, number>>({});
   // Toa thuốc đang soạn trong form Tạo/Sửa — chỉ là state cục bộ, không gọi API cho tới
   // khi bấm "Lưu phiếu". draftLinesRef giữ bản gốc (snapshot lúc mở form Sửa) để diff lúc lưu.
   const [draftLines, setDraftLines] = useState<DraftLine[]>([]);
@@ -137,6 +138,15 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     } finally { setMedicineLoading(false); }
   }, []);
 
+  const loadMedicineStock = useCallback(async () => {
+    const response = await fetch("/api/inventory/stock?view=product&page=1&pageSize=100");
+    const body = await response.json();
+    if (response.ok) {
+      const entries = (body.items ?? []) as Array<{ medicineId: string; qtyOnHand: number }>;
+      setMedicineStock(Object.fromEntries(entries.map((item) => [item.medicineId, item.qtyOnHand])));
+    }
+  }, []);
+
   useEffect(() => {
     const visitId = modalOpen ? editingVisit?.id : detailOpen ? selectedVisit?.id : null;
     if (!visitId) return;
@@ -161,9 +171,9 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
 
   useEffect(() => {
     if (!modalOpen) return;
-    const timer = window.setTimeout(() => { void loadMedicines(); }, 0);
+    const timer = window.setTimeout(() => { void loadMedicines(); void loadMedicineStock(); }, 0);
     return () => window.clearTimeout(timer);
-  }, [loadMedicines, modalOpen]);
+  }, [loadMedicineStock, loadMedicines, modalOpen]);
 
   useEffect(() => {
     if (!initialPatientId) return;
@@ -517,8 +527,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
       {hydrated && <Modal
         className="visit-edit-modal"
         open={modalOpen} title={<ModalTitle icon={editingVisit ? <EditOutlined /> : <PlusOutlined />}>{editingVisit ? "Chỉnh sửa lượt khám" : "Tạo phiếu khám nháp"}</ModalTitle>}
-        onCancel={closeCreate} onOk={submitVisit} confirmLoading={saving} okText="Lưu phiếu" width="min(800px, calc(100vw - 32px))" destroyOnHidden forceRender
-        styles={{ body: { maxHeight: "70vh", overflowX: "hidden", overflowY: "auto" } }}
+        onCancel={closeCreate} onOk={submitVisit} confirmLoading={saving} okText="Lưu phiếu" width="min(1100px, calc(100vw - 32px))" destroyOnHidden forceRender
+        styles={{ body: { maxHeight: "85vh", overflowX: "hidden", overflowY: "auto" } }}
       >
         {modalError && <Alert type="error" title={modalError} showIcon style={{ marginBottom: 16 }} />}
         <Form form={form} layout="vertical">
@@ -618,7 +628,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
                           dataSource={draftLines} rowKey="tempId" pagination={false} size="small" scroll={{ x: 750 }}
                           columns={[
                             { title: "Thuốc", render: (_, r) => editingLineId === r.tempId ? <Select showSearch optionFilterProp="label" value={editingLineMedicineId} onChange={setEditingLineMedicineId} style={{width: "100%"}} options={medicines.map(m => ({label: m.name, value: m.id}))}/> : r.medicineName },
-                            { title: "SL", width: 80, render: (_, r) => editingLineId === r.tempId ? <InputNumber min={1} value={editingLineQuantity} onChange={setEditingLineQuantity} style={{width: 60}} /> : r.quantityBase },
+                            { title: "SL", width: 80, render: (_, r) => editingLineId === r.tempId ? <InputNumber min={1} value={editingLineQuantity} onChange={setEditingLineQuantity} style={{width: 60}} /> : <Text strong type={r.quantityBase < (medicineStock[r.medicineId] ?? 0) ? "success" : "danger"}>{r.quantityBase}</Text> },
+                            { title: "Tồn kho", width: 90, align: "right", render: (_, r) => medicineStock[r.medicineId] ?? 0 },
                             { title: "Đơn giá", width: 120, align: "right", render: (_, r) => editingLineId === r.tempId ? <InputNumber min={0} step={1000} value={editingLineUnitPrice} onChange={setEditingLineUnitPrice} style={{width: "100%"}} /> : formatMoney(r.unitPrice) },
                             { title: "Thành tiền", width: 120, align: "right", render: (_, r) => formatMoney(r.quantityBase * r.unitPrice) },
                             { title: "Ghi chú", width: 160, render: (_, r) => editingLineId === r.tempId ? <Input value={editingLineNotes} onChange={(e) => setEditingLineNotes(e.target.value)} maxLength={500} /> : (r.notes || <Text type="secondary">—</Text>) },
