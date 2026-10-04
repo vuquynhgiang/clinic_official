@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
-import { Alert, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Tag, Typography, Upload } from "antd";
+import { Alert, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Tag, Tooltip, Typography, Upload } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
 import { PlusOutlined, SearchOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, DeleteOutlined, StarOutlined } from "@ant-design/icons";
@@ -200,10 +200,16 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     { title: "Trạng thái", dataIndex: "active", width: 120, render: (active: boolean) => <Tag color={active ? "green" : "default"}>{active ? "Đang dùng" : "Ngừng dùng"}</Tag> },
     { title: "Thao tác", width: 120, align: "center" as const, render: (_: unknown, r: Medicine) => (
       <Space>
-        <Button type="text" icon={<EditOutlined />} onClick={() => edit(r)} title="Sửa thuốc" aria-label={`Sửa thuốc ${r.name}`} />
+        <Tooltip title="Sửa thuốc">
+          <Button type="text" icon={<EditOutlined />} onClick={() => edit(r)} aria-label={`Sửa thuốc ${r.name}`} />
+        </Tooltip>
         {r.active
-          ? <Button type="text" danger icon={<StopOutlined />} onClick={() => void deactivate(r)} title="Ngừng dùng thuốc" aria-label={`Ngừng dùng thuốc ${r.name}`} />
-          : <Button type="text" icon={<CheckCircleOutlined />} onClick={() => void activate(r)} title="Kích hoạt lại thuốc" aria-label={`Kích hoạt lại thuốc ${r.name}`} />}
+          ? <Tooltip title="Ngừng dùng thuốc">
+              <Button type="text" danger icon={<StopOutlined />} onClick={() => void deactivate(r)} aria-label={`Ngừng dùng thuốc ${r.name}`} />
+            </Tooltip>
+          : <Tooltip title="Kích hoạt lại thuốc">
+              <Button type="text" icon={<CheckCircleOutlined />} onClick={() => void activate(r)} aria-label={`Kích hoạt lại thuốc ${r.name}`} />
+            </Tooltip>}
       </Space>
     ) }
   ];
@@ -282,7 +288,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           </Card>
 
           <Row gutter={16}>
-            {editingId && <Col span={24}><Form.Item label={`Hình ảnh thuốc (${images.length - pendingDeleteIds.length + pendingFiles.length}/4)`}><Space wrap align="start">{images.filter((image) => !pendingDeleteIds.includes(image.id)).map((image) => <Card key={image.id} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} src={image.thumbnailUrl} preview={{ src: image.url }} alt="Ảnh thuốc" /><Flex justify="space-between" align="center" style={{ marginTop: 6 }}><Button size="small" type={(pendingDefaultId === image.id || (!pendingDefaultId && image.isDefault)) ? "primary" : "text"} icon={<StarOutlined />} onClick={() => setDefaultImage(image.id)} aria-label="Đặt ảnh mặc định" title="Đặt làm ảnh mặc định" /><Button size="small" danger type="text" icon={<DeleteOutlined />} onClick={() => void deleteImage(image.id)} aria-label="Xóa ảnh" title="Xóa ảnh khi lưu" /></Flex></Card>)}{pendingFiles.map((pending, index) => <Card key={`${pending.file.name}-${index}`} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} preview src={pending.previewUrl} alt={`Ảnh mới ${pending.file.name}`} /><Text ellipsis style={{ display: "block", marginTop: 4 }}>{pending.file.name}</Text><Text type="secondary" style={{ fontSize: 11 }}>Chờ lưu</Text></Card>)}{images.length - pendingDeleteIds.length + pendingFiles.length < 4 && <Upload accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button icon={<PlusOutlined />}>Thêm ảnh</Button></Upload>}</Space><Text type="secondary" style={{ display: "block", marginTop: 6 }}>Thay đổi ảnh chỉ được lưu khi bấm “Lưu thuốc”. Tối đa 4 ảnh · JPG, PNG, WebP · mỗi ảnh tối đa 5 MB</Text></Form.Item></Col>}
+            {editingId && <Col span={24}><Form.Item label={`Hình ảnh thuốc (${images.length - pendingDeleteIds.length + pendingFiles.length}/4)`}><Space wrap align="start">{images.filter((image) => !pendingDeleteIds.includes(image.id)).map((image) => <Card key={image.id} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} src={image.thumbnailUrl} preview={{ src: image.url }} alt="Ảnh thuốc" /><Flex justify="space-between" align="center" style={{ marginTop: 6 }}><Tooltip title="Đặt làm ảnh mặc định"><Button size="small" type={(pendingDefaultId === image.id || (!pendingDefaultId && image.isDefault)) ? "primary" : "text"} icon={<StarOutlined />} onClick={() => setDefaultImage(image.id)} aria-label="Đặt ảnh mặc định" /></Tooltip><Tooltip title="Xóa ảnh khi lưu"><Button size="small" danger type="text" icon={<DeleteOutlined />} onClick={() => void deleteImage(image.id)} aria-label="Xóa ảnh" /></Tooltip></Flex></Card>)}{pendingFiles.map((pending, index) => <Card key={`${pending.file.name}-${index}`} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} preview src={pending.previewUrl} alt={`Ảnh mới ${pending.file.name}`} /><Text ellipsis style={{ display: "block", marginTop: 4 }}>{pending.file.name}</Text><Text type="secondary" style={{ fontSize: 11 }}>Chờ lưu</Text></Card>)}{images.length - pendingDeleteIds.length + pendingFiles.length < 4 && <Upload accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button icon={<PlusOutlined />}>Thêm ảnh</Button></Upload>}</Space><Text type="secondary" style={{ display: "block", marginTop: 6 }}>Thay đổi ảnh chỉ được lưu khi bấm “Lưu thuốc”. Tối đa 4 ảnh · JPG, PNG, WebP · mỗi ảnh tối đa 5 MB</Text></Form.Item></Col>}
             <Col xs={24} md={12}>
               <Card title="Thông tin giá" size="small" variant="borderless" style={{ background: "var(--muted-surface)", height: "100%" }}>
                 <Form.Item name="purchasePrice" label={`Giá mua theo ${unitBaseValue || "Hộp"} (VND)`} rules={[{ required: true }]}>
