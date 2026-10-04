@@ -24,6 +24,7 @@ export interface MedicineRepository {
   create(input: MedicineInput, actorId: string): Promise<MedicineRecord>;
   update(id: string, input: MedicineInput, actorId: string): Promise<MedicineRecord>;
   deactivate(id: string, actorId: string): Promise<MedicineRecord>;
+  activate(id: string, actorId: string): Promise<MedicineRecord>;
   lookupBarcode(barcode: string, at?: Date): Promise<{ medicine: MedicineRecord; specification: MedicineSpecificationRecord } | null>;
   listSpecifications(medicineId: string): Promise<MedicineSpecificationRecord[]>;
   createSpecification(medicineId: string, input: MedicineSpecificationInput, actorId: string): Promise<MedicineSpecificationRecord>;
@@ -57,6 +58,11 @@ export async function updateMedicine(id: string, input: unknown, actorId: string
 export async function deactivateMedicine(id: string, actorId: string, repository: MedicineRepository) {
   if (!id) throw new MedicineDomainError("VALIDATION_ERROR", "Thiếu mã thuốc.");
   return repository.deactivate(id, actorId);
+}
+
+export async function activateMedicine(id: string, actorId: string, repository: MedicineRepository) {
+  if (!id) throw new MedicineDomainError("VALIDATION_ERROR", "Thiếu mã thuốc.");
+  return repository.activate(id, actorId);
 }
 
 export async function lookupMedicineBarcode(input: unknown, repository: MedicineRepository) {

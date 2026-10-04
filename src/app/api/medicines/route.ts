@@ -1,6 +1,6 @@
 import { getPrismaClient } from "@/server/db/prisma";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
-import { createMedicine, deactivateMedicine, listMedicines, updateMedicine } from "@/server/medicine/application/medicine-service";
+import { activateMedicine, createMedicine, deactivateMedicine, listMedicines, updateMedicine } from "@/server/medicine/application/medicine-service";
 import { PrismaMedicineRepository } from "@/server/medicine/adapters/prisma-medicine-repository";
 import { MedicineDomainError } from "@/server/medicine/domain/medicine-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
@@ -39,7 +39,9 @@ export async function PATCH(request: Request): Promise<Response> {
   try {
     const body = await request.json() as { id?: string; active?: boolean } & Record<string, unknown>;
     const repository = new PrismaMedicineRepository(getPrismaClient());
-    const result = body.active === false ? await deactivateMedicine(body.id ?? "", doctor.id, repository) : await updateMedicine(body.id ?? "", body, doctor.id, repository);
+    const result = body.active === false ? await deactivateMedicine(body.id ?? "", doctor.id, repository)
+      : body.active === true ? await activateMedicine(body.id ?? "", doctor.id, repository)
+      : await updateMedicine(body.id ?? "", body, doctor.id, repository);
     return Response.json({ item: result });
   } catch (error) { return errorResponse(error); }
 }

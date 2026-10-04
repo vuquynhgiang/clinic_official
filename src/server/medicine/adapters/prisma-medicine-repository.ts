@@ -60,6 +60,14 @@ export class PrismaMedicineRepository implements MedicineRepository {
     });
   }
 
+  async activate(id: string, actorId: string): Promise<MedicineRecord> {
+    return this.prisma.$transaction(async (transaction) => {
+      const medicine = await transaction.medicine.update({ where: { id }, data: { active: true } });
+      await transaction.auditEvent.create({ data: { actorId, action: "MEDICINE_ACTIVATED", objectType: "Medicine", objectId: medicine.id } });
+      return toRecord(medicine);
+    });
+  }
+
   async lookupBarcode(barcode: string, at = new Date()) {
     const specification = await this.prisma.medicineSpecification.findFirst({ where: { barcode, effectiveFrom: { lte: at }, OR: [{ effectiveTo: null }, { effectiveTo: { gt: at } }], medicine: { active: true } }, orderBy: { effectiveFrom: "desc" }, include: { medicine: true } });
     if (!specification) return null;

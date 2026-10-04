@@ -6,7 +6,7 @@ import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-com
 import { Alert, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Tag, Typography, Upload } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
-import { PlusOutlined, SearchOutlined, EditOutlined, StopOutlined, DeleteOutlined, StarOutlined } from "@ant-design/icons";
+import { PlusOutlined, SearchOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, DeleteOutlined, StarOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
 
@@ -176,6 +176,14 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     } catch { setListError("Không thể kết nối để ngừng sử dụng thuốc."); }
   }
 
+  async function activate(item: Medicine) {
+    try {
+      const response = await fetch("/api/medicines", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: item.id, active: true }) });
+      if (!response.ok) { const body = await response.json() as { error?: { message?: string } }; setListError(body.error?.message ?? "Không thể kích hoạt lại thuốc."); return; }
+      await load();
+    } catch { setListError("Không thể kết nối để kích hoạt lại thuốc."); }
+  }
+
   async function uploadImage(file: File) { if (!editingId) return; if (pendingFiles.length + images.length - pendingDeleteIds.length >= 4) throw new Error("Mỗi thuốc chỉ được tối đa 4 ảnh."); setPendingFiles((current) => [...current, { file, previewUrl: URL.createObjectURL(file) }]); }
 
   async function deleteImage(imageId: string) { if (!await confirm({ title: "Xóa ảnh thuốc?", content: "Ảnh sẽ được xóa khi bạn bấm Lưu thuốc.", okText: "Xóa", cancelText: "Hủy", danger: true })) return; setPendingDeleteIds((current) => [...current, imageId]); }
@@ -193,7 +201,9 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     { title: "Thao tác", width: 120, align: "center" as const, render: (_: unknown, r: Medicine) => (
       <Space>
         <Button type="text" icon={<EditOutlined />} onClick={() => edit(r)} title="Sửa thuốc" aria-label={`Sửa thuốc ${r.name}`} />
-        {r.active && <Button type="text" danger icon={<StopOutlined />} onClick={() => void deactivate(r)} title="Ngừng dùng thuốc" aria-label={`Ngừng dùng thuốc ${r.name}`} />}
+        {r.active
+          ? <Button type="text" danger icon={<StopOutlined />} onClick={() => void deactivate(r)} title="Ngừng dùng thuốc" aria-label={`Ngừng dùng thuốc ${r.name}`} />
+          : <Button type="text" icon={<CheckCircleOutlined />} onClick={() => void activate(r)} title="Kích hoạt lại thuốc" aria-label={`Kích hoạt lại thuốc ${r.name}`} />}
       </Space>
     ) }
   ];
