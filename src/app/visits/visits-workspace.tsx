@@ -666,7 +666,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         <ClinicTable
           dataSource={medicines.filter((m) => m.name.toLocaleLowerCase().includes(medicinePickerSearch.trim().toLocaleLowerCase()))}
           rowKey="id" size="small" scroll={{ y: 400 }} pagination={false}
-          rowSelection={{ selectedRowKeys: selectedMedicineIds, onChange: (selectedKeys) => setSelectedMedicineIds(selectedKeys as string[]) }}
+          rowSelection={{ selectedRowKeys: selectedMedicineIds, onChange: (selectedKeys) => setSelectedMedicineIds(selectedKeys as string[]), preserveSelectedRowKeys: true }}
           columns={[
             { title: "Tên thuốc", dataIndex: "name" },
             { title: "Đơn vị", dataIndex: "unitBase", width: 100 },

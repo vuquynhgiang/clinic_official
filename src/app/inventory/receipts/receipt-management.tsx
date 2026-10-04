@@ -233,7 +233,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
         <Input placeholder="Tìm theo tên thuốc" value={pickerSearch} onChange={e => setPickerSearch(e.target.value)} prefix={<SearchOutlined />} style={{ marginBottom: 16 }} />
           <ClinicTable
           dataSource={filteredMedicines} rowKey="id" size="small" scroll={{ y: 400 }} pagination={false}
-          rowSelection={{ selectedRowKeys: selectedMedicineIds, onChange: (selectedKeys) => setSelectedMedicineIds(selectedKeys as string[]) }}
+          rowSelection={{ selectedRowKeys: selectedMedicineIds, onChange: (selectedKeys) => setSelectedMedicineIds(selectedKeys as string[]), preserveSelectedRowKeys: true }}
           columns={[
             { title: "Tên thuốc", dataIndex: "name" },
             { title: "Đơn vị", dataIndex: "unitBase", width: 120 },
