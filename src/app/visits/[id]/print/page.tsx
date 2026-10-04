@@ -1,4 +1,5 @@
 import { notFound, redirect } from "next/navigation";
+import type { Metadata } from "next";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getVisit } from "@/server/clinical/application/visit-service";
@@ -7,6 +8,21 @@ import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-r
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
 import { formatDateOnlyVi, clinicToday } from "@/shared/clinic-date";
 import { PrintTrigger } from "./print-trigger";
+
+// Tên gợi ý khi lưu PDF theo trình duyệt lấy từ document.title lúc window.print() chạy —
+// đặt title động theo tên bệnh nhân + ngày khám thay vì title mặc định "TH Clinic".
+export async function generateMetadata({ params }: { params: Promise<{ id: string }> }): Promise<Metadata> {
+  const { id } = await params;
+  const db = getPrismaClient();
+  const visit = await getVisit(id, new PrismaVisitRepository(db)).catch(() => null);
+  if (!visit) return {};
+  const patient = await getPatient(visit.patientId, new PrismaPatientRepository(db)).catch(() => null);
+  if (!patient) return {};
+  const visitDateStr = visit.visitDate.toISOString().slice(0, 10).split("-").reverse().join("-");
+  // Loại ký tự không hợp lệ cho tên file (Windows: / \ : * ? " < > |).
+  const safeName = patient.fullName.replace(/[/\\:*?"<>|]/g, " ").trim();
+  return { title: { absolute: `${safeName} - ${visitDateStr}` } };
+}
 
 export default async function VisitPrintPage({ params }: { params: Promise<{ id: string }> }) {
   const doctor = await getCurrentDoctor();
