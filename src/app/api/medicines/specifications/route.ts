@@ -3,7 +3,7 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { createMedicineSpecification, listMedicineSpecifications } from "@/server/medicine/application/medicine-service";
 import { PrismaMedicineRepository } from "@/server/medicine/adapters/prisma-medicine-repository";
 import { MedicineDomainError } from "@/server/medicine/domain/medicine-command";
-import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { domainErrorResponse, internalErrorResponse, isPrismaErrorCode } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
 
@@ -29,7 +29,10 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ item }, { status: 201 });
   } catch (error) {
     if (error instanceof MedicineDomainError) return domainErrorResponse(error);
-    if (typeof error === "object" && error !== null && "code" in error && (error.code === "P2002" || error.code === "23P01")) return Response.json({ error: { code: "CONFLICT", message: "Quy cách hoặc barcode bị trùng thời gian hiệu lực." } }, { status: 409 });
+    // 23P01 là mã lỗi raw PostgreSQL (exclusion constraint), không phải PrismaClientKnownRequestError —
+    // vẫn cần duck-type riêng vì isPrismaErrorCode chỉ nhận diện lỗi đi qua Prisma ORM layer.
+    const rawPgCode = typeof error === "object" && error !== null && "code" in error ? (error as { code: unknown }).code : undefined;
+    if (isPrismaErrorCode(error, "P2002") || rawPgCode === "23P01") return Response.json({ error: { code: "CONFLICT", message: "Quy cách hoặc barcode bị trùng thời gian hiệu lực." } }, { status: 409 });
     return internalErrorResponse("medicine_specification_unhandled_error", error, "Không thể tạo quy cách.");
   }
 }

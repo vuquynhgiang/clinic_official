@@ -2,7 +2,7 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { postLedgerEntry } from "@/server/inventory/application/post-ledger-entry";
 import { PrismaInventoryRepository } from "@/server/inventory/adapters/prisma-inventory-repository";
 import { InventoryDomainError } from "@/server/inventory/domain/ledger-command";
-import { domainErrorResponse } from "@/server/shared/domain-error";
+import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
 
@@ -62,23 +62,6 @@ export async function POST(request: Request): Promise<Response> {
     });
   } catch (error) {
     if (error instanceof InventoryDomainError) return domainErrorResponse(error);
-
-    console.error("inventory_ledger_unhandled_error", {
-      errorName: error instanceof Error ? error.name : "UnknownError",
-      errorCode:
-        typeof error === "object" && error !== null && "code" in error
-          ? String(error.code)
-          : undefined,
-    });
-
-    return Response.json(
-      {
-        error: {
-          code: "INTERNAL_ERROR",
-          message: "Không thể ghi nhận biến động tồn kho.",
-        },
-      },
-      { status: 500 },
-    );
+    return internalErrorResponse("inventory_ledger_unhandled_error", error, "Không thể ghi nhận biến động tồn kho.");
   }
 }

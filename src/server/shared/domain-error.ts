@@ -1,3 +1,5 @@
+import { PrismaClientKnownRequestError } from "@prisma/client/runtime/client";
+
 /**
  * Mọi mã lỗi domain dùng trong dự án — xem docs/api.md. Mỗi module chỉ dùng một
  * tập con của các code này (khai báo qua type riêng khi tạo error class bằng
@@ -61,6 +63,24 @@ export function domainErrorResponse(error: DomainError): Response {
 
 /** Log + response 500 chuẩn cho lỗi không xác định, dùng ở nhánh catch cuối của mọi route. */
 export function internalErrorResponse(event: string, error: unknown, fallbackMessage: string): Response {
-  console.error(event, { errorName: error instanceof Error ? error.name : "UnknownError" });
+  console.error(event, {
+    errorName: error instanceof Error ? error.name : "UnknownError",
+    errorMessage: error instanceof Error ? error.message : undefined,
+    // Mã lỗi Prisma (vd "P2002") nếu có — giúp phân biệt nhanh nguyên nhân khi đọc log
+    // production mà không phải lần theo stack trace trước.
+    prismaCode: error instanceof PrismaClientKnownRequestError ? error.code : undefined,
+  });
   return Response.json({ error: { code: "INTERNAL_ERROR", message: fallbackMessage } }, { status: 500 });
+}
+
+/**
+ * Kiểm tra lỗi Prisma có đúng một mã lỗi cụ thể không (vd "P2002" trùng khóa duy nhất,
+ * "P2025" không tìm thấy bản ghi) — dùng `instanceof PrismaClientKnownRequestError`
+ * thay vì duck-typing `"code" in error` từng được copy-paste ở nhiều route, để không vô
+ * tình khớp một object lỗi khác cũng tình cờ có field `code` trùng tên.
+ * Mỗi route tự chọn message/HTTP status theo domain riêng (vd "Mã thuốc đã tồn tại" khác
+ * "Số lô đã tồn tại" dù cùng P2002) — helper này chỉ gọn phần nhận diện mã lỗi.
+ */
+export function isPrismaErrorCode(error: unknown, code: string): boolean {
+  return error instanceof PrismaClientKnownRequestError && error.code === code;
 }

@@ -7,6 +7,7 @@ import { previewDocumentCode } from "@/server/inventory/adapters/document-code-s
 import { PrismaInventoryReceiptRepository } from "@/server/inventory/adapters/prisma-inventory-receipt-repository";
 import { InventoryReceiptDomainError } from "@/server/inventory/domain/inventory-receipt-command";
 import { clinicTodayDate } from "@/shared/clinic-date";
+import { internalErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
 
@@ -25,53 +26,60 @@ function parsePage(value: string | null, fallback: number, maximum: number) {
 }
 
 export async function GET(request: Request) {
-  if (!(await getCurrentDoctor())) return errorResponse("UNAUTHORIZED", "Phiên đăng nhập đã hết hạn.", 401);
-  const params = new URL(request.url).searchParams;
-  const date = parseDateOnly(params.get("date") ?? undefined) ?? clinicTodayDate();
-  const page = parsePage(params.get("page"), 1, 1_000_000);
-  const pageSize = parsePage(params.get("pageSize"), 10, 100);
-  if (page === null || pageSize === null) return errorResponse("VALIDATION_ERROR", "Tham số phân trang không hợp lệ.", 400);
-  const search = (params.get("search") ?? "").trim();
-  if (search.length > 200) return errorResponse("VALIDATION_ERROR", "Từ khóa tìm kiếm quá dài.", 400);
-  const db = getPrismaClient();
-  const where = search ? { OR: [
-    { receiptCode: { contains: search, mode: "insensitive" as const } },
-    { notes: { contains: search, mode: "insensitive" as const } },
-    { location: { code: { contains: search, mode: "insensitive" as const } } },
-    { lines: { some: { medicine: { name: { contains: search, mode: "insensitive" as const } } } } },
-  ] } : undefined;
-  const [items, total, nextCode] = await Promise.all([
-    db.inventoryReceipt.findMany({ where, include: { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
-    db.inventoryReceipt.count({ where }),
-    previewDocumentCode(db, "RECEIPT", date),
-  ]);
-  return Response.json({ items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), nextReceiptCode: nextCode });
+  try {
+    if (!(await getCurrentDoctor())) return errorResponse("UNAUTHORIZED", "Phiên đăng nhập đã hết hạn.", 401);
+    const params = new URL(request.url).searchParams;
+    const date = parseDateOnly(params.get("date") ?? undefined) ?? clinicTodayDate();
+    const page = parsePage(params.get("page"), 1, 1_000_000);
+    const pageSize = parsePage(params.get("pageSize"), 10, 100);
+    if (page === null || pageSize === null) return errorResponse("VALIDATION_ERROR", "Tham số phân trang không hợp lệ.", 400);
+    const search = (params.get("search") ?? "").trim();
+    if (search.length > 200) return errorResponse("VALIDATION_ERROR", "Từ khóa tìm kiếm quá dài.", 400);
+    const db = getPrismaClient();
+    const where = search ? { OR: [
+      { receiptCode: { contains: search, mode: "insensitive" as const } },
+      { notes: { contains: search, mode: "insensitive" as const } },
+      { location: { code: { contains: search, mode: "insensitive" as const } } },
+      { lines: { some: { medicine: { name: { contains: search, mode: "insensitive" as const } } } } },
+    ] } : undefined;
+    const [items, total, nextCode] = await Promise.all([
+      db.inventoryReceipt.findMany({ where, include: { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
+      db.inventoryReceipt.count({ where }),
+      previewDocumentCode(db, "RECEIPT", date),
+    ]);
+    return Response.json({ items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), nextReceiptCode: nextCode });
+  } catch (error) {
+    return internalErrorResponse("inventory_receipt_list_unhandled_error", error, "Không thể tải danh sách phiếu nhập kho.");
+  }
 }
 
 export async function POST(request: Request) {
-  const doctor = await getCurrentDoctor();
-  if (!doctor) return errorResponse("UNAUTHORIZED", "Phiên đăng nhập đã hết hạn.", 401);
-  let body: unknown;
-  try { body = await request.json(); } catch { return errorResponse("VALIDATION_ERROR", "Dữ liệu phiếu nhập không hợp lệ.", 400); }
-  let input;
-  try { input = parseInventoryReceiptInput(body); } catch (error) { return error instanceof InventoryReceiptInputError ? errorResponse("VALIDATION_ERROR", error.message, 400) : errorResponse("VALIDATION_ERROR", "Dữ liệu phiếu nhập không hợp lệ.", 400); }
-  const db = getPrismaClient();
-  const [location, medicines] = await Promise.all([
-    db.location.findFirst({ where: { id: input.locationId, active: true }, select: { id: true } }),
-    db.medicine.findMany({ where: { id: { in: input.lines.map((line) => line.medicineId) }, active: true }, select: { id: true } }),
-  ]);
-  if (!location) return errorResponse("INVALID_LOCATION", "Vị trí không tồn tại hoặc đã ngưng sử dụng.", 400);
-  if (new Set(medicines.map((medicine) => medicine.id)).size !== new Set(input.lines.map((line) => line.medicineId)).size) return errorResponse("INVALID_MEDICINE", "Detail chỉ được chọn thuốc đang sử dụng.", 400);
-  const createIdempotencyKey = request.headers.get("Idempotency-Key")?.trim() || randomUUID();
-  if (createIdempotencyKey.length > 100) return errorResponse("VALIDATION_ERROR", "Idempotency key tạo phiếu quá dài.", 400);
-  const createRequestHash = receiptRequestHash(doctor.id, input);
   try {
-    const repository = new PrismaInventoryReceiptRepository(db);
-    const result = await withTransactionRetry(() => repository.createDraftReceipt(doctor.id, input, createIdempotencyKey, createRequestHash));
-    return Response.json({ item: result.item }, { status: result.replayed ? 200 : 201 });
+    const doctor = await getCurrentDoctor();
+    if (!doctor) return errorResponse("UNAUTHORIZED", "Phiên đăng nhập đã hết hạn.", 401);
+    let body: unknown;
+    try { body = await request.json(); } catch { return errorResponse("VALIDATION_ERROR", "Dữ liệu phiếu nhập không hợp lệ.", 400); }
+    let input;
+    try { input = parseInventoryReceiptInput(body); } catch (error) { return error instanceof InventoryReceiptInputError ? errorResponse("VALIDATION_ERROR", error.message, 400) : errorResponse("VALIDATION_ERROR", "Dữ liệu phiếu nhập không hợp lệ.", 400); }
+    const db = getPrismaClient();
+    const [location, medicines] = await Promise.all([
+      db.location.findFirst({ where: { id: input.locationId, active: true }, select: { id: true } }),
+      db.medicine.findMany({ where: { id: { in: input.lines.map((line) => line.medicineId) }, active: true }, select: { id: true } }),
+    ]);
+    if (!location) return errorResponse("INVALID_LOCATION", "Vị trí không tồn tại hoặc đã ngưng sử dụng.", 400);
+    if (new Set(medicines.map((medicine) => medicine.id)).size !== new Set(input.lines.map((line) => line.medicineId)).size) return errorResponse("INVALID_MEDICINE", "Detail chỉ được chọn thuốc đang sử dụng.", 400);
+    const createIdempotencyKey = request.headers.get("Idempotency-Key")?.trim() || randomUUID();
+    if (createIdempotencyKey.length > 100) return errorResponse("VALIDATION_ERROR", "Idempotency key tạo phiếu quá dài.", 400);
+    const createRequestHash = receiptRequestHash(doctor.id, input);
+    try {
+      const repository = new PrismaInventoryReceiptRepository(db);
+      const result = await withTransactionRetry(() => repository.createDraftReceipt(doctor.id, input, createIdempotencyKey, createRequestHash));
+      return Response.json({ item: result.item }, { status: result.replayed ? 200 : 201 });
+    } catch (error) {
+      if (error instanceof InventoryReceiptDomainError) return errorResponse("IDEMPOTENCY_CONFLICT", error.message, 409);
+      return internalErrorResponse("inventory_receipt_create_unhandled_error", error, "Không thể tạo phiếu nhập kho.");
+    }
   } catch (error) {
-    if (error instanceof InventoryReceiptDomainError) return errorResponse("IDEMPOTENCY_CONFLICT", error.message, 409);
-    console.error("inventory_receipt_create_unhandled_error", { errorName: error instanceof Error ? error.name : "UnknownError" });
-    return errorResponse("INTERNAL_ERROR", "Không thể tạo phiếu nhập kho.", 500);
+    return internalErrorResponse("inventory_receipt_create_unhandled_error", error, "Không thể tạo phiếu nhập kho.");
   }
 }

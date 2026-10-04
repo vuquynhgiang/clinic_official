@@ -8,9 +8,9 @@ import { domainErrorResponse, internalErrorResponse } from "@/server/shared/doma
 export const runtime = "nodejs";
 function failure(error: unknown) { if (error instanceof InventoryReceiptDomainError) return domainErrorResponse(error); return internalErrorResponse("inventory_receipt_close_unhandled_error", error, "Không thể đóng phiếu nhập kho."); }
 export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
-  const doctor = await getCurrentDoctor();
-  if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Phiên đăng nhập đã hết hạn." } }, { status: 401 });
   try {
+    const doctor = await getCurrentDoctor();
+    if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Phiên đăng nhập đã hết hạn." } }, { status: 401 });
     const { id } = await context.params;
     const body = await request.json().catch(() => null) as { action?: unknown } | null;
     const action = body?.action;

@@ -10,8 +10,14 @@ export async function POST(): Promise<Response> {
   const cookieStore = await cookies();
   const token = cookieStore.get(SESSION_COOKIE)?.value;
   const refresh = cookieStore.get(REFRESH_COOKIE)?.value;
-  if (token) await revokeSession(getPrismaClient(), token);
-  if (refresh) await revokeSession(getPrismaClient(), refresh);
+  // redirect() ném lỗi NEXT_REDIRECT đặc biệt để Next.js điều hướng — luôn gọi ngoài try/catch
+  // (theo khuyến nghị chính thức), nên try/catch chỉ bọc phần revokeSession có thể lỗi DB thật.
+  try {
+    if (token) await revokeSession(getPrismaClient(), token);
+    if (refresh) await revokeSession(getPrismaClient(), refresh);
+  } catch (error) {
+    console.error("auth_logout_revoke_failed", { errorName: error instanceof Error ? error.name : "UnknownError" });
+  }
   cookieStore.set(SESSION_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 0 });
   cookieStore.set(REFRESH_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 0 });
   redirect("/login");

@@ -15,9 +15,9 @@ function failure(error: unknown) {
 }
 
 export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }) {
-  const doctor = await getCurrentDoctor();
-  if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Phiên đăng nhập đã hết hạn." } }, { status: 401 });
   try {
+    const doctor = await getCurrentDoctor();
+    if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Phiên đăng nhập đã hết hạn." } }, { status: 401 });
     const { id } = await context.params;
     let body: unknown;
     try { body = await request.json(); } catch { throw new InventoryReceiptInputError("Dữ liệu phiếu nhập không hợp lệ."); }

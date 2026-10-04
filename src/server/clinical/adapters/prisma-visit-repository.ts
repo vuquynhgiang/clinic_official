@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import type { PrismaClient, PatientGender as PrismaPatientGender, PrescriptionStatus as PrismaPrescriptionStatus, VisitStatus as PrismaVisitStatus } from "@/generated/prisma/client";
 import type { VisitRepository, VisitListResult, VisitPatient, VisitRecord } from "../application/visit-service";
 import { legacyVisitRequestHash, VisitDomainError, type VisitFilter, type VisitInput, type VisitUpdateInput } from "../domain/visit-command";
+import { isPrismaErrorCode } from "@/server/shared/domain-error";
 
 const genderFromPrisma: Record<PrismaPatientGender, VisitPatient["gender"]> = { MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác", UNKNOWN: "Chưa xác định" };
 const statusFromPrisma: Record<PrismaVisitStatus, VisitRecord["status"]> = { DRAFT: "DRAFT", CONFIRMED: "CONFIRMED", CANCELLED: "CANCELLED" };
@@ -46,7 +47,7 @@ function toRecord(visit: VisitWithRelations): VisitRecord {
 }
 
 function isUniqueConstraintError(error: unknown): boolean {
-  return typeof error === "object" && error !== null && "code" in error && error.code === "P2002";
+  return isPrismaErrorCode(error, "P2002");
 }
 
 function legacyRequestHash(input: VisitInput, visitDate: string) {

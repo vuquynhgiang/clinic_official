@@ -3,6 +3,7 @@ import type { PatientRepository, PatientListResult, PatientRecord, PatientDuplic
 import { PatientDomainError, type PatientFilter, type PatientInput } from "../domain/patient-command";
 import { normalizePhone } from "../domain/patient-command";
 import { clinicTodayDate } from "@/shared/clinic-date";
+import { isPrismaErrorCode } from "@/server/shared/domain-error";
 
 const genderToPrisma = { Nam: "MALE", Nữ: "FEMALE", Khác: "OTHER", "Chưa xác định": "UNKNOWN" } as const;
 const genderFromPrisma: Record<PrismaPatientGender, PatientRecord["gender"]> = { MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác", UNKNOWN: "Chưa xác định" };
@@ -82,7 +83,7 @@ export class PrismaPatientRepository implements PatientRepository {
         return toRecord(patient);
       });
     } catch (error) {
-      if (typeof error === "object" && error !== null && "code" in error && error.code === "P2025") throw new PatientDomainError("NOT_FOUND", "Không tìm thấy hồ sơ bệnh nhân.");
+      if (isPrismaErrorCode(error, "P2025")) throw new PatientDomainError("NOT_FOUND", "Không tìm thấy hồ sơ bệnh nhân.");
       throw error;
     }
   }

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getAuthenticatedDoctor, changePassword, AuthError } from "@/server/auth/application/auth-service";
 import { SESSION_COOKIE } from "@/server/auth/domain/session";
+import { internalErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
 const profileSchema = z.object({ displayName: z.string().trim().min(1, "Tên hiển thị là bắt buộc.").max(200) });
@@ -14,15 +15,19 @@ async function current() {
 }
 
 export async function GET() {
-  const auth = await current();
-  if (!auth?.doctor) return Response.json({ error: { message: "Vui lòng đăng nhập lại." } }, { status: 401 });
-  return Response.json({ doctor: { username: auth.doctor.username, displayName: auth.doctor.displayName } });
+  try {
+    const auth = await current();
+    if (!auth?.doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
+    return Response.json({ doctor: { username: auth.doctor.username, displayName: auth.doctor.displayName } });
+  } catch (error) {
+    return internalErrorResponse("auth_profile_get_unhandled_error", error, "Không thể tải hồ sơ cá nhân.");
+  }
 }
 
 export async function PATCH(request: Request) {
-  const auth = await current();
-  if (!auth?.doctor) return Response.json({ error: { message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
+    const auth = await current();
+    if (!auth?.doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
     const body = await request.json() as { displayName?: unknown; currentPassword?: unknown; newPassword?: unknown };
     const prisma = getPrismaClient();
     if (typeof body.currentPassword === "string" || typeof body.newPassword === "string") {
@@ -34,7 +39,7 @@ export async function PATCH(request: Request) {
     const doctor = await prisma.doctorAccount.update({ where: { id: auth.doctor.id }, data: { displayName: values.displayName } });
     return Response.json({ doctor: { username: doctor.username, displayName: doctor.displayName } });
   } catch (error) {
-    if (error instanceof AuthError || error instanceof z.ZodError) return Response.json({ error: { message: error instanceof AuthError ? error.message : error.issues[0]?.message ?? "Dữ liệu không hợp lệ." } }, { status: 400 });
-    return Response.json({ error: { message: "Không thể cập nhật hồ sơ." } }, { status: 500 });
+    if (error instanceof AuthError || error instanceof z.ZodError) return Response.json({ error: { code: "VALIDATION_ERROR", message: error instanceof AuthError ? error.message : error.issues[0]?.message ?? "Dữ liệu không hợp lệ." } }, { status: 400 });
+    return internalErrorResponse("auth_profile_patch_unhandled_error", error, "Không thể cập nhật hồ sơ.");
   }
 }

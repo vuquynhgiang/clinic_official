@@ -3,13 +3,13 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { createPatient, listPatients } from "@/server/clinical/application/patient-service";
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
 import { PatientDomainError } from "@/server/clinical/domain/patient-command";
-import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { domainErrorResponse, internalErrorResponse, isPrismaErrorCode } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
 
 function errorResponse(error: unknown): Response {
   if (error instanceof PatientDomainError) return domainErrorResponse(error);
-  if (typeof error === "object" && error !== null && "code" in error && error.code === "P2002") return Response.json({ error: { code: "CONFLICT", message: "Mã hồ sơ hoặc khóa tạo hồ sơ đã tồn tại. Vui lòng thử lại." } }, { status: 409 });
+  if (isPrismaErrorCode(error, "P2002")) return Response.json({ error: { code: "CONFLICT", message: "Mã hồ sơ hoặc khóa tạo hồ sơ đã tồn tại. Vui lòng thử lại." } }, { status: 409 });
   return internalErrorResponse("clinical_patient_api_unhandled_error", error, "Không thể xử lý hồ sơ bệnh nhân.");
 }
 
