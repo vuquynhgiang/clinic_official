@@ -173,13 +173,21 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
           {!collapsed && <Button type="text" icon={<LogoutOutlined />} onClick={logout} aria-label="Đăng xuất" style={{ color: "#ffffffa6" }} />}
         </div>
         <div style={{ padding: collapsed ? "8px 0" : "8px 16px 14px", display: "flex", alignItems: "center", gap: 8, justifyContent: collapsed ? "center" : "flex-start" }}>
-          <span
-            style={{
-              width: 7, height: 7, borderRadius: "50%", flexShrink: 0,
-              background: backendOnline === null ? "#8c8c8c" : backendOnline ? "#52c41a" : "#ff4d4f",
-              boxShadow: backendOnline === null ? "0 0 0 3px #8c8c8c33" : backendOnline ? "0 0 0 3px #52c41a33" : "0 0 0 3px #ff4d4f33",
-            }}
-          />
+          <span style={{ position: "relative", width: 7, height: 7, flexShrink: 0 }}>
+            {backendOnline && (
+              <span
+                className="clinic-status-dot-ping"
+                style={{ position: "absolute", inset: 0, borderRadius: "50%", background: "#52c41a" }}
+              />
+            )}
+            <span
+              style={{
+                position: "relative", width: 7, height: 7, borderRadius: "50%", display: "block",
+                background: backendOnline === null ? "#8c8c8c" : backendOnline ? "#52c41a" : "#ff4d4f",
+                boxShadow: backendOnline === null ? "0 0 0 3px #8c8c8c33" : backendOnline ? "0 0 0 3px #52c41a33" : "0 0 0 3px #ff4d4f33",
+              }}
+            />
+          </span>
           {!collapsed && (
             <span style={{ color: "#ffffffa6", fontSize: 11 }}>
               {backendOnline === null ? "Đang kiểm tra kết nối..." : backendOnline ? "Phòng khám đang hoạt động" : "Mất kết nối máy chủ"}
