@@ -252,14 +252,14 @@ export function PatientsWorkspace({
       title: "Thao tác", key: "actions", width: 140, fixed: "right" as const,
       render: (_: unknown, record: Patient) => (
         <Space size={4}>
-          <Tooltip title={`Sửa hồ sơ ${record.fullName}`}>
+          <Tooltip title="Chỉnh sửa">
             <Button
               type="text" icon={<EditOutlined />} size="small"
               aria-label={`Sửa hồ sơ ${record.fullName}`}
               onClick={(e) => { e.stopPropagation(); openEdit(record); }}
             />
           </Tooltip>
-          <Tooltip title={`Xem lịch sử khám của ${record.fullName}`}>
+          <Tooltip title="Xem lịch sử">
             <Button
               type="text" icon={<FileTextOutlined />} size="small"
               aria-label={`Xem lịch sử khám của ${record.fullName}`}
