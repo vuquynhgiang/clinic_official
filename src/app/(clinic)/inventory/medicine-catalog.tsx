@@ -195,9 +195,12 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     { title: "Tên thuốc", width: 220, render: (_: unknown, r: Medicine) => <div className="medicine-name-cell"><Text strong>{r.name}</Text>{r.description && <Text type="secondary" className="medicine-description">{r.description}</Text>}</div> },
     { title: "Loại", dataIndex: "medicineType", width: 130 },
     { title: "Đơn vị", dataIndex: "unitBase", width: 100 },
-    { title: "Đơn vị quy đổi", width: 150, render: (_: unknown, r: Medicine) => `1 ${r.unitBase} = ${r.conversionUnit} cái` },
     { title: "Ngưỡng tồn", dataIndex: "reorderThreshold", width: 110, align: "right" as const },
-    { title: "Trạng thái", dataIndex: "active", width: 120, render: (active: boolean) => <Tag color={active ? "green" : "default"}>{active ? "Đang dùng" : "Ngừng dùng"}</Tag> },
+    { title: "Trạng thái", dataIndex: "active", width: 90, align: "center" as const, render: (active: boolean) => (
+      <Tooltip title={active ? "Đang dùng" : "Ngừng dùng"}>
+        {active ? <CheckCircleOutlined style={{ color: "var(--accent)", fontSize: 16 }} /> : <StopOutlined style={{ color: "var(--danger)", fontSize: 16 }} />}
+      </Tooltip>
+    ) },
     { title: "Thao tác", width: 120, align: "center" as const, render: (_: unknown, r: Medicine) => (
       <Space>
         <Tooltip title="Sửa thuốc">
@@ -208,7 +211,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
               <Button type="text" danger icon={<StopOutlined />} onClick={() => void deactivate(r)} aria-label={`Ngừng dùng thuốc ${r.name}`} />
             </Tooltip>
           : <Tooltip title="Kích hoạt lại thuốc">
-              <Button type="text" icon={<CheckCircleOutlined />} onClick={() => void activate(r)} aria-label={`Kích hoạt lại thuốc ${r.name}`} />
+              <Button type="text" icon={<CheckCircleOutlined style={{ color: "var(--accent)" }} />} onClick={() => void activate(r)} aria-label={`Kích hoạt lại thuốc ${r.name}`} />
             </Tooltip>}
       </Space>
     ) }
@@ -249,7 +252,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           className="medicine-catalog-table"
           pagination={{ current: page, pageSize: 10, total, onChange: (p) => load(p), showSizeChanger: false, placement: ["bottomCenter"] }}
           columns={columns}
-          scroll={{ x: 1200 }}
+          scroll={{ x: 1020 }}
         />
       </div>
 
