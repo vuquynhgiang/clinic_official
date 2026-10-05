@@ -36,6 +36,18 @@ Trước khi nhập kho, cần khởi tạo vị trí kệ (4 tầng) bằng `PO
 - Không sửa hoặc đổi tên migration đã được áp dụng ở môi trường khác.
 - Migration có seed dữ liệu (ví dụ `20260924000027_document_code_sequences`) nên được chạy thử trên bản sao DB dev trước.
 
+**Chuyển dữ liệu dev local lên Neon (production):**
+
+```bash
+SOURCE_DATABASE_URL="postgresql://postgres:xxx@localhost:5432/th_clinic?schema=public" \
+TARGET_DATABASE_URL="postgresql://neondb_owner:xxx@ep-xxx-pooler.xxx.aws.neon.tech/neondb?sslmode=require" \
+node scripts/migrate-dev-to-neon.mjs
+```
+
+Script `scripts/migrate-dev-to-neon.mjs` tự động `pg_dump` (SOURCE) → `pg_restore --clean` (TARGET, ghi đè toàn bộ) → xác minh lại bằng `prisma migrate status`. Yêu cầu gõ `CONFIRM` trước khi chạy vì đây là thao tác phá hủy dữ liệu hiện có trên TARGET; chỉ chấp nhận SOURCE là localhost và TARGET có hostname chứa `neon.tech`. Cần cài PostgreSQL client tools (`pg_dump`/`pg_restore`) — trên Windows script tự dò trong `C:\Program Files\PostgreSQL\<version>\bin` nếu không có trong PATH.
+
+Lưu ý: connection string Neon cần `&schema=public` khi dùng với Prisma CLI — Neon mặc định `search_path` rỗng trên role chủ sở hữu nên Prisma không tự tìm thấy bảng nếu thiếu tham số này.
+
 ## Lệnh kiểm tra
 
 ```bash
