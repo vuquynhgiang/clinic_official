@@ -78,6 +78,7 @@ export const VisitUpdateInputSchema = z.object({ patientId: PatientIdSchema, vis
 
 export const VisitFilterSchema = z.object({
   search: z.string().trim().max(200, "Từ khóa tìm kiếm tối đa 200 ký tự.").default(""),
+  patientId: PatientIdSchema.optional(),
   page: z.coerce.number().int().safe().positive().default(1),
   pageSize: z.coerce.number().int().safe().positive().max(100).default(10),
 });

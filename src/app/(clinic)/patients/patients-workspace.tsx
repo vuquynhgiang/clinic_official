@@ -12,11 +12,11 @@ function generateUUID(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-import { clinicToday as clinicTodayIso } from "@/shared/clinic-date";
+import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
 import {
-  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Table, Typography, Flex,
+  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Table, Tooltip, Typography, Flex,
   type TableColumnsType,
 } from "antd";
 import { EditOutlined, PlusOutlined, SearchOutlined, WarningOutlined, FileTextOutlined } from "@ant-design/icons";
@@ -39,6 +39,8 @@ type Patient = {
   active: boolean; createdAt: string; updatedAt: string;
 };
 type Candidate = Pick<Patient, "id" | "patientCode" | "fullName" | "gender" | "birthDate" | "birthYear" | "phoneRaw">;
+type VisitSummary = { id: string; visitDate: string; reasonForVisit: string; conclusion: string; serviceFee: number; totalAmount: number; prescription: { totalAmount: number } };
+function totalFor(visit: VisitSummary) { return visit.totalAmount ?? visit.serviceFee + visit.prescription.totalAmount; }
 type FormValues = {
   fullName: string; gender: Patient["gender"];
   birthDate?: Dayjs | null; birthYear?: string | null;
@@ -50,6 +52,8 @@ function formatBirth(patient: Pick<Patient, "birthDate" | "birthYear">) {
   if (patient.birthYear) return String(patient.birthYear);
   return "—";
 }
+
+function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 
 function buildPayload(values: FormValues, confirmDuplicate: boolean) {
   return {
@@ -104,6 +108,10 @@ export function PatientsWorkspace({
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [provinces, setProvinces] = useState<{ id: string; name: string }[]>([]);
   const [wards, setWards] = useState<{ id: string; name: string }[]>([]);
+  const [historyPatient, setHistoryPatient] = useState<Patient | null>(null);
+  const [historyItems, setHistoryItems] = useState<VisitSummary[]>([]);
+  const [historyLoading, setHistoryLoading] = useState(false);
+  const [historyError, setHistoryError] = useState("");
   const requestRef = useRef(0);
   const PAGE_SIZE = 10;
   const patientColumns = useTableColumns("thclinic.patients", defaultPatientColumns, { patientCode: 160, fullName: 240, phoneRaw: 160, gender: 130, birth: 160, actions: 140 });
@@ -178,6 +186,26 @@ export function PatientsWorkspace({
     setError(""); setCandidates([]); setConfirmDuplicate(false);
   }
 
+  async function openHistory(patient: Patient) {
+    setHistoryPatient(patient);
+    setHistoryItems([]);
+    setHistoryError("");
+    setHistoryLoading(true);
+    try {
+      const result = await apiFetch<{ items?: VisitSummary[] }>(`/api/clinical/visits?patientId=${encodeURIComponent(patient.id)}&pageSize=50`);
+      if (!result.ok) { if (isUnauthorized(result)) router.push("/login"); setHistoryError(apiErrorMessage(result, "Không thể tải lịch sử khám.")); return; }
+      setHistoryItems(result.data.items ?? []);
+    } finally {
+      setHistoryLoading(false);
+    }
+  }
+
+  function closeHistory() {
+    setHistoryPatient(null);
+    setHistoryItems([]);
+    setHistoryError("");
+  }
+
   async function onFinish(values: FormValues) {
     setSaving(true); setError("");
     try {
@@ -224,18 +252,20 @@ export function PatientsWorkspace({
       title: "Thao tác", key: "actions", width: 140, fixed: "right" as const,
       render: (_: unknown, record: Patient) => (
         <Space size={4}>
-          <Button
-            type="text" icon={<EditOutlined />} size="small"
-            aria-label={`Sửa hồ sơ ${record.fullName}`}
-            title={`Sửa hồ sơ ${record.fullName}`}
-            onClick={(e) => { e.stopPropagation(); openEdit(record); }}
-          />
-          <Button
-            type="text" icon={<FileTextOutlined />} size="small"
-            aria-label={`Xem lịch sử khám của ${record.fullName}`}
-            title={`Xem lịch sử khám của ${record.fullName}`}
-            onClick={(e) => { e.stopPropagation(); router.push(`/visits?search=${encodeURIComponent(record.patientCode)}`); }}
-          />
+          <Tooltip title={`Sửa hồ sơ ${record.fullName}`}>
+            <Button
+              type="text" icon={<EditOutlined />} size="small"
+              aria-label={`Sửa hồ sơ ${record.fullName}`}
+              onClick={(e) => { e.stopPropagation(); openEdit(record); }}
+            />
+          </Tooltip>
+          <Tooltip title={`Xem lịch sử khám của ${record.fullName}`}>
+            <Button
+              type="text" icon={<FileTextOutlined />} size="small"
+              aria-label={`Xem lịch sử khám của ${record.fullName}`}
+              onClick={(e) => { e.stopPropagation(); void openHistory(record); }}
+            />
+          </Tooltip>
         </Space>
       ),
     },
@@ -434,6 +464,25 @@ export function PatientsWorkspace({
             </Button>
           </Flex>
         </Form>
+      </Modal>}
+
+      {hydrated && <Modal
+        open={Boolean(historyPatient)} onCancel={closeHistory} footer={<Button onClick={closeHistory}>Đóng</Button>}
+        title={<ModalTitle icon={<FileTextOutlined />}>{`Lịch sử khám - ${historyPatient?.fullName ?? ""}`}</ModalTitle>}
+        width="min(900px, calc(100vw - 32px))" destroyOnHidden
+      >
+        {historyError && <Alert type="error" title={historyError} showIcon style={{ marginBottom: 16 }} />}
+        <ClinicTable
+          dataSource={historyItems} rowKey="id" size="small" loading={historyLoading} pagination={false}
+          locale={{ emptyText: "Chưa có lượt khám nào." }}
+          scroll={{ x: 700 }}
+          columns={[
+            { title: "Ngày khám", dataIndex: "visitDate", width: 110, render: (v: string) => formatDateOnlyVi(v) },
+            { title: "Lý do", dataIndex: "reasonForVisit", render: (v: string) => v || <Text type="secondary">—</Text> },
+            { title: "Kết luận", dataIndex: "conclusion", render: (v: string) => v ? <Text ellipsis={{ tooltip: v }}>{v}</Text> : <Text type="secondary">—</Text> },
+            { title: "Tổng tiền", width: 120, align: "right" as const, render: (_: unknown, r: VisitSummary) => <Text strong>{formatMoney(totalFor(r))} ₫</Text> },
+          ]}
+        />
       </Modal>}
     </div>
   );
