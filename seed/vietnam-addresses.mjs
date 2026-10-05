@@ -12,13 +12,13 @@ try {
   await client.query("BEGIN");
   const provinceIds = new Map();
   for (const province of provinces) {
-    const result = await client.query(`INSERT INTO provinces (id, code, name) VALUES (gen_random_uuid(), $1, $2) ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, updated_at = CURRENT_TIMESTAMP RETURNING id`, [province.id, province.name]);
+    const result = await client.query(`INSERT INTO provinces (id, code, name, updated_at) VALUES (gen_random_uuid(), $1, $2, CURRENT_TIMESTAMP) ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, updated_at = CURRENT_TIMESTAMP RETURNING id`, [province.id, province.name]);
     provinceIds.set(province.id, result.rows[0].id);
   }
   for (const ward of wards) {
     const provinceId = provinceIds.get(ward.provinceId);
     if (!provinceId) throw new Error(`Không tìm thấy tỉnh ${ward.provinceId} của xã ${ward.id}.`);
-    await client.query(`INSERT INTO wards (id, code, name, province_id) VALUES (gen_random_uuid(), $1, $2, $3) ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, province_id = EXCLUDED.province_id, updated_at = CURRENT_TIMESTAMP`, [ward.id, ward.name, provinceId]);
+    await client.query(`INSERT INTO wards (id, code, name, province_id, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, CURRENT_TIMESTAMP) ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, province_id = EXCLUDED.province_id, updated_at = CURRENT_TIMESTAMP`, [ward.id, ward.name, provinceId]);
   }
   await client.query("COMMIT");
   console.log(`Đã seed ${provinces.length} tỉnh và ${wards.length} xã/phường.`);
