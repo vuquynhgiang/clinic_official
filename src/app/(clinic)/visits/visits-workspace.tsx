@@ -542,7 +542,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           pagination={{ current: page, total, pageSize: 10, onChange: (p) => load(p, submittedSearch), showSizeChanger: false, placement: ["bottomCenter"] }}
           onRow={(record) => ({ onClick: () => openDetail(record), style: { cursor: "pointer" } })}
           columns={[
-            { title: "Mã phiếu", dataIndex: "visitCode", width: 110, render: (v) => v ?? <Text type="secondary">—</Text> },
+            { title: "Mã phiếu", dataIndex: "visitCode", width: 110, render: (v) => v ? <Text style={{ fontFamily: '"Fira Code", monospace', fontWeight: 600, color: "var(--primary-dark)" }}>{v}</Text> : <Text type="secondary">—</Text> },
             { title: "Ngày khám", dataIndex: "visitDate", width: 120, render: (v) => formatDateOnlyVi(v) },
             { title: "Bệnh nhân", width: 200, dataIndex: ["patient", "fullName"] },
             { title: "Kết luận", width: 240, render: (_, r) => r.conclusion ? <Text ellipsis={{ tooltip: r.conclusion }}>{r.conclusion}</Text> : <Text type="secondary">—</Text> },
