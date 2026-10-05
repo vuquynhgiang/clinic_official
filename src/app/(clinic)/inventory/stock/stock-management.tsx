@@ -2,9 +2,9 @@
 
 import { Fragment, useEffect, useRef, useState, type KeyboardEvent } from "react";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
-import { Tabs, Input, Select, Button, Tag, Space, Typography, Flex, Alert, Card, Image } from "antd";
+import { Tabs, Input, Select, Button, Tag, Space, Typography, Flex, Alert, Card, Image, Tooltip } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
-import { SearchOutlined, EyeOutlined, MedicineBoxOutlined } from "@ant-design/icons";
+import { SearchOutlined, EyeOutlined, MedicineBoxOutlined, CheckCircleOutlined, StopOutlined } from "@ant-design/icons";
 
 const { Text, Title } = Typography;
 
@@ -137,7 +137,11 @@ export function StockManagement({ initialItems, initialView = "product", initial
     { title: "Thuốc", width: 280, render: (_: unknown, r: ProductStockItem) => medicineCell(r.medicine) },
     { title: "Số lượng", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> },
     { title: "Đơn vị cơ sở", width: 120, render: () => "Cái" },
-    { title: "Trạng thái", width: 150, render: (_: unknown, r: ProductStockItem) => r.status.medicineActive ? <Tag color="green">Đang dùng</Tag> : <Tag color="error">Thuốc ngừng dùng</Tag> },
+    { title: "Trạng thái", width: 90, align: "center" as const, render: (_: unknown, r: ProductStockItem) => (
+        <Tooltip title={r.status.medicineActive ? "Đang dùng" : "Thuốc ngừng dùng"}>
+          {r.status.medicineActive ? <CheckCircleOutlined style={{ color: "var(--accent)", fontSize: 16 }} /> : <StopOutlined style={{ color: "var(--danger)", fontSize: 16 }} />}
+        </Tooltip>
+      ) },
     { title: "Thao tác", width: 100, align: "center" as const, render: (_: unknown, r: ProductStockItem) => <Button type="text" icon={<EyeOutlined />} onClick={(e) => { e.stopPropagation(); toggleCard(r); }} /> }
   ];
 
@@ -148,11 +152,15 @@ export function StockManagement({ initialItems, initialView = "product", initial
     { title: "Vị trí", width: 150, render: (_: unknown, r: LocationStockItem) => r.location ? <div style={{ lineHeight: 1.2 }}><Text strong style={{ display: "block", lineHeight: 1.25 }}>Tầng {r.location.level}</Text><Text type="secondary" style={{ display: "block", fontSize: 12, lineHeight: 1.2, marginTop: 2 }}>{r.location.code}</Text></div> : <Text type="secondary">Chưa xác định</Text> },
     { title: "Số lượng", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> },
     { title: "Đơn vị cơ sở", width: 120, render: () => "Cái" },
-    { title: "Trạng thái", width: 150, render: (_: unknown, r: LocationStockItem) => {
+    { title: "Trạng thái", width: 90, align: "center" as const, render: (_: unknown, r: LocationStockItem) => {
         const inactive = [];
         if (!r.status.medicineActive) inactive.push("Thuốc ngừng dùng");
         if (!r.status.locationActive) inactive.push("Vị trí ngừng dùng");
-        return inactive.length ? inactive.map(msg => <Tag color="error" key={msg} style={{ display: "block", marginBottom: 2 }}>{msg}</Tag>) : <Tag color="green">Đang dùng</Tag>;
+        return (
+          <Tooltip title={inactive.length ? inactive.join(", ") : "Đang dùng"}>
+            {inactive.length ? <StopOutlined style={{ color: "var(--danger)", fontSize: 16 }} /> : <CheckCircleOutlined style={{ color: "var(--accent)", fontSize: 16 }} />}
+          </Tooltip>
+        );
     } },
     { title: "Thao tác", width: 100, align: "center" as const, render: (_: unknown, r: LocationStockItem) => <Button type="text" icon={<EyeOutlined />} onClick={(e) => { e.stopPropagation(); toggleCard(r); }} /> }
   ];
