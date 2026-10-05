@@ -544,10 +544,11 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           columns={[
             { title: "Ngày khám", dataIndex: "visitDate", width: 120, render: (v) => formatDateOnlyVi(v) },
             { title: "Bệnh nhân", width: 240, render: (_, r) => <div className="visit-patient-cell"><Text strong>{r.patient.fullName}</Text><Text type="secondary" className="visit-patient-meta">{r.patient.patientCode} {r.patient.phoneRaw ? `· ${r.patient.phoneRaw}` : ""}</Text></div> },
+            { title: "Kết luận", width: 240, render: (_, r) => r.conclusion ? <Text ellipsis={{ tooltip: r.conclusion }}>{r.conclusion}</Text> : <Text type="secondary">—</Text> },
             { title: "Tổng tiền", width: 120, align: "right", render: (_, r) => <Text strong>{formatMoney(totalFor(r))} ₫</Text> },
             { title: "Thao tác", width: 80, align: "center", render: (_, r) => <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); openEdit(r); }} /> }
           ]}
-          scroll={{ x: 800 }}
+          scroll={{ x: 1000 }}
         />
       </div>
 
