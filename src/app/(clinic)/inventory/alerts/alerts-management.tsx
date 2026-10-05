@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useState } from "react";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
-import { Alert, Button, Card, Col, Flex, Row, Space, Tabs, Tag, Typography } from "antd";
+import { Alert, Button, Card, Col, Flex, Row, Space, Tabs, Tag, Tooltip, Typography } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ExclamationCircleOutlined, WarningOutlined, ExportOutlined, CheckOutlined } from "@ant-design/icons";
 
@@ -71,9 +71,11 @@ export function AlertsManagement({ initial, initialError = "" }: { initial: Aler
     { title: "Vị trí / Thao tác", width: 220, render: (_: unknown, r: ExpiryAlert) => (
       <Space wrap>
         {r.locations.map((loc) => (
-          <Link key={loc.id} href={`/inventory/stock?medicineId=${r.medicineId}&lotId=${r.lotId}&locationId=${loc.id}&openCard=1`} title={`Mở ${loc.code}`}>
-            <Button size="small" icon={<ExportOutlined />} type="link" style={{ padding: 0 }}>{loc.code}</Button>
-          </Link>
+          <Tooltip key={loc.id} title={`Mở ${loc.code}`}>
+            <Link href={`/inventory/stock?medicineId=${r.medicineId}&lotId=${r.lotId}&locationId=${loc.id}&openCard=1`}>
+              <Button size="small" icon={<ExportOutlined />} type="link" style={{ padding: 0 }}>{loc.code}</Button>
+            </Link>
+          </Tooltip>
         ))}
         {r.acknowledged ? (
           <Tag color="green" icon={<CheckOutlined />}>Đã xem</Tag>
