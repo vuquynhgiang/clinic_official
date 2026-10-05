@@ -18,6 +18,18 @@ export default async function RootLayout({ children }: { children: ReactNode }) 
   return (
     <html lang="vi" data-theme={initialTheme} className="theme-pending" suppressHydrationWarning>
       <body suppressHydrationWarning>
+        <div id="theme-pending-skeleton" aria-hidden="true">
+          <div className="theme-pending-sidebar" />
+          <div className="theme-pending-main">
+            <div className="theme-pending-topbar" />
+            <div className="theme-pending-card">
+              <div className="theme-pending-line" style={{ width: "40%" }} />
+              <div className="theme-pending-line" style={{ width: "90%" }} />
+              <div className="theme-pending-line" style={{ width: "75%" }} />
+              <div className="theme-pending-line" style={{ width: "85%" }} />
+            </div>
+          </div>
+        </div>
         <AntdRegistry>
           <ThemeProvider initialTheme={initialTheme}>{children}</ThemeProvider>
         </AntdRegistry>
