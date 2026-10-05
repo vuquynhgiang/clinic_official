@@ -69,7 +69,12 @@ export class PrismaVisitRepository implements VisitRepository {
     const search = filter.search.trim();
     const where = {
       ...(filter.patientId ? { patientId: filter.patientId } : {}),
-      ...(search ? { patient: { OR: [{ patientCode: { contains: search, mode: "insensitive" as const } }, { fullName: { contains: search, mode: "insensitive" as const } }, { phoneRaw: { contains: search, mode: "insensitive" as const } }] } } : {}),
+      ...(search ? { OR: [
+        { visitCode: { contains: search, mode: "insensitive" as const } },
+        { patient: { patientCode: { contains: search, mode: "insensitive" as const } } },
+        { patient: { fullName: { contains: search, mode: "insensitive" as const } } },
+        { patient: { phoneRaw: { contains: search, mode: "insensitive" as const } } },
+      ] } : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.visit.findMany({ where, include: includeRelations, orderBy: [{ visitDate: "desc" }, { createdAt: "desc" }, { id: "desc" }], skip: (filter.page - 1) * filter.pageSize, take: filter.pageSize }),
