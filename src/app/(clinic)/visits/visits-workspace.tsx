@@ -25,7 +25,7 @@ type FefoExcluded = { stockId: string; medicineId: string; lotId: string; lotNum
 type FefoAvailableCandidate = { stockId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; qtyOnHand: number };
 type FefoPreviewLine = { lineId: string; medicineId: string; medicineName: string; quantityRequestedBase: number; quantityAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; allocations: FefoAllocation[]; excluded: FefoExcluded[]; availableCandidates: FefoAvailableCandidate[] };
 type FefoPreview = { prescriptionId: string; visitId: string; clinicDate: string; totalRequestedBase: number; totalAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; lines: FefoPreviewLine[] };
-type Visit = { id: string; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number } } & ClinicalFields & { totalAmount: number };
+type Visit = { id: string; visitCode: string | null; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number } } & ClinicalFields & { totalAmount: number };
 type PatientOption = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: string | null };
 type VisitAttachment = { id: string; fileName: string; contentType: string; size: number; createdAt: string; url: string; thumbnailUrl: string };
 // Dòng toa thuốc đang soạn trong form (chưa gửi server). lineId có giá trị nghĩa là dòng
@@ -542,13 +542,13 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
           pagination={{ current: page, total, pageSize: 10, onChange: (p) => load(p, submittedSearch), showSizeChanger: false, placement: ["bottomCenter"] }}
           onRow={(record) => ({ onClick: () => openDetail(record), style: { cursor: "pointer" } })}
           columns={[
+            { title: "Mã phiếu", dataIndex: "visitCode", width: 110, render: (v) => v ?? <Text type="secondary">—</Text> },
             { title: "Ngày khám", dataIndex: "visitDate", width: 120, render: (v) => formatDateOnlyVi(v) },
-            { title: "Bệnh nhân", width: 240, render: (_, r) => <div className="visit-patient-cell"><Text strong>{r.patient.fullName}</Text><Text type="secondary" className="visit-patient-meta">{r.patient.patientCode} {r.patient.phoneRaw ? `· ${r.patient.phoneRaw}` : ""}</Text></div> },
+            { title: "Bệnh nhân", width: 200, dataIndex: ["patient", "fullName"] },
             { title: "Kết luận", width: 240, render: (_, r) => r.conclusion ? <Text ellipsis={{ tooltip: r.conclusion }}>{r.conclusion}</Text> : <Text type="secondary">—</Text> },
-            { title: "Tổng tiền", width: 120, align: "right", render: (_, r) => <Text strong>{formatMoney(totalFor(r))} ₫</Text> },
             { title: "Thao tác", width: 80, align: "center", render: (_, r) => <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); openEdit(r); }} /> }
           ]}
-          scroll={{ x: 1000 }}
+          scroll={{ x: 950 }}
         />
       </div>
 
@@ -757,7 +757,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
 
       <Modal
         className="visit-detail-modal"
-        open={detailOpen} title={<ModalTitle icon={<EyeOutlined />}>{`Chi tiết lượt khám - ${selectedVisit?.patient.fullName || ""}`}</ModalTitle>}
+        open={detailOpen} title={<ModalTitle icon={<EyeOutlined />}>{`Chi tiết lượt khám${selectedVisit?.visitCode ? ` ${selectedVisit.visitCode}` : ""} - ${selectedVisit?.patient.fullName || ""}`}</ModalTitle>}
         onCancel={() => setDetailOpen(false)}
         footer={<Space><Button icon={<PrinterOutlined />} onClick={() => selectedVisit && window.open(`/visits/${selectedVisit.id}/print`, "_blank")} disabled={!selectedVisit}>In phiếu</Button><Button icon={<PrinterOutlined />} onClick={() => selectedVisit && window.open(`/visits/${selectedVisit.id}/print-prescription`, "_blank")} disabled={!selectedVisit}>In toa</Button><Button onClick={() => setDetailOpen(false)}>Đóng</Button></Space>}
         width={800}

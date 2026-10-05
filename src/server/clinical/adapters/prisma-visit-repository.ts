@@ -3,6 +3,7 @@ import type { PrismaClient, PatientGender as PrismaPatientGender, PrescriptionSt
 import type { VisitRepository, VisitListResult, VisitPatient, VisitRecord } from "../application/visit-service";
 import { legacyVisitRequestHash, VisitDomainError, type VisitFilter, type VisitInput, type VisitUpdateInput } from "../domain/visit-command";
 import { isPrismaErrorCode } from "@/server/shared/domain-error";
+import { allocateDocumentCode } from "@/server/shared/document-code-sequence";
 
 const genderFromPrisma: Record<PrismaPatientGender, VisitPatient["gender"]> = { MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác", UNKNOWN: "Chưa xác định" };
 const statusFromPrisma: Record<PrismaVisitStatus, VisitRecord["status"]> = { DRAFT: "DRAFT", CONFIRMED: "CONFIRMED", CANCELLED: "CANCELLED" };
@@ -10,6 +11,7 @@ const prescriptionStatusFromPrisma: Record<PrismaPrescriptionStatus, VisitRecord
 
 type VisitWithRelations = {
   id: string;
+  visitCode: string | null;
   patientId: string;
   visitDate: Date;
   status: PrismaVisitStatus;
@@ -29,6 +31,7 @@ function toRecord(visit: VisitWithRelations): VisitRecord {
   if (!visit.prescription) throw new VisitDomainError("CONFLICT", "Lượt khám chưa có toa thuốc nháp.");
   return {
     id: visit.id,
+    visitCode: visit.visitCode,
     patientId: visit.patientId,
     visitDate: visit.visitDate,
     status: statusFromPrisma[visit.status],
@@ -121,7 +124,9 @@ export class PrismaVisitRepository implements VisitRepository {
         if (existing.requestHash !== requestHash && existing.requestHash !== legacyRequestHash(input, visitDate)) throw new VisitDomainError("CONFLICT", "Khóa idempotency đã được dùng cho dữ liệu khác.");
         return toRecord(existing.visit as VisitWithRelations);
       }
-      const visit = await transaction.visit.create({ data: { patientId: input.patientId, visitDate: new Date(`${visitDate}T00:00:00.000Z`), createdBy: actorId, reasonForVisit: input.reasonForVisit, symptoms: input.symptoms, examFindings: input.examFindings, diagnosis: input.diagnosis, conclusion: input.conclusion, recommendation: input.recommendation, serviceFee: input.serviceFee, revisitDate: input.revisitDate ? new Date(`${input.revisitDate}T00:00:00.000Z`) : null, prescription: { create: { status: "DRAFT", totalAmount: 0 } } }, include: includeRelations });
+      const visitDateUtc = new Date(`${visitDate}T00:00:00.000Z`);
+      const visitCode = await allocateDocumentCode(transaction, "VISIT", visitDateUtc);
+      const visit = await transaction.visit.create({ data: { visitCode, patientId: input.patientId, visitDate: visitDateUtc, createdBy: actorId, reasonForVisit: input.reasonForVisit, symptoms: input.symptoms, examFindings: input.examFindings, diagnosis: input.diagnosis, conclusion: input.conclusion, recommendation: input.recommendation, serviceFee: input.serviceFee, revisitDate: input.revisitDate ? new Date(`${input.revisitDate}T00:00:00.000Z`) : null, prescription: { create: { status: "DRAFT", totalAmount: 0 } } }, include: includeRelations });
       await transaction.visitCreateRequest.create({ data: { idempotencyKey, requestHash, visitId: visit.id } });
       await transaction.auditEvent.create({ data: { actorId, action: "VISIT_CREATED", objectType: "Visit", objectId: visit.id, metadata: { visitId: visit.id, prescriptionId: visit.prescription?.id, status: "DRAFT" } } });
       return toRecord(visit as VisitWithRelations);

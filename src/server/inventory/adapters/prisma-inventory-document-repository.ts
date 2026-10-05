@@ -5,7 +5,7 @@ import { dateValue, fingerprintInventoryDocument, type DocumentKind, type Invent
 import { InventoryDocumentDomainError } from "../domain/inventory-document-command";
 import { clinicTodayDate } from "@/shared/clinic-date";
 import { withTransactionRetry } from "../application/post-ledger-entry";
-import { allocateDocumentCode, previewDocumentCode } from "./document-code-sequence";
+import { allocateDocumentCode, previewDocumentCode } from "@/server/shared/document-code-sequence";
 
 type Transaction = Prisma.TransactionClient;
 type Ref = { locationId: string; medicineId: string; lotId: string };

@@ -6,7 +6,7 @@ import { postLedgerEntryInTransaction } from "./prisma-inventory-repository";
 import type { UpdateInventoryReceiptRepository } from "../application/update-inventory-receipt";
 import type { InventoryReceiptInput } from "../application/inventory-receipt-input";
 import { clinicTodayDate } from "@/shared/clinic-date";
-import { allocateDocumentCode } from "./document-code-sequence";
+import { allocateDocumentCode } from "@/server/shared/document-code-sequence";
 
 const receiptInclude = { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } } } as const;
 

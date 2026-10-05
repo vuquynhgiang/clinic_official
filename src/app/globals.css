@@ -447,7 +447,9 @@ html.theme-pending::before { content: ""; position: fixed; z-index: 9999; top: 5
 
 /* Visit print slip - ultrasound template */
 .print-sheet-ultrasound { font-size: 14px; }
-.print-revisit { text-align: right; font-style: italic; color: var(--muted); font-size: 13px; margin-bottom: 4px; }
+.print-top-row { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+.print-visit-code { color: var(--muted); font-size: 12px; }
+.print-revisit { font-style: italic; color: var(--muted); font-size: 13px; }
 .print-clinic-header { text-align: center; margin-bottom: 20px; }
 .print-clinic-name { font-size: 22px; font-weight: 700; color: var(--primary-dark); letter-spacing: .02em; }
 .print-clinic-tagline { font-style: italic; font-weight: 700; color: var(--primary-dark); margin-top: 4px; }

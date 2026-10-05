@@ -3,7 +3,7 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { createHash, randomUUID } from "node:crypto";
 import { InventoryReceiptInputError, parseDateOnly, parseInventoryReceiptInput, type InventoryReceiptInput } from "@/server/inventory/application/inventory-receipt-input";
 import { withTransactionRetry } from "@/server/inventory/application/post-ledger-entry";
-import { previewDocumentCode } from "@/server/inventory/adapters/document-code-sequence";
+import { previewDocumentCode } from "@/server/shared/document-code-sequence";
 import { PrismaInventoryReceiptRepository } from "@/server/inventory/adapters/prisma-inventory-receipt-repository";
 import { InventoryReceiptDomainError } from "@/server/inventory/domain/inventory-receipt-command";
 import { clinicTodayDate } from "@/shared/clinic-date";

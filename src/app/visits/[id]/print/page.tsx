@@ -46,7 +46,10 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
   return (
     <div className="print-sheet print-sheet-ultrasound">
       <PrintTrigger />
-      <div className="print-revisit">Tái khám lần {revisitCount}</div>
+      <div className="print-top-row">
+        <div className="print-visit-code">{visit.visitCode ?? ""}</div>
+        <div className="print-revisit">Tái khám lần {revisitCount}</div>
+      </div>
 
       <header className="print-clinic-header">
         <div className="print-clinic-name">PHÒNG KHÁM TH CLINIC</div>
