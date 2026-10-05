@@ -1,7 +1,7 @@
 import { cookies } from "next/headers";
 import { getPrismaClient } from "@/server/db/prisma";
 import { revokeSession } from "@/server/auth/application/auth-service";
-import { SESSION_COOKIE, REFRESH_COOKIE } from "@/server/auth/domain/session";
+import { SESSION_COOKIE, REFRESH_COOKIE, ACCESS_EXPIRES_COOKIE } from "@/server/auth/domain/session";
 import { redirect } from "next/navigation";
 
 export const runtime = "nodejs";
@@ -20,5 +20,6 @@ export async function POST(): Promise<Response> {
   }
   cookieStore.set(SESSION_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 0 });
   cookieStore.set(REFRESH_COOKIE, "", { httpOnly: true, sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 0 });
+  cookieStore.set(ACCESS_EXPIRES_COOKIE, "", { sameSite: "lax", secure: process.env.NODE_ENV === "production", path: "/", maxAge: 0 });
   redirect("/login");
 }

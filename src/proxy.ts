@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import type { NextRequest } from "next/server";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getAuthenticatedDoctor, refreshSession } from "@/server/auth/application/auth-service";
-import { SESSION_COOKIE, REFRESH_COOKIE } from "@/server/auth/domain/session";
+import { SESSION_COOKIE, REFRESH_COOKIE, ACCESS_EXPIRES_COOKIE } from "@/server/auth/domain/session";
 
 export const config = {
   matcher: [
@@ -18,6 +18,15 @@ export const config = {
 // tự rotate và ghi đè cookie mới lên response trước khi request tới route/trang thật.
 export async function proxy(request: NextRequest) {
   const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;
+  const expiresAtRaw = request.cookies.get(ACCESS_EXPIRES_COOKIE)?.value;
+  const expiresAt = expiresAtRaw ? Number(expiresAtRaw) : NaN;
+  // Cookie thời hạn (không httpOnly) cho biết access token còn sống hay không mà không cần
+  // query DB — đây chỉ là gợi ý hiệu năng (có thể bị giả mạo/lệch giờ client), route/trang
+  // phía sau vẫn tự verify DB thật qua session-guard.ts nên không phải lỗ hổng bảo mật. Chỉ
+  // khi thiếu/hỏng cookie này hoặc nó báo đã hết hạn, Proxy mới query DB để xác nhận chắc chắn
+  // (và refresh nếu cần) — trường hợp phổ biến (đang hoạt động, token còn hạn) bỏ qua được
+  // round-trip DB này ở mọi request.
+  if (sessionToken && Number.isFinite(expiresAt) && expiresAt > Date.now()) return NextResponse.next();
   if (sessionToken) {
     const doctor = await getAuthenticatedDoctor(getPrismaClient(), sessionToken);
     if (doctor) return NextResponse.next();
@@ -38,5 +47,6 @@ export async function proxy(request: NextRequest) {
   const secure = process.env.NODE_ENV === "production";
   response.cookies.set(SESSION_COOKIE, result.token, { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: 900 });
   response.cookies.set(REFRESH_COOKIE, result.refreshToken, { httpOnly: true, sameSite: "lax", secure, path: "/", maxAge: 604800 });
+  response.cookies.set(ACCESS_EXPIRES_COOKIE, String(result.expiresAt.getTime()), { sameSite: "lax", secure, path: "/", maxAge: 900 });
   return response;
 }

@@ -4,7 +4,7 @@ import { hashPassword } from "@/server/auth/domain/password";
 import { authenticate } from "@/server/auth/application/auth-service";
 import { disconnectPrisma, getPrismaClient } from "@/server/db/prisma";
 import { resetTestDatabase } from "../inventory/test-database";
-import { SESSION_COOKIE, REFRESH_COOKIE } from "@/server/auth/domain/session";
+import { SESSION_COOKIE, REFRESH_COOKIE, ACCESS_EXPIRES_COOKIE } from "@/server/auth/domain/session";
 import { proxy } from "@/proxy";
 
 const prisma = getPrismaClient();
@@ -27,9 +27,28 @@ function requestWithCookies(cookies: Record<string, string>) {
 }
 
 describe("proxy: tự refresh access token khi hết hạn nhưng refresh token còn hạn", () => {
-  it("access token còn hạn → không đổi cookie, request đi tiếp", async () => {
+  it("access token còn hạn, không có cookie thời hạn → fallback query DB, không đổi cookie", async () => {
     const auth = await authenticate(prisma, { username: "doctor", password: "your-password-12+" });
     const response = await proxy(requestWithCookies({ [SESSION_COOKIE]: auth.token, [REFRESH_COOKIE]: auth.refreshToken }));
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("cookie thời hạn còn tương lai → bỏ qua query DB (fast path), không đổi cookie", async () => {
+    const auth = await authenticate(prisma, { username: "doctor", password: "your-password-12+" });
+    // Phá hỏng access token trong DB để chứng minh proxy KHÔNG query DB ở nhánh này — nếu nó
+    // có query, token hỏng sẽ khiến request rơi vào nhánh refresh/redirect thay vì đi tiếp.
+    await prisma.authSession.updateMany({ where: { doctorId: auth.doctorId }, data: { revokedAt: new Date() } });
+    const futureExpiry = Date.now() + 60_000;
+    const response = await proxy(requestWithCookies({ [SESSION_COOKIE]: auth.token, [REFRESH_COOKIE]: auth.refreshToken, [ACCESS_EXPIRES_COOKIE]: String(futureExpiry) }));
+    expect(response.headers.get("set-cookie")).toBeNull();
+  });
+
+  it("cookie thời hạn đã quá khứ → fallback query DB như bình thường (không tin cookie mù quáng)", async () => {
+    const auth = await authenticate(prisma, { username: "doctor", password: "your-password-12+" });
+    const pastExpiry = Date.now() - 60_000;
+    const response = await proxy(requestWithCookies({ [SESSION_COOKIE]: auth.token, [REFRESH_COOKIE]: auth.refreshToken, [ACCESS_EXPIRES_COOKIE]: String(pastExpiry) }));
+    // accessExpiresAt thật trong DB vẫn còn hạn (authenticate() mới set ACCESS_TOKEN_TTL_MS),
+    // nên query DB fallback vẫn xác nhận hợp lệ → không set cookie mới.
     expect(response.headers.get("set-cookie")).toBeNull();
   });
 
@@ -42,6 +61,7 @@ describe("proxy: tự refresh access token khi hết hạn nhưng refresh token 
     const setCookieHeader = response.headers.get("set-cookie") ?? "";
     expect(setCookieHeader).toContain(SESSION_COOKIE);
     expect(setCookieHeader).toContain(REFRESH_COOKIE);
+    expect(setCookieHeader).toContain(ACCESS_EXPIRES_COOKIE);
     expect(setCookieHeader).not.toContain(auth.token);
     expect(setCookieHeader).not.toContain(auth.refreshToken);
   });
