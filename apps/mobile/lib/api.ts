@@ -4,8 +4,8 @@ export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://192.168.1.9:30
 let accessToken: string | null = null;
 let refreshPromise: Promise<boolean> | null = null;
 
-type ApiError = { error?: { code?: string; message?: string } };
-export class ApiRequestError extends Error { constructor(public status: number, message: string) { super(message); } }
+type ApiError = { error?: { code?: string; message?: string; [key: string]: unknown } };
+export class ApiRequestError extends Error { constructor(public status: number, message: string, public code?: string, public details?: unknown) { super(message); } }
 
 async function refreshAccessToken() {
   const refreshToken = await getRefreshToken();
@@ -37,7 +37,7 @@ export async function mobileFetch<T>(path: string, init: RequestInit = {}, retry
     if (await refreshAccessTokenOnce()) return mobileFetch<T>(path, init, false);
   }
   const body = await response.json().catch(() => ({})) as T & ApiError;
-  if (!response.ok) throw new ApiRequestError(response.status, body.error?.message ?? "Không thể kết nối máy chủ.");
+  if (!response.ok) throw new ApiRequestError(response.status, body.error?.message ?? "Không thể kết nối máy chủ.", body.error?.code, body.error);
   return body as T;
 }
 
@@ -99,7 +99,7 @@ export async function mobileUploadFile<T>(path: string, fieldName: string, file:
     if (await refreshAccessTokenOnce()) return mobileUploadFile<T>(path, fieldName, file, false);
   }
   const body = (() => { try { return JSON.parse(responseText); } catch { return {}; } })() as T & ApiError;
-  if (status < 200 || status >= 300) throw new ApiRequestError(status, body.error?.message ?? "Không thể kết nối máy chủ.");
+  if (status < 200 || status >= 300) throw new ApiRequestError(status, body.error?.message ?? "Không thể kết nối máy chủ.", body.error?.code, body.error);
   return body as T;
 }
 

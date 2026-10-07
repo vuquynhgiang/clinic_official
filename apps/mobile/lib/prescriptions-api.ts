@@ -7,12 +7,78 @@ export type PrescriptionLineRecord = {
   unitBaseSnapshot: string;
   conversionUnitSnapshot: number;
   unitPriceSnapshot: number;
+  notes: string;
   medicine: { id: string; name: string; active: boolean };
   lineAmount: number;
 };
 
-export type PrescriptionRecord = { id: string; visitId: string; status: string; totalAmount: number; lines: PrescriptionLineRecord[] };
+export type PrescriptionStatus = "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED";
+
+export type PrescriptionRecord = { id: string; visitId: string; status: PrescriptionStatus; totalAmount: number; lines: PrescriptionLineRecord[] };
 
 export function getPrescriptionForVisit(visitId: string) {
   return mobileFetch<{ item: PrescriptionRecord }>(`/api/clinical/visits/${visitId}/prescription`);
+}
+
+export type PrescriptionLineInput = { medicineId: string; quantityBase: number; notes?: string; unitPrice?: number };
+
+export function addPrescriptionLine(visitId: string, input: PrescriptionLineInput) {
+  return mobileFetch<{ item: PrescriptionRecord }>(`/api/clinical/visits/${visitId}/prescription`, {
+    method: "POST",
+    body: JSON.stringify(input),
+  });
+}
+
+export function updatePrescriptionLine(visitId: string, lineId: string, input: PrescriptionLineInput) {
+  return mobileFetch<{ item: PrescriptionRecord }>(`/api/clinical/visits/${visitId}/prescription/lines/${lineId}`, {
+    method: "PUT",
+    body: JSON.stringify(input),
+  });
+}
+
+export function deletePrescriptionLine(visitId: string, lineId: string) {
+  return mobileFetch<{ item: PrescriptionRecord }>(`/api/clinical/visits/${visitId}/prescription/lines/${lineId}`, { method: "DELETE" });
+}
+
+export type PreviewAllocation = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; quantityBase: number };
+export type PreviewExcluded = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string | null; locationId: string; locationCode: string; qtyOnHand: number; reasonCode: string };
+export type PreviewCandidate = { stockId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; qtyOnHand: number };
+
+export type PreviewLineResult = {
+  lineId: string;
+  medicineId: string;
+  medicineName: string;
+  quantityRequestedBase: number;
+  quantityAllocatedBase: number;
+  shortageBase: number;
+  fullyAvailable: boolean;
+  allocations: PreviewAllocation[];
+  excluded: PreviewExcluded[];
+  availableCandidates: PreviewCandidate[];
+};
+
+export type FefoPreviewResult = {
+  prescriptionId: string;
+  visitId: string;
+  clinicDate: string;
+  totalRequestedBase: number;
+  totalAllocatedBase: number;
+  shortageBase: number;
+  fullyAvailable: boolean;
+  lines: PreviewLineResult[];
+};
+
+export function previewPrescription(visitId: string) {
+  return mobileFetch<{ preview: FefoPreviewResult }>(`/api/clinical/visits/${visitId}/prescription/preview`, {
+    method: "POST",
+    body: JSON.stringify({}),
+  });
+}
+
+export function dispensePrescription(visitId: string, idempotencyKey: string) {
+  return mobileFetch<{ item: { prescriptionId: string; visitId: string; preview: FefoPreviewResult } }>(`/api/clinical/visits/${visitId}/prescription/dispense`, {
+    method: "POST",
+    body: JSON.stringify({}),
+    headers: { "Idempotency-Key": idempotencyKey },
+  });
 }

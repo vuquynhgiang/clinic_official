@@ -1,20 +1,17 @@
 import { z } from "zod";
-import { cookies } from "next/headers";
 import { getPrismaClient } from "@/server/db/prisma";
-import { changePassword, AuthError, getAuthenticatedDoctor } from "@/server/auth/application/auth-service";
-import { SESSION_COOKIE } from "@/server/auth/domain/session";
+import { changePassword, AuthError } from "@/server/auth/application/auth-service";
+import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 
 export const runtime = "nodejs";
 
 const schema = z.object({ currentPassword: z.string().min(1).max(200), newPassword: z.string().min(12).max(200) });
 
 export async function POST(request: Request): Promise<Response> {
-  const token = (await cookies()).get(SESSION_COOKIE)?.value;
-  if (!token) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
+  const doctor = await getCurrentDoctor();
+  if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
     const prisma = getPrismaClient();
-    const doctor = await getAuthenticatedDoctor(prisma, token);
-    if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
     const body = schema.parse(await request.json());
     await changePassword(prisma, { ...body, doctorId: doctor.id, currentSessionId: doctor.sessionId });
     return Response.json({ ok: true });

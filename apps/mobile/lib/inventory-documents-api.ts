@@ -163,6 +163,15 @@ export function getLocations() {
   return mobileFetch<{ items: NestedLocation[] }>("/api/inventory/locations");
 }
 
+// Vị trí kho không có API tạo tự do — chỉ có action "initialize" seed sẵn 4 vị trí cố định
+// (idempotent, gọi lại nhiều lần an toàn), dùng để khởi tạo DB dev/mới trống.
+export function initializeLocations() {
+  return mobileFetch<{ items: NestedLocation[] }>("/api/inventory/locations", {
+    method: "POST",
+    body: JSON.stringify({ action: "initialize" }),
+  });
+}
+
 export type StockOption = {
   id: string;
   medicineId: string;

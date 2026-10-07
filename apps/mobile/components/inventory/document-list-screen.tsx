@@ -11,6 +11,7 @@ import {
   documentKindLabel,
   generateIdempotencyKey,
   getLocations,
+  initializeLocations,
   listDocuments,
   normalizeDocument,
   updateDocument,
@@ -182,6 +183,24 @@ function DocumentFormModal({ kind, visible, initial, onClose, onSaved }: {
   const [error, setError] = useState("");
   const createKeyRef = useRef<string | null>(null);
   const confirmKeyRef = useRef<string | null>(null);
+  const [initializingLocations, setInitializingLocations] = useState(false);
+
+  const refreshLocations = useCallback(() => {
+    if (kind !== "TRANSFER") return;
+    getLocations().then((result) => setLocations(result.items.filter((loc) => loc.active))).catch(() => {});
+  }, [kind]);
+
+  async function handleInitLocations() {
+    setInitializingLocations(true); setError("");
+    try {
+      await initializeLocations();
+      refreshLocations();
+    } catch (cause) {
+      setError(cause instanceof ApiRequestError ? cause.message : "Không thể khởi tạo vị trí kho.");
+    } finally {
+      setInitializingLocations(false);
+    }
+  }
 
   useEffect(() => {
     if (!visible) return;
@@ -201,9 +220,9 @@ function DocumentFormModal({ kind, visible, initial, onClose, onSaved }: {
   }, [visible, initial]);
 
   useEffect(() => {
-    if (kind !== "TRANSFER" || !visible) return;
-    getLocations().then((result) => setLocations(result.items.filter((loc) => loc.active))).catch(() => {});
-  }, [kind, visible]);
+    if (!visible) return;
+    refreshLocations();
+  }, [visible, refreshLocations]);
 
   const isDraft = !initial || initial.status === "DRAFT";
   const canEdit = isDraft;
@@ -374,16 +393,25 @@ function DocumentFormModal({ kind, visible, initial, onClose, onSaved }: {
               {kind === "TRANSFER" ? (
                 <>
                   <Text style={[formStyles.label, { color: tokens.text }]}>Vị trí đích <Text style={{ color: tokens.danger }}>*</Text></Text>
-                  <View style={formStyles.optionRow}>
-                    {locations.map((loc) => (
-                      <Pressable
-                        key={loc.id} onPress={() => setDestinationLocationId(loc.id)}
-                        style={[formStyles.option, { borderColor: tokens.inputBorder }, destinationLocationId === loc.id && { backgroundColor: tokens.primary, borderColor: tokens.primary }]}
-                      >
-                        <Text style={[formStyles.optionText, { color: destinationLocationId === loc.id ? tokens.buttonText : tokens.text }]}>{loc.code}</Text>
-                      </Pressable>
-                    ))}
-                  </View>
+                  {locations.length === 0 ? (
+                    <Pressable
+                      disabled={initializingLocations} onPress={() => void handleInitLocations()}
+                      style={[formStyles.initButton, { borderColor: tokens.primary }]}
+                    >
+                      {initializingLocations ? <ActivityIndicator color={tokens.primary} /> : <Text style={{ color: tokens.primary, fontWeight: "700" }}>Khởi tạo vị trí kho mặc định</Text>}
+                    </Pressable>
+                  ) : (
+                    <View style={formStyles.optionRow}>
+                      {locations.map((loc) => (
+                        <Pressable
+                          key={loc.id} onPress={() => setDestinationLocationId(loc.id)}
+                          style={[formStyles.option, { borderColor: tokens.inputBorder }, destinationLocationId === loc.id && { backgroundColor: tokens.primary, borderColor: tokens.primary }]}
+                        >
+                          <Text style={[formStyles.optionText, { color: destinationLocationId === loc.id ? tokens.buttonText : tokens.text }]}>{loc.code}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  )}
                 </>
               ) : null}
             </>
@@ -503,6 +531,7 @@ const formStyles = StyleSheet.create({
   input: { minHeight: 44, borderWidth: 1, borderRadius: 8, paddingHorizontal: 12 },
   textArea: { minHeight: 60, paddingTop: 10, textAlignVertical: "top" },
   optionRow: { flexDirection: "row", gap: 8, flexWrap: "wrap" },
+  initButton: { borderWidth: 1, borderRadius: 10, paddingVertical: 12, alignItems: "center" },
   option: { borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8 }, optionText: { fontSize: 13, fontWeight: "600" },
   linesHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginTop: 16 },
   lineRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingVertical: 10, borderBottomWidth: 1 },

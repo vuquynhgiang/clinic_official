@@ -36,16 +36,15 @@ await client.connect();
 try {
   const passwordHash = await hashPassword(newPassword);
   const result = await client.query(
-    `UPDATE doctor_accounts SET password_hash = $1 WHERE username = $2 RETURNING id, username`,
+    `INSERT INTO doctor_accounts (id, username, display_name, password_hash, active, updated_at)
+     VALUES (gen_random_uuid(), $2, $2, $1, true, now())
+     ON CONFLICT (username) DO UPDATE SET password_hash = $1, updated_at = now()
+     RETURNING id, username, (xmax = 0) AS inserted`,
     [passwordHash, username],
   );
 
-  if (result.rowCount === 0) {
-    console.error(`Không tìm thấy account username="${username}".`);
-    process.exit(1);
-  }
-
-  console.log(`Đã reset mật khẩu cho account "${username}" thành công.`);
+  const row = result.rows[0];
+  console.log(row.inserted ? `Đã tạo account "${username}" (mật khẩu mới).` : `Đã reset mật khẩu cho account "${username}" thành công.`);
 } finally {
   await client.end();
 }

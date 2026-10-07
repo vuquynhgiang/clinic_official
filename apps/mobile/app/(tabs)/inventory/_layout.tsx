@@ -13,12 +13,13 @@ export default function InventoryStackLayout() {
         gestureEnabled: true,
       }}
     >
-      <Stack.Screen name="index" options={{ title: "Quản lý kho" }} />
+      <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="stock" options={{ title: "Tồn kho" }} />
       <Stack.Screen name="receipts" options={{ title: "Nhập kho" }} />
       <Stack.Screen name="count" options={{ title: "Kiểm kê" }} />
       <Stack.Screen name="transfers" options={{ title: "Chuyển kho" }} />
       <Stack.Screen name="dispatch" options={{ title: "Xuất kho" }} />
+      <Stack.Screen name="activity" options={{ title: "Lịch sử hoạt động" }} />
     </Stack>
   );
 }

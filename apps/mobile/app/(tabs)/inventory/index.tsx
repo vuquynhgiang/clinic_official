@@ -9,12 +9,14 @@ import { getInventoryAlerts, getStockOptions } from "../../../lib/inventory-docu
 import { recordAndCompareKpis, type KpiTrend } from "../../../lib/kpi-history";
 
 const STOCK_TILE = { key: "stock", title: "Danh sách Tồn kho", subtitle: "Tra cứu vị trí, số lượng sản phẩm", icon: "cube-outline" as const, route: "/(tabs)/inventory/stock" };
+const ACTIVITY_TILE = { key: "activity", title: "Lịch sử hoạt động", subtitle: "Toàn bộ giao dịch kho gần đây", icon: "time-outline" as const, route: "/(tabs)/inventory/activity" };
 
-const TILES = [
-  { key: "receipts", title: "Nhập kho", icon: "download-outline" as const, route: "/(tabs)/inventory/receipts" },
-  { key: "dispatch", title: "Xuất kho", icon: "log-out-outline" as const, route: "/(tabs)/inventory/dispatch" },
-  { key: "transfers", title: "Chuyển kho", icon: "swap-horizontal-outline" as const, route: "/(tabs)/inventory/transfers" },
-  { key: "count", title: "Kiểm kê", icon: "checkmark-done-outline" as const, route: "/(tabs)/inventory/count" },
+type TileTone = "success" | "danger" | "info" | "primary";
+const TILES: { key: string; title: string; icon: keyof typeof Ionicons.glyphMap; route: string; tone: TileTone }[] = [
+  { key: "receipts", title: "Nhập kho", icon: "arrow-down-circle-outline", route: "/(tabs)/inventory/receipts", tone: "success" },
+  { key: "dispatch", title: "Xuất kho", icon: "arrow-up-circle-outline", route: "/(tabs)/inventory/dispatch", tone: "danger" },
+  { key: "transfers", title: "Chuyển kho", icon: "swap-horizontal-outline", route: "/(tabs)/inventory/transfers", tone: "info" },
+  { key: "count", title: "Kiểm kê", icon: "checkmark-done-outline", route: "/(tabs)/inventory/count", tone: "primary" },
 ];
 
 type Kpis = { inventoryValue: number | null; lowStockCount: number | null; expiryCount: number | null };
@@ -67,6 +69,13 @@ function TrendLine({ trend, tone, tokens }: { trend: KpiTrend | null; tone: "neu
       <Text style={[styles.trendText, styles.tabularNums, { color }]}>{flat ? "0%" : `${Math.abs(delta).toFixed(1)}%`} so với hôm trước</Text>
     </View>
   );
+}
+
+function toneColor(tone: TileTone, tokens: ReturnType<typeof useTheme>["tokens"]): string {
+  if (tone === "success") return tokens.success;
+  if (tone === "danger") return tokens.danger;
+  if (tone === "info") return tokens.code;
+  return tokens.primary;
 }
 
 export default function WarehouseHubScreen() {
@@ -152,20 +161,37 @@ export default function WarehouseHubScreen() {
           <Ionicons name="arrow-forward" size={18} color={tokens.buttonText} />
         </Pressable>
 
+        <Pressable
+          onPress={() => router.push(ACTIVITY_TILE.route as never)}
+          style={({ pressed }) => [styles.stockRow, styles.activityRow, { backgroundColor: tokens.surface, borderColor: tokens.border, shadowColor: tokens.primary }, pressed && styles.tilePressed]}
+        >
+          <View style={[styles.stockIconWrap, { backgroundColor: `${tokens.primary}1A` }]}>
+            <Ionicons name={ACTIVITY_TILE.icon} size={22} color={tokens.primary} />
+          </View>
+          <View style={styles.stockText}>
+            <Text style={[styles.stockTitle, { color: tokens.text }]}>{ACTIVITY_TILE.title}</Text>
+            <Text style={[styles.stockSubtitle, styles.activitySubtitle, { color: tokens.muted }]}>{ACTIVITY_TILE.subtitle}</Text>
+          </View>
+          <Ionicons name="arrow-forward" size={18} color={tokens.muted} />
+        </Pressable>
+
         <Text style={[styles.gridLabel, { color: tokens.muted }]}>Nghiệp vụ kho</Text>
         <View style={styles.grid}>
-          {TILES.map((tile) => (
-            <Pressable
-              key={tile.key}
-              onPress={() => router.push(tile.route as never)}
-              style={({ pressed }) => [styles.tile, { backgroundColor: tokens.surface, borderColor: tokens.border, shadowColor: tokens.primary }, pressed && styles.tilePressed]}
-            >
-              <View style={[styles.iconWrap, { backgroundColor: `${tokens.primary}1A` }]}>
-                <Ionicons name={tile.icon} size={24} color={tokens.primary} />
-              </View>
-              <Text style={[styles.tileTitle, { color: tokens.text }]}>{tile.title}</Text>
-            </Pressable>
-          ))}
+          {TILES.map((tile) => {
+            const color = toneColor(tile.tone, tokens);
+            return (
+              <Pressable
+                key={tile.key}
+                onPress={() => router.push(tile.route as never)}
+                style={({ pressed }) => [styles.tile, { backgroundColor: tokens.surface, borderColor: tokens.border, shadowColor: tokens.primary }, pressed && styles.tilePressed]}
+              >
+                <View style={[styles.iconWrap, { backgroundColor: `${color}1A` }]}>
+                  <Ionicons name={tile.icon} size={24} color={color} />
+                </View>
+                <Text style={[styles.tileTitle, { color: tokens.text }]}>{tile.title}</Text>
+              </Pressable>
+            );
+          })}
         </View>
       </ScrollView>
     </SafeAreaView>
@@ -194,6 +220,8 @@ const styles = StyleSheet.create({
   stockText: { flex: 1 },
   stockTitle: { fontSize: 14, fontWeight: "700" },
   stockSubtitle: { fontSize: 11, marginTop: 2, opacity: 0.85 },
+  activityRow: { borderWidth: 1, shadowOpacity: 0.06 },
+  activitySubtitle: { opacity: 1 },
   gridLabel: { fontSize: 11, fontWeight: "700", textTransform: "uppercase", letterSpacing: 0.4, marginTop: 4 },
   grid: { flexDirection: "row", flexWrap: "wrap", justifyContent: "space-between", rowGap: 12 },
   tile: {

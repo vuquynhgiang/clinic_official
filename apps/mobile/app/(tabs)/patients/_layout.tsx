@@ -13,7 +13,7 @@ export default function PatientsStackLayout() {
         gestureEnabled: true,
       }}
     >
-      <Stack.Screen name="index" options={{ title: "Bệnh nhân" }} />
+      <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="[id]" options={{ title: "Chi tiết bệnh nhân" }} />
     </Stack>
   );
