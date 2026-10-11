@@ -43,7 +43,7 @@ export async function GET(request: Request) {
       { lines: { some: { medicine: { name: { contains: search, mode: "insensitive" as const } } } } },
     ] } : undefined;
     const [items, total, nextCode] = await Promise.all([
-      db.inventoryReceipt.findMany({ where, include: { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
+      db.inventoryReceipt.findMany({ where, include: { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } }, attachments: { select: { id: true, fileName: true }, orderBy: { createdAt: "asc" } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
       db.inventoryReceipt.count({ where }),
       previewDocumentCode(db, "RECEIPT", date),
     ]);

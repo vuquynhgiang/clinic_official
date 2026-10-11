@@ -419,7 +419,26 @@ model InventoryReceipt {
   updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
   location    Location               @relation(fields: [locationId], references: [id], onDelete: Restrict)
   lines       InventoryReceiptLine[]
+  attachments InventoryReceiptAttachment[]
   @@map("inventory_receipts")
+}
+
+/// Chứng từ gốc (ảnh hóa đơn nhà cung cấp) gắn với phiếu nhập.
+model InventoryReceiptAttachment {
+  id           String   @id @default(uuid()) @db.Uuid
+  receiptId    String   @map("receipt_id") @db.Uuid
+  storageKey   String   @map("storage_key") @db.VarChar(500)
+  thumbnailKey String?  @map("thumbnail_key") @db.VarChar(500)
+  fileName     String   @map("file_name") @db.VarChar(255)
+  contentType  String   @map("content_type") @db.VarChar(100)
+  size         Int
+  uploadedBy   String   @map("uploaded_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  receipt      InventoryReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+
+  @@index([receiptId, createdAt], map: "inventory_receipt_attachments_receipt_idx")
+  @@map("inventory_receipt_attachments")
 }
 
 model InventoryDocumentCodeSequence {
