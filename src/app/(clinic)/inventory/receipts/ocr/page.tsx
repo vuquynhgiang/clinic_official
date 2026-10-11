@@ -1,0 +1,18 @@
+import type { Metadata } from "next";
+import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { getPrismaClient } from "@/server/db/prisma";
+import OcrReceiptWorkspace from "./OcrReceiptWorkspace";
+
+export const metadata: Metadata = { title: "Nhập kho từ ảnh" };
+
+const unitLabels = { BOX: "Hộp", PIECE: "Cái" } as const;
+
+export default async function OcrReceiptPage() {
+  if (!(await getCurrentDoctor())) return null;
+  const db = getPrismaClient();
+  const [locations, medicines] = await Promise.all([
+    db.location.findMany({ where: { active: true }, orderBy: { level: "asc" }, select: { id: true, code: true, level: true } }),
+    db.medicine.findMany({ where: { active: true }, select: { id: true, name: true, unitBase: true, conversionUnit: true, purchasePrice: true, price: true }, orderBy: { name: "asc" } }),
+  ]);
+  return <OcrReceiptWorkspace locations={locations} medicines={medicines.map((medicine) => ({ ...medicine, unitBase: unitLabels[medicine.unitBase] }))} />;
+}

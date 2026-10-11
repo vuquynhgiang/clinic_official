@@ -9,15 +9,16 @@ import {
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
-import { PlusOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
+import { PaperClipOutlined, PlusOutlined, ScanOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
+import { useRouter } from "next/navigation";
 
 const { Text, Title } = Typography;
 
 type Option = { id: string; name?: string; code?: string; level?: number; unitBase?: string; purchasePrice?: number; price?: number };
 type ReceiptLine = { medicineId: string; lotNumber: string; expiredDate: string; quantity: string; purchasePrice: string; salePrice: string };
-type ReceiptItem = { id: string; receiptCode: string; receiptDate: string; notes?: string | null; status: "DRAFT" | "CONFIRMED" | "CLOSED"; location: { id?: string; code: string }; lines: Array<{ id: string; medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePrice: number; salePrice: number; medicine: { name: string; unitBase: string } }> };
+type ReceiptItem = { id: string; receiptCode: string; receiptDate: string; notes?: string | null; status: "DRAFT" | "CONFIRMED" | "CLOSED"; attachments?: Array<{ id: string; fileName: string }>; location: { id?: string; code: string }; lines: Array<{ id: string; medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePrice: number; salePrice: number; medicine: { name: string; unitBase: string } }> };
 
 function lotNumberForDate(value: string) { const [year, month, day] = value.split("-"); return `${day ?? ""}${month ?? ""}${year ?? ""}`; }
 function dateForInput(value: string) { return value.slice(0, 10); }
@@ -53,6 +54,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
 
   const [form] = Form.useForm();
   const confirm = useConfirm();
+  const router = useRouter();
 
   useEffect(() => { setHydrated(true); }, []);
 
@@ -156,6 +158,12 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
 
   const expandedRowRender = (record: ReceiptItem) => (
     <Card size="small" variant="borderless" className="receipt-expanded-card">
+      {record.attachments && record.attachments.length > 0 && (
+        <Space size={8} wrap style={{ marginBottom: 8 }}>
+          <Text type="secondary">Chứng từ:</Text>
+          {record.attachments.map((attachment) => <a key={attachment.id} href={`/api/inventory/receipts/${record.id}/attachments/${attachment.id}`} target="_blank" rel="noreferrer" onClick={(event) => event.stopPropagation()}><PaperClipOutlined /> {attachment.fileName}</a>)}
+        </Space>
+      )}
       <ClinicTable
         dataSource={record.lines}
         rowKey="id"
@@ -186,6 +194,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
           <Space>
             <Input id="receipt-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); void load(1, search); }} placeholder="Tìm mã phiếu, vị trí, thuốc" prefix={<SearchOutlined className="receipt-search-icon" />} className="receipt-search-input" allowClear />
             <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); void load(1, search); }}>Tìm kiếm</Button>
+            <Button icon={<ScanOutlined />} onClick={() => router.push("/inventory/receipts/ocr")}>Tạo từ ảnh (OCR)</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Thêm mới</Button>
           </Space>
         </Flex>
