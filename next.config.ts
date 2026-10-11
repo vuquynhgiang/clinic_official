@@ -18,6 +18,8 @@ if (lanAddresses.length > 0) {
 const nextConfig: NextConfig = {
   // Cho phép truy cập dev server (HMR) từ máy khác trong LAN, ví dụ khi test trên điện thoại/máy khác.
   allowedDevOrigins: lanAddresses,
+  // Tesseract chạy worker thread/WASM riêng; bundle hóa làm hỏng đường dẫn worker.
+  serverExternalPackages: ["tesseract.js", "sharp"],
 };
 
 export default nextConfig;
