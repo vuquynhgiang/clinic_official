@@ -114,7 +114,12 @@ Body khi tạo hoặc sửa. Ngày có thể gửi bằng field chung `date` ho�
 | GET / PATCH | `/api/clinical/patients/:id` | Xem / cập nhật hồ sơ |
 | GET | `/api/clinical/visits` | `search`, `page`, `pageSize` (≤ 100) |
 | POST | `/api/clinical/visits` | Header `Idempotency-Key` (bắt buộc). Tạo lượt khám `DRAFT` kèm toa rỗng |
-| GET / PUT | `/api/clinical/visits/:id` | Xem / sửa lượt khám `DRAFT` |
+| GET / PUT | `/api/clinical/visits/:id` | Xem / sửa lượt khám `DRAFT` (kèm `bodySites`) |
+| GET | `/api/clinical/patients/:id/body-sites` | Lịch sử theo vị trí cơ thể của bệnh nhân; `excludeVisitId` (tùy chọn) bỏ một lượt khám |
 | GET / POST | `/api/clinical/visits/:id/prescription` | Xem toa / thêm dòng `{ medicineId, quantityBase }` |
 | PUT / DELETE | `/api/clinical/visits/:id/prescription/lines/:lineId` | Sửa / xóa dòng |
-| POST | `/api/clinical/visits/:id/prescription/preview` | Kiểm tra tồn và đề xuất FEFO (không ghi) |
+| POST | `/api/clinical/visits/:id/prescription/preview` | Kiểm tra tồn và đề xuất FEFO cho các dòng cần trừ kho (không ghi) |
+| POST | `/api/clinical/visits/:id/reopen` | Mở lại phiếu `CONFIRMED` để chỉnh sửa: hoàn kho bằng bút toán nhập mới, phiếu/toa về `DRAFT`. Header `Idempotency-Key` bắt buộc; body `{ reason }` bắt buộc |
+| POST | `/api/clinical/visits/:id/cancel` | Hủy phiếu `CONFIRMED` và hoàn kho bằng bút toán nhập mới. Header `Idempotency-Key` bắt buộc; body `{ reason }` bắt buộc |
+| GET | `/api/clinical/visits/:id/stock-deductions` | Các lô/vị trí đã xuất của phiếu (`{ items, restored }`) |
+| POST | `/api/clinical/visits/:id/complete` | Hoàn thành phiếu: trừ kho FEFO + chốt `Visit`/toa trong một transaction. Header `Idempotency-Key` bắt buộc; body tùy chọn `{ allocations: [{ lineId, stockId, quantityBase }] }` |

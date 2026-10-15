@@ -106,8 +106,9 @@ Ràng buộc line: số lượng > 0; mỗi phiếu không lặp dòng tồn (un
 | `patients` | Hồ sơ bệnh nhân | `patient_code` dạng `BNyyMMdd-NNN`; `phone_normalized` phục vụ tìm kiếm và phát hiện trùng; `birth_year` là dữ liệu legacy (UI không hiển thị) |
 | `patient_code_sequences` | Số cuối đã cấp theo ngày | Khóa chính là `sequence_date` |
 | `patient_create_requests` | Idempotency khi tạo hồ sơ | |
-| `clinical_visits` | Lượt khám | `status` ∈ {DRAFT, CONFIRMED, CANCELLED}; nội dung khám dạng text; `service_fee >= 0` và chia hết cho 1.000 |
+| `clinical_visits` | Lượt khám | `status` ∈ {DRAFT, CONFIRMED, CANCELLED}; `cancel_reason`/`cancelled_at`/`cancelled_by` chỉ có khi CANCELLED; `reopen_reason`/`reopened_at` là lần mở lại gần nhất; nội dung khám dạng text; `service_fee >= 0` và chia hết cho 1.000 |
 | `visit_create_requests` | Idempotency khi tạo lượt khám | |
+| `visit_body_sites` | Vị trí cơ thể đánh dấu trên lượt khám | Duy nhất `(visit_id, region_code, side)`; `side` ∈ {LEFT, RIGHT, NONE}; xóa theo lượt khám; `region_code` thuộc danh mục `src/shared/body-regions.ts` |
 | `prescriptions` | Toa thuốc, 1–1 với lượt khám | Tạo cùng lúc với lượt khám (DRAFT); `total_amount` được tính lại mỗi khi dòng toa thay đổi |
 | `prescription_lines` | Dòng toa thuốc | `quantity_base > 0`; snapshot đơn vị, quy đổi, đơn giá tại thời điểm kê; `notes` ghi chú tự do không bắt buộc |
 

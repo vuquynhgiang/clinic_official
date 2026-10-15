@@ -131,7 +131,7 @@ Hỗ trợ deep-link mở sẵn thẻ kho qua query string (`?openCard=1&medicin
 
 ## 10. FEFO preview (trong toa thuốc lâm sàng)
 
-`POST /api/clinical/visits/:id/prescription/preview` — **chỉ đề xuất phân bổ lô theo FEFO, không ghi ledger, không trừ tồn**. Đây là bước chuẩn bị cho "xuất kho theo toa", hiện **chưa được bật tự động** theo policy (phải chạy xác nhận thủ công một thời gian trước).
+`POST /api/clinical/visits/:id/prescription/preview` — **chỉ đề xuất phân bổ lô theo FEFO, không ghi ledger, không trừ tồn**. Việc trừ kho thật chỉ xảy ra khi **hoàn thành phiếu khám** (`POST /api/clinical/visits/:id/complete`), không còn nút trừ kho riêng; dòng toa "mua ngoài" bị bỏ qua.
 
 - Chỉ chạy được cho toa `DRAFT` của lượt khám `DRAFT`, có ít nhất 1 dòng, mọi thuốc trong toa đang `active`.
 - Thứ tự ưu tiên chọn lô: hạn dùng sớm nhất → ngày nhập đầu sớm nhất (FIFO phụ) → số lô → mã vị trí → id (tie-break ổn định).

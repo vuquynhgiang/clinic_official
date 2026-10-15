@@ -13,7 +13,7 @@ Kiến trúc hệ thống cũ và quy tắc migrate: `thclinic.md`. Kế hoạch
 - Không sửa cấu trúc 5 bảng production gốc (AppSheet) trước khi giai đoạn 0 hoàn tất.
 - Không ghi trực tiếp vào `stock_by_location`; mọi biến động tồn kho phải đi qua `inventory_ledger`, thông qua hàm ghi dùng chung `postLedgerEntryInTransaction`.
 - `inventory_ledger` là append-only — có trigger database chặn `UPDATE`/`DELETE`, không chỉ chặn ở tầng ứng dụng. Sửa sai lịch sử phải tạo bút toán mới (điều chỉnh, hoặc correction đảo ngược cho operation), không sửa đè.
-- Xuất kho theo toa (FEFO) chỉ chạy khi bác sĩ bấm xác nhận thủ công ("Trừ tồn kho" trên Phiếu khám, `POST /prescription/dispense`) — **không** có cơ chế tự động trừ tồn khi kê toa hay khi chốt lượt khám. Preview (`/prescription/preview`) vẫn chỉ đề xuất, không ghi ledger.
+- Xuất kho theo toa (FEFO) **chỉ chạy khi hoàn thành phiếu khám** (`POST /api/clinical/visits/:id/complete`: chốt `Visit` DRAFT → CONFIRMED và trừ kho trong cùng một transaction Serializable). **Không** có đường trừ kho nào khác: không trừ khi kê toa, khi lưu nháp hay bằng nút riêng (route `/prescription/dispense` cũ đã bỏ). Dòng toa tích `externalPurchase` ("mua ngoài") vẫn nằm trong toa nhưng bị bỏ qua khi trừ kho và không tính vào tiền toa/tổng tiền. Thiếu tồn ở bất kỳ dòng cần trừ nào thì chặn cả phiếu (không trừ gì). Phiếu đã hoàn thành khóa sửa; sửa sai bằng **mở lại** (`POST /api/clinical/visits/:id/reopen`, bắt buộc lý do): kho được hoàn bằng các bút toán `NHAP` **mới** đúng lô/vị trí đã xuất (nguồn: kết quả phân bổ lưu ở `prescription_dispense_requests`, không sửa/xóa bút toán xuất cũ), `Visit`/toa về `DRAFT`, sửa xong hoàn thành lại thì trừ kho lại theo nội dung mới. Còn có **hủy hẳn** (`POST .../cancel`): cùng cách hoàn kho nhưng `Visit`/toa → `CANCELLED`, không khôi phục. Preview (`/prescription/preview`) vẫn chỉ đề xuất, không ghi ledger.
 - Ghi ledger và cập nhật số dư phải nằm trong cùng một database transaction.
 
 ## Where things are
@@ -39,7 +39,7 @@ Kiến trúc hệ thống cũ và quy tắc migrate: `thclinic.md`. Kế hoạch
 - Không lưu cột dereference hoặc dữ liệu tính lại được (vd tổng tiền toa) song song với nguồn tính — chỉ giữ một nguồn sự thật; nếu cần cache, đọc luôn từ cache đó chứ không tính lại song song.
 - Mọi thao tác ghi có thể retry phải idempotent (idempotency key + request hash); dùng lại `withTransactionRetry`/`isRetryableTransactionError` đã có thay vì viết lại vòng lặp riêng.
 - Chọn lô xuất kho theo FEFO (hạn dùng sớm nhất → ngày nhập đầu sớm nhất → số lô → vị trí → id) và kiểm tra đủ tồn trước khi ghi ledger.
-- Vị trí/thuốc `active=false` chặn mọi ghi ledger mới (kể cả lúc xác nhận phiếu, không chỉ lúc tạo nháp) — **trừ** bước reverse của Correction, cố ý bỏ qua check active vì sửa sai lịch sử không nên bị chặn bởi trạng thái hiện tại của vị trí.
+- Vị trí/thuốc `active=false` chặn mọi ghi ledger mới (kể cả lúc xác nhận phiếu, không chỉ lúc tạo nháp) — **trừ** bước reverse của Correction và bước hoàn kho khi hủy/mở lại phiếu khám, cố ý bỏ qua check active vì sửa sai lịch sử không nên bị chặn bởi trạng thái hiện tại của vị trí.
 - Nghiệp vụ có xem/tạo/sửa/hủy dùng mô hình phiếu có mã + trạng thái truy vết; chỉ phiếu `DRAFT` được sửa/hủy trực tiếp, phiếu đã post giữ nguyên lịch sử ledger, sửa sai phải qua correction. Mã phiếu (`<prefix><ddMMyy>-<NNN>`) luôn do backend cấp trong transaction tạo phiếu; client chỉ hiển thị preview, không tự làm source of truth.
 - Ngày giờ tách hai loại, dùng helper `src/shared/clinic-date.ts`, không tự dựng `new Date(y,m,d)` hay `getDate()` theo giờ local server:
   - Thời điểm (`createdAt`, `performedAt`) lưu `timestamptz` UTC, API trả ISO 8601 có offset.
@@ -57,7 +57,7 @@ Kiến trúc hệ thống cũ và quy tắc migrate: `thclinic.md`. Kế hoạch
 - Khi form có dữ liệu legacy (vd `birthYear` của bệnh nhân), giữ giá trị backend cần thiết khi lưu để không vô tình xóa dữ liệu cũ — đặc biệt khi bớt field khỏi form: bỏ hẳn key đó khỏi payload thay vì gửi chuỗi rỗng, nếu backend coi field vắng mặt là "giữ nguyên giá trị cũ" (partial update).
 
 **Lâm sàng**
-- Phân biệt `Visit` và `Version`: mỗi lần bệnh nhân quay lại tạo một `Visit` mới để tính tái khám; version là bản kế nhiệm sau khi đã "chốt" — **tính năng chốt/version chưa tồn tại trong code hiện tại** (`Visit.status` luôn là `DRAFT`, không có API confirm/cancel nào), thuộc Story 3.5 (`spec-3-5-gan-anh-va-chot-phien-ban-luot-kham.md`), còn `backlog`. Trước khi story đó triển khai, không nới lỏng guard "chỉ sửa được lượt khám DRAFT" ở backend — guard này tồn tại để chuẩn bị cho tính bất biến của phiếu đã chốt.
+- Phân biệt `Visit` và `Version`: mỗi lần bệnh nhân quay lại tạo một `Visit` mới để tính tái khám; version là bản kế nhiệm sau khi đã "chốt" — **version hóa chưa tồn tại**: `Visit.status` chuyển `DRAFT` → `CONFIRMED` duy nhất qua "hoàn thành phiếu" (kèm trừ kho, xem policy trên), chưa có API hủy hay tạo version kế nhiệm; phần version hóa/gắn ảnh thuộc Story 3.5 (`spec-3-5-gan-anh-va-chot-phien-ban-luot-kham.md`), còn `backlog`. Trước khi story đó triển khai, không nới lỏng guard "chỉ sửa được lượt khám DRAFT" ở backend — guard này tồn tại để chuẩn bị cho tính bất biến của phiếu đã chốt.
 
 ## Known pitfalls
 
