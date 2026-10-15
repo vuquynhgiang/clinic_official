@@ -144,6 +144,12 @@ enum VisitStatus {
   CANCELLED
 }
 
+enum BodySide {
+  LEFT
+  RIGHT
+  NONE
+}
+
 enum PrescriptionStatus {
   DRAFT
   PENDING_DISPENSE
@@ -214,6 +220,13 @@ model Visit {
   recommendation  String       @default("") @db.Text
   serviceFee      Int          @default(0) @map("service_fee")
   revisitDate     DateTime?    @map("revisit_date") @db.Date
+  /// Hủy phiếu đã hoàn thành: lý do bắt buộc, kho đã được hoàn lại bằng bút toán nhập mới trong sổ kho.
+  cancelReason    String?      @map("cancel_reason") @db.Text
+  cancelledAt     DateTime?    @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy     String?      @map("cancelled_by") @db.Uuid
+  /// Mở lại phiếu đã hoàn thành để chỉnh sửa (kho đã được hoàn lại); giữ lần mở lại gần nhất, lịch sử đầy đủ nằm trong audit.
+  reopenReason    String?      @map("reopen_reason") @db.Text
+  reopenedAt      DateTime?    @map("reopened_at") @db.Timestamptz(6)
   createdBy       String       @map("created_by") @db.Uuid
   createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -222,6 +235,7 @@ model Visit {
   prescription  Prescription?
   createRequests VisitCreateRequest[]
   attachments    VisitAttachment[]
+  bodySites      VisitBodySite[]
 
   @@index([patientId, visitDate], map: "clinical_visits_patient_date_idx")
   @@index([status, visitDate], map: "clinical_visits_status_date_idx")
@@ -266,6 +280,8 @@ model PrescriptionLine {
   unitBaseSnapshot      MedicineBaseUnit @map("unit_base_snapshot")
   conversionUnitSnapshot Int             @map("conversion_unit_snapshot")
   unitPriceSnapshot     Int              @map("unit_price_snapshot")
+  /// Bệnh nhân mua thuốc ngoài hiệu thuốc: vẫn nằm trong toa nhưng không trừ kho và không tính vào tiền toa.
+  externalPurchase      Boolean          @default(false) @map("external_purchase")
   notes                 String           @default("") @db.Text
   createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -293,6 +309,21 @@ model VisitAttachment {
 
   @@index([visitId, createdAt], map: "visit_attachments_visit_idx")
   @@map("visit_attachments")
+}
+
+/// Vị trí cơ thể được đánh dấu trên lượt khám (khớp, cột sống, bụng 9 vùng). Danh mục mã vùng nằm trong src/shared/body-regions.ts.
+model VisitBodySite {
+  id         String   @id @default(uuid()) @db.Uuid
+  visitId    String   @map("visit_id") @db.Uuid
+  regionCode String   @map("region_code") @db.VarChar(40)
+  side       BodySide @default(NONE)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  visit      Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@unique([visitId, regionCode, side], map: "visit_body_sites_visit_region_side_key")
+  @@index([regionCode, side], map: "visit_body_sites_region_side_idx")
+  @@map("visit_body_sites")
 }
 
 model VisitCreateRequest {
