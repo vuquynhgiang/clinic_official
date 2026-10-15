@@ -482,3 +482,16 @@ html.theme-pending #theme-pending-skeleton { display: flex; position: fixed; ins
 .print-signature-space { height: 64px; }
 .print-signature-name { font-weight: 700; }
 @page { size: A4; margin: 16mm; }
+
+/* Sơ đồ chọn vị trí cơ thể (BodyMapPicker): chỉ dùng token để giữ parity sáng/tối. */
+.body-map-svg { display: block; width: 100%; height: auto; margin-top: 6px; }
+.body-map-silhouette path, .body-map-silhouette ellipse, .body-map-silhouette circle, .body-map-silhouette rect, .body-map-silhouette-box { fill: var(--muted-surface); stroke: var(--line); stroke-width: 1.5; }
+.body-map-side-label { fill: var(--muted); font-size: 11px; font-weight: 700; }
+.body-map-spot { cursor: pointer; outline: none; }
+.body-map-spot circle, .body-map-spot rect { fill: color-mix(in srgb, var(--primary) 14%, var(--surface)); stroke: var(--primary); stroke-opacity: .5; stroke-width: 1.5; transition: fill 120ms ease; }
+.body-map-spot:hover circle, .body-map-spot:hover rect { fill: color-mix(in srgb, var(--primary) 32%, var(--surface)); }
+.body-map-spot:focus-visible circle, .body-map-spot:focus-visible rect { stroke: var(--ring); stroke-opacity: 1; stroke-width: 2.5; }
+.body-map-spot.is-selected circle, .body-map-spot.is-selected rect { fill: var(--primary); stroke: var(--primary); stroke-opacity: 1; }
+.body-map-spot.is-disabled { cursor: not-allowed; opacity: .55; }
+.body-map-cell-label { fill: var(--ink); font-size: 9px; pointer-events: none; }
+.body-map-spot.is-selected .body-map-cell-label { fill: #fff; font-weight: 700; }

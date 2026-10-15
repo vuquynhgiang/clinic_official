@@ -73,7 +73,7 @@ export default async function PrescriptionPrintPage({ params }: { params: Promis
             {prescription && prescription.lines.length > 0 ? prescription.lines.map((line, index) => (
               <tr key={line.id}>
                 <td>{index + 1}</td>
-                <td>{line.medicine.name}</td>
+                <td>{line.medicine.name}{line.externalPurchase ? " (mua ngoài)" : ""}</td>
                 <td>{line.quantityBase}</td>
                 <td>{line.unitBaseSnapshot} x {line.conversionUnitSnapshot}</td>
                 <td>{line.notes || ""}</td>

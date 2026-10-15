@@ -9,7 +9,10 @@ export type PrescriptionLineRecord = {
   unitPriceSnapshot: number;
   notes: string;
   medicine: { id: string; name: string; active: boolean };
+  /** Bằng 0 với dòng mua ngoài (không thu tiền). */
   lineAmount: number;
+  /** Mua ngoài: giữ trong toa nhưng không trừ kho. Thiết lập trên web; app chỉ hiển thị. */
+  externalPurchase?: boolean;
 };
 
 export type PrescriptionStatus = "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED";
@@ -75,8 +78,9 @@ export function previewPrescription(visitId: string) {
   });
 }
 
-export function dispensePrescription(visitId: string, idempotencyKey: string) {
-  return mobileFetch<{ item: { prescriptionId: string; visitId: string; preview: FefoPreviewResult } }>(`/api/clinical/visits/${visitId}/prescription/dispense`, {
+/** Hoàn thành phiếu khám: chốt phiếu và trừ tồn kho theo toa trong cùng một giao dịch. */
+export function completeVisit(visitId: string, idempotencyKey: string) {
+  return mobileFetch<{ item: { prescriptionId: string; visitId: string; preview: FefoPreviewResult } }>(`/api/clinical/visits/${visitId}/complete`, {
     method: "POST",
     body: JSON.stringify({}),
     headers: { "Idempotency-Key": idempotencyKey },

@@ -12,7 +12,7 @@ import { createVisit, updateVisit, listVisitsForPatient, type VisitRecord } from
 import {
   addPrescriptionLine,
   deletePrescriptionLine,
-  dispensePrescription,
+  completeVisit,
   getPrescriptionForVisit,
   previewPrescription,
   updatePrescriptionLine,
@@ -466,16 +466,16 @@ function VisitFormModal({ visible, patientId, initial, onClose, onSaved }: {
     }
   }
 
-  async function handleDispense() {
+  async function handleComplete() {
     if (!savedVisit) return;
     setDispensing(true); setPrescriptionError("");
     try {
-      await dispensePrescription(savedVisit.id, generateIdempotencyKey());
+      await completeVisit(savedVisit.id, generateIdempotencyKey());
       const result = await getPrescriptionForVisit(savedVisit.id);
       setPrescription(result.item);
       setPreview(null);
     } catch (cause) {
-      setPrescriptionError(cause instanceof ApiRequestError ? cause.message : "Không thể xuất kho cho toa thuốc.");
+      setPrescriptionError(cause instanceof ApiRequestError ? cause.message : "Không thể hoàn thành phiếu khám.");
     } finally {
       setDispensing(false);
     }
@@ -608,7 +608,15 @@ function VisitFormModal({ visible, patientId, initial, onClose, onSaved }: {
               );
             })
           )}
-          {savedVisit && prescription && prescription.lines.length > 0 && !prescriptionLocked ? (
+          {savedVisit && prescription && !prescriptionLocked && prescription.lines.every((line) => line.externalPurchase) ? (
+            <Pressable
+              disabled={dispensing} onPress={() => void handleComplete()}
+              style={({ pressed }) => [formStyles.saveButton, { backgroundColor: tokens.success }, pressed && !dispensing && formStyles.pressed]}
+            >
+              {dispensing ? <ActivityIndicator color={tokens.buttonText} /> : <Text style={[formStyles.saveButtonText, { color: tokens.buttonText }]}>Hoàn thành phiếu</Text>}
+            </Pressable>
+          ) : null}
+          {savedVisit && prescription && prescription.lines.some((line) => !line.externalPurchase) && !prescriptionLocked ? (
             <>
               <Pressable
                 disabled={previewLoading} onPress={() => void handlePreview()}
@@ -619,13 +627,13 @@ function VisitFormModal({ visible, patientId, initial, onClose, onSaved }: {
               {preview ? (
                 preview.fullyAvailable ? (
                   <Pressable
-                    disabled={dispensing} onPress={() => void handleDispense()}
+                    disabled={dispensing} onPress={() => void handleComplete()}
                     style={({ pressed }) => [formStyles.saveButton, { backgroundColor: tokens.success }, pressed && !dispensing && formStyles.pressed]}
                   >
-                    {dispensing ? <ActivityIndicator color={tokens.buttonText} /> : <Text style={[formStyles.saveButtonText, { color: tokens.buttonText }]}>Xuất kho</Text>}
+                    {dispensing ? <ActivityIndicator color={tokens.buttonText} /> : <Text style={[formStyles.saveButtonText, { color: tokens.buttonText }]}>Hoàn thành phiếu (trừ kho)</Text>}
                   </Pressable>
                 ) : (
-                  <Text style={{ color: tokens.danger, fontSize: 12, marginTop: 8 }}>Không đủ tồn kho — thiếu {preview.shortageBase} đơn vị. Không thể xuất kho.</Text>
+                  <Text style={{ color: tokens.danger, fontSize: 12, marginTop: 8 }}>Không đủ tồn kho — thiếu {preview.shortageBase} đơn vị. Không thể hoàn thành phiếu (tích "Mua ngoài" cho dòng thiếu trên web, hoặc nhập thêm kho).</Text>
                 )
               ) : null}
             </>

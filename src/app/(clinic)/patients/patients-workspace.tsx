@@ -23,6 +23,7 @@ import { EditOutlined, PlusOutlined, SearchOutlined, WarningOutlined, FileTextOu
 import dayjs, { type Dayjs } from "dayjs";
 import { apiErrorMessage, apiFetch, isUnauthorized } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { BodySiteHistory } from "@/app/components/body-site-history";
 import { ModalTitle } from "@/app/components/modal-title";
 import { useTableColumns } from "@/app/table-preferences";
 import { defaultPatientColumns, type PatientColumnKey } from "./patient-table-columns";
@@ -472,6 +473,10 @@ export function PatientsWorkspace({
         width="min(900px, calc(100vw - 32px))" destroyOnHidden
       >
         {historyError && <Alert type="error" title={historyError} showIcon style={{ marginBottom: 16 }} />}
+        <div style={{ marginBottom: 16 }}>
+          <Text strong>Theo vị trí cơ thể</Text>
+          <BodySiteHistory patientId={historyPatient?.id ?? null} />
+        </div>
         <ClinicTable
           dataSource={historyItems} rowKey="id" size="small" loading={historyLoading} pagination={false}
           locale={{ emptyText: "Chưa có lượt khám nào." }}
