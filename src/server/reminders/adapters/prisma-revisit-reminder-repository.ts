@@ -13,14 +13,15 @@ export class PrismaRevisitReminderRepository implements RevisitReminderRepositor
     lookbackDate.setUTCDate(lookbackDate.getUTCDate() - OVERDUE_LOOKBACK_DAYS);
 
     const visitsWithRevisit = await this.prisma.visit.findMany({
-      where: { revisitDate: { not: null, gte: lookbackDate } },
+      // Phiếu đã hủy không còn là lịch tái khám hợp lệ.
+      where: { revisitDate: { not: null, gte: lookbackDate }, status: { not: "CANCELLED" } },
       select: { id: true, patientId: true, visitDate: true, revisitDate: true, patient: { select: { id: true, patientCode: true, fullName: true, phoneRaw: true } } },
       orderBy: [{ visitDate: "desc" }],
     });
     if (visitsWithRevisit.length === 0) return [];
 
     const patientIds = [...new Set(visitsWithRevisit.map((visit) => visit.patientId))];
-    const latestVisitByPatient = await this.prisma.visit.groupBy({ by: ["patientId"], where: { patientId: { in: patientIds } }, _max: { visitDate: true } });
+    const latestVisitByPatient = await this.prisma.visit.groupBy({ by: ["patientId"], where: { patientId: { in: patientIds }, status: { not: "CANCELLED" } }, _max: { visitDate: true } });
     const latestVisitDateByPatient = new Map(latestVisitByPatient.map((row) => [row.patientId, row._max.visitDate]));
 
     return visitsWithRevisit.map((visit) => {

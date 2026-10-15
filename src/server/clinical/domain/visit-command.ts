@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { BODY_SIDES, normalizeBodySites, validateBodySite } from "@/shared/body-regions";
 import { clinicToday } from "@/shared/clinic-date";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
 
@@ -46,6 +47,20 @@ const optionalClinicDate = z.preprocess((value) => value === "" || value === nul
 // Phải phân biệt được 3 trạng thái nên không coerce "" về undefined như optionalClinicDate.
 const nullableClinicDateForUpdate = z.preprocess((value) => value === "" ? null : value, ClinicDateSchema.nullable().optional());
 
+const BodySiteSchema = z.object({
+  regionCode: z.string().trim().min(1, "Thiếu mã vùng cơ thể.").max(40, "Mã vùng cơ thể quá dài."),
+  side: z.enum(BODY_SIDES, { error: "Bên không hợp lệ (LEFT, RIGHT hoặc NONE)." }).default("NONE"),
+}).superRefine((site, context) => {
+  const message = validateBodySite(site);
+  if (message) context.addIssue({ code: "custom", message });
+});
+// Sắp theo thứ tự danh mục và bỏ trùng để lưu và so sánh ổn định.
+const bodySiteList = z.array(BodySiteSchema).max(30, "Tối đa 30 vị trí cho mỗi lượt khám.").transform((sites) => normalizeBodySites(sites));
+// Tạo: thiếu/null = chưa đánh dấu vị trí nào.
+const bodySitesForCreate = z.preprocess((value) => value === null || value === undefined ? [] : value, bodySiteList);
+// Sửa: thiếu field = giữ nguyên; mảng (kể cả rỗng) hoặc null = thay toàn bộ.
+const bodySitesForUpdate = z.preprocess((value) => value === null ? [] : value, bodySiteList.optional());
+
 const visitClinicalInput = {
   reasonForVisit: clinicalText("Lý do khám").default(""),
   symptoms: clinicalText("Triệu chứng").default(""),
@@ -55,6 +70,7 @@ const visitClinicalInput = {
   recommendation: clinicalText("Khuyến nghị").default(""),
   serviceFee: serviceFee.default(0),
   revisitDate: optionalClinicDate,
+  bodySites: bodySitesForCreate,
 };
 
 const visitClinicalUpdateInput = {
@@ -66,6 +82,7 @@ const visitClinicalUpdateInput = {
   recommendation: optionalClinicalText("Khuyến nghị"),
   serviceFee: optionalServiceFee,
   revisitDate: nullableClinicDateForUpdate,
+  bodySites: bodySitesForUpdate,
 };
 
 export const VisitInputSchema = z.object({
@@ -113,6 +130,12 @@ export function parseVisitId(input: unknown): string {
   return result.data;
 }
 
+export function parsePatientId(input: unknown): string {
+  const result = PatientIdSchema.safeParse(input);
+  if (!result.success) throw new VisitDomainError("VALIDATION_ERROR", result.error.issues[0]?.message ?? "Mã bệnh nhân không hợp lệ.");
+  return result.data;
+}
+
 export function clinicTodayIso(now = new Date()): string {
   return clinicToday(now);
 }
@@ -129,6 +152,8 @@ export function visitRequestHash(input: VisitInput, visitDate: string): string {
     recommendation: input.recommendation,
     serviceFee: input.serviceFee,
     revisitDate: input.revisitDate ?? null,
+    // Chỉ thêm khi có vị trí để hash của các lần gọi cũ (không có bodySites) giữ nguyên, không phá idempotency đã lưu.
+    ...(input.bodySites.length > 0 ? { bodySites: input.bodySites } : {}),
   });
 }
 

@@ -9,7 +9,9 @@ export type PrescriptionLineRecord = {
   unitBaseSnapshot: "Hộp" | "Cái";
   conversionUnitSnapshot: number;
   unitPriceSnapshot: number;
+  /** Thành tiền của dòng; bằng 0 với dòng mua ngoài vì phòng khám không thu tiền dòng đó. */
   lineAmount: number;
+  externalPurchase: boolean;
   notes: string;
   createdAt: Date;
   medicine: { id: string; name: string; active: boolean };

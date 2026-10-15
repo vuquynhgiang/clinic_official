@@ -14,7 +14,8 @@ export class PrismaFefoPreviewRepository implements FefoPreviewRepository {
       visitId: prescription.visitId,
       visitStatus: prescription.visit.status as FefoPreviewPrescription["visitStatus"],
       status: prescription.status as FefoPreviewPrescription["status"],
-      lines: prescription.lines.map((line) => ({ id: line.id, prescriptionId: line.prescriptionId, medicineId: line.medicineId, quantityBase: line.quantityBase, medicine: line.medicine })),
+      // Dòng mua ngoài không trừ kho nên không đưa vào xem trước/phân bổ lô.
+      lines: prescription.lines.filter((line) => !line.externalPurchase).map((line) => ({ id: line.id, prescriptionId: line.prescriptionId, medicineId: line.medicineId, quantityBase: line.quantityBase, medicine: line.medicine })),
     };
   }
 

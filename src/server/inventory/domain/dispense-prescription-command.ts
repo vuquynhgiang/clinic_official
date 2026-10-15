@@ -27,8 +27,17 @@ export function parseDispenseIdempotencyKey(input: unknown) {
   return result.data;
 }
 
+const cancelReasonSchema = z.string().trim().min(1, "Cần nhập lý do hủy phiếu.").max(500, "Lý do hủy tối đa 500 ký tự.");
+
+export function parseCancelReason(input: unknown) {
+  const result = cancelReasonSchema.safeParse(input);
+  if (!result.success) throw new DispensePrescriptionDomainError("VALIDATION_ERROR", result.error.issues[0]?.message ?? "Lý do hủy không hợp lệ.");
+  return result.data;
+}
+
 export function parseManualAllocations(input: unknown): ManualAllocationInput[] | null {
-  if (input === undefined || input === null) return null;
+  // Không có dòng nào cần chọn lô (toa rỗng hoặc chỉ có dòng mua ngoài) thì cũng không có phân bổ thủ công.
+  if (input === undefined || input === null || (Array.isArray(input) && input.length === 0)) return null;
   const result = manualAllocationsSchema.safeParse(input);
   if (!result.success) throw new DispensePrescriptionDomainError("VALIDATION_ERROR", result.error.issues[0]?.message ?? "Danh sách phân bổ lô không hợp lệ.");
   return result.data;

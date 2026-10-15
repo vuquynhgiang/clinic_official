@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import type { PrismaClient, PatientGender as PrismaPatientGender, PrescriptionStatus as PrismaPrescriptionStatus, VisitStatus as PrismaVisitStatus } from "@/generated/prisma/client";
-import type { VisitRepository, VisitListResult, VisitPatient, VisitRecord } from "../application/visit-service";
+import { normalizeBodySites } from "@/shared/body-regions";
+import type { BodySiteHistoryItem, VisitRepository, VisitListResult, VisitPatient, VisitRecord } from "../application/visit-service";
 import { legacyVisitRequestHash, VisitDomainError, type VisitFilter, type VisitInput, type VisitUpdateInput } from "../domain/visit-command";
 import { isPrismaErrorCode } from "@/server/shared/domain-error";
 import { allocateDocumentCode } from "@/server/shared/document-code-sequence";
@@ -23,6 +24,11 @@ type VisitWithRelations = {
   recommendation: string;
   serviceFee: number;
   revisitDate: Date | null;
+  bodySites: { regionCode: string; side: "LEFT" | "RIGHT" | "NONE" }[];
+  cancelReason: string | null;
+  cancelledAt: Date | null;
+  reopenReason: string | null;
+  reopenedAt: Date | null;
   prescription: { id: string; status: PrismaPrescriptionStatus; totalAmount: number } | null;
   patient: { id: string; patientCode: string; fullName: string; gender: PrismaPatientGender; phoneRaw: string | null; birthDate: Date | null };
 };
@@ -45,6 +51,11 @@ function toRecord(visit: VisitWithRelations): VisitRecord {
     recommendation: visit.recommendation,
     serviceFee: visit.serviceFee,
     revisitDate: visit.revisitDate,
+    bodySites: normalizeBodySites(visit.bodySites),
+    cancelReason: visit.cancelReason,
+    cancelledAt: visit.cancelledAt,
+    reopenReason: visit.reopenReason,
+    reopenedAt: visit.reopenedAt,
     totalAmount: visit.serviceFee + visit.prescription.totalAmount,
   };
 }
@@ -60,6 +71,7 @@ function legacyRequestHash(input: VisitInput, visitDate: string) {
 const includeRelations = {
   patient: { select: { id: true, patientCode: true, fullName: true, gender: true, phoneRaw: true, birthDate: true } },
   prescription: { select: { id: true, status: true, totalAmount: true } },
+  bodySites: { select: { regionCode: true, side: true } },
 } as const;
 
 export class PrismaVisitRepository implements VisitRepository {
@@ -112,11 +124,40 @@ export class PrismaVisitRepository implements VisitRepository {
       }).filter(([, value]) => value !== undefined));
       const updateResult = await transaction.visit.updateMany({ where: { id, status: "DRAFT" }, data: { patientId: input.patientId, visitDate: new Date(`${input.visitDate}T00:00:00.000Z`), ...clinicalData } });
       if (updateResult.count !== 1) throw new VisitDomainError("CONFLICT", "Lượt khám không còn ở trạng thái nháp để chỉnh sửa.");
+      // Thay toàn bộ vị trí cơ thể trong cùng transaction với phần còn lại của lượt khám.
+      if (input.bodySites !== undefined) {
+        await transaction.visitBodySite.deleteMany({ where: { visitId: id } });
+        if (input.bodySites.length > 0) await transaction.visitBodySite.createMany({ data: input.bodySites.map((site) => ({ visitId: id, regionCode: site.regionCode, side: site.side })) });
+      }
       const visit = await transaction.visit.findUnique({ where: { id }, include: includeRelations });
       if (!visit) throw new VisitDomainError("NOT_FOUND", "Không tìm thấy lượt khám.");
-      await transaction.auditEvent.create({ data: { actorId, action: "VISIT_UPDATED", objectType: "Visit", objectId: visit.id, metadata: { visitId: visit.id, status: visit.status, fields: ["patientId", "visitDate", ...Object.keys(clinicalData)] } } });
+      const changedFields = [...Object.keys(clinicalData), ...(input.bodySites !== undefined ? ["bodySites"] : [])];
+      await transaction.auditEvent.create({ data: { actorId, action: "VISIT_UPDATED", objectType: "Visit", objectId: visit.id, metadata: { visitId: visit.id, status: visit.status, fields: ["patientId", "visitDate", ...changedFields] } } });
       return toRecord(visit as VisitWithRelations);
     });
+  }
+
+  async bodySiteHistory(patientId: string, options?: { excludeVisitId?: string }): Promise<BodySiteHistoryItem[] | null> {
+    const patient = await this.prisma.patient.findUnique({ where: { id: patientId }, select: { id: true } });
+    if (!patient) return null;
+    const rows = await this.prisma.visitBodySite.findMany({
+      // Chỉ phiếu đã hoàn thành (CONFIRMED) mới là hồ sơ chính thức; nháp và đã hủy không tính vào lịch sử.
+      where: { visit: { patientId, status: "CONFIRMED", ...(options?.excludeVisitId ? { id: { not: options.excludeVisitId } } : {}) } },
+      select: { regionCode: true, side: true, visit: { select: { id: true, visitCode: true, visitDate: true, status: true, diagnosis: true } } },
+    });
+    const groups = new Map<string, BodySiteHistoryItem>();
+    for (const row of rows) {
+      const key = `${row.regionCode}:${row.side}`;
+      const visit = { visitId: row.visit.id, visitCode: row.visit.visitCode, visitDate: row.visit.visitDate, status: statusFromPrisma[row.visit.status], diagnosis: row.visit.diagnosis };
+      const group = groups.get(key) ?? { regionCode: row.regionCode, side: row.side, count: 0, lastVisitDate: visit.visitDate, visits: [] };
+      group.visits.push(visit);
+      group.count += 1;
+      if (visit.visitDate > group.lastVisitDate) group.lastVisitDate = visit.visitDate;
+      groups.set(key, group);
+    }
+    const items = [...groups.values()].map((group) => ({ ...group, visits: group.visits.sort((a, b) => b.visitDate.getTime() - a.visitDate.getTime()) }));
+    const order = normalizeBodySites(items).map((site) => `${site.regionCode}:${site.side}`);
+    return items.sort((a, b) => order.indexOf(`${a.regionCode}:${a.side}`) - order.indexOf(`${b.regionCode}:${b.side}`));
   }
 
   async create(input: VisitInput, visitDate: string, actorId: string, idempotencyKey: string, requestHash: string) {
@@ -131,7 +172,7 @@ export class PrismaVisitRepository implements VisitRepository {
       }
       const visitDateUtc = new Date(`${visitDate}T00:00:00.000Z`);
       const visitCode = await allocateDocumentCode(transaction, "VISIT", visitDateUtc);
-      const visit = await transaction.visit.create({ data: { visitCode, patientId: input.patientId, visitDate: visitDateUtc, createdBy: actorId, reasonForVisit: input.reasonForVisit, symptoms: input.symptoms, examFindings: input.examFindings, diagnosis: input.diagnosis, conclusion: input.conclusion, recommendation: input.recommendation, serviceFee: input.serviceFee, revisitDate: input.revisitDate ? new Date(`${input.revisitDate}T00:00:00.000Z`) : null, prescription: { create: { status: "DRAFT", totalAmount: 0 } } }, include: includeRelations });
+      const visit = await transaction.visit.create({ data: { visitCode, patientId: input.patientId, visitDate: visitDateUtc, createdBy: actorId, reasonForVisit: input.reasonForVisit, symptoms: input.symptoms, examFindings: input.examFindings, diagnosis: input.diagnosis, conclusion: input.conclusion, recommendation: input.recommendation, serviceFee: input.serviceFee, revisitDate: input.revisitDate ? new Date(`${input.revisitDate}T00:00:00.000Z`) : null, prescription: { create: { status: "DRAFT", totalAmount: 0 } }, bodySites: { create: input.bodySites.map((site) => ({ regionCode: site.regionCode, side: site.side })) } }, include: includeRelations });
       await transaction.visitCreateRequest.create({ data: { idempotencyKey, requestHash, visitId: visit.id } });
       await transaction.auditEvent.create({ data: { actorId, action: "VISIT_CREATED", objectType: "Visit", objectId: visit.id, metadata: { visitId: visit.id, prescriptionId: visit.prescription?.id, status: "DRAFT" } } });
       return toRecord(visit as VisitWithRelations);

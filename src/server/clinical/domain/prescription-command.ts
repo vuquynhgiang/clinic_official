@@ -24,6 +24,9 @@ export const PrescriptionLineInputSchema = z.object({
   quantityBase: positiveInteger("Số lượng đơn vị cơ sở"),
   notes: noteText,
   unitPrice: optionalNonNegativeInteger("Đơn giá"),
+  // Mua ngoài: thiếu = không đổi (khi tạo dòng thì là false). Giữ đúng quy ước partial-update để client cũ/mobile
+  // chưa biết trường này không vô tình xóa cờ khi sửa dòng.
+  externalPurchase: z.preprocess((value) => value === null ? undefined : value, z.boolean("Mua ngoài phải là true hoặc false.").optional()),
 });
 
 export type PrescriptionLineInput = z.infer<typeof PrescriptionLineInputSchema>;

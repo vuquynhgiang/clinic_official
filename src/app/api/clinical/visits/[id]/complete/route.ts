@@ -1,0 +1,30 @@
+import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { getPrismaClient } from "@/server/db/prisma";
+import { completeVisit } from "@/server/inventory/application/dispense-prescription-service";
+import { PrismaDispensePrescriptionRepository } from "@/server/inventory/adapters/prisma-dispense-prescription-repository";
+import { DispensePrescriptionDomainError } from "@/server/inventory/domain/dispense-prescription-command";
+import { InventoryDomainError } from "@/server/inventory/domain/ledger-command";
+import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+
+export const runtime = "nodejs";
+
+/**
+ * Hoàn thành phiếu khám (DRAFT → CONFIRMED) và trừ tồn kho theo toa trong cùng một giao dịch.
+ * Body tùy chọn: { allocations: [{ lineId, stockId, quantityBase }] } để chọn lô thủ công thay FEFO.
+ * Bắt buộc header Idempotency-Key.
+ */
+export async function POST(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+  const doctor = await getCurrentDoctor();
+  if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
+  const idempotencyKey = request.headers.get("idempotency-key");
+  try {
+    const { id } = await context.params;
+    const body = await request.json().catch(() => ({}));
+    const result = await completeVisit(id, doctor.id, idempotencyKey, new PrismaDispensePrescriptionRepository(getPrismaClient()), body?.allocations);
+    return Response.json({ item: result });
+  } catch (error) {
+    if (error instanceof DispensePrescriptionDomainError) return domainErrorResponse(error);
+    if (error instanceof InventoryDomainError) return domainErrorResponse(error);
+    return internalErrorResponse("clinical_visit_complete_unhandled_error", error, "Không thể hoàn thành phiếu khám.");
+  }
+}

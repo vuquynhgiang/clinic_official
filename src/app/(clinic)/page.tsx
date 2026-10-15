@@ -19,12 +19,11 @@ export default async function DashboardPage() {
   const db = getPrismaClient();
   const today = clinicTodayDate();
   const [todayVisits, alerts, reminders] = await Promise.all([
-    db.visit.findMany({ where: { visitDate: today }, select: { serviceFee: true, prescription: { select: { totalAmount: true } } } }),
+    db.visit.findMany({ where: { visitDate: today, status: { not: "CANCELLED" } }, select: { serviceFee: true, prescription: { select: { totalAmount: true } } } }),
     listInventoryAlerts(new PrismaInventoryAlertRepository(db), doctor.id),
     listRevisitReminders(new PrismaRevisitReminderRepository(db)),
   ]);
-  // "Doanh thu hôm nay" tạm tính trên mọi lượt khám trong ngày (Visit.status luôn là DRAFT ở
-  // trạng thái hiện tại — Story 3.5 chưa triển khai chốt/hủy phiếu), không lọc theo status.
+  // "Doanh thu hôm nay" tạm tính trên mọi lượt khám trong ngày (nháp và hoàn thành), trừ phiếu đã hủy.
   const todayRevenue = todayVisits.reduce((total, visit) => total + visit.serviceFee + (visit.prescription?.totalAmount ?? 0), 0);
 
   const urgentExpiryAlerts = alerts.expiryAlerts.filter((item) => item.severity === "EXPIRED" || item.severity === "TODAY");

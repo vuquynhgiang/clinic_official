@@ -8,7 +8,7 @@ import { getPrismaClient } from "@/server/db/prisma";
 export const metadata: Metadata = { title: "Phiếu khám" };
 
 function toVisitProps(item: Awaited<ReturnType<typeof listVisits>>["items"][number]) {
-  return { ...item, visitDate: item.visitDate.toISOString().slice(0, 10), revisitDate: item.revisitDate?.toISOString().slice(0, 10) ?? null, patient: { ...item.patient, birthDate: item.patient.birthDate?.toISOString().slice(0, 10) ?? null } };
+  return { ...item, visitDate: item.visitDate.toISOString().slice(0, 10), revisitDate: item.revisitDate?.toISOString().slice(0, 10) ?? null, cancelledAt: item.cancelledAt?.toISOString() ?? null, reopenedAt: item.reopenedAt?.toISOString() ?? null, patient: { ...item.patient, birthDate: item.patient.birthDate?.toISOString().slice(0, 10) ?? null } };
 }
 
 export default async function VisitsPage({ searchParams }: { searchParams: Promise<{ visitId?: string | string[]; patientId?: string | string[]; search?: string | string[] }> }) {
