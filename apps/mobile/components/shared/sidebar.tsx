@@ -6,7 +6,7 @@ import { ChevronDown, ChevronRight, ChevronUp, History, LogOut, Moon, Settings2,
 import { useTheme } from "../../lib/theme";
 import { getDisplayName } from "../../lib/auth";
 import { logoutMobile } from "../../lib/api";
-import { getAvatarColors, getInitials } from "../flat/avatar-utils";
+import { LogoMark } from "./logo-mark";
 
 const DRAWER_WIDTH = Math.min(Dimensions.get("window").width * 0.82, 340);
 
@@ -69,7 +69,6 @@ export function Sidebar({ visible, onClose }: { visible: boolean; onClose: () =>
     ]);
   }
 
-  const avatar = getAvatarColors(displayName);
 
   return (
     <Modal visible={mounted} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
@@ -78,8 +77,8 @@ export function Sidebar({ visible, onClose }: { visible: boolean; onClose: () =>
         <Animated.View style={[styles.panel, { width: DRAWER_WIDTH, transform: [{ translateX }], backgroundColor: tokens.surface, paddingTop: insets.top + 8, paddingBottom: insets.bottom + 12 }]}>
           <View style={styles.header}>
             <View style={styles.user}>
-              <View style={[styles.avatar, { backgroundColor: avatar.bg }]}>
-                <Text style={[styles.avatarText, { color: avatar.text }]}>{getInitials(displayName)}</Text>
+              <View style={styles.avatar}>
+                <LogoMark width={28} />
               </View>
               <Text style={[styles.name, { color: tokens.text }]} numberOfLines={1}>{displayName || "Đang tải..."}</Text>
             </View>
@@ -129,7 +128,6 @@ const styles = StyleSheet.create({
   header: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 20, paddingBottom: 12 },
   user: { flex: 1, flexDirection: "row", alignItems: "center", gap: 12 },
   avatar: { width: 48, height: 48, borderRadius: 24, alignItems: "center", justifyContent: "center" },
-  avatarText: { fontSize: 16, fontWeight: "700" },
   name: { flex: 1, fontSize: 16, fontWeight: "700" },
   scroll: { flex: 1, paddingHorizontal: 20 },
   groupHeader: { flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12 },

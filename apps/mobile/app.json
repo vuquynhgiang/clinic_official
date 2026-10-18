@@ -3,6 +3,7 @@
     "name": "TH Clinic",
     "slug": "th-clinic",
     "version": "0.1.0",
+    "icon": "./assets/logo/icon.png",
     "orientation": "portrait",
     "scheme": "thclinic",
     "userInterfaceStyle": "automatic",

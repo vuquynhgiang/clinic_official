@@ -8,6 +8,7 @@ import { StatusBar } from "expo-status-bar";
 import type { ReactNode } from "react";
 import { loginMobile } from "../lib/api";
 import { useTheme } from "../lib/theme";
+import { LogoMark } from "../components/shared/logo-mark";
 
 const REMEMBER_KEY = "thclinic.mobile.remembered-username";
 
@@ -71,11 +72,10 @@ export default function LoginScreen() {
 
               <View style={{ height: HERO_HEIGHT }}>
                 <Image source={isDark ? require("../assets/homecare/login-hero-dark.jpg") : require("../assets/homecare/login-hero.jpg")} style={{ position: "absolute", top: 0, width: SCREEN_WIDTH, height: HERO_HEIGHT }} resizeMode="cover" />
-                <View style={{ position: "absolute", top: insets.top + 8 + 44 + 14, left: 28, width: SCREEN_WIDTH * 0.46 }}>
-                  <Text style={[styles.brand, { color: w.muted }]}>TH CLINIC</Text>
-                  <Text style={[styles.welcome, { color: w.heading, marginTop: 8 }]}>Xin chào</Text>
-                  <Text style={[styles.welcome, { color: w.accent }]}>trở lại!</Text>
-                  <Text style={[styles.subtitle, { color: w.muted }]}>Đăng nhập vào phòng khám.</Text>
+                <View style={{ position: "absolute", top: insets.top + 36, left: 28, alignItems: "center" }}>
+                  <LogoMark width={110} />
+                  <Text style={[styles.brand, { color: w.accent, marginTop: 8 }]}>TH CLINIC</Text>
+                  <Text style={[styles.subtitle, { color: w.muted }]}>Đăng nhập phòng khám</Text>
                 </View>
               </View>
 
@@ -137,8 +137,7 @@ const styles = StyleSheet.create({
   flex: { flex: 1 },
   flexGrow: { flexGrow: 1 },
   scroll: { flexGrow: 1 },
-  brand: { fontSize: 11, letterSpacing: 2, fontWeight: "700" },
-  welcome: { fontSize: 34, fontWeight: "800", lineHeight: 40 },
+  brand: { fontSize: 20, letterSpacing: 2, fontWeight: "800" },
   subtitle: { fontSize: 15, marginTop: 8 },
   card: { paddingHorizontal: 20, paddingTop: 24, paddingBottom: 24, shadowColor: "#0F2F2A", shadowRadius: 18, shadowOffset: { width: 0, height: 6 }, elevation: 4 },
   fieldWrap: { marginBottom: 16 },

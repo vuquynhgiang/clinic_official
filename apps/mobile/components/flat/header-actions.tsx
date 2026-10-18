@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
-import { Bell, Menu } from "lucide-react-native";
+import { Bell } from "lucide-react-native";
 import { loadRevisitSchedule, notifiable } from "../../lib/revisit-schedule";
+import { LogoMark } from "../shared/logo-mark";
 import { Sidebar } from "../shared/sidebar";
 import { NotificationSheet } from "../shared/notification-sheet";
 import { useFlatColors } from "./flat-ui";
@@ -29,7 +30,7 @@ export function HeaderActions({ showMenu = true }: { showMenu?: boolean }) {
       </Pressable>
       {showMenu ? (
         <Pressable onPress={() => setSidebarVisible(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mở menu">
-          <Menu size={26} color={c.accent} />
+          <LogoMark width={34} />
         </Pressable>
       ) : null}
       <Sidebar visible={sidebarVisible} onClose={() => setSidebarVisible(false)} />
