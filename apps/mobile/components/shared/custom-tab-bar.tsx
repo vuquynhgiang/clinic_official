@@ -123,10 +123,11 @@ export function CustomTabBar({ state, navigation }: CustomTabBarProps) {
   }, [collapsed, fold]);
 
   // Bấm bong bóng: đang ở màn con (chi tiết bệnh nhân, danh sách phiếu...) thì về đầu tab; đang ở đầu tab thì thu gọn thanh.
-  const ROOT_PATH: Record<string, string> = { index: "/", patients: "/patients", reminders: "/reminders", inventory: "/inventory" };
+  const ROOT_PATHS: Record<string, string[]> = { patients: ["/patients", "/patients/index"], reminders: ["/reminders"], inventory: ["/inventory", "/inventory/index"] };
   function onBubblePress() {
     const tab = TABS[activeIndex];
-    if (pathname !== ROOT_PATH[tab.name]) navigation.navigate(tab.name, { screen: "index" });
+    // Trang chủ không có màn con nên luôn thu gọn, không phụ thuộc chuỗi pathname của route index.
+    if (tab.name !== "index" && !ROOT_PATHS[tab.name].includes(pathname)) navigation.navigate(tab.name, { screen: "index" });
     else setCollapsed(true);
   }
 
