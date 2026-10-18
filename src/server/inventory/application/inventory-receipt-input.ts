@@ -58,7 +58,6 @@ export function parseInventoryReceiptInput(input: unknown): InventoryReceiptInpu
     if (expiredDate < today) throw new InventoryReceiptInputError("Hạn dùng phải là ngày hợp lệ và không được ở quá khứ.");
     const purchasePrice = parseInteger(rawLine.purchasePrice, "Giá mua", 0);
     const salePrice = parseInteger(rawLine.salePrice, "Giá bán", 0);
-    if (salePrice < purchasePrice) throw new InventoryReceiptInputError("Giá bán không được thấp hơn giá mua.");
     return {
       medicineId,
       lotNumber,
