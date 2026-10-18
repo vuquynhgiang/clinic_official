@@ -36,11 +36,11 @@ export default function RemindersScreen() {
   const [selectedDate, setSelectedDate] = useState(todayDateOnly());
   const [weekStart, setWeekStart] = useState(mondayOf(todayDateOnly()));
 
-  const load = useCallback(async (isRefresh = false) => {
+  const load = useCallback(async (isRefresh = false, force = isRefresh) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     setError("");
     try {
-      const result = await loadRevisitSchedule(isRefresh);
+      const result = await loadRevisitSchedule(force);
       setOverdue(result.overdue);
       setUpcoming(result.upcoming);
     } catch (cause) {
@@ -50,8 +50,8 @@ export default function RemindersScreen() {
     }
   }, []);
 
-  // Tab giữ nguyên khi chuyển qua lại: tải lại mỗi lần quay về để thấy lịch hẹn vừa tạo (có cache 30 giây chống gọi dồn).
-  useFocusEffect(useCallback(() => { void load(); }, [load]));
+  // Tab giữ nguyên khi chuyển qua lại: tải lại mỗi lần quay về để thấy lịch hẹn vừa tạo (bỏ qua cache để không lỡ phiếu vừa hoàn thành).
+  useFocusEffect(useCallback(() => { void load(false, true); }, [load]));
 
   const remindersByDate = useMemo(() => {
     const map = new Map<string, ScheduleItem[]>();
