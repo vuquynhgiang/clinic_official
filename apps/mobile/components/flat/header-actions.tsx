@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Bell, Menu } from "lucide-react-native";
-import { getRevisitReminders } from "../../lib/reminders-api";
+import { loadRevisitSchedule, notifiable } from "../../lib/revisit-schedule";
 import { Sidebar } from "../shared/sidebar";
 import { NotificationSheet } from "../shared/notification-sheet";
 import { useFlatColors } from "./flat-ui";
@@ -14,7 +14,7 @@ export function HeaderActions({ showMenu = true }: { showMenu?: boolean }) {
   const [badgeCount, setBadgeCount] = useState(0);
 
   useEffect(() => {
-    getRevisitReminders().then((result) => setBadgeCount(result.overdue.length + result.dueToday.length)).catch(() => {});
+    loadRevisitSchedule().then((schedule) => { const n = notifiable(schedule); setBadgeCount(n.overdue.length + n.upcoming.length); }).catch(() => {});
   }, []);
 
   return (

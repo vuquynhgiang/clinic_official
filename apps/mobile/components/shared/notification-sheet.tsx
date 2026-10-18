@@ -4,15 +4,15 @@ import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
 import { Bell, CalendarClock, CircleAlert, Inbox, X } from "lucide-react-native";
 import { formatDateOnly } from "../../lib/dates";
-import { getRevisitReminders, type RevisitReminder } from "../../lib/reminders-api";
+import { daysUntilLabel, loadRevisitSchedule, notifiable, type ScheduleItem } from "../../lib/revisit-schedule";
 import { GroupTitle, useFlatColors } from "../flat/flat-ui";
 import { CounterStrip, type HeaderCounter } from "../flat/flat-tab-header";
 
 /** Màn thông báo: nhắc lịch tái khám quá hạn và sắp tới, dạng danh sách phẳng chia nhóm. */
 export function NotificationSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const c = useFlatColors();
-  const [overdue, setOverdue] = useState<RevisitReminder[]>([]);
-  const [upcoming, setUpcoming] = useState<RevisitReminder[]>([]);
+  const [overdue, setOverdue] = useState<ScheduleItem[]>([]);
+  const [upcoming, setUpcoming] = useState<ScheduleItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [failed, setFailed] = useState(false);
@@ -20,15 +20,15 @@ export function NotificationSheet({ visible, onClose }: { visible: boolean; onCl
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     try {
-      const result = await getRevisitReminders();
-      setOverdue(result.overdue); setUpcoming(result.dueToday); setFailed(false);
+      const result = notifiable(await loadRevisitSchedule(isRefresh));
+      setOverdue(result.overdue); setUpcoming(result.upcoming); setFailed(false);
     } catch { setFailed(true); } // giữ dữ liệu cũ và báo lỗi, không hiện như "không có thông báo"
     finally { setLoading(false); setRefreshing(false); }
   }, []);
 
   useEffect(() => { if (visible) void load(); }, [visible, load]);
 
-  function open(item: RevisitReminder) {
+  function open(item: ScheduleItem) {
     onClose();
     // Đợi popup đóng xong rồi mới điều hướng (iOS không chuyển trang khi Modal đang đóng).
     setTimeout(() => router.push(`/(tabs)/patients/${item.patientId}?visitId=${item.visitId}`), 350);
@@ -40,7 +40,7 @@ export function NotificationSheet({ visible, onClose }: { visible: boolean; onCl
     { key: "upcoming", Icon: CalendarClock, label: "Sắp tới", value: upcoming.length, color: "#D97706" },
   ];
 
-  const renderItem = (item: RevisitReminder, isOverdue: boolean) => {
+  const renderItem = (item: ScheduleItem, isOverdue: boolean) => {
     const color = isOverdue ? "#DC2626" : "#D97706";
     return (
       <Pressable key={`${item.visitId}-${item.group}`} onPress={() => open(item)} accessibilityRole="button" style={({ pressed }) => [styles.row, { borderBottomColor: c.line }, pressed && styles.pressed]}>
@@ -48,7 +48,7 @@ export function NotificationSheet({ visible, onClose }: { visible: boolean; onCl
         <View style={styles.body}>
           <View style={styles.rowTop}>
             <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>{item.patientName}</Text>
-            <Text style={[styles.tag, { color }]}>{isOverdue ? `Quá hạn ${item.overdueDays} ngày` : "Còn 2 ngày"}</Text>
+            <Text style={[styles.tag, { color }]}>{isOverdue ? `Quá hạn ${item.overdueDays} ngày` : daysUntilLabel(item.daysUntil)}</Text>
           </View>
           <Text style={[styles.desc, { color: c.label }]} numberOfLines={2}>
             {isOverdue ? "Đã quá hạn tái khám" : "Sắp đến lịch tái khám"} · hẹn ngày {formatDateOnly(item.revisitDate)}

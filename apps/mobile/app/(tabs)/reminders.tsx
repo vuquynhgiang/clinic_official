@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { router } from "expo-router";
+import { router, useFocusEffect } from "expo-router";
 import { CalendarCheck, ChevronLeft, ChevronRight, CircleAlert, ClipboardList } from "lucide-react-native";
 import { ApiRequestError } from "../../lib/api";
 import { addCalendarDays, formatDateOnly, todayDateOnly } from "../../lib/dates";
-import { getRevisitReminders, type RevisitReminder } from "../../lib/reminders-api";
+import { daysUntilLabel, loadRevisitSchedule, type ScheduleItem } from "../../lib/revisit-schedule";
 import { FlatScreen, useFlatColors } from "../../components/flat/flat-ui";
 import { FlatTabHeader, type HeaderCounter } from "../../components/flat/flat-tab-header";
 import { HeaderActions } from "../../components/flat/header-actions";
@@ -28,8 +28,8 @@ function weekLabel(monday: string): string {
 
 export default function RemindersScreen() {
   const c = useFlatColors();
-  const [overdue, setOverdue] = useState<RevisitReminder[]>([]);
-  const [dueToday, setDueToday] = useState<RevisitReminder[]>([]);
+  const [overdue, setOverdue] = useState<ScheduleItem[]>([]);
+  const [upcoming, setUpcoming] = useState<ScheduleItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState("");
@@ -40,9 +40,9 @@ export default function RemindersScreen() {
     if (isRefresh) setRefreshing(true); else setLoading(true);
     setError("");
     try {
-      const result = await getRevisitReminders();
+      const result = await loadRevisitSchedule(isRefresh);
       setOverdue(result.overdue);
-      setDueToday(result.dueToday);
+      setUpcoming(result.upcoming);
     } catch (cause) {
       setError(cause instanceof ApiRequestError ? cause.message : "Không thể tải danh sách nhắc hẹn.");
     } finally {
@@ -50,17 +50,18 @@ export default function RemindersScreen() {
     }
   }, []);
 
-  useEffect(() => { void load(); }, [load]);
+  // Tab giữ nguyên khi chuyển qua lại: tải lại mỗi lần quay về để thấy lịch hẹn vừa tạo (có cache 30 giây chống gọi dồn).
+  useFocusEffect(useCallback(() => { void load(); }, [load]));
 
   const remindersByDate = useMemo(() => {
-    const map = new Map<string, RevisitReminder[]>();
-    for (const item of [...overdue, ...dueToday]) {
+    const map = new Map<string, ScheduleItem[]>();
+    for (const item of [...overdue, ...upcoming]) {
       const list = map.get(item.revisitDate) ?? [];
       list.push(item);
       map.set(item.revisitDate, list);
     }
     return map;
-  }, [overdue, dueToday]);
+  }, [overdue, upcoming]);
 
   const days = useMemo(() => Array.from({ length: 7 }, (_, index) => addCalendarDays(weekStart, index)), [weekStart]);
   const selectedReminders = remindersByDate.get(selectedDate) ?? [];
@@ -69,7 +70,7 @@ export default function RemindersScreen() {
   const counters: HeaderCounter[] = [
     { key: "overdue", Icon: CircleAlert, label: "Quá hạn", value: overdue.length, color: "#DC2626" },
     { key: "today", Icon: CalendarCheck, label: "Hôm nay", value: remindersByDate.get(today)?.length ?? 0, color: c.accent, onPress: () => { setSelectedDate(today); setWeekStart(mondayOf(today)); } },
-    { key: "upcoming", Icon: ClipboardList, label: "Còn 2 ngày", value: dueToday.length, color: "#D97706" },
+    { key: "upcoming", Icon: ClipboardList, label: "Sắp tới", value: upcoming.length, color: "#D97706" },
   ];
 
   function shiftWeek(delta: number) { setWeekStart((current) => addCalendarDays(current, delta * 7)); }
@@ -121,7 +122,7 @@ export default function RemindersScreen() {
             <Pressable key={item.visitId} onPress={() => router.push(`/(tabs)/patients/${item.patientId}?visitId=${item.visitId}`)} style={[styles.row, { borderBottomColor: c.line }]}>
               <View style={styles.rowTop}>
                 <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>{item.patientName}</Text>
-                <Text style={[styles.status, { color: item.group === "OVERDUE" ? "#DC2626" : "#D97706" }]}>{item.group === "OVERDUE" ? `Quá hạn ${item.overdueDays} ngày` : "Còn 2 ngày"}</Text>
+                <Text style={[styles.status, { color: item.group === "OVERDUE" ? "#DC2626" : "#D97706" }]}>{item.group === "OVERDUE" ? `Quá hạn ${item.overdueDays} ngày` : daysUntilLabel(item.daysUntil)}</Text>
               </View>
               <Text style={[styles.detail, { color: c.label }]}>{item.patientCode} · {item.phoneRaw || "Chưa có SĐT"}</Text>
               <Text style={[styles.detail, { color: c.label }]}>Khám gần nhất {formatDateOnly(item.visitDate)}</Text>
