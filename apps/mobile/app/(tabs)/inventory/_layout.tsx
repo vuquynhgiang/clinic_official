@@ -6,7 +6,7 @@ export default function InventoryStackLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: tokens.surface },
+        headerStyle: { backgroundColor: tokens.background },
         headerTintColor: tokens.text,
         headerShadowVisible: false,
         headerBackButtonDisplayMode: "minimal",
@@ -14,12 +14,14 @@ export default function InventoryStackLayout() {
       }}
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="stock" options={{ title: "Tồn kho" }} />
-      <Stack.Screen name="receipts" options={{ title: "Nhập kho" }} />
-      <Stack.Screen name="count" options={{ title: "Kiểm kê" }} />
-      <Stack.Screen name="transfers" options={{ title: "Chuyển kho" }} />
-      <Stack.Screen name="dispatch" options={{ title: "Xuất kho" }} />
-      <Stack.Screen name="activity" options={{ title: "Lịch sử hoạt động" }} />
+      <Stack.Screen name="stock" options={{ headerShown: false }} />
+      <Stack.Screen name="receipts" options={{ headerShown: false }} />
+      <Stack.Screen name="receipt" options={{ headerShown: false }} />
+      <Stack.Screen name="count" options={{ headerShown: false }} />
+      <Stack.Screen name="transfers" options={{ headerShown: false }} />
+      <Stack.Screen name="dispatch" options={{ headerShown: false }} />
+      <Stack.Screen name="document" options={{ headerShown: false }} />
+      <Stack.Screen name="activity" options={{ headerShown: false }} />
     </Stack>
   );
 }

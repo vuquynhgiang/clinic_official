@@ -23,7 +23,7 @@ export function getPrescriptionForVisit(visitId: string) {
   return mobileFetch<{ item: PrescriptionRecord }>(`/api/clinical/visits/${visitId}/prescription`);
 }
 
-export type PrescriptionLineInput = { medicineId: string; quantityBase: number; notes?: string; unitPrice?: number };
+export type PrescriptionLineInput = { medicineId: string; quantityBase: number; notes?: string; unitPrice?: number; externalPurchase?: boolean };
 
 export function addPrescriptionLine(visitId: string, input: PrescriptionLineInput) {
   return mobileFetch<{ item: PrescriptionRecord }>(`/api/clinical/visits/${visitId}/prescription`, {
@@ -46,6 +46,8 @@ export function deletePrescriptionLine(visitId: string, lineId: string) {
 export type PreviewAllocation = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; quantityBase: number };
 export type PreviewExcluded = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string | null; locationId: string; locationCode: string; qtyOnHand: number; reasonCode: string };
 export type PreviewCandidate = { stockId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; qtyOnHand: number };
+
+export type FefoPreviewLine = PreviewLineResult;
 
 export type PreviewLineResult = {
   lineId: string;
@@ -78,11 +80,16 @@ export function previewPrescription(visitId: string) {
   });
 }
 
-/** Hoàn thành phiếu khám: chốt phiếu và trừ tồn kho theo toa trong cùng một giao dịch. */
-export function completeVisit(visitId: string, idempotencyKey: string) {
+export type CompleteAllocation = { lineId: string; stockId: string; quantityBase: number };
+
+/**
+ * Hoàn thành phiếu khám: chốt phiếu và trừ tồn kho theo toa trong cùng một giao dịch. `allocations` là phân bổ
+ * lô người dùng đã xác nhận (mặc định lấy từ đề xuất FEFO); bỏ trống thì server tự phân bổ FEFO.
+ */
+export function completeVisit(visitId: string, idempotencyKey: string, allocations?: CompleteAllocation[]) {
   return mobileFetch<{ item: { prescriptionId: string; visitId: string; preview: FefoPreviewResult } }>(`/api/clinical/visits/${visitId}/complete`, {
     method: "POST",
-    body: JSON.stringify({}),
+    body: JSON.stringify(allocations ? { allocations } : {}),
     headers: { "Idempotency-Key": idempotencyKey },
   });
 }

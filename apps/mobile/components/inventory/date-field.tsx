@@ -20,11 +20,12 @@ export function formatDateOnlyDisplay(value: string): string {
   return `${day}/${month}/${year}`;
 }
 
-export function DateField({ value, onChange, editable = true, placeholder = "Chọn ngày" }: {
+export function DateField({ value, onChange, editable = true, placeholder = "Chọn ngày", variant = "box" }: {
   value: string;
   onChange: (value: string) => void;
   editable?: boolean;
   placeholder?: string;
+  variant?: "box" | "underline";
 }) {
   const { tokens } = useTheme();
   const [visible, setVisible] = useState(false);
@@ -43,9 +44,9 @@ export function DateField({ value, onChange, editable = true, placeholder = "Ch�
       <Pressable
         disabled={!editable}
         onPress={() => setVisible(true)}
-        style={[styles.field, { backgroundColor: editable ? tokens.surface : tokens.border, borderColor: tokens.inputBorder }]}
+        style={variant === "underline" ? [styles.underline, { borderBottomColor: tokens.inputBorder }] : [styles.field, { backgroundColor: editable ? tokens.surface : tokens.border, borderColor: tokens.inputBorder }]}
       >
-        <Text style={[styles.text, { color: value ? tokens.text : tokens.muted }]}>{value ? formatDateOnlyDisplay(value) : placeholder}</Text>
+        <Text style={[styles.text, variant === "underline" && styles.textLarge, { color: value ? tokens.text : tokens.muted }]}>{value ? formatDateOnlyDisplay(value) : placeholder}</Text>
       </Pressable>
       {visible && Platform.OS === "android" ? (
         <DateTimePicker value={parseDateOnly(value)} mode="date" display="default" onValueChange={handleValueChange} onDismiss={handleDismiss} />
@@ -67,7 +68,9 @@ export function DateField({ value, onChange, editable = true, placeholder = "Ch�
 
 const styles = StyleSheet.create({
   field: { minHeight: 44, borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, justifyContent: "center" },
+  underline: { minHeight: 40, borderBottomWidth: 1, justifyContent: "center" },
   text: { fontSize: 14 },
+  textLarge: { fontSize: 16 },
   backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)" },
   sheet: { position: "absolute", left: 0, right: 0, bottom: 0, borderTopLeftRadius: 20, borderTopRightRadius: 20, paddingBottom: 16 },
   sheetHeader: { flexDirection: "row", justifyContent: "flex-end", padding: 12 },

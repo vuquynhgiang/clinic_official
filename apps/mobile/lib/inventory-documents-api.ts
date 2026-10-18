@@ -189,3 +189,15 @@ export function getStockOptions(params: { search?: string; page?: number; pageSi
   if (params.search?.trim()) query.set("search", params.search.trim());
   return mobileFetch<StockOptionResponse>(`/api/inventory/stock?${query}`);
 }
+
+/** Tải toàn bộ phiếu nhập kho (API phân trang, mặc định chỉ 10 phiếu/trang). */
+export async function listAllReceipts(): Promise<ReceiptRecord[]> {
+  const items: ReceiptRecord[] = [];
+  let page = 1; let totalPages = 1;
+  do {
+    const result = await mobileFetch<ReceiptListResponse & { totalPages: number }>(`/api/inventory/receipts?page=${page}&pageSize=100`);
+    items.push(...result.items);
+    totalPages = result.totalPages; page += 1;
+  } while (page <= totalPages);
+  return items;
+}

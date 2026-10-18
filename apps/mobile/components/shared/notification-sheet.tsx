@@ -1,84 +1,117 @@
-import { useEffect, useState } from "react";
-import { Modal, Pressable, StyleSheet, Text, View } from "react-native";
-import { Ionicons } from "@expo/vector-icons";
+import { useCallback, useEffect, useState } from "react";
+import { ActivityIndicator, Modal, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { useTheme } from "../../lib/theme";
+import { Bell, CalendarClock, CircleAlert, Inbox, X } from "lucide-react-native";
+import { formatDateOnly } from "../../lib/dates";
 import { getRevisitReminders, type RevisitReminder } from "../../lib/reminders-api";
-import { Badge } from "../ui/badge";
+import { GroupTitle, useFlatColors } from "../flat/flat-ui";
+import { CounterStrip, type HeaderCounter } from "../flat/flat-tab-header";
 
-function formatDateOnly(value: string) {
-  if (!value) return "";
-  const [year, month, day] = value.slice(0, 10).split("-");
-  return `${day}/${month}/${year}`;
-}
-
+/** Màn thông báo: nhắc lịch tái khám quá hạn và sắp tới, dạng danh sách phẳng chia nhóm. */
 export function NotificationSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const { tokens } = useTheme();
+  const c = useFlatColors();
   const [overdue, setOverdue] = useState<RevisitReminder[]>([]);
-  const [dueToday, setDueToday] = useState<RevisitReminder[]>([]);
+  const [upcoming, setUpcoming] = useState<RevisitReminder[]>([]);
   const [loading, setLoading] = useState(false);
+  const [refreshing, setRefreshing] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
-    if (!visible) return;
-    setLoading(true);
-    getRevisitReminders()
-      .then((result) => { setOverdue(result.overdue); setDueToday(result.dueToday); })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, [visible]);
+  const load = useCallback(async (isRefresh = false) => {
+    if (isRefresh) setRefreshing(true); else setLoading(true);
+    try {
+      const result = await getRevisitReminders();
+      setOverdue(result.overdue); setUpcoming(result.dueToday); setFailed(false);
+    } catch { setFailed(true); } // giữ dữ liệu cũ và báo lỗi, không hiện như "không có thông báo"
+    finally { setLoading(false); setRefreshing(false); }
+  }, []);
 
-  function goToVisit(item: RevisitReminder) {
+  useEffect(() => { if (visible) void load(); }, [visible, load]);
+
+  function open(item: RevisitReminder) {
     onClose();
-    router.push(`/(tabs)/patients/${item.patientId}?visitId=${item.visitId}`);
+    // Đợi popup đóng xong rồi mới điều hướng (iOS không chuyển trang khi Modal đang đóng).
+    setTimeout(() => router.push(`/(tabs)/patients/${item.patientId}?visitId=${item.visitId}`), 350);
   }
 
-  function viewAll() {
-    onClose();
-    router.push("/(tabs)/reminders");
-  }
+  const counters: HeaderCounter[] = [
+    { key: "all", Icon: Inbox, label: "Tất cả", value: overdue.length + upcoming.length, color: c.accent },
+    { key: "overdue", Icon: CircleAlert, label: "Quá hạn", value: overdue.length, color: "#DC2626" },
+    { key: "upcoming", Icon: CalendarClock, label: "Sắp tới", value: upcoming.length, color: "#D97706" },
+  ];
 
-  const items = [...overdue, ...dueToday];
+  const renderItem = (item: RevisitReminder, isOverdue: boolean) => {
+    const color = isOverdue ? "#DC2626" : "#D97706";
+    return (
+      <Pressable key={`${item.visitId}-${item.group}`} onPress={() => open(item)} accessibilityRole="button" style={({ pressed }) => [styles.row, { borderBottomColor: c.line }, pressed && styles.pressed]}>
+        <View style={[styles.icon, { backgroundColor: `${color}22` }]}>{isOverdue ? <CircleAlert size={20} color={color} /> : <CalendarClock size={20} color={color} />}</View>
+        <View style={styles.body}>
+          <View style={styles.rowTop}>
+            <Text style={[styles.title, { color: c.text }]} numberOfLines={1}>{item.patientName}</Text>
+            <Text style={[styles.tag, { color }]}>{isOverdue ? `Quá hạn ${item.overdueDays} ngày` : "Còn 2 ngày"}</Text>
+          </View>
+          <Text style={[styles.desc, { color: c.label }]} numberOfLines={2}>
+            {isOverdue ? "Đã quá hạn tái khám" : "Sắp đến lịch tái khám"} · hẹn ngày {formatDateOnly(item.revisitDate)}
+          </Text>
+          <Text style={[styles.meta, { color: c.label }]} numberOfLines={1}>{item.patientCode}{item.phoneRaw ? ` · ${item.phoneRaw}` : ""}</Text>
+        </View>
+      </Pressable>
+    );
+  };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <Pressable style={styles.backdrop} onPress={onClose}>
-        <Pressable style={[styles.sheet, { backgroundColor: tokens.surface }]} onPress={(e) => e.stopPropagation()}>
-          <View style={styles.headerRow}>
-            <Text style={[styles.title, { color: tokens.text }]}>Thông báo</Text>
-            <Pressable onPress={onClose}><Ionicons name="close" size={22} color={tokens.muted} /></Pressable>
-          </View>
-          {loading ? (
-            <Text style={{ color: tokens.muted, paddingVertical: 16 }}>Đang tải...</Text>
-          ) : items.length === 0 ? (
-            <Text style={{ color: tokens.muted, paddingVertical: 16 }}>Không có thông báo nào.</Text>
+    <Modal visible={visible} animationType="slide" presentationStyle="pageSheet" onRequestClose={onClose}>
+      <SafeAreaView edges={["top"]} style={[styles.safe, { backgroundColor: c.background }]}>
+        <View style={styles.header}>
+          <View style={[styles.headIcon, { backgroundColor: `${c.accent}22` }]}><Bell size={18} color={c.accent} /></View>
+          <Text style={[styles.headTitle, { color: c.text }]}>Thông báo</Text>
+          <Pressable onPress={onClose} hitSlop={10} accessibilityRole="button" accessibilityLabel="Đóng"><X size={22} color={c.label} /></Pressable>
+        </View>
+        <View style={styles.strip}><CounterStrip counters={counters} /></View>
+        <ScrollView style={styles.flex} contentContainerStyle={styles.content} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void load(true)} tintColor={c.accent} />}>
+          {loading && overdue.length + upcoming.length === 0 ? <ActivityIndicator color={c.accent} style={styles.loader} />
+          : failed && overdue.length + upcoming.length === 0 ? (
+            <Pressable onPress={() => void load()} accessibilityRole="button" style={styles.empty}>
+              <Text style={[styles.emptyTitle, { color: c.danger }]}>Không tải được thông báo</Text>
+              <Text style={[styles.emptyDesc, { color: c.label }]}>Bấm để thử lại.</Text>
+            </Pressable>
+          )
+          : overdue.length + upcoming.length === 0 ? (
+            <View style={styles.empty}>
+              <Text style={[styles.emptyTitle, { color: c.text }]}>Không có thông báo</Text>
+              <Text style={[styles.emptyDesc, { color: c.label }]}>Chưa có lịch tái khám nào cần nhắc.</Text>
+            </View>
           ) : (
-            items.slice(0, 8).map((item) => (
-              <Pressable key={item.visitId} onPress={() => goToVisit(item)} style={[styles.row, { borderBottomColor: tokens.border }]}>
-                <View style={styles.rowBody}>
-                  <Text style={[styles.name, { color: tokens.text }]} numberOfLines={1}>{item.patientName}</Text>
-                  <Text style={[styles.detail, { color: tokens.muted }]}>Hẹn ngày {formatDateOnly(item.revisitDate)}</Text>
-                </View>
-                <Badge label={item.group === "OVERDUE" ? `Quá hạn ${item.overdueDays} ngày` : "Còn 2 ngày"} tone={item.group === "OVERDUE" ? "danger" : "primary"} />
-              </Pressable>
-            ))
+            <>
+              {overdue.length > 0 ? (<><GroupTitle title="Quá hạn tái khám" first />{overdue.map((item) => renderItem(item, true))}</>) : null}
+              {upcoming.length > 0 ? (<><GroupTitle title="Sắp đến lịch tái khám" first={overdue.length === 0} />{upcoming.map((item) => renderItem(item, false))}</>) : null}
+            </>
           )}
-          <Pressable onPress={viewAll} style={styles.viewAll}>
-            <Text style={{ color: tokens.primary, fontWeight: "700" }}>Xem tất cả</Text>
-          </Pressable>
-        </Pressable>
-      </Pressable>
+        </ScrollView>
+      </SafeAreaView>
     </Modal>
   );
 }
 
 const styles = StyleSheet.create({
-  backdrop: { flex: 1, backgroundColor: "rgba(0,0,0,0.4)", justifyContent: "flex-start", alignItems: "flex-end", paddingTop: 70, paddingRight: 12 },
-  sheet: { width: 300, borderRadius: 14, padding: 14, shadowOffset: { width: 0, height: 4 }, shadowOpacity: 0.15, shadowRadius: 12, elevation: 6 },
-  headerRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 8 },
-  title: { fontSize: 15, fontWeight: "700" },
-  row: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8, paddingVertical: 10, borderBottomWidth: 1 },
-  rowBody: { flex: 1 },
-  name: { fontSize: 13, fontWeight: "600" },
-  detail: { fontSize: 11, marginTop: 2 },
-  viewAll: { alignItems: "center", paddingTop: 10 },
+  safe: { flex: 1 },
+  flex: { flex: 1 },
+  header: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 20, paddingTop: 16, paddingBottom: 8 },
+  headIcon: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  headTitle: { flex: 1, fontSize: 22, fontWeight: "800" },
+  strip: { paddingHorizontal: 20, paddingBottom: 4 },
+  content: { paddingHorizontal: 20, paddingBottom: 40 },
+  pressed: { opacity: 0.85 },
+  row: { flexDirection: "row", gap: 12, paddingVertical: 12, borderBottomWidth: 1 },
+  icon: { width: 42, height: 42, borderRadius: 21, alignItems: "center", justifyContent: "center" },
+  body: { flex: 1 },
+  rowTop: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  title: { flex: 1, fontSize: 15, fontWeight: "800" },
+  tag: { fontSize: 12, fontWeight: "700" },
+  desc: { fontSize: 13, marginTop: 2 },
+  meta: { fontSize: 12, marginTop: 2 },
+  loader: { paddingVertical: 40 },
+  empty: { alignItems: "center", paddingVertical: 64 },
+  emptyTitle: { fontSize: 16, fontWeight: "700", marginBottom: 4 },
+  emptyDesc: { fontSize: 13 },
 });

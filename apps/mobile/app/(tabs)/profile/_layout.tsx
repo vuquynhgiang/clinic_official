@@ -6,14 +6,13 @@ export default function ProfileStackLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: tokens.surface },
+        headerStyle: { backgroundColor: tokens.background },
         headerTintColor: tokens.text,
         headerShadowVisible: false,
         headerBackButtonDisplayMode: "minimal",
         gestureEnabled: true,
       }}
     >
-      <Stack.Screen name="index" options={{ headerShown: false }} />
       <Stack.Screen name="change-password" options={{ title: "Bảo mật & Mật khẩu" }} />
     </Stack>
   );

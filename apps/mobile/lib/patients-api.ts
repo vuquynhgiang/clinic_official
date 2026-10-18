@@ -11,8 +11,8 @@ export type PatientRecord = {
   address: string | null;
   notes: string | null;
   active: boolean;
-  province: { name: string } | null;
-  ward: { name: string } | null;
+  province: { id: string; name: string } | null;
+  ward: { id: string; name: string } | null;
 };
 
 export type PatientListResponse = { items: PatientRecord[]; page: number; pageSize: number; total: number; totalPages: number };
@@ -71,4 +71,12 @@ export async function createPatient(input: PatientCreateInput, idempotencyKey: s
     }
     throw cause;
   }
+}
+
+// PATCH thay thế toàn bộ thông tin: trường vắng mặt bị đặt về rỗng ở server — nên luôn gửi đủ các trường,
+// kể cả birthYear (dữ liệu cũ chỉ có năm sinh) để không vô tình xóa.
+export type PatientUpdateInput = Omit<PatientCreateInput, "confirmDuplicate"> & { birthYear?: number | null };
+
+export function updatePatient(id: string, input: PatientUpdateInput) {
+  return mobileFetch<{ item: PatientRecord }>(`/api/clinical/patients/${id}`, { method: "PATCH", body: JSON.stringify(input) });
 }

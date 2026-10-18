@@ -6,7 +6,7 @@ export default function MedicinesStackLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: tokens.surface },
+        headerStyle: { backgroundColor: tokens.background },
         headerTintColor: tokens.text,
         headerShadowVisible: false,
         headerBackButtonDisplayMode: "minimal",

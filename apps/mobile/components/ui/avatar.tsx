@@ -6,11 +6,11 @@ function initialOf(name: string): string {
   return trimmed ? trimmed[0].toUpperCase() : "?";
 }
 
-export function Avatar({ name, size = 40 }: { name: string; size?: number }) {
+export function Avatar({ name, size = 40, soft = false }: { name: string; size?: number; soft?: boolean }) {
   const { tokens } = useTheme();
   return (
-    <View style={[styles.circle, { width: size, height: size, borderRadius: size / 2, backgroundColor: tokens.primary }]}>
-      <Text style={[styles.letter, { fontSize: size * 0.42, color: tokens.buttonText }]}>{initialOf(name)}</Text>
+    <View style={[styles.circle, { width: size, height: size, borderRadius: size / 2, backgroundColor: soft ? `${tokens.primary}1F` : tokens.primary }]}>
+      <Text style={[styles.letter, { fontSize: size * 0.42, color: soft ? tokens.primary : tokens.buttonText }]}>{initialOf(name)}</Text>
     </View>
   );
 }

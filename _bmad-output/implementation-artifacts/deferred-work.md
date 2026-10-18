@@ -92,3 +92,13 @@
 - source_spec: `_bmad-output/implementation-artifacts/spec-dashboard-visual-polish.md`
   summary: Chụp và xác nhận Dashboard sau chỉnh sửa ở desktop, mobile, light và dark mode.
   evidence: Production build đạt nhưng Browser Antigravity không bridge sang phiên Codex nên chưa có visual verification sau thay đổi.
+## Deferred from: code review of branch baby-mobile, uncommitted changes (2026-10-18)
+
+- Quy tắc "giá bán không được thấp hơn giá mua" đã bỏ ở phiếu nhập (server `inventory-receipt-input.ts` + web `receipt-management.tsx`) nhưng còn ở danh mục thuốc (`medicine-command.ts`, `medicine-catalog.tsx`) và gợi ý OCR (`ocr-receipt-line.ts`). Cần chủ phòng khám quyết định bỏ ở đâu; hiện chưa có test nào cố định hành vi mới. Nên tách commit riêng cho phần server.
+- `apps/mobile` chưa có test runner nào; logic thuần (`upcomingRevisits`, `inDateRange`, `buildBuckets`, `deltaLabel`, payload sửa bệnh nhân, `previewBlocked`) nên được tách ra và test bằng Vitest ở thư mục `tests/`.
+- Danh sách bệnh nhân lọc giới tính/trạng thái ở phía máy trên các trang đã tải; bệnh nhân ở trang chưa tải không hiện khi lọc.
+- Tải toàn bộ các trang cho bộ lọc (phiếu kho, tồn kho theo cảnh báo/vị trí, `listAllReceipts`, `loadMedicineInfo`) sẽ chậm khi dữ liệu lớn.
+- `barcodeCache` (mã thuốc) không bao giờ làm mới/xóa khi đăng xuất; N+1 request ảnh và toa ở chi tiết bệnh nhân.
+- Màu cứng (#DC2626, #16A34A, #D97706...) thay vì token theme; ShimmerText/typewriter chưa tôn trọng giảm chuyển động.
+- Mã chưa dùng của lần làm biểu đồ Home: `line-chart.tsx`, `periods.ts`, `format.ts`, `listAllReceipts`, `Avatar soft` — xóa hoặc giữ có chủ đích.
+- Ảnh minh hoạ `apps/mobile/assets/homecare/` lấy từ dự án homecare, cần xác nhận quyền sử dụng trước khi phát hành.

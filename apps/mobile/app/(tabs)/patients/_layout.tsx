@@ -6,7 +6,7 @@ export default function PatientsStackLayout() {
   return (
     <Stack
       screenOptions={{
-        headerStyle: { backgroundColor: tokens.surface },
+        headerStyle: { backgroundColor: tokens.background },
         headerTintColor: tokens.text,
         headerShadowVisible: false,
         headerBackButtonDisplayMode: "minimal",
@@ -14,7 +14,7 @@ export default function PatientsStackLayout() {
       }}
     >
       <Stack.Screen name="index" options={{ headerShown: false }} />
-      <Stack.Screen name="[id]" options={{ title: "Chi tiết bệnh nhân" }} />
+      <Stack.Screen name="[id]" options={{ headerShown: false }} />
     </Stack>
   );
 }
