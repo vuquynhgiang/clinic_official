@@ -102,10 +102,10 @@ describe("database constraints của inventory", () => {
     const insertStock = () =>
       prisma.$executeRaw(Prisma.sql`
         INSERT INTO "stock_by_location" (
-          "id", "location_id", "medicine_id", "lot_id", "qty_on_hand"
+          "id", "location_id", "medicine_id", "lot_id", "qty_on_hand", "updated_at"
         ) VALUES (
           gen_random_uuid(), ${location.id}::uuid, ${medicine.id}::uuid,
-          ${lot.id}::uuid, 1
+          ${lot.id}::uuid, 1, now()
         )
       `);
 
