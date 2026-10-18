@@ -67,10 +67,10 @@ export default function LoginScreen() {
         <KeyboardAvoidingView style={styles.flex} behavior={Platform.OS === "ios" ? "padding" : undefined}>
           <ScrollView contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} bounces={false}>
             <View style={[styles.flexGrow, { backgroundColor: w.bg }]}>
-              {!isDark ? <Image source={require("../assets/homecare/login-footer.jpg")} style={{ position: "absolute", left: 0, right: 0, bottom: 0, width: SCREEN_WIDTH, height: 295 * SCALE }} resizeMode="cover" /> : null}
+              <Image source={isDark ? require("../assets/homecare/login-footer-dark.jpg") : require("../assets/homecare/login-footer.jpg")} style={{ position: "absolute", left: 0, right: 0, bottom: 0, width: SCREEN_WIDTH, height: 295 * SCALE }} resizeMode="cover" />
 
               <View style={{ height: HERO_HEIGHT }}>
-                {!isDark ? <Image source={require("../assets/homecare/login-hero.jpg")} style={{ position: "absolute", top: 0, width: SCREEN_WIDTH, height: HERO_HEIGHT }} resizeMode="cover" /> : null}
+                <Image source={isDark ? require("../assets/homecare/login-hero-dark.jpg") : require("../assets/homecare/login-hero.jpg")} style={{ position: "absolute", top: 0, width: SCREEN_WIDTH, height: HERO_HEIGHT }} resizeMode="cover" />
                 <View style={{ position: "absolute", top: insets.top + 8 + 44 + 14, left: 28, width: SCREEN_WIDTH * 0.46 }}>
                   <Text style={[styles.brand, { color: w.muted }]}>TH CLINIC</Text>
                   <Text style={[styles.welcome, { color: w.heading, marginTop: 8 }]}>Xin chào</Text>
