@@ -108,13 +108,14 @@ export function VisitFormModal({ visible, patientId, patientName, initial, onClo
     } else {
       setVisitDate(todayDateOnly()); setReasonForVisit(""); setSymptoms(""); setDiagnosis(""); setConclusion(""); setServiceFee("0"); setRevisitDate("");
     }
-    setError(""); setSaving(false); setAttachments([]); setStagedPhotos([]); setPrescription(null); setDraftLines([]); setFefoOpen(false); setPreview(null);
+    setError(""); setSaving(false); setAttachments([]); setStagedPhotos([]); setPrescription(null); setPrescriptionLoading(false); setDraftLines([]); setFefoOpen(false); setPreview(null);
     createKeyRef.current = null; completeKeyRef.current = null;
   }, [visible, initial]);
 
   useEffect(() => {
     // Phiếu vừa tạo trong persistVisit tự nạp toa và ảnh của nó; bỏ qua để không ghi đè bằng bản rỗng cũ.
-    if (!visible || !savedVisit || persistingRef.current) return;
+    // Không có phiếu để tải: xóa cờ đang tải còn sót từ lần mở trước (bị hủy giữa chừng thì finally không chạy), nếu không vòng quay sẽ kẹt mãi.
+    if (!visible || !savedVisit || persistingRef.current) { setPrescriptionLoading(false); return; }
     let cancelled = false; // đổi/đóng phiếu trước khi tải xong thì bỏ kết quả
     listVisitAttachments(savedVisit.id).then((result) => { if (!cancelled) setAttachments(result.items); }).catch(() => {});
     setPrescriptionLoading(true);
