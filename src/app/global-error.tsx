@@ -18,7 +18,7 @@ export default function GlobalError({ error, retry }: { error: Error & { digest?
             </p>
             <button
               onClick={() => retry()}
-              style={{ padding: "8px 20px", borderRadius: 8, border: "none", background: "#b65947", color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer" }}
+              style={{ padding: "8px 20px", borderRadius: 8, border: "none", background: "#0e8a7b" /* global-error thay cả root layout nên không có token CSS; khớp --primary */, color: "#fff", fontSize: 14, fontWeight: 600, cursor: "pointer" }}
             >
               Thử lại
             </button>

@@ -32,7 +32,7 @@ function payload(overrides: Record<string, unknown> = {}) {
   expiry.setDate(expiry.getDate() + 30);
   const expiredDate = expiry.toISOString().slice(0, 10);
   const receiptDate = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date());
-  return { receiptCode: `NK-${randomUUID()}`, receiptDate, locationId, lines: [{ medicineId, lotNumber: "LOT-SHARED", expiredDate, quantity: 5, purchasePrice: 1000, salePrice: 1200 }], ...overrides };
+  return { receiptCode: `NK-${randomUUID()}`, receiptDate, locationId, lines: [{ medicineId, lotNumber: "LOT-SHARED", expiredDate, quantity: 5, purchasePrice: 1000 }], ...overrides };
 }
 
 beforeEach(async () => { await resetTestDatabase(prisma); await seed(); });
@@ -82,7 +82,7 @@ describe("Inventory receipt API", () => {
   });
 
   it("tạo phiếu Nháp, mặc định số lô ddMMyyyy và chưa ghi ledger", async () => {
-    const body = payload({ lines: [{ medicineId, expiredDate: payload().lines[0].expiredDate, quantity: 2, purchasePrice: 1000, salePrice: 1200 }] });
+    const body = payload({ lines: [{ medicineId, expiredDate: payload().lines[0].expiredDate, quantity: 2, purchasePrice: 1000 }] });
     const response = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(body) }));
     expect(response.status).toBe(201);
     const receipt = await prisma.inventoryReceipt.findFirstOrThrow({ include: { lines: true } });

@@ -13,7 +13,7 @@ import { ModalTitle } from "@/app/components/modal-title";
 import { useConfirm } from "@/app/confirm";
 import { generateUUID } from "@/app/uuid";
 import { clinicToday } from "@/shared/clinic-date";
-import { defaultSalePrice, guessPackSize, toBaseUnitLine } from "@/shared/ocr-receipt-line";
+import { guessPackSize, toBaseUnitLine } from "@/shared/ocr-receipt-line";
 
 const { Text } = Typography;
 
@@ -121,7 +121,7 @@ export default function OcrReceiptWorkspace({ locations, medicines: initialMedic
     const medicine = row.medicineId ? medicineById.get(row.medicineId) : undefined;
     if (!medicine) return null;
     const base = toBaseUnitLine(row.invoiceQuantity, row.invoicePrice, medicine.conversionUnit);
-    return { medicine, ...base, salePrice: defaultSalePrice(medicine.price, base.purchasePrice) };
+    return { medicine, ...base };
   }
 
   const included = useMemo(() => rows.filter((row) => row.included), [rows]);
@@ -168,7 +168,7 @@ export default function OcrReceiptWorkspace({ locations, medicines: initialMedic
     setSubmitting(true); setError("");
     const lines = included.flatMap((row) => {
       const line = resolved(row);
-      return line ? [{ medicineId: line.medicine.id, lotNumber: row.lotNumber.trim(), expiredDate: row.expiryDate, quantity: line.quantity, purchasePrice: line.purchasePrice, salePrice: line.salePrice }] : [];
+      return line ? [{ medicineId: line.medicine.id, lotNumber: row.lotNumber.trim(), expiredDate: row.expiryDate, quantity: line.quantity, purchasePrice: line.purchasePrice }] : [];
     });
     const notes = `Nhập từ ảnh hóa đơn${proposal.providerName ? ` ${proposal.providerName}` : ""} (OCR). Tạm tính ${formatVnd(totals.subtotal)}đ, voucher ${formatVnd(voucher)}đ, thanh toán ${formatVnd(totals.payable)}đ.`;
     const result = await apiFetch("/api/inventory/receipts", { body: { receiptDate, locationId, notes, lines }, idempotencyKey: idempotencyKeyRef.current ?? undefined });

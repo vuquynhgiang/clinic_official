@@ -49,7 +49,7 @@ Kiến trúc hệ thống cũ và quy tắc migrate: `thclinic.md`. Kế hoạch
 **UI**
 - Bố cục compact: không lặp lại nhóm header ba dòng (eyebrow + tiêu đề + mô tả) nếu tên menu đã hiển thị trong shell; ưu tiên đưa bảng/form lên ngay sau toolbar.
 - Tiêu đề modal form gọn một dòng: icon badge nhỏ (Edit khi sửa, Plus khi tạo mới, hoặc icon phù hợp ngữ cảnh khác như Eye cho xem chi tiết, Search cho popup chọn) + tên hành động, dùng chung component `src/app/components/modal-title.tsx` (`ModalTitle`). Không lặp lại kiểu "eyebrow viết hoa + tiêu đề" của cùng một thông tin trong một modal.
-- Mọi màu đi qua design token trong `globals.css` (`--primary`, `--primary-dark`, `--ink`, `--muted`, `--surface`, `--line`...), không hardcode mã hex — token đã tự đổi giá trị theo `[data-theme="dark"]` nên hardcode sẽ phá parity sáng/tối. `--primary` là tông chủ đạo (ấm, không phải xanh dương) dùng cho nút primary/brand mark/trạng thái active; `--primary-dark` thiên xanh ở theme sáng, dùng cho liên kết/nhấn phụ.
+- Mọi màu đi qua design token trong `globals.css` (`--primary`, `--primary-dark`, `--ink`, `--muted`, `--surface`, `--line`...), không hardcode mã hex — token đã tự đổi giá trị theo `[data-theme="dark"]` nên hardcode sẽ phá parity sáng/tối. `--primary` là tông chủ đạo xanh ngọc (teal) lấy từ logo TH, dùng cho nút primary/brand mark/trạng thái active; `--primary-dark` là teal đậm hơn, dùng cho liên kết/nhấn phụ; `--primary-tint` là nền nhạt của tông chủ đạo. Ngoại lệ bắt buộc dùng giá trị màu thật: `colorPrimary`/`colorLink` của antd trong `src/app/theme-provider.tsx` và `src/app/global-error.tsx` (không có token CSS) — giữ khớp với `globals.css` khi đổi tông.
 - Form theo nhóm chiếm toàn bộ chiều ngang, field trong nhóm dùng CSS grid cột thẳng hàng; field span nhiều cột phải tính tổng `span` khớp `column` của hàng đó (antd `Descriptions`/grid tự chia hàng theo tổng span, lệch sẽ warning hoặc vỡ layout).
 - Field bắt buộc có dấu `*` đỏ cùng dòng với label, dùng wrapper label riêng để không rớt hàng.
 - List dạng bảng: card full-width, scroll ngang khi cần, kéo thả đổi cột, kéo mép resize, lưu preference client-side, phân trang khi danh sách có thể tăng. Action trong bảng dùng icon + tooltip + `aria-label`. Thứ tự/độ rộng cột chỉ là presentation preference, không đổi contract dữ liệu backend.
@@ -82,7 +82,7 @@ Bảng routing chi tiết: `_bmad-output/planning-artifacts/agent-model-routing.
 ## Cross-story regression gate
 
 - Story mới phải giữ được acceptance flow của story đã `done`, không chỉ chạy test file mới của chính nó.
-- Epic 1 tối thiểu phải chạy được flow `đăng nhập → Dashboard → mở route clinic → đăng xuất → đăng nhập lại`, cả khi có và không có session.
+- Epic 1 tối thiểu phải chạy được flow `đăng nhập → trang chủ / (Trợ lý AI, thay Dashboard cũ) → mở route clinic → đăng xuất → đăng nhập lại`, cả khi có và không có session.
 - Story thêm route/layout phải có smoke test cho route mới lẫn regression route cũ; phát hiện conflict phải sửa trước khi chuyển story sang `done`.
 - Reset test database phải reset đúng thứ tự các bảng auth/audit/nghiệp vụ liên quan để test isolation không che giấu lỗi tích hợp.
 

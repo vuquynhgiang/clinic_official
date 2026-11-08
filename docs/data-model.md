@@ -88,6 +88,8 @@ Ràng buộc ở database:
 
 Cột chung của phiếu kiểm kê/chuyển/xuất: `reason` (không rỗng), `create_idempotency_key` + `create_request_hash`, `confirm_idempotency_key` + `confirm_request_hash`, và `result` (JSON: `ledgerIds`, và `items` với phiếu kiểm kê). Phiếu chuyển và phiếu xuất còn có `operation_id` trỏ tới operation sinh ra khi xác nhận.
 
+Dòng phiếu nhập chỉ lưu đơn giá nhập (`purchase_price`, theo Cái); cột `sale_price` đã bỏ ở migration `20261108130000` vì giá bán thuộc danh mục thuốc, không phải thuộc tính của lần nhập. Trị giá dòng = số lượng × đơn giá, tính khi hiển thị, không lưu.
+
 Phiếu nhập có `create_idempotency_key`/`create_request_hash` cho phép NULL, vì phiếu tạo trước migration `20260924000027` chưa có key. CHECK bắt buộc hai cột cùng NULL hoặc cùng có giá trị.
 
 Ràng buộc line: số lượng > 0; mỗi phiếu không lặp dòng tồn (unique theo phiếu + vị trí + thuốc + lô); phiếu chuyển có nguồn ≠ đích; phiếu trả nhà cung cấp bắt buộc có `supplier_name`.
@@ -98,6 +100,16 @@ Ràng buộc line: số lượng > 0; mỗi phiếu không lặp dòng tồn (un
 |---|---|
 | `inventory_adjustment_requests` | Một lần điều chỉnh tồn (qua xác nhận phiếu kiểm kê). `idempotency_key` unique; `result` lưu kết quả để replay |
 | `inventory_operation_requests` | Một lần chuyển vị trí, hủy, trả nhà cung cấp hoặc correction. `corrects_operation_id` unique: mỗi operation chỉ được sửa sai một lần; `reason` không rỗng |
+
+## Trợ lý AI
+
+| Bảng | Nội dung |
+|---|---|
+| `assistant_uploads` | Ảnh chứng từ người dùng gửi cho trợ lý: `storage_key`, `proposal` (kết quả OCR, JSONB), `expires_at`. Xóa theo tài khoản (`ON DELETE CASCADE`) |
+| `assistant_drafts` | Phiếu nháp do trợ lý đề xuất: `type` (`RECEIPT`/`DISPATCH`), `status`, `payload` và `warnings` (JSONB), `document_id`/`document_code` sau khi xác nhận, `confirm_idempotency_key` (unique), `expires_at`. Chưa ghi gì vào sổ kho cho tới khi xác nhận; xem [assistant.md](assistant.md) |
+| `assistant_conversations` / `assistant_messages` | Lịch sử trò chuyện của từng bác sĩ (`title` lấy từ câu đầu, `updated_at` để sắp xếp). Tin nhắn lưu `role`, `text`, `cards` (JSONB, số liệu theo thời điểm hỏi), `error`, `attachments` (tên tệp). Chỉ để xem lại, không phải nguồn dữ liệu nghiệp vụ; xóa cuộc trò chuyện xóa luôn tin nhắn (cascade) |
+
+Log thao tác của trợ lý nằm trong `audit_events` (`action` bắt đầu bằng `assistant.`), không có bảng riêng.
 
 ## Lâm sàng
 

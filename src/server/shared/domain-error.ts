@@ -9,6 +9,7 @@ import { PrismaClientKnownRequestError } from "@prisma/client/runtime/client";
 export const DOMAIN_ERROR_STATUS = {
   VALIDATION_ERROR: 400,
   NOT_FOUND: 404,
+  FORBIDDEN: 403,
   CONFLICT: 409,
   DUPLICATE_CANDIDATES: 409,
   INSUFFICIENT_STOCK: 409,

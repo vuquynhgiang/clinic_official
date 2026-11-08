@@ -6,7 +6,6 @@ export type InventoryReceiptLineInput = {
   expiredDate: Date;
   quantity: number;
   purchasePrice: number;
-  salePrice: number;
 };
 
 export type InventoryReceiptInput = {
@@ -57,14 +56,12 @@ export function parseInventoryReceiptInput(input: unknown): InventoryReceiptInpu
     if (!medicineId || lotNumber.length > 100 || !expiredDate) throw new InventoryReceiptInputError("Mỗi detail cần thuốc, số lô và hạn dùng hợp lệ.");
     if (expiredDate < today) throw new InventoryReceiptInputError("Hạn dùng phải là ngày hợp lệ và không được ở quá khứ.");
     const purchasePrice = parseInteger(rawLine.purchasePrice, "Giá mua", 0);
-    const salePrice = parseInteger(rawLine.salePrice, "Giá bán", 0);
     return {
       medicineId,
       lotNumber,
       expiredDate,
       quantity: parseInteger(rawLine.quantity, "Số lượng", 1),
       purchasePrice,
-      salePrice,
     };
   });
 

@@ -17,8 +17,8 @@ import { useRouter } from "next/navigation";
 const { Text, Title } = Typography;
 
 type Option = { id: string; name?: string; code?: string; level?: number; unitBase?: string; purchasePrice?: number; price?: number };
-type ReceiptLine = { medicineId: string; lotNumber: string; expiredDate: string; quantity: string; purchasePrice: string; salePrice: string };
-type ReceiptItem = { id: string; receiptCode: string; receiptDate: string; notes?: string | null; status: "DRAFT" | "CONFIRMED" | "CLOSED"; attachments?: Array<{ id: string; fileName: string }>; location: { id?: string; code: string }; lines: Array<{ id: string; medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePrice: number; salePrice: number; medicine: { name: string; unitBase: string } }> };
+type ReceiptLine = { medicineId: string; lotNumber: string; expiredDate: string; quantity: string; purchasePrice: string };
+type ReceiptItem = { id: string; receiptCode: string; receiptDate: string; notes?: string | null; status: "DRAFT" | "CONFIRMED" | "CLOSED"; attachments?: Array<{ id: string; fileName: string }>; location: { id?: string; code: string }; lines: Array<{ id: string; medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePrice: number; medicine: { name: string; unitBase: string } }> };
 
 function lotNumberForDate(value: string) { const [year, month, day] = value.split("-"); return `${day ?? ""}${month ?? ""}${year ?? ""}`; }
 function dateForInput(value: string) { return value.slice(0, 10); }
@@ -26,7 +26,7 @@ function formatVnd(value: number) { return new Intl.NumberFormat("vi-VN").format
 export function toggleExpandedReceipt(currentId: string | null, nextId: string) { return currentId === nextId ? null : nextId; }
 // purchasePrice không auto-fill từ medicine.purchasePrice: giá mua mặc định của thuốc tính theo
 // đơn vị bán (vd theo Hộp), còn dòng phiếu nhập luôn nhập giá theo Cái (khớp quantity) — hai đơn vị khác nhau.
-function defaultLine(medicine?: Option): ReceiptLine { return { medicineId: medicine?.id ?? "", lotNumber: "", expiredDate: "", quantity: "1", purchasePrice: "0", salePrice: String(medicine?.price ?? 0) }; }
+function defaultLine(medicine?: Option): ReceiptLine { return { medicineId: medicine?.id ?? "", lotNumber: "", expiredDate: "", quantity: "1", purchasePrice: "0" }; }
 
 export function ReceiptManagement({ locations, medicines }: { locations: Option[]; medicines: Option[] }) {
   const [items, setItems] = useState<ReceiptItem[]>([]);
@@ -91,7 +91,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   function openEdit(item: ReceiptItem) {
     createKeyRef.current = null; setEditingId(item.id); setError(""); setCode(item.receiptCode);
     const locId = item.location.id ?? locations.find((location) => location.code === item.location.code)?.id ?? "";
-    setLines(item.lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: dateForInput(line.expiredDate), quantity: String(line.quantity), purchasePrice: String(line.purchasePrice), salePrice: String(line.salePrice) })));
+    setLines(item.lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: dateForInput(line.expiredDate), quantity: String(line.quantity), purchasePrice: String(line.purchasePrice) })));
     setSelectedLineIndexes([]);
     form.setFieldsValue({ receiptDate: dayjs(item.receiptDate), locationId: locId, notes: item.notes ?? "" });
     setOpen(true);
@@ -105,7 +105,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   }
   function confirmPicker() { setLines(selectedMedicineIds.map((id) => lines.find((line) => line.medicineId === id) ?? defaultLine(medicines.find((medicine) => medicine.id === id)))); setSelectedLineIndexes([]); setPickerOpen(false); }
   function removeSelectedLines() { setLines((current) => current.filter((_, index) => !selectedLineIndexes.includes(index))); setSelectedLineIndexes([]); }
-  function changePurchase(index: number, value: string) { updateLine(index, { purchasePrice: value, salePrice: String(Math.round((Number(value) || 0) * 1.2)) }); }
+  function changePurchase(index: number, value: string) { updateLine(index, { purchasePrice: value }); }
 
   async function finalizeReceipt(item: ReceiptItem, action: "CONFIRM" | "CLOSE") {
     const message = action === "CONFIRM" ? `Xác nhận phiếu ${item.receiptCode} và ghi nhận nhập kho?` : `Đóng phiếu ${item.receiptCode} mà không ghi nhận nhập kho?`;
@@ -128,7 +128,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
         receiptDate: values.receiptDate.format("YYYY-MM-DD"),
         locationId: values.locationId,
         notes: values.notes,
-        lines: lines.map((line) => ({ ...line, lotNumber: line.lotNumber || lotNumberForDate(values.receiptDate.format("YYYY-MM-DD")), quantity: Number(line.quantity), purchasePrice: Number(line.purchasePrice), salePrice: Number(line.salePrice) }))
+        lines: lines.map((line) => ({ ...line, lotNumber: line.lotNumber || lotNumberForDate(values.receiptDate.format("YYYY-MM-DD")), quantity: Number(line.quantity), purchasePrice: Number(line.purchasePrice) }))
       };
       const result = await apiFetch(editingId ? `/api/inventory/receipts/${editingId}` : "/api/inventory/receipts", { method: editingId ? "PATCH" : "POST", body: payload, idempotencyKey: !editingId ? createKeyRef.current ?? undefined : undefined });
       if (!result.ok) { setError(apiErrorMessage(result, "Không thể lưu phiếu nhập kho.")); return; }
@@ -172,12 +172,13 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
           { title: "Thuốc", dataIndex: ["medicine", "name"], width: 200 },
           { title: "Số lô", dataIndex: "lotNumber", width: 100 },
           { title: "Hạn dùng", dataIndex: "expiredDate", width: 120, render: (v: string) => formatDateOnlyVi(v) },
-          { title: "Số lượng", dataIndex: "quantity", width: 100 },
-          { title: "Đơn vị", width: 100, render: () => "Cái" },
-          { title: "Giá mua / Cái", dataIndex: "purchasePrice", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
-          { title: "Giá bán / Cái", dataIndex: "salePrice", width: 120, render: (v: number) => `${formatVnd(v)} ₫` },
+          { title: "Số lượng", dataIndex: "quantity", width: 100, align: "right" as const },
+          { title: "Đơn vị", width: 90, render: () => "Cái" },
+          { title: "Đơn giá (Giá mua)", dataIndex: "purchasePrice", width: 150, align: "right" as const, render: (v: number) => `${formatVnd(v)} ₫` },
+          { title: "Trị giá", width: 150, align: "right" as const, render: (_: unknown, line: { quantity: number; purchasePrice: number }) => `${formatVnd(line.quantity * line.purchasePrice)} ₫` },
         ]}
       />
+      <Flex justify="flex-end" style={{ marginTop: 8 }}><Text>Tổng trị giá: <Text strong>{formatVnd(record.lines.reduce((sum, line) => sum + line.quantity * line.purchasePrice, 0))} ₫</Text></Text></Flex>
     </Card>
   );
 
@@ -230,10 +231,11 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
               { title: "Đơn vị", width: 100, render: () => "Cái" },
               { title: "Số lô", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <Input value={r.lotNumber || lotNumberForDate(form.getFieldValue("receiptDate")?.format("YYYY-MM-DD") || clinicToday())} onChange={(e) => updateLine(i, { lotNumber: e.target.value })} /> },
               { title: "Hạn dùng", width: 150, render: (_: unknown, r: ReceiptLine, i: number) => <DatePicker value={r.expiredDate ? dayjs(r.expiredDate) : null} format="DD/MM/YYYY" onChange={(d) => updateLine(i, { expiredDate: d ? d.format("YYYY-MM-DD") : "" })} style={{ width: "100%" }} /> },
-              { title: "Giá mua / Cái", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} step={1000} value={r.purchasePrice as unknown as number} onChange={(val) => changePurchase(i, String(val || 0))} style={{ width: "100%" }} /> },
-              { title: "Giá bán / Cái", width: 120, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} value={r.salePrice as unknown as number} onChange={(val) => updateLine(i, { salePrice: String(val || 0) })} style={{ width: "100%" }} /> },
+              { title: "Đơn giá (Giá mua)", width: 150, render: (_: unknown, r: ReceiptLine, i: number) => <InputNumber min={0} step={1000} value={r.purchasePrice as unknown as number} onChange={(val) => changePurchase(i, String(val || 0))} style={{ width: "100%" }} /> },
+              { title: "Trị giá", width: 140, align: "right" as const, render: (_: unknown, r: ReceiptLine) => `${formatVnd((Number(r.quantity) || 0) * (Number(r.purchasePrice) || 0))} ₫` },
             ]}
           />
+          <Flex justify="flex-end" style={{ marginTop: 8 }}><Text>Tổng trị giá: <Text strong>{formatVnd(lines.reduce((sum, line) => sum + (Number(line.quantity) || 0) * (Number(line.purchasePrice) || 0), 0))} ₫</Text></Text></Flex>
         </Card>
       </Modal>}
 
@@ -246,7 +248,6 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
             { title: "Tên thuốc", dataIndex: "name" },
             { title: "Đơn vị", dataIndex: "unitBase", width: 120 },
             { title: "Giá mua (theo đơn vị)", dataIndex: "purchasePrice", width: 150, render: (v: number) => formatVnd(v ?? 0) },
-            { title: "Giá bán (theo Cái)", dataIndex: "price", width: 150, render: (v: number) => formatVnd(v ?? 0) },
           ]}
         />
       </Modal>}

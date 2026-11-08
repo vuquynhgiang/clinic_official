@@ -64,7 +64,7 @@ Test integration chạy trên PostgreSQL thật:
 - Vitest chạy tuần tự (`fileParallelism: false`), vì mọi file test dùng chung một DB.
 - Route handler được test trực tiếp bằng cách gọi hàm `GET`/`POST` với `new Request(...)`. Session được mock qua `vi.mock("@/server/auth/application/session-guard")`.
 
-Mỗi story phải giữ được acceptance flow của các story đã xong (xem *Cross-story regression gate* trong `AGENTS.md`). Tối thiểu cần chạy lại flow đăng nhập → Dashboard → mở route → đăng xuất → đăng nhập lại.
+Mỗi story phải giữ được acceptance flow của các story đã xong (xem *Cross-story regression gate* trong `AGENTS.md`). Tối thiểu cần chạy lại flow đăng nhập → trang chủ (Trợ lý AI) → mở route → đăng xuất → đăng nhập lại.
 
 ## Quy ước code
 

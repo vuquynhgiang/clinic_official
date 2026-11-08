@@ -19,6 +19,7 @@ TH Clinic đang chuyển dần từ AppSheet/Google Sheets sang ứng dụng Nex
 | [inventory.md](inventory.md) | Ledger và số dư tồn, phiếu nhập/kiểm kê/chuyển kho/xuất kho, operation và correction, cấp mã phiếu, FEFO, cảnh báo, báo cáo |
 | [inventory-flows.md](inventory-flows.md) | Luồng quản lý kho theo màn hình: menu → route → API → điều gì xảy ra ở backend, cho từng nghiệp vụ kho |
 | [clinical.md](clinical.md) | Hồ sơ bệnh nhân, lượt khám, toa thuốc |
+| [assistant.md](assistant.md) | Trợ lý AI chat cho nghiệp vụ kho: phạm vi hiện tại (chỉ đọc), tool, quyền, audit, cấu hình, cách thêm tool/gợi ý |
 | [api.md](api.md) | Danh sách endpoint, định dạng lỗi, header idempotency |
 | [development.md](development.md) | Cài đặt local, biến môi trường, kiểm thử, migration, quy ước code (đặc biệt là ngày giờ) |
 

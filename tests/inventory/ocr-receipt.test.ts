@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultSalePrice, guessPackSize, toBaseUnitLine } from "@/shared/ocr-receipt-line";
+import { guessPackSize, toBaseUnitLine } from "@/shared/ocr-receipt-line";
 import { parseExpiryRaw } from "@/server/inventory/ocr/expiry-parser";
 import { flattenInvoice } from "@/server/inventory/ocr/invoice-flattener";
 import { matchMedicine, normalizeMedicineName } from "@/server/inventory/ocr/medicine-matcher";
@@ -92,11 +92,6 @@ describe("quy đổi dòng hóa đơn sang đơn vị cơ sở", () => {
 
   it("quy đổi 1 giữ nguyên", () => {
     expect(toBaseUnitLine(7, 77000, 1)).toEqual({ quantity: 7, purchasePrice: 77000 });
-  });
-
-  it("giá bán: giữ giá thuốc nếu không thấp hơn giá mua, nếu không thì +20%", () => {
-    expect(defaultSalePrice(3000, 2606)).toBe(3000);
-    expect(defaultSalePrice(2000, 2606)).toBe(3127);
   });
 
   it.each([["Deslomine (H/30v)", 30], ["Phosphalugel (hộp/26gói/20gram)", 26], ["Gạc (H/100M)", 100], ["Không có quy cách", null]])("guessPackSize %s", (name, expected) => {

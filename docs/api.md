@@ -15,6 +15,7 @@ Mọi endpoint nằm dưới `src/app/api/` (Next.js route handler, `runtime = "
   |---|---|
   | 400 | `VALIDATION_ERROR` |
   | 401 | `UNAUTHORIZED`, `AUTH_ERROR` |
+  | 403 | `FORBIDDEN` |
   | 404 | `NOT_FOUND` |
   | 409 | `CONFLICT`, `IDEMPOTENCY_CONFLICT`, `INSUFFICIENT_STOCK`, `STALE_STOCK`, `DUPLICATE_CANDIDATES`, `OPERATION_CONFLICT`, `DUPLICATE_BARCODE`, `INACTIVE_REFERENCE` |
   | 500 | `INTERNAL_ERROR` (log server chỉ ghi tên lỗi, không ghi dữ liệu) |
@@ -63,12 +64,30 @@ Mọi endpoint nằm dưới `src/app/api/` (Next.js route handler, `runtime = "
 | POST | `/api/inventory/alerts` | `{ lotId, severity }`: đánh dấu đã xem |
 | GET | `/api/inventory/reports/stock` | Báo cáo tồn; thêm `format=csv` để xuất CSV |
 
+## Trợ lý AI
+
+Xem [assistant.md](assistant.md).
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/assistant/suggestions` | Gợi ý theo quyền, nhóm theo danh mục, tiêu đề có số liệu sống |
+| POST | `/api/assistant/suggestions/{id}/run` | Chạy gợi ý `run`: gọi thẳng tool, không qua LLM. Body tùy chọn `{ conversationId?, title }` để lưu lượt chạy vào lịch sử. Trả `{ card, conversation }` |
+| POST | `/api/assistant/uploads` | `multipart/form-data` trường `file` (ảnh JPEG, PNG, WebP, tối đa 8MB). Trả `{ id, fileName }` để gửi kèm chat qua `uploadIds` |
+| GET, PATCH | `/api/assistant/drafts/{id}` | Xem hoặc sửa phiếu nháp: `{ header, lines[{ key, quantity, lotNumber, expiryDate, purchasePrice, medicineId, lotId, locationId }], removeKeys[] }` |
+| POST | `/api/assistant/drafts/{id}/confirm` | 🔒 (ghi) Xác nhận nháp. Bắt buộc `Idempotency-Key`; `201` lần đầu, `200` khi gửi lặp cùng khóa |
+| POST | `/api/assistant/drafts/{id}/cancel` | Hủy nháp |
+| GET | `/api/assistant/pending-documents/{kind}/{id}` | Chi tiết phiếu kho đang chờ (`kind` = `receipt` \| `count` \| `transfer` \| `dispatch`): thông tin chung, dòng hàng kèm mã sản phẩm, tổng tiền phiếu nhập (chỉ khi có quyền xem giá vốn). Chỉ đọc |
+| POST | `/api/assistant/pending-documents/{kind}/{id}/confirm` | 🔒 (ghi) Duyệt phiếu kho đang nháp ngay trong khung chat, qua đúng service nghiệp vụ hiện có. Bắt buộc `Idempotency-Key`; `201` lần đầu, `200` khi gửi lặp. Phiếu kiểm kê/chuyển/xuất bị chặn ở production như các endpoint phiếu kho |
+| POST | `/api/assistant/chat` | Body `{ message, history[], uploadIds[], conversationId? }`. Không có `conversationId` thì tạo cuộc trò chuyện mới. Trả luồng SSE: `conversation` (id, tiêu đề; sự kiện đầu tiên), `tool_call`, `card`, `text`, `error`, `done`. `503` khi `ASSISTANT_ENABLED` chưa `true` hoặc thiếu khóa, `429` khi vượt giới hạn mỗi phút |
+| GET | `/api/assistant/conversations` | Lịch sử trò chuyện của chính người dùng (tối đa 50, mới cập nhật nhất trước): `{ items[{ id, title, updatedAt }] }` |
+| GET, DELETE | `/api/assistant/conversations/{id}` | Mở cuộc trò chuyện (`{ conversation: { id, title, messages[] } }`, thẻ phiếu nháp được làm mới theo trạng thái hiện tại) hoặc xóa (`204`). Cuộc của người khác trả `404` |
+
 ## Kho: phiếu nhập
 
 | Method | Path | Mô tả |
 |---|---|---|
 | GET | `/api/inventory/receipts?date=` | Toàn bộ phiếu (chưa phân trang), kèm `nextReceiptCode` preview theo `date` |
-| POST | `/api/inventory/receipts` | Tạo `DRAFT`. Header `Idempotency-Key` (tùy chọn). Body `{ receiptDate?, locationId, notes?, lines: [{ medicineId, lotNumber?, expiredDate, quantity, purchasePrice, salePrice }] }` |
+| POST | `/api/inventory/receipts` | Tạo `DRAFT`. Header `Idempotency-Key` (tùy chọn). Body `{ receiptDate?, locationId, notes?, lines: [{ medicineId, lotNumber?, expiredDate, quantity, purchasePrice }] }` (đơn giá nhập theo Cái; trị giá dòng = quantity × purchasePrice, tính khi hiển thị; không có giá bán — giá bán thuộc danh mục thuốc) |
 | PATCH | `/api/inventory/receipts/:id` | Sửa phiếu `DRAFT` |
 | POST | `/api/inventory/receipts/:id/close` | `{ action: "CONFIRM" }` ghi nhập kho; `{ action: "CLOSE" }` đóng phiếu, không ghi tồn |
 

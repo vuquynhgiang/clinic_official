@@ -48,8 +48,9 @@ export function ThemeProvider({ children, initialTheme = "light" }: { children: 
       theme={{
         algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
         token: {
-          colorPrimary: "#b65947",
-          colorLink: "#315B8C",
+          // antd cần giá trị màu thật để tính bảng màu; giữ khớp với --primary / --primary-dark trong globals.css.
+          colorPrimary: "#0e8a7b",
+          colorLink: "#0b6b78",
           borderRadius: 8,
           fontFamily: '"Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif',
         },
