@@ -112,7 +112,7 @@ export function cancelDocument(kind: DocumentKind, id: string) {
 }
 
 export type ReceiptStatus = "DRAFT" | "CONFIRMED" | "CLOSED";
-export type ReceiptLineInput = { medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePrice: number; salePrice: number };
+export type ReceiptLineInput = { medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePrice: number };
 export type ReceiptLineRecord = ReceiptLineInput & { id: string; medicine?: NestedMedicine };
 export type ReceiptRecord = {
   id: string;

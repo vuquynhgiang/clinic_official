@@ -176,7 +176,7 @@ export default function ReceiptScreen() {
       setNotes(initial.notes ?? "");
       setLines(initial.lines.map((line) => ({
         key: line.id, medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: line.expiredDate.slice(0, 10),
-        quantity: line.quantity, purchasePrice: line.purchasePrice, salePrice: line.salePrice,
+        quantity: line.quantity, purchasePrice: line.purchasePrice,
         medicineName: line.medicine?.name ?? "", medicineBarcode: null, unitBase: line.medicine?.unitBase ?? "",
       })));
     } else {
@@ -198,7 +198,7 @@ export default function ReceiptScreen() {
         .map((medicine) => ({
           key: `${medicine.id}-${Date.now()}`, medicineId: medicine.id, medicineName: medicine.name,
           medicineBarcode: medicine.barcode, unitBase: medicine.unitBase,
-          lotNumber: defaultLotNumber(receiptDate), expiredDate: "", quantity: 1, purchasePrice: medicine.purchasePrice, salePrice: medicine.price,
+          lotNumber: defaultLotNumber(receiptDate), expiredDate: "", quantity: 1, purchasePrice: medicine.purchasePrice,
         }));
       return [...previous, ...additions];
     });
@@ -231,7 +231,7 @@ export default function ReceiptScreen() {
     }
     return {
       receiptDate, locationId, notes: notes.trim() ? notes.trim() : null,
-      lines: lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber.trim(), expiredDate: line.expiredDate, quantity: line.quantity, purchasePrice: line.purchasePrice, salePrice: line.salePrice })),
+      lines: lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber.trim(), expiredDate: line.expiredDate, quantity: line.quantity, purchasePrice: line.purchasePrice })),
     };
   }
 

@@ -5,7 +5,7 @@ import { CalendarCheck, ChevronLeft, ChevronRight, CircleAlert, ClipboardList } 
 import { ApiRequestError } from "../../lib/api";
 import { addCalendarDays, formatDateOnly, todayDateOnly } from "../../lib/dates";
 import { daysUntilLabel, loadRevisitSchedule, type ScheduleItem } from "../../lib/revisit-schedule";
-import { FlatScreen, useFlatColors } from "../../components/flat/flat-ui";
+import { FlatScreen, GroupTitle, useFlatColors } from "../../components/flat/flat-ui";
 import { FlatTabHeader, type HeaderCounter } from "../../components/flat/flat-tab-header";
 import { HeaderActions } from "../../components/flat/header-actions";
 
@@ -73,6 +73,17 @@ export default function RemindersScreen() {
     { key: "upcoming", Icon: ClipboardList, label: "Sắp tới", value: upcoming.length, color: "#D97706" },
   ];
 
+  const renderRow = (item: ScheduleItem, showDate: boolean) => (
+    <Pressable key={`${showDate ? "up" : "day"}-${item.visitId}`} onPress={() => router.push(`/(tabs)/patients/${item.patientId}?visitId=${item.visitId}`)} style={[styles.row, { borderBottomColor: c.line }]}>
+      <View style={styles.rowTop}>
+        <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>{item.patientName}</Text>
+        <Text style={[styles.status, { color: item.group === "OVERDUE" ? "#DC2626" : "#D97706" }]}>{item.group === "OVERDUE" ? `Quá hạn ${item.overdueDays} ngày` : daysUntilLabel(item.daysUntil)}</Text>
+      </View>
+      <Text style={[styles.detail, { color: c.label }]}>{item.patientCode} · {item.phoneRaw || "Chưa có SĐT"}</Text>
+      <Text style={[styles.detail, { color: c.label }]}>{showDate ? `Hẹn ngày ${formatDateOnly(item.revisitDate)} · ` : ""}Khám gần nhất {formatDateOnly(item.visitDate)}</Text>
+    </Pressable>
+  );
+
   function shiftWeek(delta: number) { setWeekStart((current) => addCalendarDays(current, delta * 7)); }
 
   return (
@@ -115,19 +126,16 @@ export default function RemindersScreen() {
 
         {loading ? (
           <ActivityIndicator size="large" color={c.accent} style={styles.loader} />
-        ) : selectedReminders.length === 0 ? (
-          <Text style={[styles.empty, { color: c.label }]}>Không có lịch hẹn ngày này.</Text>
         ) : (
-          selectedReminders.map((item) => (
-            <Pressable key={item.visitId} onPress={() => router.push(`/(tabs)/patients/${item.patientId}?visitId=${item.visitId}`)} style={[styles.row, { borderBottomColor: c.line }]}>
-              <View style={styles.rowTop}>
-                <Text style={[styles.name, { color: c.text }]} numberOfLines={1}>{item.patientName}</Text>
-                <Text style={[styles.status, { color: item.group === "OVERDUE" ? "#DC2626" : "#D97706" }]}>{item.group === "OVERDUE" ? `Quá hạn ${item.overdueDays} ngày` : daysUntilLabel(item.daysUntil)}</Text>
-              </View>
-              <Text style={[styles.detail, { color: c.label }]}>{item.patientCode} · {item.phoneRaw || "Chưa có SĐT"}</Text>
-              <Text style={[styles.detail, { color: c.label }]}>Khám gần nhất {formatDateOnly(item.visitDate)}</Text>
-            </Pressable>
-          ))
+          <>
+            {selectedReminders.length === 0 ? <Text style={[styles.empty, { color: c.label }]}>Không có lịch hẹn ngày này.</Text> : selectedReminders.map((item) => renderRow(item, false))}
+            {upcoming.length > 0 ? (
+              <>
+                <GroupTitle title={`Lịch hẹn sắp tới (${upcoming.length})`} />
+                {upcoming.map((item) => renderRow(item, true))}
+              </>
+            ) : null}
+          </>
         )}
       </ScrollView>
     </FlatScreen>
