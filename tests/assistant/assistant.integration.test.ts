@@ -8,7 +8,7 @@ import { getPrismaClient, disconnectPrisma } from "@/server/db/prisma";
 import { ASSISTANT_PERMISSIONS, resolveAssistantActor, type AssistantActor } from "@/server/assistant/domain/permissions";
 import type { AssistantCard, ToolContext } from "@/server/assistant/domain/assistant-types";
 import type { LlmClient, LlmMessage, LlmTurn } from "@/server/assistant/application/llm-client";
-import { runChat, type AssistantEvent } from "@/server/assistant/application/orchestrator";
+import { HISTORY_CARD_ONLY_REPLY, runChat, type AssistantEvent } from "@/server/assistant/application/orchestrator";
 import { resetRateLimits } from "@/server/assistant/application/rate-limit";
 import { listSuggestions } from "@/server/assistant/application/suggestions";
 import { runTool } from "@/server/assistant/application/tool-runner";
@@ -106,8 +106,16 @@ describe("Tool của trợ lý (chỉ đọc)", () => {
     expect(await prisma.auditEvent.count({ where: { action: { startsWith: "assistant.tool." } } })).toBe(2);
   });
 
+  it("lượt trợ lý chỉ có thẻ (không có chữ) vẫn vào lịch sử như một câu đã trả lời", async () => {
+    const llm = new ScriptedLlm([say("ok")]);
+    await runChat({ llm, context: context(), request: { message: "tồn Be", history: [{ role: "user", content: "Lô nào sắp hết hạn?" }, { role: "assistant", content: "" }], uploadIds: [] }, emit: () => undefined });
+    const history = llm.seen[0];
+    expect(history[1]).toMatchObject({ role: "assistant" });
+    expect((history[1] as { text: string }).text).toBe(HISTORY_CARD_ONLY_REPLY);
+  });
+
   it("LLM không có tool xác nhận hay ghi kho: chỉ tool đọc và tạo nháp", () => {
-    expect(ASSISTANT_TOOLS.map((tool) => tool.name).sort()).toEqual(["bao_cao_nhap_xuat_ton_ngay", "bao_cao_ton", "doc_chung_tu", "liet_ke_phieu_cho_xac_nhan", "tao_phieu_nhap", "tao_phieu_xuat", "tra_ton"]);
+    expect(ASSISTANT_TOOLS.map((tool) => tool.name).sort()).toEqual(["bao_cao_nhap_xuat_ton_ngay", "bao_cao_ton", "chay_bao_cao_dong", "doc_chung_tu", "liet_ke_nguon_bao_cao", "liet_ke_phieu_cho_xac_nhan", "tao_phieu_nhap", "tao_phieu_xuat", "tra_ton"]);
     expect(findTool("confirm")).toBeUndefined();
     expect(ASSISTANT_TOOLS.some((tool) => /confirm|xac_nhan_phieu|cancel|huy_phieu/.test(tool.name))).toBe(false);
   });

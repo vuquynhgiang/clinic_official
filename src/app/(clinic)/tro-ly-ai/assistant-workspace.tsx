@@ -7,6 +7,7 @@ import { ArrowRightOutlined, ArrowUpOutlined, CloseCircleFilled, DeleteOutlined,
 import type { DraftView } from "@/server/assistant/domain/draft-types";
 import { DraftCard } from "./draft-card";
 import { PendingDocumentsCard } from "./pending-documents-card";
+import { ReportChatCard, type ReportCardData } from "./report-chat-card";
 import type { PendingDocumentSummary } from "@/server/assistant/domain/pending-types";
 
 const { Text } = Typography;
@@ -17,7 +18,8 @@ type Card =
   | { type: "stats"; title: string; items: { label: string; value: CellValue }[]; note?: string }
   | { type: "text"; text: string }
   | { type: "draft"; draft: DraftView }
-  | { type: "pending"; title: string; note?: string; items: PendingDocumentSummary[] };
+  | { type: "pending"; title: string; note?: string; items: PendingDocumentSummary[] }
+  | ReportCardData;
 type Suggestion = { id: string; command: string; category: string; title: string; toolLabel: string; mode: "run" | "prefill"; prefill?: string; opensUpload?: boolean };
 type Attachment = { id: string; fileName: string };
 const MAX_ATTACHMENTS = 3;
@@ -36,6 +38,7 @@ async function readError(response: Response, fallback: string): Promise<string> 
 function ResultCard({ card }: { card: Card }) {
   if (card.type === "text") return <Text>{card.text}</Text>;
   if (card.type === "draft") return <DraftCard draft={card.draft} />;
+  if (card.type === "report") return <ReportChatCard card={card} />;
   if (card.type === "pending") return <PendingDocumentsCard title={card.title} note={card.note} items={card.items} />;
   if (card.type === "stats") {
     return (

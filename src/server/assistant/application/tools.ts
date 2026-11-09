@@ -12,6 +12,7 @@ import { readDailyMovement } from "../adapters/prisma-assistant-queries";
 import { listPendingDocuments } from "./pending-documents";
 import type { AssistantTool, ToolContext, ToolOutput } from "../domain/assistant-types";
 import { AssistantDomainError } from "../domain/permissions";
+import { REPORT_TOOLS } from "./report-tools";
 import { createDispatchDraft, createReceiptDraft, loadOwnedUpload } from "./draft-service";
 
 const RESULT_LIMIT = 20;
@@ -34,7 +35,7 @@ const traTon: AssistantTool = {
   parameters: {
     type: "object",
     properties: {
-      search: { type: "string", description: "Tên thuốc, một phần tên hoặc mã vạch. Bỏ trống để xem tồn nhiều nhất." },
+      search: { type: "string", description: "Tên thuốc, một phần tên hoặc mã vạch; khớp ở bất kỳ vị trí nào trong tên. Nếu người dùng hỏi \"bắt đầu bằng\", chỉ nêu các thuốc có tên thực sự bắt đầu như vậy khi tóm tắt. Bỏ trống để xem tồn nhiều nhất." },
       view: { type: "string", enum: ["product", "location"], description: "product = tổng theo thuốc (mặc định), location = theo từng lô và vị trí kệ." },
     },
   },
@@ -254,7 +255,7 @@ const taoPhieuXuat: AssistantTool = {
   },
 };
 
-export const ASSISTANT_TOOLS: readonly AssistantTool[] = [traTon, baoCaoTon, baoCaoNhapXuatTon, lietKePhieuCho, docChungTu, taoPhieuNhap, taoPhieuXuat];
+export const ASSISTANT_TOOLS: readonly AssistantTool[] = [traTon, baoCaoTon, baoCaoNhapXuatTon, ...REPORT_TOOLS, lietKePhieuCho, docChungTu, taoPhieuNhap, taoPhieuXuat];
 
 export function findTool(name: string): AssistantTool | undefined {
   return ASSISTANT_TOOLS.find((tool) => tool.name === name);
