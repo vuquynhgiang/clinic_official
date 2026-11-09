@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { PageHeading } from "@/app/components/page-heading";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
 import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { generateUUID } from "@/app/uuid";
@@ -39,8 +41,9 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   const [selectedLineIndexes, setSelectedLineIndexes] = useState<number[]>([]);
   const [selectedMedicineIds, setSelectedMedicineIds] = useState<string[]>([]);
   const [pickerSearch, setPickerSearch] = useState("");
-  const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
+  const [statuses, setStatuses] = useState<string[]>([]);
+  const statusesRef = useRef<string[]>([]);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const previewRequestRef = useRef(0);
@@ -62,11 +65,24 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
     setLoading(true);
     const query = new URLSearchParams({ page: String(targetPage), pageSize: "10" });
     if (searchValue.trim()) query.set("search", searchValue.trim());
+    if (statusesRef.current.length > 0) query.set("status", statusesRef.current.join(","));
     const result = await apiFetch<{ items?: ReceiptItem[]; page?: number; total?: number }>(`/api/inventory/receipts?${query.toString()}`);
     setLoading(false);
     if (!result.ok) { setListError(apiErrorMessage(result, "Không thể tải danh sách phiếu nhập kho.")); return; }
     setListError(""); setItems(result.data.items ?? []); setPage(result.data.page ?? targetPage); setTotal(result.data.total ?? 0);
   }, []);
+
+  // Thanh tìm kiếm chung (icon cạnh chuông): từ khóa mã phiếu/vị trí/thuốc + lọc trạng thái phiếu.
+  const searchConfig = useMemo<SearchConfig>(() => ({
+    placeholder: "Mã phiếu, vị trí, thuốc",
+    groups: [{ key: "status", options: [{ value: "DRAFT", label: "Nháp" }, { value: "CONFIRMED", label: "Đã xác nhận" }, { value: "CLOSED", label: "Đã đóng" }] }],
+    state: { query: submittedSearch, filters: { status: statuses } },
+    onChange: (next) => {
+      statusesRef.current = next.filters.status ?? [];
+      setSubmittedSearch(next.query); setStatuses(statusesRef.current); void load(1, next.query);
+    },
+  }), [load, submittedSearch, statuses]);
+  usePageSearch(searchConfig);
 
   async function loadNextCode(date: string) {
     const requestId = ++previewRequestRef.current;
@@ -188,18 +204,15 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
       
       <div className="receipt-panel">
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
-          <div>
-            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Danh sách phiếu nhập kho</Title>
-          </div>
+          <PageHeading title="Danh sách phiếu nhập kho" note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo mã phiếu, vị trí hoặc thuốc; lọc theo trạng thái phiếu." />
           <Space>
-            <Input id="receipt-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); void load(1, search); }} placeholder="Tìm mã phiếu, vị trí, thuốc" prefix={<SearchOutlined className="receipt-search-icon" />} className="receipt-search-input" allowClear />
-            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); void load(1, search); }}>Tìm kiếm</Button>
             <Button icon={<ScanOutlined />} onClick={() => router.push("/inventory/receipts/ocr")}>Tạo từ ảnh (OCR)</Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Thêm mới</Button>
+            <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate}><PlusOutlined /> Thêm mới</button>
           </Space>
         </Flex>
 
         <ClinicTable
+          className="list-table"
           dataSource={items}
           rowKey="id"
           loading={loading}

@@ -1,10 +1,11 @@
 import { createHash } from "node:crypto";
-import type { PrismaClient, PatientGender as PrismaPatientGender, PrescriptionStatus as PrismaPrescriptionStatus, VisitStatus as PrismaVisitStatus } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient, PatientGender as PrismaPatientGender, PrescriptionStatus as PrismaPrescriptionStatus, VisitStatus as PrismaVisitStatus } from "@/generated/prisma/client";
 import { normalizeBodySites } from "@/shared/body-regions";
 import type { BodySiteHistoryItem, VisitRepository, VisitListResult, VisitPatient, VisitRecord } from "../application/visit-service";
 import { legacyVisitRequestHash, VisitDomainError, type VisitFilter, type VisitInput, type VisitUpdateInput } from "../domain/visit-command";
 import { isPrismaErrorCode } from "@/server/shared/domain-error";
 import { allocateDocumentCode } from "@/server/shared/document-code-sequence";
+import { clinicTodayDate } from "@/shared/clinic-date";
 
 const genderFromPrisma: Record<PrismaPatientGender, VisitPatient["gender"]> = { MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác", UNKNOWN: "Chưa xác định" };
 const statusFromPrisma: Record<PrismaVisitStatus, VisitRecord["status"]> = { DRAFT: "DRAFT", CONFIRMED: "CONFIRMED", CANCELLED: "CANCELLED" };
@@ -74,12 +75,20 @@ const includeRelations = {
   bodySites: { select: { regionCode: true, side: true } },
 } as const;
 
+/** Khoảng ngày khám (00:00 UTC của cột @db.Date) của bộ lọc, tính theo ngày hôm nay giờ phòng khám: từ N-1 ngày trước đến hết hôm nay (không gồm phiếu ngày tương lai). */
+function periodRange(period: "today" | "7d" | "30d"): { gte: Date; lte: Date } {
+  const end = clinicTodayDate();
+  const start = clinicTodayDate();
+  start.setUTCDate(start.getUTCDate() - (period === "today" ? 0 : period === "7d" ? 6 : 29));
+  return { gte: start, lte: end };
+}
+
 export class PrismaVisitRepository implements VisitRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
   async list(filter: VisitFilter): Promise<VisitListResult> {
     const search = filter.search.trim();
-    const where = {
+    const where: Prisma.VisitWhereInput = {
       ...(filter.patientId ? { patientId: filter.patientId } : {}),
       ...(search ? { OR: [
         { visitCode: { contains: search, mode: "insensitive" as const } },
@@ -87,6 +96,12 @@ export class PrismaVisitRepository implements VisitRepository {
         { patient: { fullName: { contains: search, mode: "insensitive" as const } } },
         { patient: { phoneRaw: { contains: search, mode: "insensitive" as const } } },
       ] } : {}),
+      // "Có hẹn tái khám" bỏ phiếu đã hủy (không còn là lịch tái khám hợp lệ, khớp danh sách nhắc tái khám); kết hợp với lọc trạng thái theo VÀ.
+      AND: [
+        ...(filter.status.length > 0 ? [{ status: { in: filter.status } }] : []),
+        ...(filter.revisit === "has" ? [{ revisitDate: { not: null }, status: { not: "CANCELLED" as const } }] : []),
+      ],
+      ...(filter.period ? { visitDate: periodRange(filter.period) } : {}),
     };
     const [items, total] = await Promise.all([
       this.prisma.visit.findMany({ where, include: includeRelations, orderBy: [{ visitDate: "desc" }, { createdAt: "desc" }, { id: "desc" }], skip: (filter.page - 1) * filter.pageSize, take: filter.pageSize }),

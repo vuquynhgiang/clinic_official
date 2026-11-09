@@ -1,3 +1,4 @@
+import { parseStatusParam } from "@/shared/query-list";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { PrismaInventoryDocumentRepository } from "@/server/inventory/adapters/prisma-inventory-document-repository";
@@ -30,9 +31,11 @@ export async function listDocuments(kind: DocumentKind, request: Request) {
   if (page === null || pageSize === null) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Tham số phân trang không hợp lệ." } }, { status: 400 });
   const search = (params.get("search") ?? "").trim();
   if (search.length > 200) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Từ khóa tìm kiếm quá dài." } }, { status: 400 });
+  const statuses = parseStatusParam(params.get("status"), ["DRAFT", "CONFIRMED", "CLOSED", "CANCELLED"]);
+  if (!statuses) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Trạng thái lọc không hợp lệ." } }, { status: 400 });
   const codeDate = parseCodeDate(params.get("date"));
   if (!codeDate) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Ngày lấy mã phiếu không hợp lệ." } }, { status: 400 });
-  try { return Response.json(await new PrismaInventoryDocumentRepository(getPrismaClient()).list(kind, page, pageSize, search, codeDate)); }
+  try { return Response.json(await new PrismaInventoryDocumentRepository(getPrismaClient()).list(kind, page, pageSize, search, codeDate, statuses)); }
   catch (error) { return errorResponse(error, "Không thể tải danh sách phiếu kho."); }
 }
 

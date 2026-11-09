@@ -7,6 +7,7 @@ import { previewDocumentCode } from "@/server/shared/document-code-sequence";
 import { PrismaInventoryReceiptRepository } from "@/server/inventory/adapters/prisma-inventory-receipt-repository";
 import { InventoryReceiptDomainError } from "@/server/inventory/domain/inventory-receipt-command";
 import { clinicTodayDate } from "@/shared/clinic-date";
+import { parseStatusParam } from "@/shared/query-list";
 import { internalErrorResponse } from "@/server/shared/domain-error";
 
 export const runtime = "nodejs";
@@ -35,13 +36,16 @@ export async function GET(request: Request) {
     if (page === null || pageSize === null) return errorResponse("VALIDATION_ERROR", "Tham số phân trang không hợp lệ.", 400);
     const search = (params.get("search") ?? "").trim();
     if (search.length > 200) return errorResponse("VALIDATION_ERROR", "Từ khóa tìm kiếm quá dài.", 400);
+    const statuses = parseStatusParam(params.get("status"), ["DRAFT", "CONFIRMED", "CLOSED"]);
+    if (!statuses) return errorResponse("VALIDATION_ERROR", "Trạng thái lọc không hợp lệ.", 400);
     const db = getPrismaClient();
-    const where = search ? { OR: [
+    const textWhere = search ? { OR: [
       { receiptCode: { contains: search, mode: "insensitive" as const } },
       { notes: { contains: search, mode: "insensitive" as const } },
       { location: { code: { contains: search, mode: "insensitive" as const } } },
       { lines: { some: { medicine: { name: { contains: search, mode: "insensitive" as const } } } } },
     ] } : undefined;
+    const where = { ...(textWhere ?? {}), ...(statuses.length > 0 ? { status: { in: statuses } } : {}) };
     const [items, total, nextCode] = await Promise.all([
       db.inventoryReceipt.findMany({ where, include: { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } }, attachments: { select: { id: true, fileName: true }, orderBy: { createdAt: "asc" } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
       db.inventoryReceipt.count({ where }),

@@ -29,6 +29,14 @@ function readWidths<T extends string>(key: string, defaultOrder: readonly T[], d
   }
 }
 
+function readHidden<T extends string>(key: string, defaultOrder: readonly T[]): T[] {
+  try {
+    const parsed = JSON.parse(window.localStorage.getItem(key) ?? "null") as unknown;
+    if (Array.isArray(parsed)) return parsed.map(String).filter((column): column is T => defaultOrder.includes(column as T));
+  } catch { /* Preference bị hỏng; hiện tất cả cột. */ }
+  return [];
+}
+
 function writePreference(key: string, value: unknown) {
   try { window.localStorage.setItem(key, JSON.stringify(value)); } catch { /* Không làm hỏng thao tác khi trình duyệt chặn storage. */ }
 }
@@ -43,6 +51,7 @@ function writePreference(key: string, value: unknown) {
 export function useTableColumns<T extends string>(storageKey: string, defaultOrder: readonly T[], defaultWidths: Readonly<Record<T, number>>) {
   const [order, setOrder] = useState<T[]>(() => [...defaultOrder]);
   const [widths, setWidths] = useState<Record<T, number>>(() => ({ ...defaultWidths }));
+  const [hidden, setHidden] = useState<T[]>([]);
   const [draggedColumn, setDraggedColumn] = useState<T | null>(null);
   const [preferencesReady, setPreferencesReady] = useState(false);
   const widthsRef = useRef(widths);
@@ -52,6 +61,7 @@ export function useTableColumns<T extends string>(storageKey: string, defaultOrd
     const timer = window.setTimeout(() => {
       setOrder(readOrder(`${storageKey}.order`, defaultOrder));
       setWidths(readWidths(`${storageKey}.widths`, defaultOrder, defaultWidths));
+      setHidden(readHidden(`${storageKey}.hidden`, defaultOrder));
       setPreferencesReady(true);
     }, 0);
     return () => window.clearTimeout(timer);
@@ -66,6 +76,15 @@ export function useTableColumns<T extends string>(storageKey: string, defaultOrd
     if (!preferencesReady) return;
     writePreference(`${storageKey}.widths`, widths);
   }, [preferencesReady, storageKey, widths]);
+
+  useEffect(() => {
+    if (!preferencesReady) return;
+    writePreference(`${storageKey}.hidden`, hidden);
+  }, [hidden, preferencesReady, storageKey]);
+
+  function toggleColumn(column: T) {
+    setHidden((current) => current.includes(column) ? current.filter((item) => item !== column) : [...current, column]);
+  }
 
   function startDrag(event: DragEvent<HTMLTableCellElement | HTMLTableRowElement>, column: T) {
     event.dataTransfer.effectAllowed = "move";
@@ -111,7 +130,7 @@ export function useTableColumns<T extends string>(storageKey: string, defaultOrd
     else if (event.key === "ArrowRight") { event.preventDefault(); keyboardResize(column, "right"); }
   }
 
-  return { columns: order, widths, draggedColumn, startDrag, endDrag, moveColumn, startResize, handleResizeKeyDown };
+  return { columns: order, hidden, toggleColumn, widths, draggedColumn, startDrag, endDrag, moveColumn, startResize, handleResizeKeyDown };
 }
 
 export type TableColumnPreferences<T extends string> = ReturnType<typeof useTableColumns<T>>;

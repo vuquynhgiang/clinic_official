@@ -1,6 +1,6 @@
 @import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@300;400;500;600;700;800&family=Fira+Code:wght@400;500;600;700&display=swap');
 
-:root { color-scheme: light; --ink: #000000e0; --muted: #00000073; --line: #d9d9d9; --surface: #fff; --muted-surface: #f5f5f5; --canvas: #f5f5f5; --primary: #0e8a7b; --primary-dark: #0b6b78; --primary-tint: #e8f6f3; --secondary: #13c2c2; --accent: #52c41a; --danger: #ff4d4f; --ring: #0e8a7b; --sidebar: var(--surface); --avatar-bg: var(--primary-tint); --shadow-sm: 0 1px 2px #0000000a; --shadow-md: 0 4px 12px #00000012; }
+:root { color-scheme: light; --ink: #000000e0; --muted: #00000073; --line: #d9d9d9; --surface: #fff; --muted-surface: #f5f5f5; --canvas: #fff; --primary: #0e8a7b; --primary-dark: #0b6b78; --primary-tint: #e8f6f3; --secondary: #13c2c2; --accent: #52c41a; --danger: #ff4d4f; --warning: #b26a00; --ring: #0e8a7b; --sidebar: var(--surface); --avatar-bg: var(--primary-tint); --shadow-sm: 0 1px 2px #0000000a; --shadow-md: 0 4px 12px #00000012; }
 * { box-sizing: border-box; }
 html { min-width: 320px; }
 body { margin: 0; background: var(--canvas); color: var(--ink); font-family: "Be Vietnam Pro", -apple-system, BlinkMacSystemFont, "Segoe UI", Arial, sans-serif; }
@@ -207,7 +207,7 @@ td strong, td small { display: block; } td small { max-width: 300px; margin-top:
 .topbar-actions { display: flex; align-items: center; gap: 16px; margin-left: auto; }.theme-toggle { display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); font-size: 18px; }.theme-toggle:hover { border-color: var(--primary); color: var(--primary); }.notification-control { position: relative; }.notification-button { position: relative; display: grid; width: 36px; height: 36px; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: var(--surface); color: var(--ink); }.notification-button svg { width: 18px; height: 18px; }.notification-button:hover { border-color: var(--primary); color: var(--primary); }.notification-badge { position: absolute; top: -5px; right: -6px; min-width: 18px; border: 2px solid var(--surface); border-radius: 999px; background: var(--danger); color: #fff; padding: 1px 4px; font-size: 10px; font-weight: 700; line-height: 14px; }.notification-popover { position: absolute; z-index: 60; top: calc(100% + 12px); right: 0; width: min(360px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 14px; box-shadow: var(--shadow-md); }.notification-popover-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; border-bottom: 1px solid var(--line); padding-bottom: 10px; }.notification-list { display: grid; gap: 6px; margin-top: 10px; }.notification-list a { display: grid; gap: 3px; border-radius: 8px; padding: 9px; }.notification-list a:hover { background: var(--muted-surface); }.notification-list span { color: var(--muted); font-size: 12px; }.notification-view-all { border-top: 1px solid var(--line); color: var(--primary-dark); font-size: 13px; font-weight: 700; margin-top: 4px; padding-top: 12px !important; }
 .clinic-content { max-width: 1540px; padding: 48px clamp(20px, 4vw, 64px) 64px; }.section-heading { margin-bottom: 40px; }.section-heading h1 { font-size: clamp(34px, 4vw, 56px); letter-spacing: -.045em; line-height: 1.05; }.section-heading .eyebrow { color: var(--primary); }
 .overview-card, .panel, .medicine-form-panel, .medicine-table-panel { border-radius: 18px; box-shadow: none; }.overview-card:hover { transform: translateY(-2px); box-shadow: var(--shadow-md); }.medicine-modal { border-radius: 18px; }.form-group { border-radius: 14px; }
-[data-theme="dark"] { color-scheme: dark; --ink: #f4f7fb; --muted: #98a2b3; --line: #30343b; --surface: #151719; --muted-surface: #1b1e23; --canvas: #08090b; --primary: #1fae9b; --primary-dark: #7fc8d1; --secondary: #5bd6d6; --accent: #52c41a; --danger: #ff7875; --ring: #1fae9b; --sidebar: #0c1413; --primary-tint: #134e48; --avatar-bg: #134e48; --shadow-sm: 0 1px 2px #00000066; --shadow-md: 0 16px 40px #00000066; }
+[data-theme="dark"] { color-scheme: dark; --ink: #f4f7fb; --muted: #98a2b3; --line: #30343b; --surface: #151719; --muted-surface: #1b1e23; --canvas: #08090b; --primary: #1fae9b; --primary-dark: #7fc8d1; --secondary: #5bd6d6; --accent: #52c41a; --danger: #ff7875; --warning: #f0b45a; --ring: #1fae9b; --sidebar: var(--canvas); --primary-tint: #134e48; --avatar-bg: #134e48; --shadow-sm: 0 1px 2px #00000066; --shadow-md: 0 16px 40px #00000066; }
 [data-theme="dark"] body, [data-theme="dark"] .clinic-shell { background: var(--canvas); color: var(--ink); }
 [data-theme="dark"] .clinic-topbar { border-color: var(--line); background: #0d0f12; }.theme-toggle { transition: border-color 160ms ease, color 160ms ease, background 160ms ease; }
 [data-theme="dark"] .nav-item.is-active { background: #145a52; color: #a6d9d0; }.nav-item.is-active svg { color: inherit; }.clinic-brand .brand-mark { box-shadow: 0 0 0 6px color-mix(in srgb, var(--primary) 10%, transparent); }
@@ -342,15 +342,15 @@ td strong, td small { display: block; } td small { max-width: 300px; margin-top:
 .inventory-workspace { display: grid; gap: 24px; }.workspace-toolbar { display: flex; align-items: flex-start; justify-content: space-between; gap: 20px; }.workspace-toolbar h1 { margin: 4px 0 8px; font-size: clamp(30px, 4vw, 44px); letter-spacing: -.035em; }.workspace-toolbar .eyebrow { margin-bottom: 0; color: var(--primary); }.workspace-toolbar > :last-child { flex: 0 0 auto; margin-top: 8px; }.alert-summary-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }.alert-summary-card { display: grid; gap: 8px; border: 1px solid var(--line); border-radius: 14px; background: var(--surface); padding: 20px; }.alert-summary-card span, .alert-summary-card small { color: var(--muted); }.alert-summary-card strong { font-size: 32px; letter-spacing: -.04em; }.report-filter-panel { padding: 18px 20px; }.report-filters { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); align-items: end; gap: 12px; }.report-filters label { display: grid; gap: 6px; color: var(--ink); font-size: 12px; font-weight: 600; }.report-filters input, .report-filters select { min-width: 0; width: 100%; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); padding: 10px 11px; font: inherit; font-weight: 400; }.report-filters button { min-height: 42px; }.report-total-bar { display: flex; align-items: center; gap: 18px; padding: 18px 20px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 13px; }.report-total-bar strong { color: var(--ink); }.report-total-bar span:last-child { margin-left: auto; }.status-badge.is-danger { background: #fff1f0; color: #cf1322; }.status-badge.is-warning { background: #fffbe6; color: #ad6800; }.status-badge.is-info { background: var(--primary-tint); color: var(--primary-dark); }.status-badge.is-neutral { background: var(--muted-surface); color: var(--muted); }.table-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }.icon-action { display: inline-grid; width: 32px; height: 32px; place-items: center; border: 1px solid var(--line); border-radius: 8px; color: var(--primary); text-decoration: none; font-size: 18px; }.icon-action:hover { border-color: var(--primary); background: var(--muted-surface); }.report-page th { resize: horizontal; overflow: hidden; }.column-resize-hint { float: right; color: var(--muted); cursor: col-resize; }.report-page .table-wrap table { min-width: 1120px; }
 
 .receipt-workspace { display: grid; gap: 20px; }
-.receipt-panel { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 16px 24px; }
+.receipt-panel { padding: 0; }
 .receipt-eyebrow { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; }
 .receipt-search-input { width: 300px; }
 .receipt-search-icon { color: var(--muted); }
 .receipt-confirm-icon { color: var(--accent); }
 .receipt-expanded-card { margin: 16px 0; background: var(--muted-surface); }
-@media (max-width: 720px) { .receipt-search-input { width: min(100%, 300px); } .receipt-panel { padding: 16px; } }
+@media (max-width: 720px) { .receipt-search-input { width: min(100%, 300px); }  }
 .medicine-catalog-page { display: grid; gap: 20px; }
-.medicine-catalog-panel { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 16px 24px; }
+.medicine-catalog-panel { padding: 0; }
 .medicine-price { color: var(--danger); }
 .medicine-catalog-table .ant-table-thead > tr > th,
 .medicine-catalog-table .ant-table-tbody > tr > td { padding: 7px 10px; }
@@ -358,20 +358,20 @@ td strong, td small { display: block; } td small { max-width: 300px; margin-top:
 .medicine-catalog-table .ant-table-tbody > tr > td .ant-typography { line-height: 1.35; }
 .medicine-name-cell { display: grid; gap: 1px; min-width: 0; }
 .medicine-name-cell .medicine-description { overflow: hidden; font-size: 12px; line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 720px) { .medicine-catalog-panel { padding: 16px; } }
+@media (max-width: 720px) {  }
 .profile-page { display: grid; gap: 20px; }
 .profile-heading { display: grid; gap: 4px; }
 .profile-heading h2 { margin: 0; }
 .profile-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; }
 @media (max-width: 767px) { .profile-grid { grid-template-columns: 1fr; } }
-.document-panel { border: 1px solid var(--line); border-radius: 18px; background: var(--surface); padding: 16px 24px; }
+.document-panel { padding: 0; }
 .document-expanded-card { margin: 16px 0; background: var(--muted-surface); }
 .document-eyebrow { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; }
 .document-search-input { width: 300px; }
 .document-search-icon { color: var(--muted); }
 .document-confirm-icon { color: var(--accent); }
 .document-empty-lines { margin: 0; padding: 20px; color: var(--muted); text-align: center; }
-@media (max-width: 720px) { .document-panel { padding: 16px; } .document-search-input { width: min(100%, 300px); } }
+@media (max-width: 720px) {  .document-search-input { width: min(100%, 300px); } }
 [data-theme="dark"] .status-badge.is-danger { background: #4c2024; color: #ffaaa7; }[data-theme="dark"] .status-badge.is-warning { background: #4a3415; color: #ffd666; }[data-theme="dark"] .status-badge.is-info { background: #145a52; color: #a6d9d0; }
 @media (max-width: 1100px) { .report-filters { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
 @media (max-width: 767px) { .workspace-toolbar { align-items: stretch; flex-direction: column; }.workspace-toolbar > :last-child { align-self: flex-start; margin-top: 0; }.alert-summary-grid { grid-template-columns: 1fr; }.report-filters { grid-template-columns: 1fr; }.report-total-bar { align-items: flex-start; flex-direction: column; gap: 8px; }.report-total-bar span:last-child { margin-left: 0; } }
@@ -420,11 +420,20 @@ html.theme-pending #theme-pending-skeleton { display: flex; position: fixed; ins
 .theme-pending-card { margin: 24px; padding: 24px; border-radius: 12px; background: var(--surface); border: 1px solid var(--line); display: flex; flex-direction: column; gap: 14px; }
 .theme-pending-line { height: 14px; border-radius: 999px; background: linear-gradient(90deg, var(--muted-surface) 25%, color-mix(in srgb, var(--primary) 18%, var(--muted-surface)) 50%, var(--muted-surface) 75%); background-size: 240% 100%; animation: theme-pending-shimmer 1.1s ease-in-out infinite; }
 .clinic-table-header-label { position: relative; display: inline-flex; width: 100%; align-items: center; justify-content: space-between; gap: 8px; }
-.clinic-table-column-resizer { width: 8px; min-height: 18px; align-self: stretch; cursor: col-resize; touch-action: none; border-radius: 3px; background: repeating-linear-gradient(90deg, transparent 0 2px, var(--line) 2px 3px); }
+.clinic-table-column-resizer { opacity: 0; transition: opacity 0.15s; width: 8px; min-height: 18px; align-self: stretch; cursor: col-resize; touch-action: none; border-radius: 3px; background: repeating-linear-gradient(90deg, transparent 0 2px, var(--line) 2px 3px); }
+.clinic-table th:hover .clinic-table-column-resizer, .clinic-table-column-resizer:hover, .clinic-table-column-resizer:focus-visible { opacity: 1; }
 .clinic-table-column-resizer:hover, .clinic-table-column-resizer:focus-visible { background: var(--primary); outline: none; }
-.clinic-table .ant-table-thead > tr > th { background: var(--muted-surface); color: var(--ink); }
-.clinic-table .ant-table-tbody > tr > td { border-bottom-color: var(--line); }
-.clinic-table .ant-table-tbody > tr:hover > td { background: color-mix(in srgb, var(--primary) 5%, var(--surface)); }
+/* Bảng không fill: màu đi theo token trang, không phụ thuộc thuật toán màu antd (tránh header đen trên nền sáng). */
+.clinic-table .ant-table, .clinic-table .ant-table-container { background: transparent !important; }
+.clinic-table .ant-table-thead > tr > th { background: transparent !important; color: var(--ink) !important; font-size: 14px !important; font-weight: 600; border-bottom: 1px solid var(--line) !important; }
+.clinic-table .ant-table-thead > tr > th::before { display: none !important; }
+.clinic-table .ant-table-tbody > tr > td { background: transparent !important; color: var(--ink); border-bottom: 1px solid var(--line) !important; }
+.clinic-table .ant-table-tbody > tr:hover > td { background: var(--muted-surface) !important; }
+.clinic-table .ant-table-cell-fix-right, .clinic-table .ant-table-cell-fix-left { background: var(--canvas) !important; }
+.clinic-table .ant-pagination .ant-pagination-item { background: transparent !important; border-color: transparent !important; }
+.clinic-table .ant-pagination .ant-pagination-item a { color: var(--ink) !important; }
+.clinic-table .ant-pagination .ant-pagination-item-active { border-color: var(--primary) !important; }
+.clinic-table .ant-pagination .ant-pagination-item-active a { color: var(--primary) !important; }
 @keyframes theme-pending-shimmer { from { background-position: 100% 0; } to { background-position: -100% 0; } }
 .clinic-status-dot-ping { animation: clinic-status-ping 1.6s cubic-bezier(0, 0, 0.2, 1) infinite; }
 @keyframes clinic-status-ping { 0% { transform: scale(1); opacity: 0.6; } 75%, 100% { transform: scale(2.4); opacity: 0; } }
@@ -587,7 +596,107 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 :is(.ant-table-wrapper.assistant-minimal-table, .assistant-minimal-fields) .ant-input-number:not(.ant-input-number-status-error).ant-input-number-focused { border-color: var(--primary) !important; }
 /* Mũi tên/biểu tượng của ô chọn chỉ hiện khi rê chuột hoặc đang chọn để giao diện gọn */
 :is(.ant-table-wrapper.assistant-minimal-table, .assistant-minimal-fields) .ant-select:not(:hover):not(.ant-select-focused) .ant-select-arrow, :is(.ant-table-wrapper.assistant-minimal-table, .assistant-minimal-fields) .ant-picker:not(:hover):not(.ant-picker-focused) .ant-picker-suffix { opacity: 0; }
+
 .subscription-banner { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 16px; border: 1px solid var(--tone); border-radius: 10px; background: color-mix(in srgb, var(--tone) 10%, var(--surface)); padding: 10px 14px; color: var(--ink); font-size: 13px; line-height: 1.5; }
 .subscription-banner > .anticon { margin-top: 3px; color: var(--tone); }
 .subscription-banner-warning { --tone: var(--warning); }
 .subscription-banner-danger { --tone: var(--danger); }
+
+/* Lịch hẹn kiểu Google Calendar (FullCalendar 7 + antd Calendar nhỏ). Palette của theme classic gán vào token TH Clinic để tự đổi sáng/tối. */
+.gcal { --fc-classic-button: var(--primary); --fc-classic-button-border: var(--primary); --fc-classic-button-strong: var(--primary-dark); --fc-classic-button-strong-border: var(--primary-dark); --fc-classic-button-outline: var(--ring); --fc-classic-button-foreground: var(--surface); --fc-classic-primary: var(--primary); --fc-classic-primary-foreground: var(--surface); --fc-classic-event: var(--primary); --fc-classic-event-contrast: var(--surface); --fc-classic-highlight: var(--primary-tint); --fc-classic-today: transparent; --fc-classic-now: var(--danger); --fc-classic-background: var(--surface); --fc-classic-faint: var(--muted-surface); --fc-classic-muted: var(--muted-surface); --fc-classic-strong: var(--line); --fc-classic-foreground: var(--ink); --fc-classic-faint-foreground: var(--muted); --fc-classic-muted-foreground: var(--muted); --fc-classic-border: var(--line); --fc-classic-strong-border: var(--line); display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 24px; align-items: start; }
+.gcal-side { position: sticky; top: 16px; display: grid; max-height: calc(100vh - 32px); gap: 12px; overflow-y: auto; align-content: start; }
+.gcal.gcal-side-closed { grid-template-columns: minmax(0, 1fr); gap: 0; }
+.gcal.gcal-side-closed .gcal-side { display: none; }
+.gcal-section-head { display: flex; width: 100%; align-items: center; justify-content: space-between; border: 0; background: transparent; padding: 4px 2px; color: var(--ink); cursor: pointer; font: inherit; font-size: 14px; font-weight: 600; }
+.gcal-section-chevron { color: var(--muted); font-size: 11px; transition: transform 0.2s; }
+.gcal-section-chevron-closed { transform: rotate(-90deg); }
+.gcal-section-body { padding-top: 6px; }
+.gcal-empty { color: var(--muted); font-size: 12px; }
+.gcal-revisits { display: grid; gap: 2px; margin: 0; padding: 0; list-style: none; }
+.gcal-revisit { display: flex; align-items: center; gap: 4px; border-radius: 8px; }
+.gcal-revisit:hover { background: var(--muted-surface); }
+.gcal-revisit-main { display: flex; min-width: 0; flex: 1; align-items: center; gap: 10px; border: 0; background: transparent; padding: 6px 4px 6px 8px; color: var(--ink); cursor: pointer; font: inherit; font-size: 13px; text-align: left; }
+.gcal-revisit-date { flex: none; color: var(--primary-dark); font-weight: 600; }
+.gcal-revisit-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.gcal-pill.gcal-create { margin-left: 4px; display: inline-flex; align-items: center; gap: 6px; font-weight: 600; }
+.gcal-mini-head { display: flex; align-items: center; justify-content: space-between; padding: 0 2px 6px; font-size: 13px; font-weight: 600; color: var(--ink); }
+.gcal-mini .ant-picker-calendar { background: transparent; }
+.gcal-mini .ant-picker-panel { background: transparent; border: 0; }
+.gcal-mini .ant-picker-content th { height: 24px; font-size: 11px; color: var(--muted); }
+.gcal-mini .ant-picker-cell-inner { min-width: 24px; height: 24px; line-height: 24px; border-radius: 50%; font-size: 12px; }
+.gcal-legend { display: grid; gap: 8px; }
+.gcal-legend-item { display: flex; align-items: center; gap: 10px; color: var(--ink); font-size: 13px; cursor: pointer; }
+.gcal-legend-count { margin-left: auto; color: var(--muted); font-size: 12px; }
+.gcal-main { min-width: 0; background: transparent; padding: 0; }
+.gcal-toolbar { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
+.gcal-title { margin: 0 auto 0 10px; color: var(--ink); font-size: 22px; font-weight: 400; }
+/* Nút dạng viên thuốc, cùng kiểu tab của Trợ lý AI: không viền, chữ mờ; đang chọn thì nền xám nhạt và chữ đậm. */
+.gcal-views { display: flex; gap: 4px; }
+.gcal-pill { border: 1px solid transparent; border-radius: 999px; padding: 8px 18px; background: transparent; color: var(--muted); cursor: pointer; font: inherit; font-size: 14px; transition: background 0.2s, color 0.2s; }
+.gcal-pill:hover { color: var(--ink); }
+.gcal-pill-filled { background: var(--muted-surface); color: var(--ink); }
+.gcal-pill-filled:hover { background: var(--line); }
+.gcal-pill-active, .gcal-pill-active:hover { border-color: var(--line); background: var(--muted-surface); color: var(--ink); font-weight: 600; }
+.gcal-pill-primary, .gcal-pill-primary:hover { border-color: var(--primary); background: var(--primary); color: var(--surface); }
+.gcal-pill-primary:hover { border-color: var(--primary-dark); background: var(--primary-dark); }
+.gcal .gcal-dh { color: var(--muted); font-size: 11px; font-weight: 600; letter-spacing: 0.04em; text-transform: uppercase; }
+.gcal .gcal-dh-stack { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 4px 0; }
+.gcal .gcal-dh-num { display: grid; width: 44px; height: 44px; place-items: center; border-radius: 50%; color: var(--ink); font-size: 22px; font-weight: 400; letter-spacing: 0; }
+.gcal .gcal-dh-today .gcal-dh-week { color: var(--primary); }
+.gcal .gcal-dh-today .gcal-dh-num { background: var(--primary); color: var(--surface); }
+.gcal .gcal-daynum { display: inline-grid; min-width: 26px; height: 26px; place-items: center; border-radius: 50%; font-size: 12px; font-weight: 500; }
+.gcal .gcal-daynum-today { background: var(--primary); color: var(--surface); }
+.gcal .gcal-event { border: 0; border-radius: 6px; box-shadow: none; font-size: 12px; font-weight: 500; }
+.gcal .appointment-cancelled { text-decoration: line-through; opacity: 0.7; }
+@media (max-width: 575px) { .gcal-toolbar { flex-wrap: wrap; } .gcal-title { order: 5; flex-basis: 100%; margin: 4px 0 0; } .gcal-views { flex-wrap: wrap; } }
+@media (max-width: 991px) { .gcal { grid-template-columns: minmax(0, 1fr); gap: 12px; } .gcal-side { display: none; } }
+/* Nhãn giờ nằm chính giữa vạch giờ (như Google Calendar): dịch lên nửa chiều cao nhãn so với đỉnh ô giờ. */
+.gcal .gcal-slot-label { position: relative; top: -0.55em; display: block; color: var(--muted); font-size: 11px; line-height: 1.1; white-space: nowrap; }
+/* Cột nhãn giờ không vẽ vạch: vạch giờ chỉ chạy qua các cột ngày, để không đè lên chữ "1 AM". */
+.gcal .gcal-slot-head { border: 0 !important; box-shadow: none !important; background: var(--surface); }
+.gcal .gcal-slot-label { background: var(--surface); padding-right: 6px; }
+/* Khung lịch bo tròn góc ngoài (dải tiêu đề ngày không còn góc vuông). overflow: clip không tạo vùng cuộn nên không làm hỏng tiêu đề dính. */
+.gcal .gcal-fc { border-radius: 16px; overflow: clip; }
+
+/* Thanh tìm kiếm chung (mở từ icon cạnh chuông): ô viên thuốc + nút Bộ lọc, panel bộ lọc dạng danh sách chọn. */
+.global-search { position: fixed; top: 10px; left: 50%; z-index: 40; width: min(760px, calc(100vw - 48px)); transform: translateX(-50%); }
+.global-search-bar { display: flex; min-height: 52px; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 999px; background: var(--surface); padding: 4px 8px 4px 18px; box-shadow: var(--shadow-md); }
+.global-search-bar:focus-within { border-color: var(--primary); }
+.global-search-icon { color: var(--muted); font-size: 16px; }
+.global-search-input.ant-input-affix-wrapper, .global-search-input.ant-input-affix-wrapper:hover, .global-search-input.ant-input-affix-wrapper:focus, .global-search-input.ant-input-affix-wrapper-focused { flex: 1; min-width: 80px; border: 0 !important; background: transparent !important; box-shadow: none !important; outline: none !important; padding-inline: 4px; }
+.global-search-input input, .global-search-input input:focus, .global-search-input input:focus-visible { border: 0 !important; box-shadow: none !important; outline: none !important; }
+.global-search-chip { display: inline-flex; max-width: 260px; flex: none; align-items: center; gap: 6px; border-radius: 999px; background: var(--primary-tint); padding: 3px 6px 3px 10px; color: var(--primary-dark); font-size: 13px; font-weight: 600; }
+.global-search-chip > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.global-search-chip button { display: grid; width: 18px; height: 18px; place-items: center; border: 0; border-radius: 50%; background: transparent; color: inherit; cursor: pointer; font-size: 10px; }
+.global-search-chip button:hover { background: var(--line); }
+.global-search-divider { width: 1px; height: 24px; flex: none; background: var(--line); }
+.global-search-panel { position: absolute; top: calc(100% + 8px); right: 0; width: min(320px, 100%); max-height: min(70vh, 520px); overflow-y: auto; border: 1px solid var(--line); border-radius: 16px; background: var(--surface); padding: 14px 12px; box-shadow: var(--shadow-md); }
+.global-search-panel-title { display: flex; align-items: center; gap: 8px; padding: 0 8px 8px; color: var(--primary-dark); font-weight: 700; }
+.global-search-group { display: grid; gap: 2px; }
+.global-search-group-divided { margin-top: 8px; border-top: 1px solid var(--line); padding-top: 8px; }
+.global-search-option { display: flex; width: 100%; align-items: center; gap: 10px; border: 0; border-radius: 8px; background: transparent; padding: 7px 8px; color: var(--ink); cursor: pointer; font: inherit; font-size: 14px; text-align: left; }
+.global-search-option:hover { background: var(--muted-surface); }
+.global-search-check { display: inline-grid; width: 16px; flex: none; place-items: center; color: var(--primary); font-size: 12px; }
+.gcal-pill:disabled { opacity: 0.6; cursor: not-allowed; }
+.clinic-shell-layout.ant-layout, .ant-layout.clinic-shell-layout .ant-layout, .ant-layout.clinic-shell-layout .ant-layout-content { background: var(--canvas); }
+.clinic-table-column-picker { margin-left: auto; display: inline-flex; align-items: center; border: 0; border-radius: 6px; background: transparent; padding: 4px 6px; color: var(--muted); cursor: pointer; font-size: 15px; }
+.clinic-table-column-picker:hover { background: var(--muted-surface); color: var(--ink); }
+/* Danh sách bệnh nhân: chữ lớn hơn, hàng thoáng (khớp .assistant-suggestion của Trợ lý AI: 14px, đệm dọc 16px). */
+.clinic-table.list-table .ant-table-tbody > tr > td { padding: 16px 12px; font-size: 14px; line-height: 1.5715; }
+.clinic-table.list-table .ant-table-tbody > tr > td .ant-typography { font-size: 14px; }
+/* Nút antd toàn hệ thống theo kiểu viên thuốc của Calendar (trừ nút chỉ có icon/văn bản/link và trang Trợ lý AI). */
+.ant-btn:not(.ant-btn-icon-only):not(.ant-btn-text):not(.ant-btn-link):not(.ant-btn-sm) { border-radius: 999px; padding-inline: 18px; }
+.ant-btn-sm:not(.ant-btn-icon-only):not(.ant-btn-text):not(.ant-btn-link) { border-radius: 999px; }
+.ant-btn-default:not(.ant-btn-dangerous):not(:disabled) { border-color: transparent; background: var(--muted-surface); color: var(--ink); box-shadow: none; }
+.ant-btn-default:not(.ant-btn-dangerous):not(:disabled):hover { border-color: transparent; background: var(--line); color: var(--ink); }
+.ant-btn-primary:not(:disabled) { box-shadow: none; }
+.assistant-page .ant-btn:not(.ant-btn-icon-only) { border-radius: 8px; }
+
+.page-heading-title { margin: 0; color: var(--ink); font-size: 24px; font-weight: 600; line-height: 1.3; }
+.page-heading-note { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+/* Bảng chi tiết mở rộng trong dòng: gọn hơn bảng danh sách, ô hai dòng (tên + phụ chú) sát nhau. */
+.clinic-table.list-table .ant-table-expanded-row .ant-table-tbody > tr > td { padding: 8px 12px; line-height: 1.4; }
+.clinic-table.list-table .ant-table-expanded-row .ant-table-thead > tr > th { padding: 8px 12px; font-size: 13px !important; }
+/* Ô hai dòng (tên + phụ chú) trong bảng: xếp dọc sát nhau, không phụ thuộc giãn dòng của ô. */
+.cell-stack { display: flex; flex-direction: column; gap: 1px; line-height: 1.35; }
+

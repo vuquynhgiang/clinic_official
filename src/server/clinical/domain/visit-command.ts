@@ -2,6 +2,7 @@ import { z } from "zod";
 import { BODY_SIDES, normalizeBodySites, validateBodySite } from "@/shared/body-regions";
 import { clinicToday } from "@/shared/clinic-date";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
+import { csvList } from "@/shared/query-list";
 
 const VisitIdSchema = z.string().uuid("Mã lượt khám không hợp lệ.");
 const PatientIdSchema = z.string().uuid("Mã bệnh nhân không hợp lệ.");
@@ -96,6 +97,10 @@ export const VisitUpdateInputSchema = z.object({ patientId: PatientIdSchema, vis
 export const VisitFilterSchema = z.object({
   search: z.string().trim().max(200, "Từ khóa tìm kiếm tối đa 200 ký tự.").default(""),
   patientId: PatientIdSchema.optional(),
+  /** Bộ lọc: cùng nhóm là HOẶC, khác nhóm là VÀ. Trạng thái "DRAFT,CONFIRMED"; khoảng thời gian theo ngày khám; tái khám "has" = có hẹn tái khám. */
+  status: csvList(z.enum(["DRAFT", "CONFIRMED", "CANCELLED"])).default([]),
+  period: z.enum(["today", "7d", "30d"]).optional(),
+  revisit: z.enum(["has"]).optional(),
   page: z.coerce.number().int().safe().positive().default(1),
   pageSize: z.coerce.number().int().safe().positive().max(100).default(10),
 });

@@ -1,12 +1,14 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { PageHeading } from "@/app/components/page-heading";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
 import { useRouter } from "next/navigation";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
 import { Alert, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Tag, Tooltip, Typography, Upload } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
-import { PlusOutlined, SearchOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, DeleteOutlined, StarOutlined } from "@ant-design/icons";
+import { PlusOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, DeleteOutlined, StarOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
 
@@ -21,7 +23,6 @@ type PendingImage = { file: File; previewUrl: string };
 export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: Medicine[]; initialTotal: number; initialTotalPages?: number }) {
   const router = useRouter();
   const [items, setItems] = useState<Medicine[]>(initialItems);
-  const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [active, setActive] = useState("all");
   const [page, setPage] = useState(1);
@@ -69,6 +70,19 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     } catch { setListError("Không thể kết nối để tải danh mục thuốc."); }
     finally { if (requestId === latestRequestRef.current) setLoading(false); }
   }
+
+  // Thanh tìm kiếm chung (icon cạnh chuông): từ khóa theo tên thuốc, bộ lọc trạng thái dùng; chọn cả hai trạng thái = tất cả.
+  const searchConfig = useMemo<SearchConfig>(() => ({
+    placeholder: "Tên thuốc",
+    groups: [{ key: "active", options: [{ value: "active", label: "Đang dùng" }, { value: "inactive", label: "Ngừng dùng" }] }],
+    state: { query: submittedSearch, filters: { active: active === "all" ? [] : [active] } },
+    onChange: (next) => {
+      const picked = next.filters.active ?? [];
+      setSubmittedSearch(next.query);
+      setActive(picked.length === 1 ? picked[0] : "all");
+    },
+  }), [active, submittedSearch]);
+  usePageSearch(searchConfig);
 
   // Trigger load when search/active changes
   useEffect(() => { load(1); }, [submittedSearch, active]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -229,18 +243,9 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
       
       <div className="medicine-catalog-panel">
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
-          <div>
-            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Thuốc đang quản lý <Tag color="blue" style={{ marginLeft: 8 }}>{total} thuốc</Tag></Title>
-          </div>
+          <PageHeading title={<>Thuốc đang quản lý <Tag color="blue" style={{ marginLeft: 8 }}>{total} thuốc</Tag></>} note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo tên thuốc; lọc theo trạng thái đang dùng hoặc ngừng dùng." />
           <Space>
-            <Select value={active} onChange={(val) => setActive(val)} style={{ width: 140 }}>
-              <Select.Option value="all">Tất cả</Select.Option>
-              <Select.Option value="active">Đang dùng</Select.Option>
-              <Select.Option value="inactive">Ngừng dùng</Select.Option>
-            </Select>
-            <Input id="medicine-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); }} placeholder="Tìm theo tên thuốc" prefix={<SearchOutlined style={{ color: "var(--muted)" }} />} style={{ width: 300 }} allowClear />
-            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); }}>Tìm kiếm</Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Thêm mới</Button>
+            <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate}><PlusOutlined /> Thêm mới</button>
           </Space>
         </Flex>
 
@@ -249,7 +254,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           rowKey="id"
           loading={loading}
           size="small"
-          className="medicine-catalog-table"
+          className="medicine-catalog-table list-table"
           pagination={{ current: page, pageSize: 10, total, onChange: (p) => load(p), showSizeChanger: false, placement: ["bottomCenter"] }}
           columns={columns}
           scroll={{ x: 1020 }}

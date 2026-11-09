@@ -1,4 +1,4 @@
-import type { PrismaClient, PatientGender as PrismaPatientGender } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient, PatientGender as PrismaPatientGender } from "@/generated/prisma/client";
 import type { PatientRepository, PatientListResult, PatientRecord, PatientDuplicateCandidate } from "../application/patient-service";
 import { PatientDomainError, type PatientFilter, type PatientInput } from "../domain/patient-command";
 import { normalizePhone } from "../domain/patient-command";
@@ -35,9 +35,19 @@ export class PrismaPatientRepository implements PatientRepository {
   async list(filter: PatientFilter): Promise<PatientListResult> {
     const search = filter.search.trim();
     const phoneVariants = search ? phoneSearchVariants(search) : [];
-    const where = search ? { active: true, OR: [{ patientCode: { contains: search, mode: "insensitive" as const } }, { fullName: { contains: search, mode: "insensitive" as const } }, { phoneRaw: { contains: search, mode: "insensitive" as const } }, ...phoneVariants.map((variant) => ({ phoneNormalized: { contains: variant } }))] } : { active: true };
+    const conditions: Prisma.PatientWhereInput[] = [{ active: true }];
+    if (search) conditions.push({ OR: [{ patientCode: { contains: search, mode: "insensitive" } }, { fullName: { contains: search, mode: "insensitive" } }, { phoneRaw: { contains: search, mode: "insensitive" } }, ...phoneVariants.map((variant) => ({ phoneNormalized: { contains: variant } }))] });
+    if (filter.gender.length > 0) conditions.push({ gender: { in: filter.gender.map((gender) => genderToPrisma[gender]) } });
+    const phone = new Set(filter.phone);
+    if (phone.size === 1) conditions.push(phone.has("has") ? { phoneNormalized: { not: null } } : { phoneNormalized: null });
+    const where: Prisma.PatientWhereInput = { AND: conditions };
+    const dir = filter.dir;
+    const sortOrder: Prisma.PatientOrderByWithRelationInput[] = filter.sort === "birth"
+      ? [{ birthDate: { sort: dir, nulls: "last" } }, { birthYear: { sort: dir, nulls: "last" } }]
+      : filter.sort === "phoneRaw" ? [{ phoneRaw: { sort: dir, nulls: "last" } }]
+      : filter.sort ? [{ [filter.sort]: dir }] : [];
     const [items, total] = await Promise.all([
-      this.prisma.patient.findMany({ where, include: { province: true, ward: true }, orderBy: [{ createdAt: "desc" }, { patientCode: "desc" }], skip: (filter.page - 1) * filter.pageSize, take: filter.pageSize }),
+      this.prisma.patient.findMany({ where, include: { province: true, ward: true }, orderBy: [...sortOrder, { createdAt: "desc" }, { patientCode: "desc" }], skip: (filter.page - 1) * filter.pageSize, take: filter.pageSize }),
       this.prisma.patient.count({ where }),
     ]);
     return { items: items.map(toRecord), page: filter.page, pageSize: filter.pageSize, total, totalPages: Math.max(1, Math.ceil(total / filter.pageSize)) };

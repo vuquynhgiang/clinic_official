@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeading } from "@/app/components/page-heading";
 import { useEffect, useState } from "react";
 import { Alert, Button, Card, Col, DatePicker, Flex, Form, Input, Row, Select, Space, Tag, Typography } from "antd";
 import { PlusOutlined, DatabaseOutlined } from "@ant-design/icons";
@@ -69,12 +70,9 @@ export function StorageManagement() {
       {message && <Alert type="success" title={message} showIcon closable onClose={() => setMessage("")} />}
       {error && <Alert type="error" title={error} showIcon closable onClose={() => setError("")} />}
 
-      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: "16px 24px" }}>
+      <div>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
-          <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "var(--muted)" }}>KHO & LÔ</p>
-            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Vị trí và lô thuốc</Title>
-          </div>
+          <PageHeading title="Vị trí và lô thuốc" note="Vị trí kệ và các lô thuốc đang lưu trong kho." />
           <Button type="primary" icon={<DatabaseOutlined />} onClick={() => void initialize()} loading={loading}>Khởi tạo 4 tầng</Button>
         </Flex>
 

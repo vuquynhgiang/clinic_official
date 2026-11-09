@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { clinicToday, dateToDateOnly } from "@/shared/clinic-date";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
+import { csvList } from "@/shared/query-list";
 
 export const PatientGenderSchema = z.enum(["Nam", "Nữ", "Khác", "Chưa xác định"]);
 export const PatientInputSchema = z.object({
@@ -24,6 +25,12 @@ export const PatientInputSchema = z.object({
 
 export const PatientFilterSchema = z.object({
   search: z.string().trim().max(200, "Từ khóa tìm kiếm tối đa 200 ký tự.").default(""),
+  /** Bộ lọc: cùng nhóm là HOẶC, khác nhóm là VÀ. Giới tính "a,b"; SĐT "has" (có) / "none" (chưa có), chọn cả hai = không lọc. */
+  gender: csvList(PatientGenderSchema).default([]),
+  phone: csvList(z.enum(["has", "none"])).default([]),
+  /** Sắp xếp theo cột; không truyền = mới tạo trước. */
+  sort: z.enum(["patientCode", "fullName", "phoneRaw", "gender", "birth"]).optional(),
+  dir: z.enum(["asc", "desc"]).default("asc"),
   page: z.coerce.number().int().safe().positive().default(1),
   pageSize: z.coerce.number().int().safe().positive().max(100).default(20),
 });

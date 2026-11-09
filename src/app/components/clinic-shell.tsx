@@ -4,6 +4,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTheme } from "@/app/theme-provider";
+import { GlobalSearch } from "@/app/components/global-search";
 import { SubscriptionBanner } from "@/app/components/subscription-banner";
 import { SubscriptionReadOnlyProvider } from "@/app/components/subscription-read-only";
 import type { SubscriptionNotice } from "@/server/entitlement/subscription-notice";
@@ -167,7 +168,7 @@ export function ClinicShell({ children, displayName, subscriptionNotice = null, 
   const openKeys = openKey(pathname);
 
   return (
-    <Layout style={{ minHeight: "100vh" }}>
+    <Layout className="clinic-shell-layout" style={{ minHeight: "100vh" }}>
       <Sider className="clinic-sider"
         collapsible collapsed={collapsed} onCollapse={setCollapsed} width={248} trigger={null}
         style={{ background: "var(--sidebar)", borderRight: "1px solid var(--line)", position: "fixed", insetBlock: 0, left: 0, zIndex: 20, overflowY: "auto" }}
@@ -215,7 +216,8 @@ export function ClinicShell({ children, displayName, subscriptionNotice = null, 
       </Sider>
 
       <Layout style={{ marginLeft: collapsed ? 80 : 248, transition: "margin-left 0.2s" }}>
-        <div style={{ position: "fixed", top: 14, right: 24, zIndex: 15 }}>
+        <div style={{ position: "fixed", top: 14, right: 24, zIndex: 15, display: "flex", alignItems: "center", gap: 4 }}>
+          <GlobalSearch />
           <Popover open={notifOpen} onOpenChange={setNotifOpen} title="Cảnh báo tồn kho" content={<NotificationContent state={notifState} error={notifError} loading={notifLoading} onClose={() => setNotifOpen(false)} />} trigger="click" placement="bottomRight">
               <Badge count={unacknowledgedCount(notifState)} overflowCount={99} size="small" offset={[-8, 8]}>
                 <Button type="text" shape="circle" icon={<BellOutlined style={{ fontSize: 22 }} />} aria-label="Thông báo tồn kho" style={{ width: 44, height: 44 }} />

@@ -1,5 +1,6 @@
 "use client";
 
+import { PageHeading } from "@/app/components/page-heading";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
@@ -164,12 +165,9 @@ export function OperationManagement({ stockOptions, locations, initialOperations
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+      <div>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
-          <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>QUẢN LÝ KHO</p>
-            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Xử lý kho</Title>
-          </div>
+          <PageHeading title="Xử lý kho" note="Tạo thao tác xử lý tồn kho; mọi thay đổi được ghi thành bút toán mới trong sổ kho." />
           <Tag color="cyan" style={{ margin: 0 }}>Append-only</Tag>
         </Flex>
         
@@ -260,16 +258,13 @@ export function OperationManagement({ stockOptions, locations, initialOperations
         </Form>
       </div>
 
-      <div style={{ border: "1px solid #f0f0f0", borderRadius: 18, background: "#fff", padding: "16px 24px" }}>
+      <div>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
-          <div>
-            <p style={{ margin: 0, fontSize: 12, fontWeight: 600, color: "#8c8c8c" }}>AUDIT TRAIL</p>
-            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Lịch sử xử lý kho</Title>
-          </div>
-          <Text type="secondary">Mỗi operation có tham chiếu chung cho các ledger</Text>
+          <PageHeading title="Lịch sử xử lý kho" note="Mỗi thao tác có tham chiếu chung cho các bút toán sổ kho." />
         </Flex>
 
           <ClinicTable
+          className="list-table"
           dataSource={operations}
           rowKey="id"
           columns={columns}

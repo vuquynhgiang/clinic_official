@@ -181,10 +181,11 @@ async function confirmDispatch(transaction: Transaction, document: NonNullable<A
 export class PrismaInventoryDocumentRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
-  async list(kind: DocumentKind, page: number, pageSize: number, search = "", codeDate = clinicTodayDate()) {
+  async list(kind: DocumentKind, page: number, pageSize: number, search = "", codeDate = clinicTodayDate(), statuses: Array<"DRAFT" | "CONFIRMED" | "CLOSED" | "CANCELLED"> = []) {
     const skip = (page - 1) * pageSize;
     const term = search.trim();
-    const textFilter = term ? { OR: [{ reason: { contains: term, mode: "insensitive" as const } }, ...(kind === "COUNT" ? [{ countCode: { contains: term, mode: "insensitive" as const } }] : kind === "TRANSFER" ? [{ transferCode: { contains: term, mode: "insensitive" as const } }] : [{ dispatchCode: { contains: term, mode: "insensitive" as const } }]), { lines: { some: { medicine: { name: { contains: term, mode: "insensitive" as const } } } } }] } : undefined;
+    const searchFilter = term ? { OR: [{ reason: { contains: term, mode: "insensitive" as const } }, ...(kind === "COUNT" ? [{ countCode: { contains: term, mode: "insensitive" as const } }] : kind === "TRANSFER" ? [{ transferCode: { contains: term, mode: "insensitive" as const } }] : [{ dispatchCode: { contains: term, mode: "insensitive" as const } }]), { lines: { some: { medicine: { name: { contains: term, mode: "insensitive" as const } } } } }] } : undefined;
+    const textFilter = { ...(searchFilter ?? {}), ...(statuses.length > 0 ? { status: { in: statuses } } : {}) };
     const nextDocumentCode = await previewDocumentCode(this.prisma, kind, codeDate);
     if (kind === "COUNT") {
       const [items, total] = await Promise.all([this.prisma.inventoryCountDocument.findMany({ where: textFilter, include: countInclude, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip, take: pageSize }), this.prisma.inventoryCountDocument.count({ where: textFilter })]);

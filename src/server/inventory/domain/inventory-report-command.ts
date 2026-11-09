@@ -1,5 +1,7 @@
 import { z } from "zod";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
+import { clinicToday } from "@/shared/clinic-date";
+import { csvList } from "@/shared/query-list";
 
 const uuid = z.string().uuid().transform((value) => value.toLowerCase());
 const dateOnly = z.string()
@@ -21,6 +23,14 @@ export const StockReportFilterSchema = z.object({
   status: stockReportStatusSchema.default("ALL"),
   from: dateOnly.optional(),
   to: dateOnly.optional(),
+  /** Tìm chữ theo tên thuốc, số lô hoặc mã vị trí. */
+  search: z.string().trim().max(200).optional(),
+  /** Nhiều trạng thái "a,b" (HOẶC); có giá trị thì thay cho `status`. */
+  statuses: csvList(z.enum(["ACTIVE", "INACTIVE", "LOW_STOCK", "EXPIRING", "EXPIRED", "ZERO_STOCK"])).default([]),
+  /** Khoảng cập nhật gần đây theo ngày phòng khám; bị bỏ qua nếu đã có from/to. */
+  period: z.enum(["today", "7d", "30d"]).optional(),
+  sort: z.enum(["medicineName", "lotNumber", "expiryDate", "locationCode", "qtyOnHand", "status", "updatedAt"]).optional(),
+  dir: z.enum(["asc", "desc"]).default("asc"),
   page: z.coerce.number().int().positive().max(100000).default(1),
   pageSize: z.coerce.number().int().positive().max(100000).default(20),
 });
@@ -52,5 +62,11 @@ export function parseStockReportFilter(input: unknown): StockReportFilter {
   const result = StockReportFilterSchema.safeParse(input);
   if (!result.success) throw new InventoryReportDomainError("VALIDATION_ERROR", "Bộ lọc báo cáo tồn không hợp lệ.");
   if (result.data.from && result.data.to && result.data.from > result.data.to) throw new InventoryReportDomainError("VALIDATION_ERROR", "Khoảng thời gian báo cáo không hợp lệ.");
-  return { ...result.data, locationId: parseLocationReference(result.data.location) };
+  const data = { ...result.data };
+  if (data.period && !data.from && !data.to) {
+    const start = new Date(`${clinicToday()}T00:00:00.000Z`);
+    start.setUTCDate(start.getUTCDate() - (data.period === "today" ? 0 : data.period === "7d" ? 6 : 29));
+    data.from = start.toISOString().slice(0, 10);
+  }
+  return { ...data, locationId: parseLocationReference(data.location) };
 }

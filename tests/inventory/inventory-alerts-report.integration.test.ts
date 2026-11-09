@@ -128,6 +128,22 @@ describe("Inventory alerts and stock report", () => {
     }
   });
 
+  it("tìm chữ, lọc nhiều trạng thái, khoảng gần đây và sắp xếp trước khi phân trang", async () => {
+    const run = async (query: string) => { const response = await getStockReport(new Request(`http://localhost/api/inventory/reports/stock?${query}&pageSize=100`)); return { status: response.status, body: await response.json() as { items: Array<{ lotNumber: string; qtyOnHand: number; status: string }>; totalRows: number } }; };
+    expect((await run("search=LOW-1")).body.items.every((item) => item.lotNumber === "LOW-1")).toBe(true);
+    expect((await run("search=lot-zero")).body.totalRows).toBe(1);
+    const multi = (await run("statuses=ZERO_STOCK,LOW_STOCK")).body.items;
+    expect(multi.length).toBeGreaterThan(0);
+    expect(multi.every((item) => item.status === "ZERO_STOCK" || item.status === "LOW_STOCK")).toBe(true);
+    const asc = (await run("sort=qtyOnHand&dir=asc")).body.items.map((item) => item.qtyOnHand);
+    expect(asc).toEqual([...asc].sort((a, b) => a - b));
+    const desc = (await run("sort=qtyOnHand&dir=desc")).body.items.map((item) => item.qtyOnHand);
+    expect(desc).toEqual([...desc].sort((a, b) => b - a));
+    expect((await run("sort=hack")).status).toBe(400);
+    expect((await run("statuses=HACK")).status).toBe(400);
+    expect((await run("period=today")).status).toBe(200);
+  });
+
   it("từ chối mã LOC sai và không cảnh báo ngưỡng bằng 0", async () => {
     const invalid = await getStockReport(new Request("http://localhost/api/inventory/reports/stock?location=LOC:not-an-id"));
     expect(invalid.status).toBe(400);

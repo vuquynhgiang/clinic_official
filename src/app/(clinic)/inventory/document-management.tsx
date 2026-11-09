@@ -1,15 +1,17 @@
 "use client";
 
+import { PageHeading } from "@/app/components/page-heading";
 import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
 import { generateUUID } from "@/app/uuid";
-import { useRef, useState } from "react";
+import { useMemo, useRef, useState } from "react";
+import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
 import { DetailPicker } from "./detail-picker";
 import {
   Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Tag, Typography
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
-import { PlusOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
+import { PlusOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
 
@@ -43,8 +45,8 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
   const [items, setItems] = useState(initialItems.map((item) => normalizeItem(kind, item)));
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(initialTotal);
-  const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
+  const [statuses, setStatuses] = useState<string[]>([]);
   const [expandedKeys, setExpandedKeys] = useState<readonly React.Key[]>([]);
   const [open, setOpen] = useState(false);
   const confirmKeysRef = useRef(new Map<string, string>());
@@ -67,10 +69,21 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
   const [form] = Form.useForm();
   const confirm = useConfirm();
 
-  async function load(targetPage = page, searchValue = submittedSearch) {
+  // Thanh tìm kiếm chung (icon cạnh chuông): từ khóa mã phiếu/lý do/thuốc + lọc trạng thái phiếu.
+  const searchConfig = useMemo<SearchConfig>(() => ({
+    placeholder: "Mã phiếu, lý do, thuốc",
+    groups: [{ key: "status", options: (Object.keys(statusLabels) as Array<keyof typeof statusLabels>).map((value) => ({ value, label: statusLabels[value] })) }],
+    state: { query: submittedSearch, filters: { status: statuses } },
+    onChange: (next) => { setSubmittedSearch(next.query); setStatuses(next.filters.status ?? []); void load(1, next.query, next.filters.status ?? []); },
+  // eslint-disable-next-line react-hooks/exhaustive-deps -- load đọc state hiện tại mỗi lần render.
+  }), [submittedSearch, statuses]);
+  usePageSearch(searchConfig);
+
+  async function load(targetPage = page, searchValue = submittedSearch, statusFilter = statuses) {
     try {
       const query = new URLSearchParams({ page: String(targetPage), pageSize: "20" });
       if (searchValue.trim()) query.set("search", searchValue.trim());
+      if (statusFilter.length > 0) query.set("status", statusFilter.join(","));
       const response = await fetch(`/api/inventory/${route}?${query.toString()}`);
       const body = await response.json();
       if (!response.ok) throw new Error(body.error?.message ?? "Không thể tải danh sách phiếu.");
@@ -225,10 +238,10 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
         pagination={false}
         size="small"
         columns={[
-          { title: "Thuốc", width: 200, render: (_: unknown, r: DocumentLine) => <><Text strong>{r.medicine.name}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>Cái</Text></> },
-          { title: "Lô", width: 150, render: (_: unknown, r: DocumentLine) => <><Text strong>{r.lot.lotNumber}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>{r.lot.expiredDate ? formatDateOnlyVi(r.lot.expiredDate) : "Không hạn"}</Text></> },
+          { title: "Thuốc", width: 200, render: (_: unknown, r: DocumentLine) => <div className="cell-stack"><Text strong>{r.medicine.name}</Text><Text type="secondary" style={{ fontSize: 12 }}>Cái</Text></div> },
+          { title: "Lô", width: 150, render: (_: unknown, r: DocumentLine) => <div className="cell-stack"><Text strong>{r.lot.lotNumber}</Text><Text type="secondary" style={{ fontSize: 12 }}>{r.lot.expiredDate ? formatDateOnlyVi(r.lot.expiredDate) : "Không hạn"}</Text></div> },
           { title: "Vị trí / đích", width: 150, render: (_: unknown, r: DocumentLine) => kind === "TRANSFER" ? `${r.sourceLocation?.code ?? "—"} → ${r.destinationLocation?.code ?? "—"}` : r.location?.code ?? "—" },
-          { title: "Số lượng", width: 150, render: (_: unknown, r: DocumentLine) => kind === "COUNT" ? <><Text>Hệ thống {formatNumber(r.expectedQty ?? 0)}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>Thực tế {formatNumber(r.actualQty ?? 0)} · Δ {formatNumber((r.actualQty ?? 0) - (r.expectedQty ?? 0))}</Text></> : <Text strong>{formatNumber(r.quantity)}</Text> },
+          { title: "Số lượng", width: 150, render: (_: unknown, r: DocumentLine) => kind === "COUNT" ? <div className="cell-stack"><Text>Hệ thống {formatNumber(r.expectedQty ?? 0)}</Text><Text type="secondary" style={{ fontSize: 12 }}>Thực tế {formatNumber(r.actualQty ?? 0)} · Δ {formatNumber((r.actualQty ?? 0) - (r.expectedQty ?? 0))}</Text></div> : <Text strong>{formatNumber(r.quantity)}</Text> },
           ...(kind === "COUNT" ? [{ title: "Chi tiết", width: 150, render: (_: unknown, r: DocumentLine) => `Chênh lệch ${formatNumber((r.actualQty ?? 0) - (r.expectedQty ?? 0))}` }] : [])
         ]}
       />
@@ -241,17 +254,14 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
       
       <div className="document-panel">
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
-          <div>
-            <Title level={2} style={{ margin: 0, fontSize: 20 }}>{title}</Title>
-          </div>
+          <PageHeading title={<>{title}</>} note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo mã phiếu, lý do hoặc thuốc; lọc theo trạng thái phiếu." />
           <Space>
-            <Input id={`${route}-search`} value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); void load(1, search); }} placeholder="Tìm mã phiếu, lý do, thuốc" prefix={<SearchOutlined className="document-search-icon" />} className="document-search-input" allowClear />
-            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); void load(1, search); }}>Tìm kiếm</Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={resetForm}>Thêm mới</Button>
+            <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={resetForm}><PlusOutlined /> Thêm mới</button>
           </Space>
         </Flex>
 
         <ClinicTable
+          className="list-table"
           dataSource={items}
           rowKey="id"
           pagination={{ current: page, pageSize: 20, total, onChange: (p) => load(p), showSizeChanger: false, placement: ["bottomCenter"] }}
@@ -309,7 +319,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
               <ClinicTable
                 dataSource={draftLines} rowKey="id" size="small" pagination={false} locale={{ emptyText: "Chưa có thuốc trong phiếu" }} scroll={{ x: 800 }}
                 columns={[
-                  { title: "Thuốc", render: (_: unknown, r: DocumentLine) => <><Text strong>{r.medicine.name}</Text><br/><Text type="secondary" style={{ fontSize: 12 }}>Cái</Text></>, width: 200 },
+                  { title: "Thuốc", render: (_: unknown, r: DocumentLine) => <div className="cell-stack"><Text strong>{r.medicine.name}</Text><Text type="secondary" style={{ fontSize: 12 }}>Cái</Text></div>, width: 200 },
                   { title: "Lô / vị trí", render: (_: unknown, r: DocumentLine) => `${r.lot.lotNumber} · ${r.location?.code ?? r.sourceLocation?.code ?? "—"}`, width: 200 },
                   { title: kind === "COUNT" ? "Số thực tế" : "Số lượng", width: 120, render: (_: unknown, r: DocumentLine, i: number) => <InputNumber min={kind === "COUNT" ? 0 : 1} step={1} value={(kind === "COUNT" ? r.actualQty ?? 0 : r.quantity) as unknown as number} onChange={(val) => updateLine(i, Number(val || 0))} style={{ width: "100%" }} /> },
                   { title: "Thao tác", width: 80, align: "center", render: (_: unknown, r: DocumentLine, i: number) => <Button type="text" danger icon={<DeleteOutlined />} onClick={() => removeLine(i)} aria-label={`Xóa thuốc ${r.medicine.name}`} /> }

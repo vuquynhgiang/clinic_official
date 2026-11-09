@@ -1,8 +1,8 @@
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 
-export type DocumentCodeKind = "RECEIPT" | "COUNT" | "TRANSFER" | "DISPATCH" | "VISIT";
+export type DocumentCodeKind = "RECEIPT" | "COUNT" | "TRANSFER" | "DISPATCH" | "VISIT" | "APPOINTMENT";
 
-const prefixByKind: Record<DocumentCodeKind, string> = { RECEIPT: "NK", COUNT: "KK", TRANSFER: "CK", DISPATCH: "XK", VISIT: "PK" };
+const prefixByKind: Record<DocumentCodeKind, string> = { RECEIPT: "NK", COUNT: "KK", TRANSFER: "CK", DISPATCH: "XK", VISIT: "PK", APPOINTMENT: "LH" };
 
 /** Prefix mã phiếu theo ngày nghiệp vụ (Date 00:00 UTC của cột @db.Date), ví dụ NK240926-. */
 export function documentCodePrefix(kind: DocumentCodeKind, date: Date) {

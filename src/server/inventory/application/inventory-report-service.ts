@@ -1,3 +1,4 @@
+import { csvCell } from "@/shared/csv";
 import { parseStockReportFilter, type StockReportFilter } from "../domain/inventory-report-command";
 
 export type StockReportItem = {
@@ -21,7 +22,7 @@ export type StockReportItem = {
 export type StockReportResult = {
   clinicDate: string;
   generatedAt: Date;
-  filters: { medicineId?: string; lotId?: string; location?: string; locationId?: string; status: StockReportFilter["status"]; from?: string; to?: string };
+  filters: { medicineId?: string; lotId?: string; location?: string; locationId?: string; status: StockReportFilter["status"]; statuses?: string[]; search?: string; from?: string; to?: string };
   items: StockReportItem[];
   totalRows: number;
   totalQty: number;
@@ -37,18 +38,13 @@ export async function listStockReport(input: unknown, repository: InventoryRepor
   return repository.listStockReport(parseStockReportFilter(input), now);
 }
 
-function csvCell(value: string | number | null): string {
-  const rawText = value === null ? "" : String(value);
-  const text = typeof value === "string" && /^[=+\-@]/.test(rawText) ? `'${rawText}` : rawText;
-  return /[",\n\r]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-}
-
 export function stockReportToCsv(result: StockReportResult): string {
   const filterText = [
     `medicineId=${result.filters.medicineId ?? "all"}`,
     `lotId=${result.filters.lotId ?? "all"}`,
     `location=${result.filters.location ?? "all"}`,
-    `status=${result.filters.status}`,
+    `status=${result.filters.statuses && result.filters.statuses.length > 0 ? result.filters.statuses.join("|") : result.filters.status}`,
+    `search=${result.filters.search || "none"}`,
     `from=${result.filters.from ?? "all"}`,
     `to=${result.filters.to ?? "all"}`,
   ].join("; ");

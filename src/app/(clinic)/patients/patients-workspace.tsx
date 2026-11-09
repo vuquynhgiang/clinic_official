@@ -12,19 +12,21 @@ function generateUUID(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+import { PageHeading } from "@/app/components/page-heading";
 import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
 import { useRouter } from "next/navigation";
-import { useCallback, useEffect, useRef, useState, type DragEvent } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import {
-  Alert, Button, DatePicker, Form, Input, Modal, Select, Space, Table, Tooltip, Typography, Flex,
+  Alert, Button, Checkbox, Popover, DatePicker, Form, Input, Modal, Select, Space, Table, Tooltip, Typography, Flex,
   type TableColumnsType,
 } from "antd";
-import { EditOutlined, PlusOutlined, SearchOutlined, WarningOutlined, FileTextOutlined } from "@ant-design/icons";
+import { EditOutlined, PlusOutlined, ControlOutlined, SearchOutlined, WarningOutlined, FileTextOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { apiErrorMessage, apiFetch, isUnauthorized } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { BodySiteHistory } from "@/app/components/body-site-history";
 import { ModalTitle } from "@/app/components/modal-title";
+import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
 import { useTableColumns } from "@/app/table-preferences";
 import { defaultPatientColumns, type PatientColumnKey } from "./patient-table-columns";
 
@@ -94,8 +96,9 @@ export function PatientsWorkspace({
   const [form] = Form.useForm<FormValues>();
   const [hydrated, setHydrated] = useState(false);
   const [items, setItems] = useState(initialItems);
-  const [search, setSearch] = useState("");
   const [submittedSearch, setSubmittedSearch] = useState("");
+  const [filters, setFilters] = useState<Record<string, string[]>>({ gender: [], phone: [] });
+  const [sort, setSort] = useState<{ key: PatientColumnKey; dir: "asc" | "desc" } | null>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(initialTotal);
   const [totalPages, setTotalPages] = useState(initialTotalPages);
@@ -133,12 +136,14 @@ export function PatientsWorkspace({
     });
   }, [selectedProvinceId]);
 
-  const load = useCallback(async (targetPage = page, targetSearch = submittedSearch) => {
+  const load = useCallback(async (targetPage = page, targetSearch = submittedSearch, targetFilters = filters, targetSort = sort) => {
     const requestId = ++requestRef.current;
     setLoading(true);
     try {
       const params = new URLSearchParams({ page: String(targetPage), pageSize: String(PAGE_SIZE) });
       if (targetSearch.trim()) params.set("search", targetSearch.trim());
+      if (targetSort) { params.set("sort", targetSort.key); params.set("dir", targetSort.dir); }
+      for (const key of ["gender", "phone"]) if (targetFilters[key]?.length) params.set(key, targetFilters[key].join(","));
       const result = await apiFetch<{ items?: Patient[]; page?: number; total?: number; totalPages?: number }>(
         `/api/clinical/patients?${params}`
       );
@@ -154,16 +159,22 @@ export function PatientsWorkspace({
         setError("");
       }
     } finally { if (requestId === requestRef.current) setLoading(false); }
-  }, [page, router, submittedSearch]);
+  }, [filters, page, router, sort, submittedSearch]);
 
   // Suppress unused warning - totalPages used in pagination
   void totalPages;
 
-  useEffect(() => {
-    if (search === submittedSearch) return;
-    const timer = window.setTimeout(() => { setSubmittedSearch(search); void load(1, search); }, 350);
-    return () => window.clearTimeout(timer);
-  }, [load, search, submittedSearch]);
+  // Thanh tìm kiếm chung (icon cạnh chuông) điều khiển danh sách này; đổi từ khóa hoặc bộ lọc thì về trang 1.
+  const searchConfig = useMemo<SearchConfig>(() => ({
+    placeholder: "Mã hồ sơ, tên hoặc SĐT",
+    groups: [
+      { key: "gender", options: [{ value: "Nam", label: "Nam" }, { value: "Nữ", label: "Nữ" }, { value: "Khác", label: "Khác" }] },
+      { key: "phone", options: [{ value: "has", label: "Có SĐT" }, { value: "none", label: "Chưa có SĐT" }] },
+    ],
+    state: { query: submittedSearch, filters },
+    onChange: (next) => { setSubmittedSearch(next.query); setFilters(next.filters); void load(1, next.query, next.filters); },
+  }), [filters, load, submittedSearch]);
+  usePageSearch(searchConfig);
 
   function openCreate() {
     setEditing(null);
@@ -227,7 +238,7 @@ export function PatientsWorkspace({
         }
       } else {
         setModalOpen(false); setCandidates([]); setConfirmDuplicate(false);
-        await load(page, submittedSearch);
+        await load(page, submittedSearch, filters);
       }
     } finally { setSaving(false); }
   }
@@ -271,12 +282,31 @@ export function PatientsWorkspace({
       ),
     },
   };
-  const columns: TableColumnsType<Patient> = patientColumns.columns.map((key) => {
+  const columnLabels: Record<PatientColumnKey, string> = { patientCode: "Mã hồ sơ", fullName: "Họ tên", phoneRaw: "Điện thoại", gender: "Giới tính", birth: "Ngày sinh", actions: "Thao tác" };
+  const toggleableColumns = patientColumns.columns.filter((key) => key !== "actions");
+  const columnPicker = (
+    <Popover
+      trigger="click" placement="bottomRight"
+      content={(
+        <div style={{ display: "grid", gap: 8, minWidth: 160 }}>
+          {toggleableColumns.map((key) => (
+            <Checkbox key={key} checked={!patientColumns.hidden.includes(key)} disabled={!patientColumns.hidden.includes(key) && toggleableColumns.length - patientColumns.hidden.length <= 1} onChange={() => patientColumns.toggleColumn(key)}>{columnLabels[key]}</Checkbox>
+          ))}
+        </div>
+      )}
+    >
+      <Tooltip title="Cột hiển thị">
+        <button type="button" className="clinic-table-column-picker" aria-label="Chọn cột hiển thị" onClick={(event) => event.stopPropagation()}><ControlOutlined /></button>
+      </Tooltip>
+    </Popover>
+  );
+  const columns: TableColumnsType<Patient> = patientColumns.columns.filter((key) => key === "actions" || !patientColumns.hidden.includes(key)).map((key) => {
     const definition = columnDefinitions[key];
     const label = typeof definition.title === "string" ? definition.title : String(key);
     return {
       ...definition,
-      title: <span className="clinic-table-header-label">{label}<span className="clinic-table-column-resizer" role="separator" tabIndex={0} aria-label={`Điều chỉnh độ rộng cột ${String(key)}`} onPointerDown={(event) => patientColumns.startResize(event, key)} onKeyDown={(event) => patientColumns.handleResizeKeyDown(event, key)} /></span>,
+      ...(key !== "actions" ? { sorter: true, sortOrder: sort?.key === key ? (sort.dir === "asc" ? "ascend" as const : "descend" as const) : null, showSorterTooltip: false } : {}),
+      title: <span className="clinic-table-header-label">{label}{key === "actions" && columnPicker}<span className="clinic-table-column-resizer" role="separator" tabIndex={0} aria-label={`Điều chỉnh độ rộng cột ${String(key)}`} onPointerDown={(event) => patientColumns.startResize(event, key)} onKeyDown={(event) => patientColumns.handleResizeKeyDown(event, key)} /></span>,
       width: patientColumns.widths[key],
       onHeaderCell: () => ({ draggable: true, onDragStart: (event: DragEvent<HTMLTableCellElement>) => patientColumns.startDrag(event, key), onDragOver: (event: DragEvent<HTMLTableCellElement>) => event.preventDefault(), onDrop: () => patientColumns.moveColumn(key), onDragEnd: patientColumns.endDrag }),
     };
@@ -290,40 +320,29 @@ export function PatientsWorkspace({
 
 
       {/* Table card */}
-      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: 24 }}>
+      <div>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
-          <div>
-            <Typography.Title level={2} style={{ margin: 0, fontSize: 20 }}>Danh sách hồ sơ</Typography.Title>
-            <Text type="secondary" style={{ fontSize: 13 }}>
-              Tìm theo mã hồ sơ, tên hoặc số điện thoại để chọn đúng người trước khi khám.
-            </Text>
-          </div>
+          <PageHeading title="Danh sách hồ sơ" note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo mã hồ sơ, tên hoặc số điện thoại." />
           <Space>
-            <Input
-              id="patient-search"
-              value={search}
-              maxLength={200}
-              onChange={(e) => setSearch(e.target.value)}
-              onPressEnter={() => { setSubmittedSearch(search); void load(1, search); }}
-              placeholder="Mã hồ sơ, tên hoặc SĐT"
-              prefix={<SearchOutlined style={{ color: "var(--muted)" }} />}
-              style={{ width: 300 }}
-              allowClear
-            />
-            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); void load(1, search); }}>
-              Tìm kiếm
-            </Button>
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>
-              Thêm mới
-            </Button>
+            <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate}>
+              <PlusOutlined /> Thêm mới
+            </button>
           </Space>
         </Flex>
 
         <ClinicTable<Patient>
+          className="list-table"
           rowKey="id"
           columns={columns}
           dataSource={items}
           loading={loading}
+          onChange={(_pagination, _filters, sorter, extra) => {
+            if (extra.action !== "sort") return;
+            const single = Array.isArray(sorter) ? sorter[0] : sorter;
+            const next = single?.order && single.columnKey ? { key: single.columnKey as PatientColumnKey, dir: single.order === "ascend" ? "asc" as const : "desc" as const } : null;
+            setSort(next);
+            void load(1, submittedSearch, filters, next);
+          }}
           onRow={(record) => ({ onClick: () => openEdit(record), style: { cursor: "pointer" } })}
           scroll={{ x: 980 }}
           pagination={{
@@ -331,15 +350,15 @@ export function PatientsWorkspace({
             pageSize: PAGE_SIZE,
             total,
             showTotal: (t, range) => `${range[0]}–${range[1]} / ${t} hồ sơ`,
-            onChange: (p) => { setPage(p); void load(p, submittedSearch); },
+            onChange: (p) => { setPage(p); void load(p, submittedSearch, filters); },
             showSizeChanger: false,
           }}
           locale={{
-            emptyText: submittedSearch ? (
+            emptyText: submittedSearch || filters.gender.length > 0 || filters.phone.length > 0 ? (
               <div style={{ padding: "24px 0", textAlign: "center" }}>
                 <Text strong>Không tìm thấy hồ sơ phù hợp</Text>
                 <br />
-                <Text type="secondary">Kiểm tra lại mã, tên hoặc số điện thoại.</Text>
+                <Text type="secondary">Kiểm tra lại từ khóa hoặc bộ lọc.</Text>
               </div>
             ) : (
               <div style={{ padding: "24px 0", textAlign: "center" }}>
@@ -347,7 +366,7 @@ export function PatientsWorkspace({
                 <br />
                 <Text type="secondary">Tạo hồ sơ đầu tiên để bắt đầu tiếp nhận.</Text>
                 <br />
-                <Button type="primary" style={{ marginTop: 12 }} onClick={openCreate}>Thêm hồ sơ mới</Button>
+                <button type="button" className="gcal-pill gcal-pill-primary" style={{ marginTop: 12 }} onClick={openCreate}>Thêm hồ sơ mới</button>
               </div>
             ),
           }}
@@ -389,9 +408,9 @@ export function PatientsWorkspace({
                   ))}
                 </ul>
                 {!editing && (
-                  <Button size="small" onClick={() => { setConfirmDuplicate(true); setCandidates([]); setError(""); }}>
+                  <button type="button" className="gcal-pill gcal-pill-filled" onClick={() => { setConfirmDuplicate(true); setCandidates([]); setError(""); }}>
                     Tôi xác nhận vẫn tạo hồ sơ mới
-                  </Button>
+                  </button>
                 )}
               </div>
             }
@@ -459,16 +478,16 @@ export function PatientsWorkspace({
           </fieldset>
 
           <Flex justify="flex-end" gap={8}>
-            <Button onClick={closeModal}>Hủy</Button>
-            <Button type="primary" htmlType="submit" loading={saving}>
+            <button type="button" className="gcal-pill gcal-pill-filled" onClick={closeModal}>Hủy</button>
+            <button type="submit" className="gcal-pill gcal-pill-primary" disabled={saving}>
               {saving ? "Đang lưu…" : editing ? "Lưu thay đổi" : confirmDuplicate ? "Xác nhận tạo hồ sơ" : "Tạo hồ sơ"}
-            </Button>
+            </button>
           </Flex>
         </Form>
       </Modal>}
 
       {hydrated && <Modal
-        open={Boolean(historyPatient)} onCancel={closeHistory} footer={<Button onClick={closeHistory}>Đóng</Button>}
+        open={Boolean(historyPatient)} onCancel={closeHistory} footer={<button type="button" className="gcal-pill gcal-pill-filled" onClick={closeHistory}>Đóng</button>}
         title={<ModalTitle icon={<FileTextOutlined />}>{`Lịch sử khám - ${historyPatient?.fullName ?? ""}`}</ModalTitle>}
         width="min(900px, calc(100vw - 32px))" destroyOnHidden
       >

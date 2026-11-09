@@ -1,7 +1,8 @@
 "use client";
 
+import { PageHeading } from "@/app/components/page-heading";
 import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Alert, Button, Checkbox, DatePicker, Tooltip, Form, Input, Modal, Select, Space, Typography, Flex, Card, InputNumber, Row, Col, Descriptions, Upload, Image, Tag
 } from "antd";
@@ -9,6 +10,7 @@ import { ClinicTable } from "@/app/components/clinic-table";
 import { BodyMapPicker } from "@/app/components/body-map-picker";
 import { BodySiteHistory } from "@/app/components/body-site-history";
 import { ModalTitle } from "@/app/components/modal-title";
+import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
 import { bodySiteLabel, type BodySiteValue } from "@/shared/body-regions";
 import { CheckCircleOutlined, UndoOutlined, EditOutlined, PlusOutlined, SearchOutlined, EyeOutlined, DeleteOutlined, SaveOutlined, CloseOutlined, PrinterOutlined, UploadOutlined, FileTextOutlined, DownloadOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -48,8 +50,8 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   const [total, setTotal] = useState(initialTotal);
   const [totalPages, setTotalPages] = useState(initialTotalPages);
   const [page, setPage] = useState(1);
-  const [search, setSearch] = useState(initialSearch);
   const [submittedSearch, setSubmittedSearch] = useState(initialSearch);
+  const [filters, setFilters] = useState<Record<string, string[]>>({ status: [], period: [], revisit: [] });
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   const [selectedVisit, setSelectedVisit] = useState<Visit | null>(initialSelectedVisit);
@@ -120,11 +122,12 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
   const previewRequestRef = useRef(0);
   const createFlowRef = useRef(0);
 
-  const load = useCallback(async (nextPage = page, nextSearch = submittedSearch) => {
+  const load = useCallback(async (nextPage = page, nextSearch = submittedSearch, nextFilters = filters) => {
     const requestId = ++listRequestRef.current;
     setLoading(true);
     try {
       const params = new URLSearchParams({ page: String(nextPage), pageSize: "10", search: nextSearch });
+      for (const key of ["status", "period", "revisit"]) if (nextFilters[key]?.length) params.set(key, nextFilters[key].join(","));
       const response = await fetch(`/api/clinical/visits?${params}`);
       const body = await response.json();
       if (requestId !== listRequestRef.current) return;
@@ -132,7 +135,24 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
       setItems(body.items ?? []); setTotal(body.total ?? 0); setTotalPages(body.totalPages ?? 1); setPage(nextPage); setError("");
     } catch { if (requestId === listRequestRef.current) setError("Lỗi kết nối tải lượt khám."); }
     finally { if (requestId === listRequestRef.current) setLoading(false); }
-  }, [page, submittedSearch]);
+  }, [filters, page, submittedSearch]);
+
+  // Thanh tìm kiếm chung (icon cạnh chuông) điều khiển danh sách này. "Thời gian" và "Tái khám" chỉ chọn một nên khi chọn mới thì thay giá trị cũ.
+  const searchConfig = useMemo<SearchConfig>(() => ({
+    placeholder: "Mã hồ sơ, tên hoặc SĐT",
+    groups: [
+      { key: "status", options: [{ value: "DRAFT", label: "Nháp" }, { value: "CONFIRMED", label: "Đã hoàn thành" }, { value: "CANCELLED", label: "Đã hủy" }] },
+      { key: "period", options: [{ value: "today", label: "Hôm nay" }, { value: "7d", label: "7 ngày gần đây" }, { value: "30d", label: "30 ngày gần đây" }] },
+      { key: "revisit", options: [{ value: "has", label: "Có hẹn tái khám" }] },
+    ],
+    state: { query: submittedSearch, filters },
+    onChange: (next) => {
+      const single = (key: string) => (next.filters[key]?.length > 1 ? next.filters[key].filter((value) => !filters[key]?.includes(value)).slice(-1) : next.filters[key] ?? []);
+      const normalized = { ...next.filters, period: single("period") };
+      setSubmittedSearch(next.query); setFilters(normalized); void load(1, next.query, normalized);
+    },
+  }), [filters, load, submittedSearch]);
+  usePageSearch(searchConfig);
 
   const loadPrescription = useCallback(async (visitId: string) => {
     const requestId = ++prescriptionRequestRef.current;
@@ -681,20 +701,16 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
     <div style={{ display: "grid", gap: 20 }}>
       {error && !modalOpen && !detailOpen && <Alert type="error" title={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />}
       
-      <div style={{ border: "1px solid var(--line)", borderRadius: 18, background: "var(--surface)", padding: 24 }}>
+      <div>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
-          <div>
-            <Title level={2} style={{ margin: 0, fontSize: 20 }}>Danh sách lượt khám</Title>
-          </div>
+          <PageHeading title="Danh sách lượt khám" note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo mã hồ sơ, tên hoặc SĐT; lọc theo trạng thái, thời gian và tái khám." />
           <Space>
-            <Input id="visit-search" value={search} onChange={e => setSearch(e.target.value)} onPressEnter={() => { setSubmittedSearch(search); load(1, search); }} placeholder="Mã hồ sơ, tên hoặc SĐT" prefix={<SearchOutlined style={{ color: "var(--muted)" }} />} style={{ width: 300 }} allowClear />
-            <Button icon={<SearchOutlined />} onClick={() => { setSubmittedSearch(search); load(1, search); }}>Tìm kiếm</Button>
             <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Lượt khám mới</Button>
           </Space>
         </Flex>
 
         <ClinicTable
-          className="visits-table"
+          className="visits-table list-table"
           dataSource={items}
           rowKey="id"
           size="small"
