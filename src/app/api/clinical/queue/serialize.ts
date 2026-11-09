@@ -1,0 +1,5 @@
+import type { QueueTicketRecord } from "@/server/clinical/application/queue-service";
+
+export function serializeTicket(ticket: QueueTicketRecord) {
+  return { ...ticket, queueDate: ticket.queueDate.toISOString().slice(0, 10), calledAt: ticket.calledAt?.toISOString() ?? null };
+}

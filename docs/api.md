@@ -133,6 +133,16 @@ Body khi tạo hoặc sửa. Ngày có thể gửi bằng field chung `date` ho�
 | GET / PATCH | `/api/clinical/patients/:id` | Xem / cập nhật hồ sơ |
 | GET | `/api/clinical/visits` | `search`, `page`, `pageSize` (≤ 100) |
 | POST | `/api/clinical/visits` | Header `Idempotency-Key` (bắt buộc). Tạo lượt khám `DRAFT` kèm toa rỗng |
+| GET | `/api/reminders/revisits/upcoming` | `days` (1–90, mặc định 30). Lịch tái khám ghi trên phiếu khám có ngày hẹn từ hôm nay (giờ phòng khám, backend xác định) trong `days` ngày tới: bỏ phiếu đã hủy, bệnh nhân ngưng hoạt động, bệnh nhân đã quay lại khám sau ngày hẹn, và ngày đã có lịch hẹn (đã đặt/đã đến) thay thế. Dùng cho cột trái trang Lịch hẹn |
+| GET | `/api/clinical/appointments` | `from`, `to` (ISO 8601 có múi giờ, `to > from`, tối đa 100 ngày), `patientId`, `status`; sắp theo giờ hẹn. Dùng cho giao diện lịch |
+| POST | `/api/clinical/appointments` | Header `Idempotency-Key` (bắt buộc). Body `{ patientId, scheduledAt, durationMinutes?(5–480, mặc định 30), reason? }`. Trả `201 { item, overlaps[] }`; `overlaps` là cảnh báo (không chặn) khi cùng bệnh nhân còn lịch BOOKED chồng giờ. Chỉ đặt trong 2 năm tới |
+| GET / PATCH | `/api/clinical/appointments/:id` | Xem / sửa lịch `BOOKED` (đổi giờ, thời lượng, lý do; thiếu field = giữ nguyên). Lịch đã hủy/đã đến trả `409` |
+| POST | `/api/clinical/appointments/:id/arrive` | Bệnh nhân đến (chỉ lịch `BOOKED` của **hôm nay** theo giờ phòng khám): lịch → `ARRIVED`, cấp số thứ tự và sinh lượt khám `DRAFT` trong một giao dịch. `201` lần đầu; gọi lại (bấm hai lần, retry, đồng thời) trả `200` đúng số cũ. `409` nếu bệnh nhân đã có số đang chờ/đang khám hôm nay |
+| POST | `/api/clinical/appointments/:id/no-show` | Đánh dấu vắng (`BOOKED` → `NO_SHOW`) |
+| GET | `/api/clinical/queue` | Phòng chờ, `date` (YYYY-MM-DD, mặc định hôm nay do backend xác định), sắp theo số. `status` ∈ {WAITING, IN_PROGRESS, DONE, CANCELLED}; `DONE` suy ra từ lượt khám đã hoàn thành |
+| POST | `/api/clinical/queue` | Lấy số cho bệnh nhân vãng lai. Header `Idempotency-Key` (bắt buộc), body `{ patientId }`; sinh lượt khám `DRAFT`. `409` nếu bệnh nhân đã có số đang hoạt động hôm nay |
+| POST | `/api/clinical/queue/:id/call` / `/cancel` | Gọi số (`WAITING` → `IN_PROGRESS`) / hủy số. Số đã xong hoặc đã hủy trả `409` |
+| POST | `/api/clinical/appointments/:id/cancel` | Body `{ reason }` bắt buộc. Chỉ lịch `BOOKED`; hủy lần hai trả `409` |
 | GET / PUT | `/api/clinical/visits/:id` | Xem / sửa lượt khám `DRAFT` (kèm `bodySites`) |
 | GET | `/api/clinical/patients/:id/body-sites` | Lịch sử theo vị trí cơ thể của bệnh nhân; `excludeVisitId` (tùy chọn) bỏ một lượt khám |
 | GET / POST | `/api/clinical/visits/:id/prescription` | Xem toa / thêm dòng `{ medicineId, quantityBase }` |

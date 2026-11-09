@@ -121,6 +121,10 @@ Log thao tác của trợ lý nằm trong `audit_events` (`action` bắt đầu 
 | `clinical_visits` | Lượt khám | `status` ∈ {DRAFT, CONFIRMED, CANCELLED}; `cancel_reason`/`cancelled_at`/`cancelled_by` chỉ có khi CANCELLED; `reopen_reason`/`reopened_at` là lần mở lại gần nhất; nội dung khám dạng text; `service_fee >= 0` và chia hết cho 1.000 |
 | `visit_create_requests` | Idempotency khi tạo lượt khám | |
 | `visit_body_sites` | Vị trí cơ thể đánh dấu trên lượt khám | Duy nhất `(visit_id, region_code, side)`; `side` ∈ {LEFT, RIGHT, NONE}; xóa theo lượt khám; `region_code` thuộc danh mục `src/shared/body-regions.ts` |
+| `appointments` | Lịch hẹn khám | `appointment_code` dạng `LHddMMyy-NNN` theo ngày giờ phòng khám của `scheduled_at`; `scheduled_at` là `timestamptz` (UTC); `status` ∈ {BOOKED, ARRIVED, CANCELLED, NO_SHOW}; chỉ BOOKED sửa/hủy trực tiếp; `cancel_reason`/`cancelled_at` chỉ có khi CANCELLED; không ghi ledger/kho |
+| `queue_tickets` | Số thứ tự phòng chờ theo ngày | `UNIQUE(queue_date, number)`; mỗi ticket gắn đúng một `clinical_visits` DRAFT (1–1) và tối đa một lịch hẹn; `status` ∈ {WAITING, IN_PROGRESS, CANCELLED}. "Xong" **không lưu**, suy ra từ `Visit.status = CONFIRMED` để không đồng bộ song song với bước hoàn thành phiếu khám |
+| `queue_number_sequences` | Số cuối đã cấp theo ngày | Khóa chính là `queue_date` (ngày giờ phòng khám); cấp số trong cùng transaction tạo ticket |
+| `appointment_create_requests` | Idempotency khi tạo lịch hẹn | |
 | `prescriptions` | Toa thuốc, 1–1 với lượt khám | Tạo cùng lúc với lượt khám (DRAFT); `total_amount` được tính lại mỗi khi dòng toa thay đổi |
 | `prescription_lines` | Dòng toa thuốc | `quantity_base > 0`; snapshot đơn vị, quy đổi, đơn giá tại thời điểm kê; `notes` ghi chú tự do không bắt buộc |
 

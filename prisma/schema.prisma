@@ -179,6 +179,8 @@ model Patient {
 
   createRequests PatientCreateRequest[]
   visits        Visit[]
+  appointments  Appointment[]
+  queueTickets  QueueTicket[]
   province      Province?      @relation(fields: [provinceId], references: [id], onDelete: Restrict)
   ward          Ward?          @relation(fields: [wardId], references: [id], onDelete: Restrict)
 
@@ -188,6 +190,91 @@ model Patient {
   @@index([provinceId], map: "patients_province_id_idx")
   @@index([wardId], map: "patients_ward_id_idx")
   @@map("patients")
+}
+
+enum AppointmentStatus {
+  BOOKED
+  ARRIVED
+  CANCELLED
+  NO_SHOW
+}
+
+/// Lịch hẹn khám. Chỉ lịch BOOKED được sửa/hủy trực tiếp; ARRIVED (đã sinh lượt khám) và CANCELLED giữ nguyên lịch sử.
+/// Không ghi ledger/kho. scheduledAt là thời điểm (timestamptz UTC); ngày nghiệp vụ suy ra theo CLINIC_TIME_ZONE.
+model Appointment {
+  id              String            @id @default(uuid()) @db.Uuid
+  appointmentCode String            @unique @map("appointment_code") @db.VarChar(20)
+  patientId       String            @map("patient_id") @db.Uuid
+  scheduledAt     DateTime          @map("scheduled_at") @db.Timestamptz(6)
+  durationMinutes Int               @default(30) @map("duration_minutes")
+  reason          String            @default("") @db.Text
+  status          AppointmentStatus @default(BOOKED)
+  cancelReason    String?           @map("cancel_reason") @db.Text
+  cancelledAt     DateTime?         @map("cancelled_at") @db.Timestamptz(6)
+  createdBy       String            @map("created_by") @db.Uuid
+  createdAt       DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime          @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  patient        Patient                    @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  createRequests AppointmentCreateRequest[]
+  queueTicket    QueueTicket?
+
+  @@index([scheduledAt], map: "appointments_scheduled_at_idx")
+  @@index([patientId, scheduledAt], map: "appointments_patient_scheduled_idx")
+  @@index([status, scheduledAt], map: "appointments_status_scheduled_idx")
+  @@map("appointments")
+}
+
+model AppointmentCreateRequest {
+  idempotencyKey String   @id @map("idempotency_key") @db.VarChar(100)
+  requestHash    String   @map("request_hash") @db.Char(64)
+  appointmentId  String   @map("appointment_id") @db.Uuid
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+
+  @@index([appointmentId], map: "appointment_create_requests_appointment_idx")
+  @@map("appointment_create_requests")
+}
+
+enum QueueTicketStatus {
+  WAITING
+  IN_PROGRESS
+  CANCELLED
+}
+
+/// Số thứ tự phòng chờ theo ngày. "Xong" không lưu: suy ra từ Visit.status = CONFIRMED (một nguồn sự thật, không đồng bộ song song
+/// với bước hoàn thành phiếu khám). Mỗi ticket gắn đúng một Visit DRAFT sinh cùng lúc khi bệnh nhân đến.
+model QueueTicket {
+  id             String            @id @default(uuid()) @db.Uuid
+  queueDate      DateTime          @map("queue_date") @db.Date
+  number         Int
+  patientId      String            @map("patient_id") @db.Uuid
+  appointmentId  String?           @unique @map("appointment_id") @db.Uuid
+  visitId        String            @unique @map("visit_id") @db.Uuid
+  status         QueueTicketStatus @default(WAITING)
+  calledAt       DateTime?         @map("called_at") @db.Timestamptz(6)
+  cancelledAt    DateTime?         @map("cancelled_at") @db.Timestamptz(6)
+  idempotencyKey String?           @unique @map("idempotency_key") @db.VarChar(100)
+  requestHash    String?           @map("request_hash") @db.Char(64)
+  createdBy      String            @map("created_by") @db.Uuid
+  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  patient     Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
+  visit       Visit        @relation(fields: [visitId], references: [id], onDelete: Restrict)
+
+  @@unique([queueDate, number], map: "queue_tickets_date_number_key")
+  @@index([queueDate, status], map: "queue_tickets_date_status_idx")
+  @@index([patientId, queueDate], map: "queue_tickets_patient_date_idx")
+  @@map("queue_tickets")
+}
+
+model QueueNumberSequence {
+  queueDate  DateTime @id @map("queue_date") @db.Date
+  lastNumber Int      @map("last_number")
+
+  @@map("queue_number_sequences")
 }
 
 model PatientCodeSequence {
@@ -236,6 +323,7 @@ model Visit {
 
   patient       Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
   prescription  Prescription?
+  queueTicket   QueueTicket?
   createRequests VisitCreateRequest[]
   attachments    VisitAttachment[]
   bodySites      VisitBodySite[]

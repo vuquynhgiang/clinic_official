@@ -16,7 +16,7 @@ import {
   UserAddOutlined, UserOutlined, FileTextOutlined, InboxOutlined,
   BellOutlined, BarChartOutlined, LogoutOutlined, SettingOutlined, PlusOutlined, HistoryOutlined,
   MedicineBoxOutlined, DatabaseOutlined, WarningOutlined, AuditOutlined,
-  SwapOutlined, ImportOutlined, ExportOutlined,
+  SwapOutlined, ImportOutlined, ExportOutlined, CalendarOutlined, TeamOutlined,
 } from "@ant-design/icons";
 
 const { Sider, Content } = Layout;
@@ -25,6 +25,8 @@ const { Text } = Typography;
 // --- Nav structure ---
 const mainItems: MenuProps["items"] = [
   { key: "/patients", icon: <UserAddOutlined />, label: <Link href="/patients">Bệnh nhân</Link> },
+  { key: "/appointments", icon: <CalendarOutlined />, label: <Link href="/appointments">Lịch hẹn</Link> },
+  { key: "/waiting-room", icon: <TeamOutlined />, label: <Link href="/waiting-room">Phòng chờ</Link> },
   { key: "/visits", icon: <FileTextOutlined />, label: <Link href="/visits">Phiếu khám</Link> },
   {
     key: "/inventory", icon: <InboxOutlined />, label: "Quản lý kho",

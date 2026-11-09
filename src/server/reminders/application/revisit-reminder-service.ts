@@ -1,4 +1,4 @@
-import { clinicDateFor, groupForRevisit, type RevisitReminderGroup } from "../domain/revisit-reminder-command";
+import { clinicDateFor, groupForRevisit, RevisitReminderDomainError, type RevisitReminderGroup } from "../domain/revisit-reminder-command";
 
 export type RevisitReminder = {
   visitId: string;
@@ -31,9 +31,20 @@ export type RevisitCandidate = {
   hasLaterVisit: boolean;
 };
 
+export type UpcomingRevisit = Omit<RevisitCandidate, "hasLaterVisit">;
+export type UpcomingRevisitResult = { clinicDate: string; from: string; to: string; items: UpcomingRevisit[] };
+
+export const DEFAULT_UPCOMING_DAYS = 30;
+export const MAX_UPCOMING_DAYS = 90;
+
 export interface RevisitReminderRepository {
   /** Mọi Visit DRAFT có revisitDate không null, trong khoảng [90 ngày trước hôm nay, hôm nay] — đủ để phủ cả OVERDUE lẫn DUE_TODAY mà không quét toàn bảng. */
   listCandidates(clinicDate: string): Promise<RevisitCandidate[]>;
+  /**
+   * Lịch tái khám có ngày hẹn trong [from, to] (YYYY-MM-DD): phiếu chưa hủy, bệnh nhân chưa quay lại sau ngày hẹn, và chưa có lịch hẹn
+   * (đã đặt hoặc đã đến) nào trong đúng ngày đó, vì khi đã đặt lịch thì lịch hẹn thay cho ngày tái khám trên phiếu.
+   */
+  listUpcoming(from: string, to: string): Promise<UpcomingRevisit[]>;
 }
 
 export async function listRevisitReminders(repository: RevisitReminderRepository, now = new Date()): Promise<RevisitReminderResult> {
@@ -58,4 +69,17 @@ function daysBetween(startDate: string, endDate: string): number {
   const start = Date.parse(`${startDate}T00:00:00.000Z`);
   const end = Date.parse(`${endDate}T00:00:00.000Z`);
   return Math.round((end - start) / 86_400_000);
+}
+
+/** Lịch tái khám sắp tới (từ hôm nay theo giờ phòng khám, backend xác định) trong `days` ngày, sắp theo ngày hẹn. */
+export async function listUpcomingRevisits(repository: RevisitReminderRepository, input: { days?: unknown }, now = new Date()): Promise<UpcomingRevisitResult> {
+  const raw = input.days === undefined || input.days === "" ? DEFAULT_UPCOMING_DAYS : Number(input.days);
+  if (!Number.isInteger(raw) || raw < 1 || raw > MAX_UPCOMING_DAYS) throw new RevisitReminderDomainError("VALIDATION_ERROR", `Số ngày phải từ 1 đến ${MAX_UPCOMING_DAYS}.`);
+  const from = clinicDateFor(now);
+  const end = new Date(`${from}T00:00:00.000Z`);
+  end.setUTCDate(end.getUTCDate() + raw);
+  const to = end.toISOString().slice(0, 10);
+  const items = await repository.listUpcoming(from, to);
+  items.sort((left, right) => left.revisitDate.localeCompare(right.revisitDate) || left.patientName.localeCompare(right.patientName, "vi"));
+  return { clinicDate: from, from, to, items };
 }
