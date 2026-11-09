@@ -1,0 +1,90 @@
+/** Kiểu và mẫu báo cáo dựng sẵn, dùng chung cho server (trang) và client (trình dựng). Không phụ thuộc React. */
+
+export type ReportFieldKind = "text" | "number" | "enum" | "date" | "datetime";
+export type ReportFieldInfo = {
+  key: string; label: string; kind: ReportFieldKind; filterable: boolean; sortable: boolean; groupable: boolean; aggregatable: boolean;
+  lookup?: boolean; options?: Array<{ value: string; label: string }>;
+};
+export type ReportDatasetInfo = { key: string; label: string; version: number; fields: ReportFieldInfo[]; defaultOrder: Array<{ field: string; dir: "asc" | "desc" }> };
+export type ReportRunResult = {
+  dataset: string; mode: "table" | "grouped"; columns: Array<{ key: string; label: string; kind: ReportFieldKind }>;
+  rows: Array<Record<string, string | number | null>>; totals: Record<string, number | null> | null;
+  chart: { type: "pie" | "bar" | "line"; axis: { key: string; label: string; kind: ReportFieldKind }; value: { key: string; label: string; kind: ReportFieldKind }; points: Array<{ label: string | number | null; value: number | null }> } | null;
+  totalRows: number; page: number; pageSize: number; totalPages: number; description: string; clinicDate: string; generatedAt: string;
+};
+
+export type SavedReportInfo = { id: string; name: string; datasetKey: string; datasetVersion: number; definition: Record<string, unknown>; shared: boolean; ownerId: string; ownerName: string | null; owned: boolean; createdAt: string; updatedAt: string };
+
+export type ReportTemplate = { key: string; label: string; definition: Record<string, unknown> };
+
+export const REPORT_TEMPLATES: ReportTemplate[] = [
+  {
+    key: "stock-current", label: "Tồn hiện tại và thẻ kho",
+    definition: { dataset: "stock_by_location", columns: ["medicineName", "lotNumber", "expiryDate", "locationCode", "qtyOnHand", "status", "updatedAt"], summaries: [{ field: "qtyOnHand", fn: "sum" }] },
+  },
+  {
+    key: "stock-by-location", label: "Tồn theo vị trí (tổng hợp)",
+    definition: { dataset: "stock_by_location", groupBy: ["locationCode"], summaries: [{ field: "qtyOnHand", fn: "sum" }], orderBy: [{ field: "locationCode", dir: "asc" }], chart: { type: "bar", axis: "locationCode", value: "qtyOnHand_sum" } },
+  },
+  {
+    key: "stock-expiring", label: "Hạn dùng (lô còn tồn trong 90 ngày tới hoặc quá hạn)",
+    definition: {
+      dataset: "stock_by_location",
+      columns: ["medicineName", "lotNumber", "expiryDate", "daysUntilExpiry", "locationCode", "qtyOnHand", "status"],
+      filters: { match: "all", rules: [{ field: "daysUntilExpiry", op: "lte", value: 90 }, { field: "qtyOnHand", op: "gt", value: 0 }, { field: "status", op: "is_not", value: "INACTIVE" }] },
+      orderBy: [{ field: "expiryDate", dir: "asc" }],
+    },
+  },
+  {
+    key: "stock-low", label: "Tồn thấp (thuốc dưới ngưỡng tối thiểu)",
+    definition: {
+      dataset: "medicine_stock",
+      columns: ["medicineName", "unitBase", "totalQty", "reorderThreshold", "shortage"],
+      filters: { match: "all", rules: [{ field: "lowStock", op: "is", value: "Có" }, { field: "active", op: "is", value: "Có" }] },
+      orderBy: [{ field: "shortage", dir: "desc" }],
+    },
+  },
+  {
+    key: "visits-by-day", label: "Lượt khám và doanh thu theo ngày (30 ngày qua)",
+    definition: {
+      dataset: "visits", dateFilter: { field: "visitDate", preset: "last_30_days" },
+      filters: { match: "all", rules: [{ field: "status", op: "is", value: "CONFIRMED" }] },
+      groupBy: ["visitDate"], summaries: [{ field: "totalAmount", fn: "sum" }], orderBy: [{ field: "visitDate", dir: "asc" }],
+      chart: { type: "line", axis: "visitDate", value: "totalAmount_sum" },
+    },
+  },
+  {
+    key: "revenue-by-doctor", label: "Doanh thu theo người lập phiếu (tháng này)",
+    definition: {
+      dataset: "visits", dateFilter: { field: "visitDate", preset: "this_month" },
+      filters: { match: "all", rules: [{ field: "status", op: "is", value: "CONFIRMED" }] },
+      groupBy: ["doctorName"], summaries: [{ field: "serviceFee", fn: "sum" }, { field: "prescriptionAmount", fn: "sum" }, { field: "totalAmount", fn: "sum" }],
+      orderBy: [{ field: "doctorName", dir: "asc" }], chart: { type: "bar", axis: "doctorName", value: "totalAmount_sum" },
+    },
+  },
+  {
+    key: "revisits-upcoming", label: "Lịch tái khám 30 ngày tới",
+    definition: {
+      dataset: "visits", columns: ["revisitDate", "patientName", "patientCode", "visitDate", "diagnosis"],
+      dateFilter: { field: "revisitDate", preset: "next_30_days" },
+      filters: { match: "all", rules: [{ field: "status", op: "is", value: "CONFIRMED" }] },
+      orderBy: [{ field: "revisitDate", dir: "asc" }],
+    },
+  },
+  {
+    key: "patients-by-province", label: "Bệnh nhân theo tỉnh/thành",
+    definition: { dataset: "patients", groupBy: ["provinceName"], orderBy: [{ field: "count", dir: "desc" }], chart: { type: "bar", axis: "provinceName", value: "count" } },
+  },
+  {
+    key: "patients-new-30d", label: "Bệnh nhân mới (30 ngày qua)",
+    definition: { dataset: "patients", columns: ["createdAt", "patientCode", "fullName", "gender", "age", "provinceName", "phone"], dateFilter: { field: "createdAt", preset: "last_30_days" }, orderBy: [{ field: "createdAt", dir: "desc" }] },
+  },
+  {
+    key: "ledger-30d", label: "Bút toán kho 30 ngày qua",
+    definition: { dataset: "inventory_ledger", groupBy: ["type"], dateFilter: { field: "performedAt", preset: "last_30_days" }, summaries: [{ field: "qtyDelta", fn: "sum" }], orderBy: [{ field: "type", dir: "asc" }], chart: { type: "pie", axis: "type", value: "count" } },
+  },
+  {
+    key: "documents-by-kind", label: "Phiếu kho theo loại",
+    definition: { dataset: "inventory_documents", groupBy: ["kind", "status"], summaries: [{ field: "totalQty", fn: "sum" }], orderBy: [{ field: "kind", dir: "asc" }] },
+  },
+];

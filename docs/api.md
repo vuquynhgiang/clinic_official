@@ -64,6 +64,20 @@ Mọi endpoint nằm dưới `src/app/api/` (Next.js route handler, `runtime = "
 | POST | `/api/inventory/alerts` | `{ lotId, severity }`: đánh dấu đã xem |
 | GET | `/api/inventory/reports/stock` | Báo cáo tồn; thêm `format=csv` để xuất CSV |
 
+## Báo cáo động (engine) — chỉ đọc
+
+Đặc tả: `_bmad-output/planning-artifacts/bao-cao-dong.md`. Mọi route cần đăng nhập và quyền (`src/server/reports/application/permissions.ts`; hiện cho mọi tài khoản đã đăng nhập, chờ RBAC).
+
+- `GET /api/reports/datasets`: catalog dataset (trường, kiểu, lọc/sắp xếp/nhóm/tổng hợp được) mà người dùng được dùng.
+- Dataset hiện có: Kho (`stock_by_location`, `inventory_ledger`, `inventory_documents`, `medicine_stock`; quyền `dataset.inventory`) và lâm sàng (quyền `dataset.clinical`): `patients` (mỗi bệnh nhân một dòng; tuổi tính theo ngày sinh hoặc năm sinh; số lượt khám và lần khám gần nhất chỉ tính phiếu Hoàn thành) và `visits` (mỗi phiếu khám một dòng; Tổng tiền = phí dịch vụ + tiền toa đọc từ `prescriptions.total_amount`; doanh thu = lọc `status = CONFIRMED`, phiếu nháp và đã hủy không phải doanh thu). Chưa có giá vốn hay lợi nhuận.
+- `POST /api/reports/run`: body `{ definition, page?, pageSize? }` (pageSize tối đa 100). `definition` gồm `dataset`, `columns`, `dateFilter` (`field` + `preset` hoặc `from`/`to`), `filters` (`match: all|any`, `rules[{field, op, value}]`), `groupBy`, `orderBy`, `summaries[{field, fn}]`. Có `groupBy` thì kết quả là các nhóm kèm `count` và các tổng hợp (khóa `<trường>_<hàm>`); không có thì là bảng, kèm `totals` nếu có `summaries`. Trả `rows`, `columns`, `totalRows`, `page`, `totalPages`, `description` (mô tả dễ đọc, không lộ SQL). Định nghĩa sai trả 400; dataset lạ 404; quá 30.000 dòng trả 400 yêu cầu thu hẹp bộ lọc. Truy vấn chạy trong transaction chỉ đọc, timeout 15 giây.
+- `chart` trong định nghĩa: `{ type: pie|bar|line, axis, value }` (cột nhãn và cột số có trong kết quả); kết quả trả thêm `chart.points` (tối đa 100 điểm đầu của toàn bộ kết quả, không theo trang).
+- Dashboard cá nhân (tab Tổng quan, riêng từng người): `GET /api/reports/dashboards` (kèm các thẻ đã gắn định nghĩa báo cáo; thẻ trỏ tới báo cáo không còn tồn tại hoặc hết quyền bị bỏ), `POST /api/reports/dashboards` `{ name, withDefaults? }` (tối đa 8), `PATCH|DELETE /api/reports/dashboards/:id` (`name`, `datePreset` = mốc thời gian chung ghi đè bộ lọc ngày của các thẻ báo cáo có lọc ngày, `null` để bỏ), `POST /api/reports/dashboards/:id/widgets` `{ type: "report"|"text", ref?, kind?, title?, body?, x?, y?, w?, h? }` (tối đa 24 thẻ; một báo cáo thêm được nhiều lần với kiểu khác nhau), `PATCH .../widgets` `{ items: [{ id, kind, x, y, w, h, title?, body? }] }` (lưu bố cục trong một transaction), `DELETE .../widgets/:widgetId`. `ref` là `t:<khóa mẫu hệ thống>` hoặc `s:<id báo cáo đã lưu>`; `kind` là `auto|number|chart|table`; lưới 12 cột. Xóa báo cáo đã lưu cũng xóa các thẻ trỏ tới nó. Mọi route ghi bị chặn khi thuê bao chỉ xem.
+- Báo cáo đã lưu: `GET /api/reports/saved` (của mình + được chia sẻ mà có quyền dataset), `POST /api/reports/saved` `{ name, definition, shared? }` (Idempotency-Key; 201, replay 200, key trùng khác nội dung 409), `GET|PATCH|DELETE /api/reports/saved/:id`. Chỉ chủ (hoặc `report.manage`) sửa/xóa; chia sẻ cần `report.manage`. Mọi thay đổi ghi `audit_events` (`report.create|update|delete`). `POST /api/reports/run` vẫn dùng được khi thuê bao ở chế độ chỉ xem; các route lưu/sửa/xóa thì bị chặn.
+- `GET /api/reports/values?dataset=&field=&q=`: tối đa 100 giá trị thật của trường có `lookup` để chọn trong bộ lọc.
+- `POST /api/reports/run` với `format: "csv"` trả file CSV toàn bộ kết quả (tối đa 30.000 dòng): tiêu đề báo cáo, thời điểm tạo, điều kiện lọc dạng mô tả, nhãn tiếng Việt cho giá trị enum, chống chèn công thức.
+- Dataset hiện có: `stock_by_location` (tồn theo vị trí; quy tắc `status` khớp báo cáo tồn `GET /api/inventory/reports/stock`), `inventory_ledger` (sổ kho, từng bút toán) và `inventory_documents` (phiếu nhập/kiểm kê/chuyển/xuất gộp ở mức phiếu, kèm số dòng và tổng số lượng).
+
 ## Trợ lý AI
 
 Xem [assistant.md](assistant.md).

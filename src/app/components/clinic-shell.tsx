@@ -1,5 +1,6 @@
 "use client";
 
+import { formatDateOnlyVi } from "@/shared/clinic-date";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -15,7 +16,7 @@ import {
 import {
   UserAddOutlined, UserOutlined, FileTextOutlined, InboxOutlined,
   BellOutlined, BarChartOutlined, LogoutOutlined, SettingOutlined, PlusOutlined, HistoryOutlined,
-  MedicineBoxOutlined, DatabaseOutlined, WarningOutlined, AuditOutlined,
+  MedicineBoxOutlined, DatabaseOutlined, AuditOutlined,
   SwapOutlined, ImportOutlined, ExportOutlined, CalendarOutlined, TeamOutlined,
 } from "@ant-design/icons";
 
@@ -33,23 +34,21 @@ const mainItems: MenuProps["items"] = [
     children: [
       { key: "/inventory/medicines", icon: <MedicineBoxOutlined />, label: <Link href="/inventory/medicines">Danh mục thuốc</Link> },
       { key: "/inventory/stock", icon: <DatabaseOutlined />, label: <Link href="/inventory/stock">Tồn kho</Link> },
-      { key: "/inventory/alerts", icon: <WarningOutlined />, label: <Link href="/inventory/alerts">Cảnh báo hạn dùng</Link> },
       { key: "/inventory/count", icon: <AuditOutlined />, label: <Link href="/inventory/count">Kiểm kê</Link> },
       { key: "/inventory/operations", icon: <SwapOutlined />, label: <Link href="/inventory/operations">Chuyển kho</Link> },
       { key: "/inventory/receipts", icon: <ImportOutlined />, label: <Link href="/inventory/receipts">Nhập kho</Link> },
       { key: "/inventory/dispatch", icon: <ExportOutlined />, label: <Link href="/inventory/dispatch">Xuất kho</Link> },
     ],
   },
-  { key: "/reminders", icon: <BellOutlined />, label: <Link href="/reminders">Nhắc hẹn</Link> },
   { key: "/reports", icon: <BarChartOutlined />, label: <Link href="/reports">Báo cáo</Link> },
 ];
 
 function selectedKey(pathname: string): string {
   if (pathname === "/") return "/";
-  const inventorySubs = ["/inventory/medicines", "/inventory/stock", "/inventory/alerts", "/inventory/count", "/inventory/operations", "/inventory/receipts", "/inventory/dispatch"];
+  const inventorySubs = ["/inventory/medicines", "/inventory/stock", "/inventory/count", "/inventory/operations", "/inventory/receipts", "/inventory/dispatch"];
   const sub = inventorySubs.find((s) => pathname === s || pathname.startsWith(s + "/"));
   if (sub) return sub;
-  const top = ["/patients", "/visits", "/inventory", "/reminders", "/reports"];
+  const top = ["/patients", "/appointments", "/waiting-room", "/visits", "/inventory", "/reports"];
   return top.find((h) => pathname === h || pathname.startsWith(h + "/")) ?? pathname;
 }
 
@@ -58,10 +57,16 @@ function openKey(pathname: string): string[] {
   return [];
 }
 
+// Cảnh báo kho dẫn tới mẫu báo cáo hệ thống tương ứng (khóa mẫu ở reports/report-templates.ts).
+const EXPIRY_REPORT_HREF = "/reports?template=stock-expiring";
+const LOW_STOCK_REPORT_HREF = "/reports?template=stock-low";
+
 // --- Notification types ---
+type RevisitNotice = { visitId: string; patientName: string; patientCode: string; revisitDate: string; group: "DUE_TODAY" | "OVERDUE"; overdueDays: number };
 type NotificationState = {
   total: number;
-  expiryAlerts: Array<{ id: string; medicineName: string; lotNumber: string; severityLabel: string; acknowledged: boolean }>;
+  revisits: RevisitNotice[];
+  expiryAlerts: Array<{ id: string; lotId: string; severity: string; medicineName: string; lotNumber: string; severityLabel: string; acknowledged: boolean }>;
   lowStockAlerts: Array<{ id: string; medicineName: string; qtyOnHand: number; reorderThreshold: number }>;
 };
 
@@ -69,32 +74,45 @@ type NotificationState = {
 // acknowledge theo lotId) — không tính vào badge để tránh số đếm không bao giờ về 0 dù đã xem.
 function unacknowledgedCount(state: NotificationState | null): number {
   if (!state) return 0;
-  return state.expiryAlerts.filter((item) => !item.acknowledged).length;
+  return state.expiryAlerts.filter((item) => !item.acknowledged).length + state.revisits.length;
 }
 
-function NotificationContent({ state, error, loading, onClose }: {
-  state: NotificationState | null; error: boolean; loading: boolean; onClose: () => void;
+function NotificationContent({ state, error, loading, onClose, onAcknowledge }: {
+  state: NotificationState | null; error: boolean; loading: boolean; onClose: () => void; onAcknowledge: (alert: NotificationState["expiryAlerts"][number]) => void;
 }) {
   if (loading) return <Spin size="small" style={{ display: "block", padding: "16px 0" }} />;
-  if (error) return <Text type="danger">Không thể tải cảnh báo.</Text>;
-  if (!state || state.total === 0) return <Text type="secondary">Không có cảnh báo cần xử lý.</Text>;
+  if (error) return <Text type="danger">Không thể tải thông báo.</Text>;
+  if (!state || state.total + state.revisits.length === 0) return <Text type="secondary">Không có thông báo cần xử lý.</Text>;
   return (
     <div style={{ display: "grid", gap: 6, width: 320 }}>
-      {state.expiryAlerts.slice(0, 5).map((a) => (
-          <Link key={a.id} href="/inventory/alerts" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
-          <Text strong style={{ fontSize: 13 }}>{a.medicineName}</Text>
-          <Text type="secondary" style={{ fontSize: 12 }}>Lô {a.lotNumber} · {a.severityLabel}</Text>
+      {state.revisits.slice(0, 5).map((r) => (
+        <Link key={r.visitId} href={`/visits?visitId=${r.visitId}`} onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
+          <Text strong style={{ fontSize: 13 }}>{r.patientName}</Text>
+          <Text type="secondary" style={{ fontSize: 12 }}>{r.group === "OVERDUE" ? `Quá hạn tái khám ${r.overdueDays} ngày` : "Cần nhắc tái khám hôm nay"} · {formatDateOnlyVi(r.revisitDate)}</Text>
         </Link>
       ))}
+      {state.revisits.length > 5 && <Text type="secondary" style={{ fontSize: 12 }}>và {state.revisits.length - 5} lịch tái khám khác</Text>}
+      {state.expiryAlerts.slice(0, 5).map((a) => (
+        <div key={a.id} style={{ display: "flex", alignItems: "center", gap: 8, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)", opacity: a.acknowledged ? 0.6 : 1 }}>
+          <Link href={`${EXPIRY_REPORT_HREF}`} onClick={onClose} style={{ display: "grid", gap: 2, flex: 1, minWidth: 0 }}>
+            <Text strong style={{ fontSize: 13 }}>{a.medicineName}</Text>
+            <Text type="secondary" style={{ fontSize: 12 }}>Lô {a.lotNumber} · {a.severityLabel}</Text>
+          </Link>
+          {!a.acknowledged && <Button size="small" onClick={() => onAcknowledge(a)}>Đã xem</Button>}
+        </div>
+      ))}
       {state.lowStockAlerts.slice(0, 5).map((a) => (
-        <Link key={a.id} href="/inventory/alerts" onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
+        <Link key={a.id} href={LOW_STOCK_REPORT_HREF} onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
           <Text strong style={{ fontSize: 13 }}>{a.medicineName}</Text>
           <Text type="secondary" style={{ fontSize: 12 }}>Tồn {a.qtyOnHand} / ngưỡng {a.reorderThreshold}</Text>
         </Link>
       ))}
-      <Link href="/inventory/alerts" onClick={onClose} style={{ borderTop: "1px solid var(--line)", paddingTop: 10, marginTop: 4, fontSize: 13, fontWeight: 700, color: "var(--primary-dark)" }}>
-        Xem tất cả cảnh báo →
-      </Link>
+      {state.total > 0 && (
+        <div style={{ display: "flex", gap: 16, borderTop: "1px solid var(--line)", paddingTop: 10, marginTop: 4, fontSize: 13, fontWeight: 700 }}>
+          <Link href={EXPIRY_REPORT_HREF} onClick={onClose} style={{ color: "var(--primary-dark)" }}>Báo cáo hạn dùng →</Link>
+          <Link href={LOW_STOCK_REPORT_HREF} onClick={onClose} style={{ color: "var(--primary-dark)" }}>Báo cáo tồn thấp →</Link>
+        </div>
+      )}
     </div>
   );
 }
@@ -149,15 +167,23 @@ export function ClinicShell({ children, displayName, subscriptionNotice = null, 
     const timer = window.setTimeout(async () => {
       setNotifLoading(true);
       try {
-        const res = await fetch("/api/inventory/alerts");
-        if (!res.ok) throw new Error("alerts");
-        setNotifState(await res.json() as NotificationState);
+        // Cảnh báo kho và nhắc tái khám đọc độc lập: một nguồn lỗi vẫn hiển thị nguồn còn lại.
+        const [alertsRes, revisitsRes] = await Promise.all([fetch("/api/inventory/alerts"), fetch("/api/reminders/revisits")]);
+        if (!alertsRes.ok && !revisitsRes.ok) throw new Error("notifications");
+        const alerts = alertsRes.ok ? await alertsRes.json() as Omit<NotificationState, "revisits"> : { total: 0, expiryAlerts: [], lowStockAlerts: [] };
+        const revisits = revisitsRes.ok ? await revisitsRes.json() as { overdue: RevisitNotice[]; dueToday: RevisitNotice[] } : { overdue: [], dueToday: [] };
+        setNotifState({ ...alerts, revisits: [...revisits.overdue, ...revisits.dueToday] });
         setNotifError(false);
       } catch { setNotifError(true); }
       finally { setNotifLoading(false); }
     }, 0);
     return () => window.clearTimeout(timer);
   }, [pathname]);
+
+  async function acknowledgeAlert(alert: NotificationState["expiryAlerts"][number]) {
+    const res = await fetch("/api/inventory/alerts", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ lotId: alert.lotId, severity: alert.severity }) });
+    if (res.ok) setNotifState((current) => current ? { ...current, expiryAlerts: current.expiryAlerts.map((item) => item.id === alert.id ? { ...item, acknowledged: true } : item) } : current);
+  }
 
   async function logout() {
     await fetch("/api/auth/logout", { method: "POST" });
@@ -220,9 +246,9 @@ export function ClinicShell({ children, displayName, subscriptionNotice = null, 
       <Layout style={{ marginLeft: collapsed ? 80 : 248, transition: "margin-left 0.2s" }}>
         <div style={{ position: "fixed", top: 14, right: 24, zIndex: 15, display: "flex", alignItems: "center", gap: 4 }}>
           <GlobalSearch />
-          <Popover open={notifOpen} onOpenChange={setNotifOpen} title="Cảnh báo tồn kho" content={<NotificationContent state={notifState} error={notifError} loading={notifLoading} onClose={() => setNotifOpen(false)} />} trigger="click" placement="bottomRight">
+          <Popover open={notifOpen} onOpenChange={setNotifOpen} title="Thông báo" content={<NotificationContent state={notifState} error={notifError} loading={notifLoading} onClose={() => setNotifOpen(false)} onAcknowledge={(alert) => void acknowledgeAlert(alert)} />} trigger="click" placement="bottomRight">
               <Badge count={unacknowledgedCount(notifState)} overflowCount={99} size="small" offset={[-8, 8]}>
-                <Button type="text" shape="circle" icon={<BellOutlined style={{ fontSize: 22 }} />} aria-label="Thông báo tồn kho" style={{ width: 44, height: 44 }} />
+                <Button type="text" shape="circle" icon={<BellOutlined style={{ fontSize: 22 }} />} aria-label="Thông báo" style={{ width: 44, height: 44 }} />
               </Badge>
             </Popover>
         </div>

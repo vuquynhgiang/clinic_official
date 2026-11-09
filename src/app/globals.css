@@ -700,3 +700,7 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 /* Ô hai dòng (tên + phụ chú) trong bảng: xếp dọc sát nhau, không phụ thuộc giãn dòng của ô. */
 .cell-stack { display: flex; flex-direction: column; gap: 1px; line-height: 1.35; }
 
+/* Lưới thẻ Tổng quan báo cáo (react-grid-layout): ô giữ chỗ và tay kéo đổi cỡ theo token màu. */
+.report-grid .react-grid-item.react-grid-placeholder { background: var(--primary-tint); border-radius: 12px; opacity: 0.8; }
+.report-grid .react-resizable-handle::after { border-color: var(--muted); }
+.report-grid .react-grid-item.react-draggable-dragging { z-index: 5; box-shadow: var(--shadow-md); }

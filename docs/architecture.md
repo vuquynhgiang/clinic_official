@@ -116,7 +116,7 @@ Hiện chưa có phân quyền theo vai trò: mọi tài khoản đăng nhập �
 
 ## Frontend
 
-- App Router, với shell dùng chung ở `src/app/components/clinic-shell.tsx`. Menu gồm: Trợ lý AI (trang chủ `/`, thay Dashboard cũ; tab "Cần làm" giữ danh sách nhắc tái khám và lô hết hạn), Bệnh nhân, Phiếu khám, Danh sách thuốc, Nhắc hẹn, Báo cáo, và nhóm Quản lý kho (Tồn kho, Kiểm kê, Chuyển kho, Nhập kho, Xuất kho).
+- App Router, với shell dùng chung ở `src/app/components/clinic-shell.tsx`. Menu gồm: Trợ lý AI (trang chủ `/`, thay Dashboard cũ; tab "Cần làm" giữ danh sách nhắc tái khám và lô hết hạn; nhắc tái khám cũng hiện trên chuông thông báo), Bệnh nhân, Phiếu khám, Danh sách thuốc, Báo cáo, và nhóm Quản lý kho (Tồn kho, Kiểm kê, Chuyển kho, Nhập kho, Xuất kho).
 - Trang server kiểm tra session rồi render client component (`*-management.tsx`, `*-workspace.tsx`). Client component gọi API bằng `fetch`.
 - Bảng dữ liệu hỗ trợ kéo thả cột, resize cột và lưu preference vào `localStorage`. Không đọc `localStorage` trực tiếp trong render, để tránh hydration mismatch.
 - Quy ước UI (layout compact, form grid, dấu `*` cho field bắt buộc, token màu sáng/tối) nằm trong `AGENTS.md` và `design-system/th-clinic/`.

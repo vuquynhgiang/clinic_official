@@ -141,3 +141,11 @@ Migration đặt tên theo `YYYYMMDDNNNNNN_mo_ta`. Một số migration đáng c
 | `20260924000027_document_code_sequences` | Bảng sequence mã phiếu (seed từ mã hiện có) và idempotency cho phiếu nhập |
 
 Hai migration `20260920000001_*` trùng timestamp; thứ tự chạy dựa trên phần tên phía sau. Không đổi tên migration đã deploy.
+
+## report_definitions (báo cáo động đã lưu)
+
+`id`, `name` (≤120), `dataset_key`, `dataset_version`, `definition` (jsonb: định nghĩa báo cáo, kiểm tra theo catalog khi lưu và khi chạy), `owner_id`, `shared`, `create_idempotency_key` (unique) + `create_request_hash`, `created_at`, `updated_at`. Chỉ đọc dữ liệu kho/lâm sàng, không ghi ledger. Xem `_bmad-output/planning-artifacts/bao-cao-dong.md`.
+
+## report_dashboards và report_widgets (dashboard cá nhân của trang Báo cáo)
+
+`report_dashboards`: `id`, `owner_id`, `name` (≤60), `position`, `date_preset` (mốc thời gian chung, null = không ghi đè), mốc tạo/sửa. `report_widgets`: `id`, `dashboard_id` (FK, xóa dashboard thì xóa thẻ), `type` (`report`|`text`), `ref` (`t:<khóa mẫu hệ thống>` hoặc `s:<id báo cáo đã lưu>`, không có FK vì mẫu nằm trong code; xóa báo cáo đã lưu thì xóa thẻ trỏ tới nó trong cùng transaction), `kind` (`auto|number|chart|table`), `title`/`body` (thẻ văn bản), bố cục `x`,`y`,`w`,`h` trên lưới 12 cột. Một báo cáo có thể xuất hiện nhiều thẻ. Chỉ chủ dashboard xem/sửa được.

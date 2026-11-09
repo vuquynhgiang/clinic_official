@@ -898,3 +898,61 @@ model AssistantMessage {
   @@index([conversationId, createdAt], map: "assistant_messages_conversation_created_idx")
   @@map("assistant_messages")
 }
+
+/// Báo cáo động đã lưu (định nghĩa JSON, kiểm tra theo catalog dataset khi lưu và khi chạy). Xem bao-cao-dong.md.
+model ReportDefinition {
+  id                   String   @id @default(uuid()) @db.Uuid
+  name                 String   @db.VarChar(120)
+  datasetKey           String   @map("dataset_key") @db.VarChar(60)
+  datasetVersion       Int      @map("dataset_version")
+  definition           Json
+  ownerId              String   @map("owner_id") @db.Uuid
+  shared               Boolean  @default(false)
+  createIdempotencyKey String   @unique @map("create_idempotency_key") @db.VarChar(100)
+  createRequestHash    String   @map("create_request_hash") @db.Char(64)
+  createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([ownerId, updatedAt], map: "report_definitions_owner_updated_idx")
+  @@index([shared, updatedAt], map: "report_definitions_shared_updated_idx")
+  @@map("report_definitions")
+}
+
+/// Dashboard cá nhân trong tab Tổng quan của trang Báo cáo. `datePreset` (nếu có) ghi đè mốc thời gian của mọi thẻ báo cáo có lọc ngày.
+model ReportDashboard {
+  id         String   @id @default(uuid()) @db.Uuid
+  ownerId    String   @map("owner_id") @db.Uuid
+  name       String   @db.VarChar(60)
+  position   Int      @default(0)
+  datePreset String?  @map("date_preset") @db.VarChar(20)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  widgets ReportWidget[]
+
+  @@index([ownerId, position], map: "report_dashboards_owner_position_idx")
+  @@map("report_dashboards")
+}
+
+/// Thẻ trên dashboard. type "report": `ref` là "t:<khóa mẫu hệ thống>" hoặc "s:<id báo cáo đã lưu>" (không có khóa ngoại vì mẫu nằm trong code),
+/// `kind` là auto | number | chart | table. type "text": `title`/`body` là nội dung ghi chú. Bố cục x/y/w/h trên lưới 12 cột.
+model ReportWidget {
+  id          String   @id @default(uuid()) @db.Uuid
+  dashboardId String   @map("dashboard_id") @db.Uuid
+  type        String   @db.VarChar(10)
+  ref         String?  @db.VarChar(60)
+  kind        String   @default("auto") @db.VarChar(10)
+  title       String?  @db.VarChar(120)
+  body        String?  @db.VarChar(1000)
+  x           Int      @default(0)
+  y           Int      @default(1000)
+  w           Int      @default(4)
+  h           Int      @default(6)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  dashboard ReportDashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
+
+  @@index([dashboardId], map: "report_widgets_dashboard_idx")
+  @@index([ref], map: "report_widgets_ref_idx")
+  @@map("report_widgets")
+}

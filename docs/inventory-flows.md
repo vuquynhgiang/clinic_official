@@ -19,7 +19,6 @@ Menu "Kho" (`src/app/components/clinic-shell.tsx`) có 7 mục. `/inventory` t�
 |---|---|---|---|
 | Danh mục thuốc | `/inventory/medicines` | `inventory/medicines/page.tsx` | `MedicineCatalog` |
 | Tồn kho | `/inventory/stock` | `inventory/stock/page.tsx` | `StockManagement` |
-| Cảnh báo hạn dùng | `/inventory/alerts` | `inventory/alerts/page.tsx` | `AlertsManagement` |
 | Nhập kho | `/inventory/receipts` | `inventory/receipts/page.tsx` | `ReceiptManagement` |
 | Kiểm kê | `/inventory/count` | `inventory/count/page.tsx` | `InventoryDocumentManagement` (`kind="COUNT"`) |
 | Chuyển kho | `/inventory/operations` | `inventory/operations/page.tsx` | `InventoryDocumentManagement` (`kind="TRANSFER"`) |
@@ -110,9 +109,11 @@ Mỗi dòng có nút mở rộng xem **thẻ kho** = lịch sử ledger:
 - Nếu mở từ dòng **sản phẩm**: xem toàn bộ lịch sử của thuốc đó, mọi lô/vị trí.
 - Nếu mở từ dòng **vị trí cụ thể**: chỉ lịch sử đúng (thuốc, lô, vị trí) đó — API `GET /api/inventory/stock/card` yêu cầu truyền **đồng thời** `lotId` và `locationId` để lọc kiểu này (thiếu một trong hai sẽ bị từ chối).
 
-Hỗ trợ deep-link mở sẵn thẻ kho qua query string (`?openCard=1&medicineId=...&lotId=...&locationId=...`) — dùng bởi nút "Mở tồn"/"Xem thẻ kho" từ trang Cảnh báo và Báo cáo.
+Hỗ trợ deep-link mở sẵn thẻ kho qua query string (`?openCard=1&medicineId=...&lotId=...&locationId=...`) — dùng bởi nút "Mở tồn"/"Xem thẻ kho" từ Báo cáo.
 
-## 8. Cảnh báo (`/inventory/alerts`)
+## 8. Cảnh báo (chuông thông báo + mẫu báo cáo hệ thống)
+
+Không còn trang riêng. Chuông thông báo trên shell hiển thị cảnh báo và có nút "Đã xem"; danh sách đầy đủ xem ở `/reports?template=stock-expiring` (Hạn dùng) và `/reports?template=stock-low` (Tồn thấp, dataset `medicine_stock`).
 
 `GET /api/inventory/alerts` trả 2 nhóm:
 
