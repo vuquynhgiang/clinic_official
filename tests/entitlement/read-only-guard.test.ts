@@ -1,0 +1,66 @@
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest } from "next/server";
+
+const state = vi.hoisted(() => ({ current: { source: "disabled", entitlement: null } as { source: string; entitlement: { status: string | null } | null } }));
+vi.mock("@/server/entitlement/entitlement-client", () => ({ getEntitlementState: async () => state.current }));
+
+import { proxy } from "@/proxy";
+import { isReadOnlyStatus, isWriteApiRequest } from "@/server/entitlement/read-only";
+
+const live = (status: string | null) => { state.current = { source: "live", entitlement: { status } }; };
+const call = (method: string, path: string, headers: Record<string, string> = { cookie: "thclinic_session=token" }) => proxy(new NextRequest(`http://localhost${path}`, { method, headers }));
+
+beforeEach(() => { state.current = { source: "disabled", entitlement: null }; });
+
+describe("isReadOnlyStatus / isWriteApiRequest", () => {
+  it("chỉ SUSPENDED và ARCHIVED là chỉ xem", () => {
+    for (const status of ["SUSPENDED", "ARCHIVED"] as const) expect(isReadOnlyStatus(status)).toBe(true);
+    for (const status of ["TRIAL", "ACTIVE", "GRACE_PERIOD", null, undefined] as const) expect(isReadOnlyStatus(status)).toBe(false);
+  });
+  it("chỉ API ghi mới bị coi là ghi", () => {
+    expect(isWriteApiRequest("POST", "/api/inventory/receipts")).toBe(true);
+    expect(isWriteApiRequest("patch", "/api/clinical/visits/1")).toBe(true);
+    expect(isWriteApiRequest("DELETE", "/api/assistant/conversations/1")).toBe(true);
+    expect(isWriteApiRequest("GET", "/api/inventory/stock")).toBe(false);
+    expect(isWriteApiRequest("POST", "/api/reports/run")).toBe(false);
+    expect(isWriteApiRequest("POST", "/api/reports/saved")).toBe(true);
+    expect(isWriteApiRequest("DELETE", "/api/reports/saved/1")).toBe(true);
+    expect(isWriteApiRequest("POST", "/patients")).toBe(false);
+  });
+});
+
+describe("proxy: chế độ chỉ xem theo thuê bao", () => {
+  it.each(["SUSPENDED", "ARCHIVED"])("%s: API ghi trả 403 SUBSCRIPTION_READ_ONLY", async (status) => {
+    live(status);
+    for (const [method, path] of [["POST", "/api/clinical/visits"], ["PATCH", "/api/clinical/patients/1"], ["DELETE", "/api/inventory/receipts/1"], ["POST", "/api/assistant/chat"], ["POST", "/api/clinical/visits/1/complete"]] as const) {
+      const response = await call(method, path);
+      expect(response.status, `${method} ${path}`).toBe(403);
+      expect((await response.json()).error.code).toBe("SUBSCRIPTION_READ_ONLY");
+    }
+  });
+
+  it("SUSPENDED: đọc (GET) vẫn đi tiếp", async () => {
+    live("SUSPENDED");
+    expect((await call("GET", "/api/inventory/stock")).status).toBe(200);
+    expect((await call("GET", "/patients")).status).toBe(200);
+  });
+
+  it.each(["TRIAL", "ACTIVE", "GRACE_PERIOD"])("%s: API ghi đi tiếp bình thường", async (status) => {
+    live(status);
+    const response = await call("POST", "/api/inventory/receipts");
+    expect(response.status).toBe(200);
+    expect(response.headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("request chưa đăng nhập không bị chặn ở proxy (route trả 401), request Bearer của mobile thì bị chặn", async () => {
+    live("SUSPENDED");
+    expect((await call("POST", "/api/clinical/visits", {})).headers.get("x-middleware-next")).toBe("1");
+    expect((await call("POST", "/api/clinical/visits", { authorization: "Bearer abc" })).status).toBe(403);
+  });
+
+  it("chưa cấu hình Ecosystem (disabled) hoặc không lấy được trạng thái (unknown): không chặn", async () => {
+    expect((await call("POST", "/api/inventory/receipts")).headers.get("x-middleware-next")).toBe("1");
+    state.current = { source: "unknown", entitlement: null };
+    expect((await call("POST", "/api/inventory/receipts")).headers.get("x-middleware-next")).toBe("1");
+  });
+});

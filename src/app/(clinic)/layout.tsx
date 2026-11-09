@@ -2,6 +2,10 @@ import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { ClinicShell } from "@/app/components/clinic-shell";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { getEntitlementState } from "@/server/entitlement/entitlement-client";
+import { isReadOnlyStatus } from "@/server/entitlement/read-only";
+import { describeSubscription } from "@/server/entitlement/subscription-notice";
+import { clinicToday } from "@/shared/clinic-date";
 
 // Layout dùng chung cho mọi trang trong khu vực clinic (trừ /login và /visits/[id]/print*).
 // Trước đây mỗi page.tsx tự bọc <ClinicShell>, nên mỗi lần chuyển trang Next.js unmount/mount
@@ -10,5 +14,8 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 export default async function ClinicLayout({ children }: { children: ReactNode }) {
   const doctor = await getCurrentDoctor();
   if (!doctor) redirect("/login");
-  return <ClinicShell displayName={doctor.displayName}>{children}</ClinicShell>;
+  // Banner thuê bao lấy từ Ecosystem (cache 5'); layout giữ nguyên khi chuyển trang nên banner cập nhật khi tải lại trang.
+  const entitlementState = await getEntitlementState();
+  const subscriptionNotice = describeSubscription(entitlementState, clinicToday());
+  return <ClinicShell displayName={doctor.displayName} subscriptionNotice={subscriptionNotice} subscriptionReadOnly={isReadOnlyStatus(entitlementState.entitlement?.status)}>{children}</ClinicShell>;
 }

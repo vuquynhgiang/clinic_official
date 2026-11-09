@@ -15,7 +15,7 @@ Mọi endpoint nằm dưới `src/app/api/` (Next.js route handler, `runtime = "
   |---|---|
   | 400 | `VALIDATION_ERROR` |
   | 401 | `UNAUTHORIZED`, `AUTH_ERROR` |
-  | 403 | `FORBIDDEN` |
+  | 403 | `FORBIDDEN`, `SUBSCRIPTION_READ_ONLY` (thuê bao SUSPENDED/ARCHIVED: mọi API ghi bị `proxy.ts` chặn, GET vẫn dùng được; `/api/auth/*` không bị chặn) |
   | 404 | `NOT_FOUND` |
   | 409 | `CONFLICT`, `IDEMPOTENCY_CONFLICT`, `INSUFFICIENT_STOCK`, `STALE_STOCK`, `DUPLICATE_CANDIDATES`, `OPERATION_CONFLICT`, `DUPLICATE_BARCODE`, `INACTIVE_REFERENCE` |
   | 500 | `INTERNAL_ERROR` (log server chỉ ghi tên lỗi, không ghi dữ liệu) |

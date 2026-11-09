@@ -587,3 +587,7 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 :is(.ant-table-wrapper.assistant-minimal-table, .assistant-minimal-fields) .ant-input-number:not(.ant-input-number-status-error).ant-input-number-focused { border-color: var(--primary) !important; }
 /* Mũi tên/biểu tượng của ô chọn chỉ hiện khi rê chuột hoặc đang chọn để giao diện gọn */
 :is(.ant-table-wrapper.assistant-minimal-table, .assistant-minimal-fields) .ant-select:not(:hover):not(.ant-select-focused) .ant-select-arrow, :is(.ant-table-wrapper.assistant-minimal-table, .assistant-minimal-fields) .ant-picker:not(:hover):not(.ant-picker-focused) .ant-picker-suffix { opacity: 0; }
+.subscription-banner { display: flex; align-items: flex-start; gap: 10px; margin-bottom: 16px; border: 1px solid var(--tone); border-radius: 10px; background: color-mix(in srgb, var(--tone) 10%, var(--surface)); padding: 10px 14px; color: var(--ink); font-size: 13px; line-height: 1.5; }
+.subscription-banner > .anticon { margin-top: 3px; color: var(--tone); }
+.subscription-banner-warning { --tone: var(--warning); }
+.subscription-banner-danger { --tone: var(--danger); }

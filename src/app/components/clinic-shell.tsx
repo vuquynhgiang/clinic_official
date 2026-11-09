@@ -4,6 +4,9 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
 import { useTheme } from "@/app/theme-provider";
+import { SubscriptionBanner } from "@/app/components/subscription-banner";
+import { SubscriptionReadOnlyProvider } from "@/app/components/subscription-read-only";
+import type { SubscriptionNotice } from "@/server/entitlement/subscription-notice";
 import {
   Layout, Menu, Avatar, Badge, Button, Popover, Spin, Typography, Switch,
   type MenuProps,
@@ -128,7 +131,7 @@ function AssistantFab({ pathname }: { pathname: string }) {
 }
 
 // --- Main shell ---
-export function ClinicShell({ children, displayName }: { children: ReactNode; displayName: string }) {
+export function ClinicShell({ children, displayName, subscriptionNotice = null, subscriptionReadOnly = false }: { children: ReactNode; displayName: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -220,7 +223,8 @@ export function ClinicShell({ children, displayName }: { children: ReactNode; di
             </Popover>
         </div>
         <Content style={{ padding: "64px 32px 64px", width: "100%" }}>
-          {children}
+          <SubscriptionBanner notice={subscriptionNotice} />
+          <SubscriptionReadOnlyProvider readOnly={subscriptionReadOnly}>{children}</SubscriptionReadOnlyProvider>
         </Content>
         <AssistantFab pathname={pathname} />
       </Layout>

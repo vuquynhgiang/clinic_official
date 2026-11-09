@@ -3,6 +3,8 @@ import type { NextRequest } from "next/server";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getAuthenticatedDoctor, refreshSession } from "@/server/auth/application/auth-service";
 import { SESSION_COOKIE, REFRESH_COOKIE, ACCESS_EXPIRES_COOKIE } from "@/server/auth/domain/session";
+import { getEntitlementState } from "@/server/entitlement/entitlement-client";
+import { isReadOnlyStatus, isWriteApiRequest, SUBSCRIPTION_READ_ONLY_CODE, SUBSCRIPTION_READ_ONLY_MESSAGE } from "@/server/entitlement/read-only";
 
 export const config = {
   matcher: [
@@ -17,6 +19,18 @@ export const config = {
 // sống thì đi tiếp bình thường (không động vào cookie); hết hạn mà refresh token còn hạn thì
 // tự rotate và ghi đè cookie mới lên response trước khi request tới route/trang thật.
 export async function proxy(request: NextRequest) {
+  // Chế độ chỉ xem theo thuê bao (Ecosystem): chặn một chỗ mọi API ghi, không sửa từng route. Chưa cấu hình Ecosystem hoặc
+  // không lấy được trạng thái thì không chặn (xem entitlement-client.ts) để tránh khóa nhầm phòng khám đang khám bệnh.
+  // Chỉ áp cho request có kèm thông tin đăng nhập (cookie web hoặc Bearer của mobile). Request vô danh đi tiếp để route trả 401: nếu
+  // chặn trước xác thực thì người hết phiên bị 403 "chỉ xem" thay vì 401 (client không biết phải đăng nhập lại) và ai cũng kích được
+  // lần gọi Ecosystem.
+  const hasCredentials = Boolean(request.cookies.get(SESSION_COOKIE)?.value || request.cookies.get(REFRESH_COOKIE)?.value || request.headers.get("authorization"));
+  if (hasCredentials && isWriteApiRequest(request.method, request.nextUrl.pathname)) {
+    const { entitlement } = await getEntitlementState();
+    if (isReadOnlyStatus(entitlement?.status)) {
+      return NextResponse.json({ error: { code: SUBSCRIPTION_READ_ONLY_CODE, message: SUBSCRIPTION_READ_ONLY_MESSAGE } }, { status: 403 });
+    }
+  }
   const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;
   const expiresAtRaw = request.cookies.get(ACCESS_EXPIRES_COOKIE)?.value;
   const expiresAt = expiresAtRaw ? Number(expiresAtRaw) : NaN;
