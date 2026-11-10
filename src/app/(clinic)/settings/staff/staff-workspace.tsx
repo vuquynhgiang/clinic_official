@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Alert, App, Button, Flex, Form, Input, Modal, Popconfirm, Select, Tag, Tooltip, Typography, type TableColumnsType } from "antd";
-import { KeyOutlined, LockOutlined, PlusOutlined, UnlockOutlined } from "@ant-design/icons";
+import { ExportOutlined, KeyOutlined, LockOutlined, PlusOutlined, UnlockOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
@@ -19,7 +19,7 @@ type View = { accounts: Account[]; unlinkedStaff: StaffInfo[]; ecosystem: "ok" |
 const STAFF_STATUS: Record<string, string> = { INVITED: "Đã mời", ACTIVE: "Hoạt động", DISABLED: "Bị khóa" };
 const required = (label: string) => <span>{label} <span style={{ color: "var(--danger)" }}>*</span></span>;
 
-export function StaffWorkspace({ initial, branchNames }: { initial: View; branchNames: Record<string, string> }) {
+export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: View; branchNames: Record<string, string>; portalHref: string | null }) {
   const { message } = App.useApp();
   const readOnly = useSubscriptionReadOnly();
   const [view, setView] = useState(initial);
@@ -94,6 +94,7 @@ export function StaffWorkspace({ initial, branchNames }: { initial: View; branch
         <Text type="secondary">Người được đăng nhập vào phòng khám này. Mật khẩu do TH Clinic quản lý; vai trò và chi nhánh lấy từ quản trị hệ thống.</Text>
         <Flex align="center" gap={12}>
           <Text type="secondary">Đang hoạt động <strong style={{ color: "var(--ink)" }}>{activeUsers}</strong>{maxUsers !== null ? ` / ${maxUsers} theo gói` : ""}</Text>
+          {portalHref && <Button icon={<ExportOutlined />} href={portalHref} target="_blank" rel="noopener noreferrer" title="Mời nhân viên, gán vai trò và chi nhánh ở quản trị hệ thống">Quản lý nhân sự</Button>}
           <Button type="primary" icon={<PlusOutlined />} onClick={() => openCreate()} disabled={readOnly || (maxUsers !== null && activeUsers >= maxUsers)} title={readOnly ? READ_ONLY_HINT : maxUsers !== null && activeUsers >= maxUsers ? "Đã đủ hạn ngạch của gói. Khóa bớt tài khoản để thêm mới." : undefined}>Thêm nhân viên</Button>
         </Flex>
       </Flex>

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { listAccounts } from "@/server/accounts/application/account-service";
+import { ecosystemPortalLink, PORTAL_PATHS } from "@/server/entitlement/portal-url";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getEntitlementState } from "@/server/entitlement/entitlement-client";
@@ -14,5 +15,5 @@ export default async function StaffPage() {
   const [state, staff, branches] = await Promise.all([getEntitlementState(), fetchEcosystemStaff(), fetchEcosystemBranches()]);
   const initial = await listAccounts(getPrismaClient(), state, staff, doctor.id);
   const branchNames = Object.fromEntries(branches.source === "ok" ? branches.data.map((branch) => [branch.id, branch.name]) : []);
-  return <StaffWorkspace initial={initial} branchNames={branchNames} />;
+  return <StaffWorkspace portalHref={ecosystemPortalLink(PORTAL_PATHS.staff)} initial={initial} branchNames={branchNames} />;
 }

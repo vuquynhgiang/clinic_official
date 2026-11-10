@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { ecosystemPortalLink, PORTAL_PATHS } from "@/server/entitlement/portal-url";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { fetchEcosystemRoles, fetchEcosystemStaff } from "@/server/entitlement/staff-client";
 import { RolesView } from "./roles-view";
@@ -11,5 +12,5 @@ export default async function RolesPage() {
   const [roles, staff] = await Promise.all([fetchEcosystemRoles(), fetchEcosystemStaff()]);
   const holders: Record<string, number> = {};
   if (staff.source === "ok") for (const member of staff.items) { for (const role of member.isOwner ? ["OWNER"] : member.roles) holders[role] = (holders[role] ?? 0) + 1; }
-  return <RolesView source={roles.source} roles={roles.source === "ok" ? roles.data : null} holders={holders} />;
+  return <RolesView portalHref={ecosystemPortalLink(PORTAL_PATHS.roles)} source={roles.source} roles={roles.source === "ok" ? roles.data : null} holders={holders} />;
 }
