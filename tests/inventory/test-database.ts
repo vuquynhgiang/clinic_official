@@ -27,6 +27,7 @@ export async function resetTestDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.authSession.deleteMany();
   await prisma.auditEvent.deleteMany();
   await prisma.queueTicket.deleteMany();
+  await prisma.tenantSettings.deleteMany();
   await prisma.reportWidget.deleteMany();
   await prisma.reportDashboard.deleteMany();
   await prisma.reportDefinition.deleteMany();

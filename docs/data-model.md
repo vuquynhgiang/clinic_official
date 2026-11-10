@@ -149,3 +149,7 @@ Hai migration `20260920000001_*` trùng timestamp; thứ tự chạy dựa trên
 ## report_dashboards và report_widgets (dashboard cá nhân của trang Báo cáo)
 
 `report_dashboards`: `id`, `owner_id`, `name` (≤60), `position`, `date_preset` (mốc thời gian chung, null = không ghi đè), mốc tạo/sửa. `report_widgets`: `id`, `dashboard_id` (FK, xóa dashboard thì xóa thẻ), `type` (`report`|`text`), `ref` (`t:<khóa mẫu hệ thống>` hoặc `s:<id báo cáo đã lưu>`, không có FK vì mẫu nằm trong code; xóa báo cáo đã lưu thì xóa thẻ trỏ tới nó trong cùng transaction), `kind` (`auto|number|chart|table`), `title`/`body` (thẻ văn bản), bố cục `x`,`y`,`w`,`h` trên lưới 12 cột. Một báo cáo có thể xuất hiện nhiều thẻ. Chỉ chủ dashboard xem/sửa được.
+
+## tenant_settings (cấu hình hệ thống)
+
+Đúng một dòng (`id = 1`, có CHECK), chưa có dòng nghĩa là dùng mặc định (quy trình Express). `business_name` (≤200), `workflow_preset` (`FULL|LEAN|EXPRESS|CUSTOM`), `workflow_express`, `stages` (jsonb `{ RECEPTION, DOCTOR, PARACLINICAL, CASHIER, DISPENSING, SALES: boolean }`), `updated_by`. Loại hình, thuê bao và cờ gói **không** lưu ở đây: luôn đọc từ entitlement của Ecosystem. Giai đoạn 1 chỉ lưu cấu hình, chưa dùng để ẩn hiện chức năng.

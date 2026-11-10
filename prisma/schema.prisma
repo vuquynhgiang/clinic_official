@@ -956,3 +956,18 @@ model ReportWidget {
   @@index([ref], map: "report_widgets_ref_idx")
   @@map("report_widgets")
 }
+
+/// Cấu hình hệ thống của phòng khám: đúng một dòng (id = 1). Chưa có dòng nghĩa là dùng mặc định (quy trình Express).
+/// `stages` là { RECEPTION, DOCTOR, PARACLINICAL, CASHIER, DISPENSING, SALES: boolean }; giai đoạn 1 chỉ lưu và hiển thị, chưa ẩn/hiện chức năng theo chặng.
+model TenantSettings {
+  id              Int      @id @default(1)
+  businessName    String?  @map("business_name") @db.VarChar(200)
+  workflowPreset  String   @default("EXPRESS") @map("workflow_preset") @db.VarChar(10)
+  workflowExpress Boolean  @default(true) @map("workflow_express")
+  stages          Json
+  updatedBy       String?  @map("updated_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("tenant_settings")
+}
