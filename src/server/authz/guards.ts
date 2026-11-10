@@ -90,10 +90,11 @@ export function withPermission<A extends unknown[]>(permission: Permission, hand
  * Cho trang server: chưa đăng nhập trả `null` (layout đã chuyển về /login); thiếu quyền chuyển tới trang 403 trước khi
  * render dữ liệu. Trả người dùng khi được phép.
  */
-export async function requirePagePermission(permission: Permission): Promise<AuthenticatedDoctor | null> {
+export async function requirePagePermission(permission: Permission | readonly Permission[]): Promise<AuthenticatedDoctor | null> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return null;
-  const decision = await decide(doctor, permission, "page");
+  // Nhiều quyền: chỉ cần một (vd mục Tổ chức mở cho ai có bất kỳ quyền quản trị nào).
+  const decision = Array.isArray(permission) ? await decideAll(doctor, permission as readonly Permission[], "page", true) : await decide(doctor, permission as Permission, "page");
   if (!decision.allowed) redirect("/forbidden");
   return doctor;
 }

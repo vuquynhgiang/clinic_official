@@ -46,8 +46,12 @@ describe("tài khoản và cấu hình theo quyền (enforce)", () => {
     expect((await listAccounts()).status).toBe(403);
   });
 
-  it("cấu hình: ai cũng xem được (org.view); sửa tên cần org.manage, sửa quy trình cần workflow.manage, chỉ chủ có", async () => {
+  it("cấu hình: chỉ ai có quyền nhóm Tổ chức mới xem được (org.view là quyền nền, không đủ); sửa tên cần org.manage, sửa quy trình cần workflow.manage, chỉ chủ có", async () => {
+    as(["TECHNICIAN"]);
+    expect((await getSettings()).status).toBe(403);
     as(["DOCTOR"]);
+    expect((await getSettings()).status).toBe(403);
+    as(["MANAGER"]);
     expect((await getSettings()).status).toBe(200);
     expect((await putSettings(json("PUT", { businessName: "Phòng khám X" }))).status).toBe(403);
     expect((await putSettings(json("PUT", { workflow: { preset: "LEAN" } }))).status).toBe(403);

@@ -61,6 +61,6 @@ describe("API chỉnh quyền vai trò", () => {
   it("người không có staff.manage bị chặn khi ghi", async () => {
     mockedDoctor.mockResolvedValue({ id: randomUUID(), username: "d", displayName: "TK", sessionId: "s", roles: ["STOREKEEPER"] });
     expect((await put("DOCTOR", [])).status).toBe(403);
-    expect((await listRoute()).status).toBe(200);
+    expect((await listRoute()).status).toBe(403); // org.view là quyền nền của mọi nhân viên, không đủ để xem danh sách vai trò
   });
 });

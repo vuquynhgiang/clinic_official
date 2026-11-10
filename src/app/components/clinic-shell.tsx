@@ -1,7 +1,7 @@
 "use client";
 
 import { formatDateOnlyVi } from "@/shared/clinic-date";
-import { NAV_PERMISSIONS } from "@/shared/navigation";
+import { NAV_PERMISSIONS, ORGANIZATION_PERMISSIONS } from "@/shared/navigation";
 import type { Permission } from "@/server/authz/permissions";
 import { useCan } from "@/app/components/permissions";
 import Link from "next/link";
@@ -29,6 +29,8 @@ const { Text } = Typography;
 // --- Nav structure ---
 function buildMenu(can: (permission: Permission) => boolean, cashierEnabled: boolean, paraclinicalActive: boolean): MenuProps["items"] {
   const allowed = (path: string) => can(NAV_PERMISSIONS[path]);
+  const showOrganization = ORGANIZATION_PERMISSIONS.some((permission) => can(permission));
+  const showCatalogs = can("catalog.view") || (paraclinicalActive && can("paraclinical.catalog"));
   const only = (path: string, entry: NonNullable<MenuProps["items"]>[number]) => (allowed(path) ? [entry] : []);
   const inventory = [
     ...only("/inventory/stock", { key: "/inventory/stock", icon: <DatabaseOutlined />, label: <Link href="/inventory/stock">Tồn kho</Link> }),
@@ -46,12 +48,12 @@ function buildMenu(can: (permission: Permission) => boolean, cashierEnabled: boo
     ...(paraclinicalActive ? only("/paraclinical", { key: "/paraclinical", icon: <ExperimentOutlined />, label: <Link href="/paraclinical">Cận lâm sàng</Link> }) : []),
     ...(cashierEnabled ? only("/debts", { key: "/debts", icon: <DollarOutlined />, label: <Link href="/debts">Công nợ</Link> }) : []),
     ...(inventory.length > 0 ? [{ key: "/inventory", icon: <InboxOutlined />, label: "Quản lý kho", children: inventory }] : []),
-    ...(allowed("/settings") ? [{
+    ...(showOrganization || showCatalogs ? [{
       key: "/settings", icon: <SettingOutlined />, label: "Cấu hình hệ thống",
       children: [
-        { key: "settings-org", icon: <ApartmentOutlined />, label: <Link href="/settings">Tổ chức</Link> },
+        ...(showOrganization ? [{ key: "settings-org", icon: <ApartmentOutlined />, label: <Link href="/settings">Tổ chức</Link> }] : []),
         // Danh mục chung: thuốc và dụng cụ y tế (ai xem được danh mục thuốc) và dịch vụ cận lâm sàng (khi chặng đang chạy, quyền quản lý danh mục).
-        ...(can("catalog.view") || (paraclinicalActive && can("paraclinical.catalog")) ? [{ key: "settings-catalogs", icon: <ProfileOutlined />, label: <Link href="/settings/catalogs">Danh mục chung</Link> }] : []),
+        ...(showCatalogs ? [{ key: "settings-catalogs", icon: <ProfileOutlined />, label: <Link href="/settings/catalogs">Danh mục chung</Link> }] : []),
       ],
     }] : []),
   ];

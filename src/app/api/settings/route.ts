@@ -4,6 +4,7 @@ import { getEntitlementState } from "@/server/entitlement/entitlement-client";
 import { getSettings, SettingsDomainError, updateSettings } from "@/server/settings/application/settings-service";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 import { canNow, forbiddenResponse, guardRoute } from "@/server/authz/guards";
+import { ORGANIZATION_PERMISSIONS } from "@/shared/navigation";
 
 export const runtime = "nodejs";
 
@@ -31,5 +32,5 @@ async function putHandler(request: Request): Promise<Response> {
   }
 }
 
-export const GET = guardRoute("org.view", getHandler);
+export const GET = guardRoute(ORGANIZATION_PERMISSIONS, getHandler, { any: true });
 export const PUT = guardRoute(["org.manage", "workflow.manage"], putHandler, { any: true });
