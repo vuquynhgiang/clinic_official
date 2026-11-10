@@ -5,6 +5,7 @@ import { createVisit, listVisits } from "@/server/clinical/application/visit-ser
 import { clinicTodayIso, VisitDomainError } from "@/server/clinical/domain/visit-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 import { guardRoute } from "@/server/authz/guards";
+import { redactVisit, visitAccessFor } from "@/server/authz/visit-access";
 
 export const runtime = "nodejs";
 
@@ -23,7 +24,8 @@ async function getHandler(request: Request): Promise<Response> {
   try {
     const params = Object.fromEntries(new URL(request.url).searchParams.entries());
     const result = await listVisits(params, new PrismaVisitRepository(getPrismaClient()));
-    return Response.json({ ...result, items: result.items.map(serializeVisit) });
+    const access = await visitAccessFor(doctor, "GET /api/clinical/visits");
+    return Response.json({ ...result, items: result.items.map((item) => redactVisit(serializeVisit(item), access)) });
   } catch (error) { return errorResponse(error); }
 }
 
@@ -34,7 +36,7 @@ async function postHandler(request: Request): Promise<Response> {
   try { input = await request.json(); } catch { return Response.json({ error: { code: "VALIDATION_ERROR", message: "JSON request không hợp lệ." } }, { status: 400 }); }
   try {
     const result = await createVisit(input, doctor.id, new PrismaVisitRepository(getPrismaClient()), { idempotencyKey: request.headers.get("idempotency-key") ?? undefined, today: clinicTodayIso() });
-    return Response.json({ item: serializeVisit(result) }, { status: 201 });
+    return Response.json({ item: redactVisit(serializeVisit(result), await visitAccessFor(doctor, "POST /api/clinical/visits")) }, { status: 201 });
   } catch (error) { return errorResponse(error); }
 }
 

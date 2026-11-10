@@ -3,31 +3,21 @@
 import { fetchWithRefresh } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Form, Modal, Popconfirm, Segmented, Select, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { AppstoreOutlined, PrinterOutlined, CalendarOutlined, CheckCircleFilled, ClockCircleOutlined, CloseCircleOutlined, DollarOutlined, FileTextOutlined, RollbackOutlined, PlusOutlined, SearchOutlined, SoundOutlined, UnorderedListOutlined, UserOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, DollarOutlined, FileTextOutlined, PlusOutlined, PrinterOutlined, RollbackOutlined, SearchOutlined, SoundOutlined, UnorderedListOutlined, CloseCircleOutlined } from "@ant-design/icons";
 import { ModalTitle } from "@/app/components/modal-title";
 import { CollectPaymentModal, VoidPaymentModal, money, type PayTarget } from "@/app/components/payment-dialogs";
 import { useCan, useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
-import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
-import { SortableContext, arrayMove, sortableKeyboardCoordinates, verticalListSortingStrategy } from "@dnd-kit/sortable";
-import { applyOrder, sortColumn } from "@/shared/queue-order";
-import { SortableCard } from "./sortable-card";
+import { applyOrder } from "@/shared/queue-order";
 import { formatClinicTime, formatDuration, minutesBetween, waitTone, type WaitTone } from "@/shared/queue-timing";
+import { QueueBoard } from "./queue-board";
+import { STATUS_COLOR, STATUS_LABEL, type DisplayStatus, type PatientOption, type Ticket } from "./queue-types";
 
-type DisplayStatus = "WAITING" | "IN_PROGRESS" | "AWAITING_PAYMENT" | "DONE" | "CANCELLED";
-type PatientOption = { id: string; patientCode: string; fullName: string; phoneRaw: string | null };
-type Ticket = { id: string; number: number; patient: PatientOption; appointmentCode: string | null; visitId: string; visitCode: string | null; status: DisplayStatus; calledAt: string | null; createdAt: string; completedAt: string | null; position: number | null; amountDue: number; paid: number; paymentCount: number; outstanding: number };
-
-const STATUS_LABEL: Record<DisplayStatus, string> = { WAITING: "Đang chờ", IN_PROGRESS: "Đang khám", AWAITING_PAYMENT: "Chờ thu ngân", DONE: "Xong", CANCELLED: "Đã hủy" };
-// Màu qua token CSS, không hardcode mã màu.
-const STATUS_COLOR: Record<DisplayStatus, string> = { WAITING: "var(--warning)", IN_PROGRESS: "var(--primary)", AWAITING_PAYMENT: "var(--secondary)", DONE: "var(--accent)", CANCELLED: "var(--muted)" };
 const POLL_MS = 15_000;
 const CLOCK_MS = 30_000;
-const DONE_LIMIT = 10;
-const REORDERABLE = ["WAITING", "IN_PROGRESS", "AWAITING_PAYMENT"] as const;
 const TONE_COLOR: Record<WaitTone, string> = { normal: "var(--muted)", warn: "var(--warning)", danger: "var(--danger)" };
 
 async function readError(response: Response, fallback: string): Promise<string> {
@@ -36,18 +26,20 @@ async function readError(response: Response, fallback: string): Promise<string> 
 }
 
 export function WaitingRoomWorkspace() {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const subscriptionReadOnly = useWriteLocked("queue.manage", useSubscriptionReadOnly());
   const can = useCan();
   const canOpenVisit = can("visit.view");
   const canCollect = can("payment.collect");
   const canVoid = can("payment.void");
   const [cashierEnabled, setCashierEnabled] = useState(false);
+  const [paraclinicalEnabled, setParaclinicalEnabled] = useState(false);
+  // Nhóm dữ liệu bị che theo quyền (server trả về): thiếu Chi phí thì không hiện số tiền.
+  const [moneyHidden, setMoneyHidden] = useState(false);
   const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
   const [voidTarget, setVoidTarget] = useState<{ visitId: string; label: string } | null>(null);
   const [items, setItems] = useState<Ticket[]>([]);
   const [view, setView] = useState<"board" | "list">("board");
-  const [showAllDone, setShowAllDone] = useState(false);
   // Đồng hồ cập nhật phía trình duyệt; khởi tạo bằng 0 rồi gán trong effect để HTML server/client không lệch nhau.
   const [now, setNow] = useState<Date | null>(null);
   const [loading, setLoading] = useState(true);
@@ -69,6 +61,8 @@ export function WaitingRoomWorkspace() {
       const body = await response.json();
       setItems(body.items as Ticket[]);
       setCashierEnabled(body.cashierEnabled === true);
+      setParaclinicalEnabled(body.paraclinicalEnabled === true);
+      setMoneyHidden(Array.isArray(body.hiddenGroups) && body.hiddenGroups.includes("billing"));
       setLoadError("");
     } catch (error) { setLoadError(error instanceof Error ? error.message : "Không thể tải phòng chờ."); }
     finally { setLoading(false); }
@@ -97,16 +91,18 @@ export function WaitingRoomWorkspace() {
     }, 250);
   }
 
-  async function act(ticket: Ticket, action: "call" | "cancel") {
+  async function act(ticket: Ticket, action: "call" | "uncall" | "cancel") {
     try {
       const response = await fetchWithRefresh(`/api/clinical/queue/${ticket.id}/${action}`, { method: "POST" });
       if (!response.ok) throw new Error(await readError(response, "Không thể thực hiện thao tác."));
-      message.success(action === "call" ? `Đã gọi số ${ticket.number}.` : `Đã hủy số ${ticket.number}.`);
+      message.success(action === "call" ? `Đã gọi số ${ticket.number}.` : action === "uncall" ? `Đã hoàn gọi số ${ticket.number}, về chờ khám.` : `Đã hủy số ${ticket.number}.`);
     } catch (error) { message.error(error instanceof Error ? error.message : "Không thể thực hiện thao tác."); }
     void load();
   }
 
-  const openPay = (ticket: Ticket) => setPayTarget({ visitId: ticket.visitId, label: `số ${ticket.number}`, patientCode: ticket.patient.patientCode, due: ticket.amountDue, paid: ticket.paid, paymentCount: ticket.paymentCount });
+  const openPay = (ticket: Ticket) => setPayTarget({ visitId: ticket.visitId, label: `số ${ticket.number}`, patientCode: ticket.patient.patientCode, due: ticket.amountDue, paid: ticket.paid, paymentCount: ticket.regularPaymentCount });
+  // Thu trước tiền cận lâm sàng: phần phải thu là số còn thiếu của các chỉ định thu trước (phiếu còn nháp nên chưa có phí khám và toa).
+  const openPrepay = (ticket: Ticket) => setPayTarget({ visitId: ticket.visitId, label: `số ${ticket.number}`, patientCode: ticket.patient.patientCode, due: ticket.prepayOutstanding, paid: 0, paymentCount: 0, prepay: true });
   const openVoid = (ticket: Ticket) => setVoidTarget({ visitId: ticket.visitId, label: `số ${ticket.number}` });
 
   async function takeNumber() {
@@ -128,12 +124,13 @@ export function WaitingRoomWorkspace() {
   const timingOf = (ticket: Ticket): { text: string; tone: WaitTone } => {
     if (ticket.status === "DONE" && ticket.completedAt) {
       const examined = ticket.calledAt ? ` · khám ${formatDuration(minutesBetween(ticket.calledAt, ticket.completedAt))}` : "";
-      const paid = ticket.paid > 0 ? ` · Đã thu ${money(ticket.paid)}` : ticket.paymentCount > 0 ? " · Ghi nợ toàn bộ" : "";
+      const paid = moneyHidden ? "" : ticket.paid > 0 ? ` · Đã thu ${money(ticket.paid)}` : ticket.paymentCount > 0 ? " · Ghi nợ toàn bộ" : "";
       return { text: `Xong ${formatClinicTime(ticket.completedAt)}${examined}${paid}`, tone: "normal" };
     }
     if (!now) return { text: "", tone: "normal" };
-    if (ticket.status === "AWAITING_PAYMENT" && ticket.completedAt) { const minutes = minutesBetween(ticket.completedAt, now); return { text: `Chờ thu ${formatDuration(minutes)} · ${money(ticket.amountDue)}`, tone: waitTone(minutes) }; }
+    if (ticket.status === "AWAITING_PAYMENT" && ticket.completedAt) { const minutes = minutesBetween(ticket.completedAt, now); return { text: moneyHidden ? `Chờ thu ${formatDuration(minutes)}` : `Chờ thu ${formatDuration(minutes)} · ${money(ticket.amountDue)}`, tone: waitTone(minutes) }; }
     if (ticket.status === "WAITING") { const minutes = minutesBetween(ticket.createdAt, now); return { text: `Chờ ${formatDuration(minutes)}`, tone: waitTone(minutes) }; }
+    if (ticket.status === "IN_PARACLINICAL" && ticket.paraclinicalSince) { const minutes = minutesBetween(ticket.paraclinicalSince, now); return { text: `Cận lâm sàng ${formatDuration(minutes)}`, tone: waitTone(minutes) }; }
     if (ticket.status === "IN_PROGRESS" && ticket.calledAt) return { text: `Khám ${formatDuration(minutesBetween(ticket.calledAt, now))}`, tone: "normal" };
     return { text: "", tone: "normal" };
   };
@@ -150,7 +147,7 @@ export function WaitingRoomWorkspace() {
         return (
           <span className="row-actions">
             {ticket.status === "WAITING" && <Tooltip title="Gọi số"><Button type="text" icon={<SoundOutlined />} disabled={subscriptionReadOnly} aria-label={`Gọi số ${ticket.number}`} onClick={() => void act(ticket, "call")} /></Tooltip>}
-            <Tooltip title="Mở phiếu khám"><Link href={`/visits?visitId=${ticket.visitId}`} aria-label={`Mở phiếu khám của số ${ticket.number}`}><Button type="text" icon={<FileTextOutlined />} /></Link></Tooltip>
+            <Tooltip title="Mở phiếu khám"><Link href={`/visits/${ticket.visitId}`} aria-label={`Mở phiếu khám của số ${ticket.number}`}><Button type="text" icon={<FileTextOutlined />} /></Link></Tooltip>
             {ticket.status === "AWAITING_PAYMENT" && canCollect && <Tooltip title="Thu tiền"><Button type="text" icon={<DollarOutlined />} disabled={subscriptionReadOnly} aria-label={`Thu tiền số ${ticket.number}`} onClick={() => openPay(ticket)} /></Tooltip>}
             {ticket.status === "DONE" && ticket.outstanding > 0 && canCollect && <Tooltip title="Thu nợ"><Button type="text" icon={<DollarOutlined />} disabled={subscriptionReadOnly} aria-label={`Thu nợ số ${ticket.number}`} onClick={() => openPay(ticket)} /></Tooltip>}
             {ticket.status === "DONE" && ticket.outstanding > 0 && canCollect && <Button size="small" icon={<DollarOutlined />} disabled={subscriptionReadOnly} onClick={() => openPay(ticket)}>Thu nợ</Button>}
@@ -167,103 +164,23 @@ export function WaitingRoomWorkspace() {
     },
   ];
 
-  const waiting = sortColumn(items.filter((item) => item.status === "WAITING"));
-  const inProgress = sortColumn(items.filter((item) => item.status === "IN_PROGRESS"));
-  const awaiting = sortColumn(items.filter((item) => item.status === "AWAITING_PAYMENT"));
-  const done = items.filter((item) => item.status === "DONE").sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? "") || b.number - a.number);
-  const doneShown = showAllDone ? done : done.slice(0, DONE_LIMIT);
-
-  const cancelButton = (ticket: Ticket) => (
-    <Popconfirm title={`Hủy số ${ticket.number}?`} okText="Hủy số" cancelText="Đóng" okButtonProps={{ danger: true }} onConfirm={() => act(ticket, "cancel")}>
-      <Tooltip title="Hủy số"><Button type="text" danger icon={<CloseCircleOutlined />} disabled={subscriptionReadOnly} aria-label={`Hủy số ${ticket.number}`} /></Tooltip>
-    </Popconfirm>
-  );
-  const visitButton = (ticket: Ticket, label: string, primary = false) => (
-    <Link href={`/visits?visitId=${ticket.visitId}`} aria-disabled={!canOpenVisit} tabIndex={canOpenVisit ? undefined : -1} style={canOpenVisit ? undefined : { pointerEvents: "none" }}>
-      <Button type={primary ? "primary" : "default"} icon={<FileTextOutlined />} disabled={!canOpenVisit} aria-label={`${label} của số ${ticket.number}`}>{label}</Button>
-    </Link>
-  );
-
-  const canReorder = can("queue.manage") && !subscriptionReadOnly;
-  const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 5 } }), useSensor(KeyboardSensor, { coordinateGetter: sortableKeyboardCoordinates }));
-
-  /** Kéo thả trong cùng một cột: cập nhật ngay trên màn hình rồi lưu; lỗi thì tải lại để khớp với server. */
-  async function onDragEnd(event: DragEndEvent) {
-    dragging.current = false;
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const from = items.find((item) => item.id === active.id);
-    const to = items.find((item) => item.id === over.id);
-    if (!from || !to || from.status !== to.status || !(REORDERABLE as readonly DisplayStatus[]).includes(from.status)) return;
-    const column = sortColumn(items.filter((item) => item.status === from.status));
-    const ids = arrayMove(column.map((item) => item.id), column.findIndex((item) => item.id === from.id), column.findIndex((item) => item.id === to.id));
+  /** Kéo thả đổi thứ tự trong một cột: cập nhật ngay trên màn hình rồi lưu; lỗi thì tải lại để khớp với server. */
+  async function reorder(status: DisplayStatus, ids: string[]) {
     setItems((previous) => applyOrder(previous, ids));
     try {
-      const response = await fetchWithRefresh("/api/clinical/queue/reorder", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ status: from.status, ids }) });
+      const response = await fetchWithRefresh("/api/clinical/queue/reorder", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ status, ids }) });
       if (!response.ok) throw new Error(await readError(response, "Không thể lưu thứ tự."));
     } catch (error) { message.error(error instanceof Error ? error.message : "Không thể lưu thứ tự."); }
     void load();
   }
 
-  function chip(icon: ReactNode, text: string, color?: string) {
-    return <span className="queue-chip" style={color ? { color, borderColor: color } : undefined}>{icon}{text}</span>;
-  }
-
-  function cardBody(ticket: Ticket) {
-    const timing = timingOf(ticket);
-    return (
-      <>
-        <div style={{ paddingRight: 24, minWidth: 0 }}>
-          <strong style={{ display: "block", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}><span style={{ color: "var(--primary-dark)" }}>#{ticket.number}</span> {ticket.patient.fullName}</strong>
-        </div>
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>
-          {chip(<UserOutlined />, ticket.patient.patientCode)}
-          {chip(<CalendarOutlined />, ticket.appointmentCode ? `Lịch hẹn ${ticket.appointmentCode}` : "Vãng lai")}
-          {timing.text && chip(<ClockCircleOutlined />, timing.text, timing.tone === "normal" ? undefined : TONE_COLOR[timing.tone])}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-          {ticket.status === "WAITING" && <Button size="small" type="primary" icon={<SoundOutlined />} disabled={subscriptionReadOnly} title={subscriptionReadOnly ? READ_ONLY_HINT : undefined} onClick={() => void act(ticket, "call")}>Gọi vào khám</Button>}
-          {ticket.status === "IN_PROGRESS" && visitButton(ticket, "Mở phiếu khám", true)}
-          {ticket.status === "AWAITING_PAYMENT" && (
-            <span style={{ display: "flex", gap: 8 }}>
-              {canCollect && <Button size="small" type="primary" icon={<DollarOutlined />} disabled={subscriptionReadOnly} title={subscriptionReadOnly ? READ_ONLY_HINT : undefined} onClick={() => openPay(ticket)}>Thu tiền</Button>}
-              {visitButton(ticket, "Xem phiếu")}
-            </span>
-          )}
-          {ticket.status === "DONE" && visitButton(ticket, "Xem phiếu")}
-          {ticket.status === "DONE" && ticket.paid > 0 && <Tooltip title="In phiếu thu"><a href={`/visits/${ticket.visitId}/receipt`} target="_blank" rel="noopener noreferrer" aria-label={`In phiếu thu của số ${ticket.number}`}><Button size="small" type="text" icon={<PrinterOutlined />} /></a></Tooltip>}
-          {ticket.status === "DONE" && ticket.paymentCount > 0 && canVoid && <Tooltip title="Hủy khoản thu"><Button size="small" type="text" danger icon={<RollbackOutlined />} disabled={subscriptionReadOnly} aria-label={`Hủy khoản thu số ${ticket.number}`} onClick={() => openVoid(ticket)} /></Tooltip>}
-          {(ticket.status === "WAITING" || ticket.status === "IN_PROGRESS") && cancelButton(ticket)}
-        </div>
-      </>
-    );
-  }
-
-  function column(status: DisplayStatus, title: string, list: Ticket[], shown: Ticket[], footer?: ReactNode) {
-    const reorderable = (REORDERABLE as readonly DisplayStatus[]).includes(status);
-    return (
-      <section style={{ display: "grid", gap: 8, alignContent: "start", minWidth: 0 }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "2px 4px" }}>
-          {status === "DONE" ? <CheckCircleFilled style={{ color: STATUS_COLOR[status] }} /> : <span aria-hidden style={{ width: 12, height: 12, borderRadius: "50%", border: `2px solid ${STATUS_COLOR[status]}` }} />}
-          <strong>{title}</strong>
-          <span style={{ color: "var(--muted)" }}>{list.length}</span>
-        </div>
-        <SortableContext items={shown.map((item) => item.id)} strategy={verticalListSortingStrategy} disabled={!reorderable || !canReorder}>
-          <div className="queue-column-list">
-            {shown.length === 0 ? <span style={{ color: "var(--muted)", padding: 4, fontSize: 13 }}>Không có ai.</span> : shown.map((ticket) => (
-              <SortableCard key={ticket.id} id={ticket.id} label={`số ${ticket.number}`} disabled={!reorderable || !canReorder}>{cardBody(ticket)}</SortableCard>
-            ))}
-            {footer}
-          </div>
-        </SortableContext>
-      </section>
-    );
-  }
+  const confirmCancel = (ticket: Ticket) => modal.confirm({ title: `Hủy số ${ticket.number}?`, content: ticket.patient.fullName, okText: "Hủy số", cancelText: "Đóng", okButtonProps: { danger: true }, onOk: () => act(ticket, "cancel") });
+  const boardCan = { manage: !subscriptionReadOnly, collect: canCollect && !subscriptionReadOnly, void: canVoid && !subscriptionReadOnly, openVisit: canOpenVisit };
 
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
-        <span style={{ color: "var(--muted)" }}>Đang chờ <strong style={{ color: "var(--ink)" }}>{count("WAITING")}</strong> · Đang khám <strong style={{ color: "var(--ink)" }}>{count("IN_PROGRESS")}</strong> · {cashierEnabled && <>Chờ thu ngân <strong style={{ color: "var(--ink)" }}>{count("AWAITING_PAYMENT")}</strong> · </>}Xong <strong style={{ color: "var(--ink)" }}>{count("DONE")}</strong></span>
+        <span style={{ color: "var(--muted)" }}>Đang chờ <strong style={{ color: "var(--ink)" }}>{count("WAITING")}</strong> · Đang khám <strong style={{ color: "var(--ink)" }}>{count("IN_PROGRESS")}</strong> · {paraclinicalEnabled && <>Cận lâm sàng <strong style={{ color: "var(--ink)" }}>{count("IN_PARACLINICAL")}</strong> · </>}{cashierEnabled && <>Chờ thu ngân <strong style={{ color: "var(--ink)" }}>{count("AWAITING_PAYMENT")}</strong> · </>}Xong <strong style={{ color: "var(--ink)" }}>{count("DONE")}</strong></span>
         <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
           <Segmented<"board" | "list"> value={view} onChange={setView} options={[{ value: "board", icon: <AppstoreOutlined />, label: "Bảng" }, { value: "list", icon: <UnorderedListOutlined />, label: "Danh sách" }]} />
           <Button type="primary" icon={<PlusOutlined />} disabled={subscriptionReadOnly} title={subscriptionReadOnly ? READ_ONLY_HINT : undefined} onClick={() => { setPatientId(undefined); setPatientOptions([]); setFormError(""); setModalOpen(true); }}>Lấy số</Button>
@@ -271,14 +188,11 @@ export function WaitingRoomWorkspace() {
       </div>
       {loadError && <Alert type="error" showIcon title={loadError} style={{ marginBottom: 12 }} />}
       {view === "board" ? (
-        <DndContext id="queue-board" sensors={sensors} collisionDetection={closestCenter} onDragStart={() => { dragging.current = true; }} onDragCancel={() => { dragging.current = false; }} onDragEnd={(event) => void onDragEnd(event)} accessibility={{ screenReaderInstructions: { draggable: "Nhấn phím cách để nhấc thẻ, dùng phím mũi tên để di chuyển trong cột, nhấn phím cách lần nữa để thả hoặc Esc để hủy." } }}>
-        <div className={cashierEnabled ? "queue-board queue-board-cashier" : "queue-board"}>
-          {column("WAITING", "Chờ khám", waiting, waiting)}
-          {column("IN_PROGRESS", "Đang khám", inProgress, inProgress)}
-          {cashierEnabled && column("AWAITING_PAYMENT", "Chờ thu ngân", awaiting, awaiting)}
-          {column("DONE", "Xong hôm nay", done, doneShown, done.length > DONE_LIMIT ? <Button type="link" onClick={() => setShowAllDone((value) => !value)}>{showAllDone ? "Thu gọn" : `Xem tất cả (${done.length})`}</Button> : undefined)}
-        </div>
-        </DndContext>
+        <QueueBoard
+          items={items} cashierEnabled={cashierEnabled} paraclinicalEnabled={paraclinicalEnabled} can={boardCan} timingOf={timingOf}
+          callbacks={{ call: (ticket) => void act(ticket, "call"), uncall: (ticket) => void act(ticket, "uncall"), cancel: confirmCancel, pay: openPay, prepay: openPrepay, voidPayment: openVoid, reorder: (status, ids) => void reorder(status, ids) }}
+          onDraggingChange={(value) => { dragging.current = value; }}
+        />
       ) : (
         <ClinicTable<Ticket> className="list-table" rowKey="id" loading={loading} columns={columns} dataSource={items} pagination={false} locale={{ emptyText: "Chưa có ai trong phòng chờ hôm nay." }} />
       )}

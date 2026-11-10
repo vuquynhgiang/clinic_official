@@ -1,6 +1,7 @@
 import { notFound, redirect } from "next/navigation";
 import type { Metadata } from "next";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getVisit } from "@/server/clinical/application/visit-service";
 import { getPatient } from "@/server/clinical/application/patient-service";
@@ -27,6 +28,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 export default async function VisitPrintPage({ params }: { params: Promise<{ id: string }> }) {
   const doctor = await getCurrentDoctor();
   if (!doctor) redirect("/login");
+  // Bản in thuộc một nhóm dữ liệu của phiếu: thiếu quyền xem nhóm đó thì chuyển tới trang 403.
+  if (!await requirePagePermission("visit.clinical.view")) redirect("/login");
   const { id } = await params;
   const db = getPrismaClient();
   const visitRepository = new PrismaVisitRepository(db);

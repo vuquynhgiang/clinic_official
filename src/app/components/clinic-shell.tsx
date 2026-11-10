@@ -19,19 +19,18 @@ import {
 import {
   UserAddOutlined, UserOutlined, FileTextOutlined, InboxOutlined,
   BellOutlined, BarChartOutlined, LogoutOutlined, SettingOutlined, PlusOutlined, HistoryOutlined,
-  MedicineBoxOutlined, DatabaseOutlined, AuditOutlined,
-  SwapOutlined, ImportOutlined, ExportOutlined, CalendarOutlined, TeamOutlined, DollarOutlined,
+  DatabaseOutlined, AuditOutlined,
+  SwapOutlined, ImportOutlined, ExportOutlined, CalendarOutlined, TeamOutlined, DollarOutlined, ApartmentOutlined, ProfileOutlined, ExperimentOutlined,
 } from "@ant-design/icons";
 
 const { Sider, Content } = Layout;
 const { Text } = Typography;
 
 // --- Nav structure ---
-function buildMenu(can: (permission: Permission) => boolean, cashierEnabled: boolean): MenuProps["items"] {
+function buildMenu(can: (permission: Permission) => boolean, cashierEnabled: boolean, paraclinicalActive: boolean): MenuProps["items"] {
   const allowed = (path: string) => can(NAV_PERMISSIONS[path]);
   const only = (path: string, entry: NonNullable<MenuProps["items"]>[number]) => (allowed(path) ? [entry] : []);
   const inventory = [
-    ...only("/inventory/medicines", { key: "/inventory/medicines", icon: <MedicineBoxOutlined />, label: <Link href="/inventory/medicines">Danh mục thuốc</Link> }),
     ...only("/inventory/stock", { key: "/inventory/stock", icon: <DatabaseOutlined />, label: <Link href="/inventory/stock">Tồn kho</Link> }),
     ...only("/inventory/count", { key: "/inventory/count", icon: <AuditOutlined />, label: <Link href="/inventory/count">Kiểm kê</Link> }),
     ...only("/inventory/operations", { key: "/inventory/operations", icon: <SwapOutlined />, label: <Link href="/inventory/operations">Chuyển kho</Link> }),
@@ -44,23 +43,34 @@ function buildMenu(can: (permission: Permission) => boolean, cashierEnabled: boo
     ...only("/appointments", { key: "/appointments", icon: <CalendarOutlined />, label: <Link href="/appointments">Lịch hẹn</Link> }),
     ...only("/waiting-room", { key: "/waiting-room", icon: <TeamOutlined />, label: <Link href="/waiting-room">Phòng chờ</Link> }),
     ...only("/visits", { key: "/visits", icon: <FileTextOutlined />, label: <Link href="/visits">Phiếu khám</Link> }),
+    ...(paraclinicalActive ? only("/paraclinical", { key: "/paraclinical", icon: <ExperimentOutlined />, label: <Link href="/paraclinical">Cận lâm sàng</Link> }) : []),
     ...(cashierEnabled ? only("/debts", { key: "/debts", icon: <DollarOutlined />, label: <Link href="/debts">Công nợ</Link> }) : []),
     ...(inventory.length > 0 ? [{ key: "/inventory", icon: <InboxOutlined />, label: "Quản lý kho", children: inventory }] : []),
-    ...only("/settings", { key: "/settings", icon: <SettingOutlined />, label: <Link href="/settings">Cấu hình hệ thống</Link> }),
+    ...(allowed("/settings") ? [{
+      key: "/settings", icon: <SettingOutlined />, label: "Cấu hình hệ thống",
+      children: [
+        { key: "settings-org", icon: <ApartmentOutlined />, label: <Link href="/settings">Tổ chức</Link> },
+        // Danh mục chung: thuốc và dụng cụ y tế (ai xem được danh mục thuốc) và dịch vụ cận lâm sàng (khi chặng đang chạy, quyền quản lý danh mục).
+        ...(can("catalog.view") || (paraclinicalActive && can("paraclinical.catalog")) ? [{ key: "settings-catalogs", icon: <ProfileOutlined />, label: <Link href="/settings/catalogs">Danh mục chung</Link> }] : []),
+      ],
+    }] : []),
   ];
 }
 
 function selectedKey(pathname: string): string {
   if (pathname === "/") return "/";
-  const inventorySubs = ["/inventory/medicines", "/inventory/stock", "/inventory/count", "/inventory/operations", "/inventory/receipts", "/inventory/dispatch"];
+  const inventorySubs = ["/inventory/stock", "/inventory/count", "/inventory/operations", "/inventory/receipts", "/inventory/dispatch"];
+  if (pathname === "/settings/catalogs" || pathname.startsWith("/settings/paraclinical") || pathname.startsWith("/settings/medicines")) return "settings-catalogs";
+  if (pathname === "/settings" || pathname.startsWith("/settings/")) return "settings-org";
   const sub = inventorySubs.find((s) => pathname === s || pathname.startsWith(s + "/"));
   if (sub) return sub;
-  const top = ["/patients", "/appointments", "/waiting-room", "/visits", "/debts", "/inventory", "/reports", "/settings"];
+  const top = ["/patients", "/appointments", "/waiting-room", "/visits", "/paraclinical", "/debts", "/inventory", "/reports", "/settings"];
   return top.find((h) => pathname === h || pathname.startsWith(h + "/")) ?? pathname;
 }
 
 function openKey(pathname: string): string[] {
   if (pathname.startsWith("/inventory/")) return ["/inventory"];
+  if (pathname.startsWith("/settings")) return ["/settings"];
   return [];
 }
 
@@ -93,7 +103,7 @@ function NotificationContent({ state, error, loading, onClose, onAcknowledge }: 
   return (
     <div style={{ display: "grid", gap: 6, width: 320 }}>
       {state.revisits.slice(0, 5).map((r) => (
-        <Link key={r.visitId} href={`/visits?visitId=${r.visitId}`} onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
+        <Link key={r.visitId} href={`/visits/${r.visitId}`} onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
           <Text strong style={{ fontSize: 13 }}>{r.patientName}</Text>
           <Text type="secondary" style={{ fontSize: 12 }}>{r.group === "OVERDUE" ? `Quá hạn tái khám ${r.overdueDays} ngày` : "Cần nhắc tái khám hôm nay"} · {formatDateOnlyVi(r.revisitDate)}</Text>
         </Link>
@@ -159,7 +169,7 @@ function AssistantFab({ pathname }: { pathname: string }) {
 }
 
 // --- Main shell ---
-export function ClinicShell({ children, displayName, cashierEnabled = false, roleText = "Chủ phòng khám", subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true }: { children: ReactNode; displayName: string; cashierEnabled?: boolean; roleText?: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean }) {
+export function ClinicShell({ children, displayName, cashierEnabled = false, paraclinicalActive = false, roleText = "Chủ phòng khám", subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true }: { children: ReactNode; displayName: string; cashierEnabled?: boolean; paraclinicalActive?: boolean; roleText?: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -170,7 +180,7 @@ export function ClinicShell({ children, displayName, cashierEnabled = false, rol
   const [accountOpen, setAccountOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const can = useCan();
-  const menuItems = buildMenu(can, cashierEnabled);
+  const menuItems = buildMenu(can, cashierEnabled, paraclinicalActive);
 
   useEffect(() => {
     const timer = window.setTimeout(async () => {

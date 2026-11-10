@@ -9,7 +9,7 @@ describe("điều hướng theo quyền", () => {
     expect(firstAllowedPath(can("appointment.view", "patient.view"))).toBe("/appointments");
     expect(firstAllowedPath(can("visit.view", "patient.view"))).toBe("/visits");
     expect(firstAllowedPath(can("stock.view", "catalog.view", "report.view"))).toBe("/inventory/stock");
-    expect(firstAllowedPath(can("catalog.view"))).toBe("/inventory/medicines");
+    expect(firstAllowedPath(can("catalog.view"))).toBe("/settings/catalogs");
     expect(firstAllowedPath(can("report.view"))).toBe("/reports");
   });
   it("không có quyền nào thì về Cấu hình hệ thống (quyền cơ bản org.view luôn có)", () => {

@@ -7,7 +7,8 @@ export const NAV_PERMISSIONS: Record<string, Permission> = {
   "/waiting-room": "queue.view",
   "/visits": "visit.view",
   "/debts": "payment.collect",
-  "/inventory/medicines": "catalog.view",
+  "/paraclinical": "paraclinical.perform",
+  "/settings/catalogs": "catalog.view",
   "/inventory/stock": "stock.view",
   "/inventory/count": "stock.view",
   "/inventory/operations": "stock.view",
@@ -18,7 +19,7 @@ export const NAV_PERMISSIONS: Record<string, Permission> = {
 };
 
 /** Trang đầu tiên người dùng vào được, theo thứ tự ưu tiên công việc hằng ngày; dùng khi họ không có Trợ lý AI ở trang chủ. */
-const LANDING_ORDER = ["/appointments", "/waiting-room", "/visits", "/patients", "/inventory/stock", "/inventory/medicines", "/reports", "/settings"];
+const LANDING_ORDER = ["/appointments", "/waiting-room", "/visits", "/patients", "/inventory/stock", "/settings/catalogs", "/reports", "/settings"];
 
 export function firstAllowedPath(can: (permission: Permission) => boolean): string {
   return LANDING_ORDER.find((path) => can(NAV_PERMISSIONS[path])) ?? "/settings";

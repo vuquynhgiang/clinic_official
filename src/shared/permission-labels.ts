@@ -10,7 +10,10 @@ export const PERMISSION_GROUPS: Array<{ label: string; items: Array<{ key: Permi
   { label: "Khám bệnh", items: [
     { key: "visit.view", label: "Xem phiếu khám" }, { key: "visit.write", label: "Lập, sửa phiếu khám và toa" },
     { key: "visit.complete", label: "Hoàn thành phiếu (trừ kho)" }, { key: "visit.reopen", label: "Mở lại, hủy phiếu" },
+    { key: "visit.clinical.view", label: "Xem khám và kết luận (chẩn đoán, lý do khám)" }, { key: "paraclinical.view", label: "Xem chỉ định và kết quả cận lâm sàng" },
+    { key: "prescription.view", label: "Xem toa thuốc" }, { key: "billing.view", label: "Xem chi phí và thanh toán" },
     { key: "payment.collect", label: "Thu tiền tại quầy" }, { key: "payment.void", label: "Hủy khoản đã thu" },
+    { key: "paraclinical.order", label: "Chỉ định cận lâm sàng" }, { key: "paraclinical.perform", label: "Thực hiện, ghi kết quả cận lâm sàng" }, { key: "paraclinical.catalog", label: "Quản lý danh mục cận lâm sàng" },
   ] },
   { label: "Danh mục thuốc và kho", items: [
     { key: "catalog.view", label: "Xem danh mục thuốc" }, { key: "catalog.manage", label: "Quản lý danh mục thuốc" },

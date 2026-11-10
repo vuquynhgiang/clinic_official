@@ -2,7 +2,7 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getFileStorage } from "@/server/storage";
 import { internalErrorResponse } from "@/server/shared/domain-error";
-import { guardRoute } from "@/server/authz/guards";
+import { canNow, forbiddenResponse, guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -25,11 +25,18 @@ async function getHandler(request: Request, context: { params: Promise<{ id: str
 
 async function deleteHandler(_request: Request, context: { params: Promise<{ id: string; attachmentId: string }> }) {
   try {
-    if (!(await getCurrentDoctor())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
+    const doctor = await getCurrentDoctor();
+    if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
     const { id, attachmentId } = await context.params;
     const prisma = getPrismaClient();
     const item = await prisma.visitAttachment.findFirst({ where: { id: attachmentId, visitId: id } });
     if (!item) return Response.json({ error: { code: "NOT_FOUND", message: "Không tìm thấy tệp đính kèm." } }, { status: 404 });
+    // Tệp kết quả cận lâm sàng do người thực hiện xóa, và chỉ khi lượt khám còn nháp; tệp chung của phiếu cần quyền ghi phiếu như trước.
+    if (item.orderId) {
+      if (!await canNow(doctor, "paraclinical.perform")) return forbiddenResponse("DENIED_ROLE");
+      const visit = await prisma.visit.findUnique({ where: { id }, select: { status: true } });
+      if (visit?.status !== "DRAFT") return Response.json({ error: { code: "CONFLICT", message: "Lượt khám đã hoàn thành, không xóa được tệp kết quả." } }, { status: 409 });
+    } else if (!await canNow(doctor, "visit.write")) return forbiddenResponse("DENIED_ROLE");
     await prisma.visitAttachment.delete({ where: { id: attachmentId } });
     const storage = getFileStorage();
     await storage.delete(item.storageKey);
@@ -41,4 +48,4 @@ async function deleteHandler(_request: Request, context: { params: Promise<{ id:
 }
 
 export const GET = guardRoute("visit.view", getHandler);
-export const DELETE = guardRoute("visit.write", deleteHandler);
+export const DELETE = guardRoute(["visit.write", "paraclinical.perform"], deleteHandler, { any: true });

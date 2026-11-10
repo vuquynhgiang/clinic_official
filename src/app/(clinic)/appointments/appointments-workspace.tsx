@@ -236,9 +236,9 @@ export function AppointmentsWorkspace() {
     title: `${item.patient.fullName}${item.reason ? ` · ${item.reason}` : ""}`,
     start: item.scheduledAt,
     end: new Date(Date.parse(item.scheduledAt) + item.durationMinutes * 60_000).toISOString(),
-    backgroundColor: STATUS_COLOR[item.status],
-    borderColor: STATUS_COLOR[item.status],
-    textColor: "var(--surface)",
+    // FullCalendar 7 nhận màu qua `color` và `contrastColor` (không còn backgroundColor/borderColor/textColor): màu nền theo trạng thái, chữ tương phản.
+    color: STATUS_COLOR[item.status],
+    contrastColor: "var(--surface)",
     classNames: item.status === "CANCELLED" ? ["appointment-cancelled"] : [],
     editable: !subscriptionReadOnly && item.status === "BOOKED",
   }));

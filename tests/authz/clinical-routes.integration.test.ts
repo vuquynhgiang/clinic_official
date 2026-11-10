@@ -67,7 +67,10 @@ const CASES: Case[] = [
   { route: `clinical/visits/${ID}/complete`, method: "POST", needs: ["visit.complete"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] },
   { route: `clinical/visits/${ID}/reopen`, method: "POST", needs: ["visit.reopen"], allow: ["MANAGER"] },
   { route: `clinical/visits/${ID}/cancel`, method: "POST", needs: ["visit.reopen"], allow: ["MANAGER"] },
-  { route: `clinical/visits/${ID}/stock-deductions`, method: "GET", needs: ["visit.view"], allow: ["MANAGER", "DOCTOR", "TECHNICIAN", "CASHIER", "PHARMACIST"] },
+  { route: `clinical/visits/${ID}/stock-deductions`, method: "GET", needs: ["prescription.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] }, // thuộc nhóm Toa thuốc của phiếu khám
+  { route: `clinical/visits/${ID}/prescription`, method: "GET", needs: ["prescription.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] },
+  { route: `clinical/visits/${ID}/paraclinical-orders`, method: "GET", needs: ["paraclinical.view"], allow: ["MANAGER", "DOCTOR", "TECHNICIAN"] },
+  { route: `clinical/patients/${ID}/body-sites`, method: "GET", needs: ["visit.clinical.view"], allow: ["MANAGER", "DOCTOR"] },
   { route: "reminders/revisits", method: "GET", needs: ["visit.view"], allow: ["MANAGER", "DOCTOR", "TECHNICIAN", "CASHIER", "PHARMACIST"] },
   { route: "inventory/stock", method: "GET", needs: ["stock.view", "visit.write"], allow: ["MANAGER", "DOCTOR", "PHARMACIST", "STOREKEEPER"] }, // bác sĩ cần xem tồn khi kê toa (any-of)
   { route: "inventory/stock/card", method: "GET", needs: ["stock.view"], allow: ["MANAGER", "PHARMACIST", "STOREKEEPER"] },

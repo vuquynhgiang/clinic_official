@@ -305,6 +305,19 @@ model PatientCreateRequest {
   @@map("patient_create_requests")
 }
 
+enum ParaclinicalOrderStatus {
+  ORDERED
+  IN_PROGRESS
+  RESULTED
+  CANCELLED
+}
+
+/// REGULAR: khoản thu ở quầy thu ngân sau khi phiếu hoàn thành. PARACLINICAL_PREPAY: thu trước tiền cận lâm sàng khi phiếu còn nháp (cấu hình BEFORE_PERFORMING).
+enum PaymentKind {
+  REGULAR
+  PARACLINICAL_PREPAY
+}
+
 enum PaymentMethod {
   CASH
   TRANSFER
@@ -345,6 +358,7 @@ model Visit {
   prescription  Prescription?
   queueTicket   QueueTicket?
   payments      VisitPayment[]
+  paraclinicalOrders ParaclinicalOrder[]
   createRequests VisitCreateRequest[]
   attachments    VisitAttachment[]
   bodySites      VisitBodySite[]
@@ -417,7 +431,11 @@ model VisitAttachment {
   uploadedBy     String   @map("uploaded_by") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  /// Tệp kết quả cận lâm sàng gắn với một chỉ định; trống là tệp đính kèm chung của phiếu khám.
+  orderId        String?  @map("order_id") @db.Uuid
+
   visit          Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  order          ParaclinicalOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
   @@index([visitId, createdAt], map: "visit_attachments_visit_idx")
   @@map("visit_attachments")
@@ -985,6 +1003,8 @@ model TenantSettings {
   businessName    String?  @map("business_name") @db.VarChar(200)
   workflowPreset  String   @default("EXPRESS") @map("workflow_preset") @db.VarChar(10)
   workflowExpress Boolean  @default(true) @map("workflow_express")
+  /// Thời điểm thu tiền cận lâm sàng: AT_END (mặc định, thu một lần ở cuối) hoặc BEFORE_PERFORMING (thu trước khi thực hiện). Chỉ áp cho chỉ định tạo sau khi đổi.
+  paraclinicalPayTiming String @default("AT_END") @map("paraclinical_pay_timing") @db.VarChar(20)
   stages          Json
   updatedBy       String?  @map("updated_by") @db.Uuid
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1013,6 +1033,7 @@ model VisitPayment {
   visitId        String        @map("visit_id") @db.Uuid
   amount         Int
   method         PaymentMethod?
+  kind           PaymentKind   @default(REGULAR)
   note           String?       @db.Text
   status         PaymentStatus @default(PAID)
   paidAt         DateTime      @default(now()) @map("paid_at") @db.Timestamptz(6)
@@ -1029,4 +1050,52 @@ model VisitPayment {
 
   @@index([visitId], map: "visit_payments_visit_idx")
   @@map("visit_payments")
+}
+
+/// Danh mục dịch vụ cận lâm sàng (xét nghiệm, siêu âm, chụp chiếu) do chủ phòng khám khai báo. Ngừng dùng bằng `active = false`, không xóa dịch vụ đã có chỉ định.
+model ParaclinicalService {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(30)
+  name      String   @db.VarChar(200)
+  price     Int
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  orders ParaclinicalOrder[]
+
+  @@map("paraclinical_services")
+}
+
+/// Chỉ định cận lâm sàng của một lượt khám. Tên và giá chụp lại lúc chỉ định (đổi danh mục sau không ảnh hưởng phiếu cũ). Kết quả là văn bản kèm tệp
+/// (`visit_attachments.order_id`). Phiếu khám còn nháp mới thêm, sửa, hủy chỉ định; còn chỉ định chưa có kết quả thì không hoàn thành được phiếu.
+model ParaclinicalOrder {
+  id             String                  @id @default(uuid()) @db.Uuid
+  visitId        String                  @map("visit_id") @db.Uuid
+  serviceId      String                  @map("service_id") @db.Uuid
+  serviceCode    String                  @map("service_code") @db.VarChar(30)
+  serviceName    String                  @map("service_name") @db.VarChar(200)
+  price          Int
+  status         ParaclinicalOrderStatus @default(ORDERED)
+  orderedBy      String                  @map("ordered_by") @db.Uuid
+  orderedAt      DateTime                @default(now()) @map("ordered_at") @db.Timestamptz(6)
+  startedBy      String?                 @map("started_by") @db.Uuid
+  startedAt      DateTime?               @map("started_at") @db.Timestamptz(6)
+  resultText     String?                 @map("result_text") @db.Text
+  resultedBy     String?                 @map("resulted_by") @db.Uuid
+  resultedAt     DateTime?               @map("resulted_at") @db.Timestamptz(6)
+  cancelReason   String?                 @map("cancel_reason") @db.Text
+  cancelledBy    String?                 @map("cancelled_by") @db.Uuid
+  cancelledAt    DateTime?               @map("cancelled_at") @db.Timestamptz(6)
+  /// Chỉ định tạo lúc cấu hình thu trước: phải thu đủ tiền cận lâm sàng mới bắt đầu hoặc ghi kết quả được.
+  prepayRequired Boolean                 @default(false) @map("prepay_required")
+  idempotencyKey String                  @unique @map("idempotency_key") @db.VarChar(100)
+
+  visit       Visit               @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  service     ParaclinicalService @relation(fields: [serviceId], references: [id], onDelete: Restrict)
+  attachments VisitAttachment[]
+
+  @@index([visitId, orderedAt], map: "paraclinical_orders_visit_idx")
+  @@index([status, orderedAt], map: "paraclinical_orders_status_idx")
+  @@map("paraclinical_orders")
 }

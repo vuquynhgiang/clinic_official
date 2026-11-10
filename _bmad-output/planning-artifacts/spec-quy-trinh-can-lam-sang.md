@@ -2,7 +2,7 @@
 title: 'Spec - Chặng Cận lâm sàng trong quy trình khám'
 type: 'spec'
 created: '2026-11-12'
-status: 'đã duyệt (2026-11-12); B0 đã làm, B1 đến B4 chưa'
+status: 'đã duyệt (2026-11-12); B0 đến B4 đều đã làm (B4 thu trước: 2026-11-14)'
 related: 'quy-trinh-mo-rong-ke-hoach.md (giai đoạn B), docs/clinical.md, rbac-spec.md'
 ---
 

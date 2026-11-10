@@ -1,5 +1,6 @@
 import { notFound, redirect } from "next/navigation";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getVisit } from "@/server/clinical/application/visit-service";
 import { getPrescription } from "@/server/clinical/application/prescription-service";
@@ -15,6 +16,8 @@ function dateOnly(value: Date) { return value.toISOString().slice(0, 10); }
 export default async function PrescriptionPrintPage({ params }: { params: Promise<{ id: string }> }) {
   const doctor = await getCurrentDoctor();
   if (!doctor) redirect("/login");
+  // Bản in thuộc một nhóm dữ liệu của phiếu: thiếu quyền xem nhóm đó thì chuyển tới trang 403.
+  if (!await requirePagePermission("prescription.view")) redirect("/login");
   const { id } = await params;
   const db = getPrismaClient();
   const visitRepository = new PrismaVisitRepository(db);

@@ -15,7 +15,8 @@ async function readError(response: Response, fallback: string): Promise<string> 
   return body?.error?.message ?? fallback;
 }
 
-export type PayTarget = { visitId: string; label: string; patientCode?: string; due: number; paid: number; paymentCount: number };
+/** `prepay`: thu trước tiền cận lâm sàng khi phiếu còn nháp: luôn thu đủ phần còn thiếu, không thu một phần hay ghi nợ. */
+export type PayTarget = { visitId: string; label: string; patientCode?: string; due: number; paid: number; paymentCount: number; prepay?: boolean };
 
 /**
  * Thu tiền một lượt khám: mặc định thu đủ phần còn phải thu. Nhập thấp hơn ở lần thu đầu thì phải tick xác nhận ghi nợ phần còn lại; 0 đồng là
@@ -44,7 +45,8 @@ export function CollectPaymentModal({ target, onClose, onDone }: { target: PayTa
   const first = target.paymentCount === 0;
   const remaining = outstanding - amount;
   const partial = remaining > 0;
-  const free = target.due === 0;
+  const prepay = target.prepay === true;
+  const free = target.due === 0 && !prepay;
   const zero = amount === 0;
   const blocked = !free && ((partial && first && !leaveDebt) || (zero && !note.trim()) || (zero && !first));
 
@@ -52,10 +54,10 @@ export function CollectPaymentModal({ target, onClose, onDone }: { target: PayTa
     if (!target) return;
     setBusy(true); setError("");
     try {
-      const body = free ? { amount: 0 } : { ...(zero ? {} : { method }), amount, ...(partial && first ? { leaveDebt: true } : {}), ...(note.trim() ? { note: note.trim() } : {}) };
+      const body = prepay ? { method, amount: outstanding } : free ? { amount: 0 } : { ...(zero ? {} : { method }), amount, ...(partial && first ? { leaveDebt: true } : {}), ...(note.trim() ? { note: note.trim() } : {}) };
       const response = await fetchWithRefresh(`/api/clinical/visits/${target.visitId}/payment`, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": key.current }, body: JSON.stringify(body) });
       if (!response.ok) throw new Error(await readError(response, "Không thể thu tiền."));
-      message.success(free ? "Đã xác nhận không thu." : zero ? "Đã ghi nợ toàn bộ." : "Đã thu tiền.");
+      message.success(prepay ? "Đã thu tiền cận lâm sàng." : free ? "Đã xác nhận không thu." : zero ? "Đã ghi nợ toàn bộ." : "Đã thu tiền.");
       onDone();
     } catch (caught) { setError(caught instanceof Error ? caught.message : "Không thể thu tiền."); }
     finally { setBusy(false); }
@@ -64,21 +66,21 @@ export function CollectPaymentModal({ target, onClose, onDone }: { target: PayTa
   return (
     <Modal
       open onCancel={onClose} destroyOnHidden width={460}
-      title={<ModalTitle icon={<DollarOutlined />}>{first ? "Thu tiền" : "Thu nợ"} {target.label}</ModalTitle>}
+      title={<ModalTitle icon={<DollarOutlined />}>{prepay ? "Thu trước cận lâm sàng" : first ? "Thu tiền" : "Thu nợ"} {target.label}</ModalTitle>}
       okText={free ? "Xác nhận không thu" : zero ? "Ghi nợ toàn bộ" : "Xác nhận đã thu"} cancelText="Đóng" okButtonProps={{ loading: busy, disabled: blocked }} onOk={() => void submit()}
     >
       {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
       <div style={{ display: "grid", gap: 12 }}>
         {target.patientCode && <span style={{ color: "var(--muted)", fontSize: 12 }}>{target.patientCode}</span>}
         <div style={{ display: "grid", gridTemplateColumns: "1fr auto", gap: 4 }}>
-          <span>Tổng phải thu</span><strong style={{ textAlign: "right" }}>{money(target.due)}</strong>
+          <span>{prepay ? "Tiền cận lâm sàng" : "Tổng phải thu"}</span><strong style={{ textAlign: "right" }}>{money(target.due)}</strong>
           {target.paid > 0 && <><span>Đã thu</span><strong style={{ textAlign: "right" }}>{money(target.paid)}</strong></>}
           <span>{target.paid > 0 ? "Còn phải thu" : "Số tiền phải thu"}</span><strong style={{ textAlign: "right", fontSize: 20, color: "var(--primary-dark)" }}>{money(outstanding)}</strong>
         </div>
         {free ? <Alert type="info" showIcon title="Phiếu này không có khoản phải thu (0 đồng)." /> : <Form layout="vertical" requiredMark={false}>
           <Form.Item label={<span>Số tiền thu lần này <span style={{ color: "var(--danger)" }}>*</span></span>}>
             <InputNumber
-              style={{ width: "100%" }} min={first ? 0 : 1} max={outstanding} step={1000} precision={0} value={amount} suffix="đ"
+              disabled={prepay} style={{ width: "100%" }} min={first ? 0 : 1} max={outstanding} step={1000} precision={0} value={amount} suffix="đ"
               formatter={(value) => `${value ?? ""}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".")} parser={(value) => Number((value ?? "").replace(/\./g, ""))}
               onChange={(value) => setAmount(Math.min(Math.max(Number(value ?? 0), first ? 0 : 1), outstanding))}
             />
@@ -88,12 +90,12 @@ export function CollectPaymentModal({ target, onClose, onDone }: { target: PayTa
               <Select value={method} onChange={setMethod} options={(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((value) => ({ value, label: METHOD_LABEL[value] }))} />
             </Form.Item>
           )}
-          {partial && first && (
+          {partial && first && !prepay && (
             <Form.Item>
               <Checkbox checked={leaveDebt} onChange={(event) => setLeaveDebt(event.target.checked)}>Xác nhận ghi nợ phần còn lại <strong>{money(remaining)}</strong></Checkbox>
             </Form.Item>
           )}
-          {(zero || partial) && (
+          {(zero || partial) && !prepay && (
             <Form.Item label={zero ? <span>Lý do ghi nợ <span style={{ color: "var(--danger)" }}>*</span></span> : "Ghi chú"} style={{ marginBottom: 0 }}>
               <Input.TextArea value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={2} />
             </Form.Item>

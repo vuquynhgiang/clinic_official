@@ -14,7 +14,7 @@ const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 /** Phiếu thu của khoản thu đang hiệu lực. Chỉ in tiền đã thu: dòng thuốc mua ngoài không có trên phiếu. */
 export default async function ReceiptPrintPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ payment?: string }> }) {
   if (!await getCurrentDoctor()) redirect("/login");
-  if (!await requirePagePermission("visit.view")) redirect("/login");
+  if (!await requirePagePermission("billing.view")) redirect("/login");
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const prisma = getPrismaClient();
@@ -31,7 +31,9 @@ export default async function ReceiptPrintPage({ params, searchParams }: { param
   ]);
   const paidUntilNow = actives.filter((item) => item.paidAt <= payment.paidAt && (item.paidAt < payment.paidAt || item.id <= payment.id)).reduce((total, item) => total + item.amount, 0);
   const prescription = await prisma.prescription.findUnique({ where: { visitId: id }, select: { totalAmount: true } });
-  const due = visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: prescription?.totalAmount ?? 0 });
+  const paraclinical = await prisma.paraclinicalOrder.findMany({ where: { visitId: id, status: { not: "CANCELLED" } }, orderBy: [{ orderedAt: "asc" }, { id: "asc" }], select: { id: true, serviceName: true, price: true, prepayRequired: true } });
+  const due = visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: prescription?.totalAmount ?? 0, paraclinicalAmount: paraclinical.reduce((total, order) => total + order.price, 0) });
+  const prepay = payment.kind === "PARACLINICAL_PREPAY";
   const paidDate = new Intl.DateTimeFormat("en-CA", { timeZone: CLINIC_TIME_ZONE }).format(payment.paidAt);
 
   return (
@@ -40,7 +42,7 @@ export default async function ReceiptPrintPage({ params, searchParams }: { param
       <header className="print-header">
         <div>
           <div className="print-brand">{settings?.businessName?.trim() || "TH CLINIC"}</div>
-          <div className="print-subtitle">Phiếu thu</div>
+          <div className="print-subtitle">{prepay ? "Phiếu thu (cận lâm sàng thu trước)" : "Phiếu thu"}</div>
         </div>
         <div className="print-meta">
           <div>Số: {payment.receiptCode ?? "—"}</div>
@@ -63,14 +65,17 @@ export default async function ReceiptPrintPage({ params, searchParams }: { param
             <tr><th style={{ width: 32 }}>#</th><th>Nội dung</th><th style={{ width: 60 }}>SL</th><th style={{ width: 110 }}>Đơn giá</th><th style={{ width: 120 }}>Thành tiền</th></tr>
           </thead>
           <tbody>
-            <tr><td>1</td><td>Phí khám</td><td>1</td><td>{money(visit.serviceFee)}</td><td>{money(visit.serviceFee)}</td></tr>
-            {lines.map((line, index) => (
-              <tr key={line.id}><td>{index + 2}</td><td>{line.medicine.name}</td><td>{line.quantityBase}</td><td>{money(line.unitPriceSnapshot)}</td><td>{money(line.quantityBase * line.unitPriceSnapshot)}</td></tr>
+            {!prepay && <tr><td>1</td><td>Phí khám</td><td>1</td><td>{money(visit.serviceFee)}</td><td>{money(visit.serviceFee)}</td></tr>}
+            {paraclinical.filter((order) => !prepay || order.prepayRequired).map((order, index) => (
+              <tr key={order.id}><td>{index + (prepay ? 1 : 2)}</td><td>{order.serviceName}</td><td>1</td><td>{money(order.price)}</td><td>{money(order.price)}</td></tr>
             ))}
-            <tr><td colSpan={4} style={{ textAlign: "right" }}>Tổng phải thu</td><td>{money(due)}</td></tr>
+            {!prepay && lines.map((line, index) => (
+              <tr key={line.id}><td>{index + 2 + paraclinical.length}</td><td>{line.medicine.name}</td><td>{line.quantityBase}</td><td>{money(line.unitPriceSnapshot)}</td><td>{money(line.quantityBase * line.unitPriceSnapshot)}</td></tr>
+            ))}
+            {!prepay && <tr><td colSpan={4} style={{ textAlign: "right" }}>Tổng phải thu</td><td>{money(due)}</td></tr>}
             <tr><td colSpan={4} style={{ textAlign: "right" }}><strong>Thu lần này</strong></td><td><strong>{money(payment.amount)}</strong></td></tr>
-            <tr><td colSpan={4} style={{ textAlign: "right" }}>Đã thu đến lần này</td><td>{money(paidUntilNow)}</td></tr>
-            <tr><td colSpan={4} style={{ textAlign: "right" }}>Còn nợ</td><td>{money(Math.max(due - paidUntilNow, 0))}</td></tr>
+            {!prepay && <tr><td colSpan={4} style={{ textAlign: "right" }}>Đã thu đến lần này</td><td>{money(paidUntilNow)}</td></tr>}
+            {!prepay && <tr><td colSpan={4} style={{ textAlign: "right" }}>Còn nợ</td><td>{money(Math.max(due - paidUntilNow, 0))}</td></tr>}
           </tbody>
         </table>
       </section>

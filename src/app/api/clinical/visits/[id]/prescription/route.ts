@@ -37,5 +37,5 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
   } catch (error) { return errorResponse(error); }
 }
 
-export const GET = guardRoute("visit.view", getHandler);
+export const GET = guardRoute("prescription.view", getHandler);
 export const POST = guardRoute("visit.write", postHandler);

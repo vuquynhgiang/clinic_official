@@ -13,11 +13,11 @@ Code nằm ở `src/server/inventory/` (backend) và `src/app/inventory/` + `src
 
 ## Bản đồ menu → route → code
 
-Menu "Kho" (`src/app/components/clinic-shell.tsx`) có 7 mục. `/inventory` tự redirect sang `/inventory/medicines`, không phải trang landing riêng. Báo cáo tồn kho (`/reports`) nằm ở menu riêng, không thuộc nhóm "Kho".
+Menu "Kho" (`src/app/components/clinic-shell.tsx`) có 5 mục (Danh mục thuốc đã chuyển sang Cấu hình hệ thống, Danh mục chung, tab Thuốc và dụng cụ y tế tại `/settings/medicines`; `/inventory/medicines` redirect sang đó). `/inventory` tự redirect sang `/inventory/stock`, không phải trang landing riêng. Báo cáo tồn kho (`/reports`) nằm ở menu riêng, không thuộc nhóm "Kho".
 
 | Menu | Route | `page.tsx` | Component chính |
 |---|---|---|---|
-| Danh mục thuốc | `/inventory/medicines` | `inventory/medicines/page.tsx` | `MedicineCatalog` |
+| Thuốc và dụng cụ y tế (trước là Danh mục thuốc) | `/settings/medicines` (cũ `/inventory/medicines` redirect) | `settings/medicines/page.tsx` | `MedicineCatalog` |
 | Tồn kho | `/inventory/stock` | `inventory/stock/page.tsx` | `StockManagement` |
 | Nhập kho | `/inventory/receipts` | `inventory/receipts/page.tsx` | `ReceiptManagement` |
 | Kiểm kê | `/inventory/count` | `inventory/count/page.tsx` | `InventoryDocumentManagement` (`kind="COUNT"`) |
@@ -143,4 +143,4 @@ Không còn trang riêng. Chuông thông báo trên shell hiển thị cảnh b�
 
 - **`/api/inventory/ledger`** (ghi một dòng ledger đơn lẻ, `NHAP`/`XUAT`) là endpoint legacy chỉ dùng dev, tự chặn ở production, không kiểm tra session. Không có UI nào gọi endpoint này.
 - **`/api/inventory/adjustments`** (điều chỉnh tồn trực tiếp, độc lập với phiếu Kiểm kê) đã bị **retire hoàn toàn** — route/service/repository/domain và component UI orphan liên quan đã xóa khỏi codebase (2026-09-28). Điều chỉnh tồn hiện chỉ thực hiện qua phiếu Kiểm kê.
-- Danh mục thuốc (`/inventory/medicines`, `src/server/medicine/`) là dữ liệu nền cho mọi luồng trên (tên, đơn vị cơ sở, giá, ngưỡng tồn, `active`) nhưng bản thân không có ledger/số lượng — không tính là "luồng quản lý kho" theo nghĩa biến động tồn.
+- Danh mục thuốc (`/settings/medicines`, `src/server/medicine/`) là dữ liệu nền cho mọi luồng trên (tên, đơn vị cơ sở, giá, ngưỡng tồn, `active`) nhưng bản thân không có ledger/số lượng — không tính là "luồng quản lý kho" theo nghĩa biến động tồn.

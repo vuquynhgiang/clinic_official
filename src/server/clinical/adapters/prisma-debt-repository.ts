@@ -3,7 +3,7 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 export type DebtItem = { visitId: string; visitCode: string | null; visitDate: Date; patientId: string; patientCode: string; patientName: string; phone: string | null; due: number; paid: number; outstanding: number; lastPaidAt: Date };
 export type DebtList = { items: DebtItem[]; total: number; totalOutstanding: number };
 
-/** Lượt khám đã hoàn thành còn nợ: có ít nhất một khoản thu đang hiệu lực (kể cả ghi nợ 0 đồng) nhưng đã thu chưa đủ. Phải thu và còn nợ tính ra từ phiếu và khoản thu. */
+/** Lượt khám đã hoàn thành còn nợ: đã qua quầy thu ngân (có khoản thu thường đang hiệu lực, kể cả ghi nợ 0 đồng) nhưng đã thu chưa đủ; tiền thu trước cận lâm sàng được tính vào đã thu. Phải thu và còn nợ tính ra từ phiếu và khoản thu. */
 export async function listDebts(prisma: PrismaClient, options: { search: string; page: number; pageSize: number }): Promise<DebtList> {
   const pattern = `%${options.search.replace(/[\\%_]/g, "\\$&")}%`;
   const filter = options.search ? Prisma.sql`AND (p.full_name ILIKE ${pattern} OR p.patient_code ILIKE ${pattern} OR v.visit_code ILIKE ${pattern})` : Prisma.empty;
@@ -16,7 +16,7 @@ export async function listDebts(prisma: PrismaClient, options: { search: string;
     JOIN visit_payments vp ON vp.visit_id = v.id AND vp.status = 'PAID'
     WHERE v.status = 'CONFIRMED' ${filter}
     GROUP BY v.id, p.id, va.amount_due
-    HAVING va.amount_due - SUM(vp.amount) > 0`;
+    HAVING va.amount_due - SUM(vp.amount) > 0 AND BOOL_OR(vp.kind = 'REGULAR')`;
   const [rows, totals] = await Promise.all([
     prisma.$queryRaw<Array<{ visit_id: string; visit_code: string | null; visit_date: Date; patient_id: string; patient_code: string; full_name: string; phone_raw: string | null; due: number; paid: number; last_paid_at: Date }>>(Prisma.sql`
       SELECT * FROM (${base}) d ORDER BY d.visit_date ASC, d.last_paid_at ASC, d.visit_id ASC LIMIT ${options.pageSize} OFFSET ${(options.page - 1) * options.pageSize}`),

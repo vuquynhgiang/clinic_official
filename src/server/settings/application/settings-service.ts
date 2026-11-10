@@ -10,6 +10,8 @@ import {
 export class SettingsDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "ERR_PLAN_UPGRADE_REQUIRED">("SettingsDomainError") {}
 
 const NAME_MAX = 200;
+export const PAY_TIMINGS = ["AT_END", "BEFORE_PERFORMING"] as const;
+export type PayTiming = (typeof PAY_TIMINGS)[number];
 
 export type WorkflowSetting = { preset: StoredPreset; express: boolean; stages: Stages };
 export type SettingsView = {
@@ -19,6 +21,8 @@ export type SettingsView = {
   subscription: { status: string | null; validUntil: string | null } | null;
   paraclinicalAvailable: boolean;
   /** Chỉ loại hình CLINIC có cấu hình quy trình (nhà thuốc giai đoạn 1 có một quy trình cố định). */
+  /** Thời điểm thu tiền cận lâm sàng; chỉ có nghĩa khi chặng Cận lâm sàng và chặng Thu ngân cùng chạy. */
+  paraclinicalPayTiming: PayTiming;
   workflow: (WorkflowSetting & { effectiveStages: Stages; presets: Record<WorkflowPreset, { stages: Stages; express: boolean }>; rules: { required: string[]; forbidden: string[] } }) | null;
   updatedAt: string | null;
 };
@@ -26,14 +30,16 @@ export type SettingsView = {
 const stagesSchema = z.object(Object.fromEntries(WORKFLOW_STAGES.map((stage) => [stage, z.boolean()])) as Record<(typeof WORKFLOW_STAGES)[number], z.ZodBoolean>).strict();
 const UpdateSchema = z.object({
   businessName: z.string().trim().max(NAME_MAX, `Tên tối đa ${NAME_MAX} ký tự.`).nullable().optional(),
+  paraclinicalPayTiming: z.enum(PAY_TIMINGS, { message: "Thời điểm thu tiền không hợp lệ." }).optional(),
   workflow: z.object({ preset: z.enum(WORKFLOW_PRESETS).optional(), stages: stagesSchema.optional(), express: z.boolean().optional() }).strict()
     .refine((value) => Boolean(value.preset) !== Boolean(value.stages), { message: "Chọn một mẫu quy trình hoặc đặt từng chặng, không cả hai." }).optional(),
 }).strict();
 
 const businessTypeOf = (state: EntitlementState): BusinessType => state.entitlement?.businessType ?? "CLINIC";
-const paraclinicalOf = (state: EntitlementState): boolean => state.entitlement?.flags[PARACLINICAL_FLAG] === true;
+/** Bật được chặng Cận lâm sàng: phòng khám chưa nối Ecosystem (không có gói để hạn chế) hoặc gói bật rõ ALLOW_SUBCLINICAL. Gói đã nối mà không bật cờ thì không. */
+const paraclinicalOf = (state: EntitlementState): boolean => state.source === "disabled" || state.entitlement?.flags[PARACLINICAL_FLAG] === true;
 
-type Row = { businessName: string | null; workflowPreset: string; workflowExpress: boolean; stages: Prisma.JsonValue; updatedAt: Date };
+type Row = { businessName: string | null; paraclinicalPayTiming: string; workflowPreset: string; workflowExpress: boolean; stages: Prisma.JsonValue; updatedAt: Date };
 
 function currentWorkflow(row: Row | null, type: BusinessType, paraclinical: boolean): WorkflowSetting {
   if (!row) return { preset: DEFAULT_PRESET, ...presetWorkflow(type, DEFAULT_PRESET, paraclinical) };
@@ -63,7 +69,7 @@ function toView(row: Row | null, state: EntitlementState): SettingsView {
   return {
     businessName: row?.businessName ?? null, businessType: type,
     subscription: entitlement ? { status: entitlement.status, validUntil: entitlement.validUntil } : null,
-    paraclinicalAvailable: paraclinical, workflow, updatedAt: row?.updatedAt.toISOString() ?? null,
+    paraclinicalAvailable: paraclinical, paraclinicalPayTiming: (row?.paraclinicalPayTiming as PayTiming | undefined) ?? "AT_END", workflow, updatedAt: row?.updatedAt.toISOString() ?? null,
   };
 }
 
@@ -79,7 +85,7 @@ export async function updateSettings(prisma: PrismaClient, actorId: string, stat
   const type = businessTypeOf(state);
   const paraclinical = paraclinicalOf(state);
   const row = await prisma.tenantSettings.findUnique({ where: { id: 1 } });
-  const before = { businessName: row?.businessName ?? null, workflow: type === "CLINIC" ? currentWorkflow(row, type, paraclinical) : null };
+  const before = { businessName: row?.businessName ?? null, paraclinicalPayTiming: ((row?.paraclinicalPayTiming as PayTiming | undefined) ?? "AT_END"), workflow: type === "CLINIC" ? currentWorkflow(row, type, paraclinical) : null };
 
   let nextName = before.businessName;
   if (input.businessName !== undefined) nextName = input.businessName === null || input.businessName === "" ? null : input.businessName;
@@ -99,17 +105,19 @@ export async function updateSettings(prisma: PrismaClient, actorId: string, stat
     if (nextWorkflow.stages.PARACLINICAL && !paraclinical) throw new SettingsDomainError("ERR_PLAN_UPGRADE_REQUIRED", "Gói cước hiện tại chưa có chặng Cận lâm sàng. Liên hệ quản trị viên để nâng cấp gói.");
   }
 
+  const nextTiming: PayTiming = input.paraclinicalPayTiming ?? before.paraclinicalPayTiming;
+  const changedTiming = nextTiming !== before.paraclinicalPayTiming;
   const changedName = nextName !== before.businessName;
   const changedWorkflow = type === "CLINIC" && !sameWorkflow(nextWorkflow, before.workflow!);
-  if (row && !changedName && !changedWorkflow) return toView(row, state);
+  if (row && !changedName && !changedWorkflow && !changedTiming) return toView(row, state);
 
   const saved = await prisma.$transaction(async (transaction) => {
-    const data = { businessName: nextName, workflowPreset: nextWorkflow.preset, workflowExpress: nextWorkflow.express, stages: nextWorkflow.stages as unknown as Prisma.InputJsonValue, updatedBy: actorId };
+    const data = { businessName: nextName, paraclinicalPayTiming: nextTiming, workflowPreset: nextWorkflow.preset, workflowExpress: nextWorkflow.express, stages: nextWorkflow.stages as unknown as Prisma.InputJsonValue, updatedBy: actorId };
     const result = await transaction.tenantSettings.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
     await transaction.auditEvent.create({
       data: {
         actorId, action: "settings.update", objectType: "tenant_settings", objectId: "1",
-        metadata: { ...(changedName ? { businessName: { from: before.businessName, to: nextName } } : {}), ...(changedWorkflow ? { workflow: { from: before.workflow, to: nextWorkflow } } : {}), initial: !row } as unknown as Prisma.InputJsonValue,
+        metadata: { ...(changedName ? { businessName: { from: before.businessName, to: nextName } } : {}), ...(changedWorkflow ? { workflow: { from: before.workflow, to: nextWorkflow } } : {}), ...(changedTiming ? { paraclinicalPayTiming: { from: before.paraclinicalPayTiming, to: nextTiming } } : {}), initial: !row } as unknown as Prisma.InputJsonValue,
       },
     });
     return result;
@@ -121,4 +129,24 @@ export async function updateSettings(prisma: PrismaClient, actorId: string, stat
 export async function isCashierStageActive(prisma: PrismaClient): Promise<boolean> {
   const row = await prisma.tenantSettings.findUnique({ where: { id: 1 }, select: { workflowExpress: true, stages: true } });
   return Boolean(row && !row.workflowExpress && (row.stages as unknown as Partial<Stages>).CASHIER === true);
+}
+
+/**
+ * Chặng Cận lâm sàng đang chạy: bật trong cấu hình quy trình VÀ gói không tắt hẳn cờ ALLOW_SUBCLINICAL (cùng nguyên tắc "chỉ tắt khi Ecosystem trả rõ false",
+ * không khóa nhầm phòng khám khi chưa lấy được trạng thái gói). Bật chặng ở cấu hình vẫn cần cờ gói bật rõ ràng.
+ */
+export async function isParaclinicalStageActive(prisma: PrismaClient, state: EntitlementState): Promise<boolean> {
+  if (state.entitlement?.flags[PARACLINICAL_FLAG] === false) return false;
+  const row = await prisma.tenantSettings.findUnique({ where: { id: 1 }, select: { stages: true } });
+  return (row?.stages as unknown as Partial<Stages> | undefined)?.PARACLINICAL === true;
+}
+
+/**
+ * Thu trước tiền cận lâm sàng đang chạy: chặng Cận lâm sàng và chặng Thu ngân cùng chạy và cấu hình chọn BEFORE_PERFORMING. Ngược lại mọi chỉ định
+ * thu một lần ở cuối như thường (chặng Thu ngân là nơi thu tiền nên thiếu nó thì không có chỗ thu trước).
+ */
+export async function isPrepayActive(prisma: PrismaClient, state: EntitlementState): Promise<boolean> {
+  if (!(await isParaclinicalStageActive(prisma, state)) || !(await isCashierStageActive(prisma))) return false;
+  const row = await prisma.tenantSettings.findUnique({ where: { id: 1 }, select: { paraclinicalPayTiming: true } });
+  return row?.paraclinicalPayTiming === "BEFORE_PERFORMING";
 }

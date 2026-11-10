@@ -45,4 +45,4 @@ async function getHandler(request: Request, context: { params: Promise<{ id: str
   }
 }
 
-export const GET = guardRoute("visit.view", getHandler);
+export const GET = guardRoute("visit.clinical.view", getHandler);

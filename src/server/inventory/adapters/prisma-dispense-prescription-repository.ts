@@ -71,6 +71,9 @@ export class PrismaDispensePrescriptionRepository implements DispensePrescriptio
         return { prescriptionId: existingRequest.prescriptionId, visitId: existingRequest.visitId, preview: existingRequest.result as unknown as FefoPreviewResult };
       }
       if (rows[0].visit_status !== "DRAFT") throw new DispensePrescriptionDomainError("CONFLICT", "Chỉ lượt khám nháp mới được hoàn thành.");
+      // Còn chỉ định cận lâm sàng chưa có kết quả thì chưa hoàn thành được (đã hủy hoặc đã có kết quả thì qua). Chỉ định cũng khóa dòng lượt khám nên không chen vào giữa chừng.
+      const openOrders = await transaction.paraclinicalOrder.count({ where: { visitId, status: { in: ["ORDERED", "IN_PROGRESS"] } } });
+      if (openOrders > 0) throw new DispensePrescriptionDomainError("CONFLICT", `Còn ${openOrders} chỉ định cận lâm sàng chưa có kết quả. Hãy ghi kết quả hoặc hủy chỉ định trước khi hoàn thành phiếu.`);
 
       // Dòng mua ngoài nằm trong toa nhưng không trừ kho. Toa đã CONFIRMED từ trước (đã trừ kho theo quy trình cũ)
       // chỉ cần chốt phiếu, tuyệt đối không trừ lần hai.

@@ -2,12 +2,11 @@
 
 import { useCan } from "@/app/components/permissions";
 import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
-import { PageHeading } from "@/app/components/page-heading";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
 import { useRouter } from "next/navigation";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
-import { Alert, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Tag, Tooltip, Typography, Upload } from "antd";
+import { Alert, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Tooltip, Typography, Upload } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
 import { PlusOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, DeleteOutlined, StarOutlined } from "@ant-design/icons";
@@ -245,8 +244,8 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
       {listError && <Alert type="error" title={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
       
       <div className="medicine-catalog-panel">
-        <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
-          <PageHeading title={<>Thuốc đang quản lý <Tag color="blue" style={{ marginLeft: 8 }}>{total} thuốc</Tag></>} note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo tên thuốc; lọc theo trạng thái đang dùng hoặc ngừng dùng." />
+        <Flex align="center" justify="space-between" gap={16} style={{ marginBottom: 12 }} wrap>
+          <span style={{ color: "var(--muted)" }}><strong style={{ color: "var(--ink)" }}>{total}</strong> thuốc</span>
           <Space>
             <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate} disabled={!can("catalog.manage")} title={can("catalog.manage") ? undefined : READ_ONLY_HINT}><PlusOutlined /> Thêm mới</button>
           </Space>

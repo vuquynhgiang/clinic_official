@@ -20,4 +20,4 @@ async function getHandler(_request: Request, context: { params: Promise<{ id: st
   }
 }
 
-export const GET = guardRoute("visit.view", getHandler);
+export const GET = guardRoute("prescription.view", getHandler);

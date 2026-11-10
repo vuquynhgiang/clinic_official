@@ -14,7 +14,7 @@ const prisma = getPrismaClient();
 const mockedDoctor = vi.mocked(getCurrentDoctor);
 let doctorId = "";
 
-type View = { businessName: string | null; businessType: string; paraclinicalAvailable: boolean; subscription: { status: string | null } | null; updatedAt: string | null;
+type View = { businessName: string | null; businessType: string; paraclinicalAvailable: boolean; paraclinicalPayTiming: string; subscription: { status: string | null } | null; updatedAt: string | null;
   workflow: { preset: string; express: boolean; stages: Record<string, boolean>; effectiveStages: Record<string, boolean>; presets: Record<string, unknown> } | null; error?: { code: string; message: string } };
 const get = async () => (await getRoute()).json() as Promise<View>;
 const put = async (body: unknown) => { const response = await putRoute(new Request("http://localhost/api/settings", { method: "PUT", body: JSON.stringify(body) })); return { status: response.status, body: await response.json() as View }; };
@@ -33,7 +33,7 @@ afterAll(async () => { await resetTestDatabase(prisma); await disconnectPrisma()
 describe("cấu hình hệ thống", () => {
   it("chưa có dòng nào: mặc định phòng khám với quy trình Express, chưa ghi gì vào DB", async () => {
     const view = await get();
-    expect(view).toMatchObject({ businessName: null, businessType: "CLINIC", paraclinicalAvailable: false, subscription: null, updatedAt: null });
+    expect(view).toMatchObject({ businessName: null, businessType: "CLINIC", paraclinicalAvailable: true, subscription: null, updatedAt: null });
     expect(view.workflow).toMatchObject({ preset: "EXPRESS", express: true, stages: { DOCTOR: true, CASHIER: true, DISPENSING: true, RECEPTION: false } });
     expect(Object.keys(view.workflow!.presets)).toEqual(["FULL", "LEAN", "EXPRESS"]);
     expect(await prisma.tenantSettings.count()).toBe(0);
@@ -85,6 +85,25 @@ describe("cấu hình hệ thống", () => {
     expect((await put({ workflow: { stages } })).body.workflow).toMatchObject({ preset: "CUSTOM", stages: { PARACLINICAL: true }, effectiveStages: { PARACLINICAL: true } });
     live("CLINIC", { ALLOW_SUBCLINICAL: false }); // gói mất tính năng sau khi đã bật: còn lưu nhưng không hiệu lực
     expect((await get()).workflow).toMatchObject({ stages: { PARACLINICAL: true }, effectiveStages: { PARACLINICAL: false } });
+  });
+
+  it("phòng khám chưa nối Ecosystem (không có gói) bật được chặng Cận lâm sàng", async () => {
+    const stages = { RECEPTION: true, DOCTOR: true, PARACLINICAL: true, CASHIER: true, DISPENSING: true, SALES: false };
+    entitlementState.current = { source: "disabled", entitlement: null };
+    expect((await put({ workflow: { stages } })).body.workflow).toMatchObject({ preset: "CUSTOM", stages: { PARACLINICAL: true }, effectiveStages: { PARACLINICAL: true } });
+    expect((await put({ workflow: { preset: "FULL" } })).body.workflow?.stages.PARACLINICAL).toBe(true);
+  });
+
+  it("thời điểm thu tiền cận lâm sàng: mặc định thu ở cuối, đổi được và ghi audit, giá trị lạ bị từ chối, gọi lại cùng giá trị không thêm audit", async () => {
+    expect((await get()).paraclinicalPayTiming).toBe("AT_END");
+    const changed = await put({ paraclinicalPayTiming: "BEFORE_PERFORMING" });
+    expect(changed.status).toBe(200);
+    expect(changed.body).toMatchObject({ paraclinicalPayTiming: "BEFORE_PERFORMING" });
+    expect((await put({ paraclinicalPayTiming: "BEFORE_PERFORMING" })).status).toBe(200);
+    expect(await prisma.auditEvent.count({ where: { action: "settings.update" } })).toBe(1);
+    expect((await prisma.auditEvent.findFirstOrThrow({ where: { action: "settings.update" } })).metadata).toMatchObject({ paraclinicalPayTiming: { from: "AT_END", to: "BEFORE_PERFORMING" } });
+    expect((await put({ paraclinicalPayTiming: "SAU_KHI_LAM" })).status).toBe(400);
+    expect((await get()).paraclinicalPayTiming).toBe("BEFORE_PERFORMING");
   });
 
   it("nhà thuốc không có cấu hình quy trình, vẫn đổi được tên", async () => {

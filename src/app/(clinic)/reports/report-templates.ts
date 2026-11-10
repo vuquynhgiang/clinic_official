@@ -58,7 +58,7 @@ export const REPORT_TEMPLATES: ReportTemplate[] = [
     definition: {
       dataset: "visits", dateFilter: { field: "visitDate", preset: "this_month" },
       filters: { match: "all", rules: [{ field: "status", op: "is", value: "CONFIRMED" }] },
-      groupBy: ["doctorName"], summaries: [{ field: "serviceFee", fn: "sum" }, { field: "prescriptionAmount", fn: "sum" }, { field: "totalAmount", fn: "sum" }],
+      groupBy: ["doctorName"], summaries: [{ field: "serviceFee", fn: "sum" }, { field: "prescriptionAmount", fn: "sum" }, { field: "paraclinicalAmount", fn: "sum" }, { field: "totalAmount", fn: "sum" }],
       orderBy: [{ field: "doctorName", dir: "asc" }], chart: { type: "bar", axis: "doctorName", value: "totalAmount_sum" },
     },
   },
@@ -115,6 +115,22 @@ export const REPORT_TEMPLATES: ReportTemplate[] = [
     definition: {
       dataset: "payments", columns: ["receiptCode", "paidAt", "patientName", "method", "status", "amount", "receivedByName"],
       dateFilter: { field: "paidDate", preset: "today" }, filters: { match: "all", rules: [{ field: "status", op: "is", value: "PAID" }] }, orderBy: [{ field: "paidAt", dir: "desc" }], summaries: [{ field: "amount", fn: "sum" }],
+    },
+  },
+  {
+    key: "paraclinical-by-service", label: "Chỉ định cận lâm sàng theo dịch vụ (30 ngày qua)",
+    definition: {
+      dataset: "paraclinical_orders", dateFilter: { field: "orderedDate", preset: "last_30_days" },
+      filters: { match: "all", rules: [{ field: "status", op: "is_not", value: "CANCELLED" }] },
+      groupBy: ["serviceName"], summaries: [{ field: "price", fn: "sum" }], orderBy: [{ field: "count", dir: "desc" }], chart: { type: "bar", axis: "serviceName", value: "count" },
+    },
+  },
+  {
+    key: "paraclinical-turnaround", label: "Thời gian từ chỉ định đến có kết quả (30 ngày qua)",
+    definition: {
+      dataset: "paraclinical_orders", dateFilter: { field: "orderedDate", preset: "last_30_days" },
+      filters: { match: "all", rules: [{ field: "status", op: "is", value: "RESULTED" }] },
+      groupBy: ["serviceName"], summaries: [{ field: "turnaroundMinutes", fn: "avg" }], orderBy: [{ field: "serviceName", dir: "asc" }],
     },
   },
   {

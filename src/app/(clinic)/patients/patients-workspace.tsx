@@ -46,7 +46,7 @@ type Patient = {
 };
 type Candidate = Pick<Patient, "id" | "patientCode" | "fullName" | "gender" | "birthDate" | "birthYear" | "phoneRaw">;
 type VisitSummary = { id: string; visitDate: string; reasonForVisit: string; conclusion: string; serviceFee: number; totalAmount: number; prescription: { totalAmount: number } };
-function totalFor(visit: VisitSummary) { return visit.totalAmount ?? visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: visit.prescription.totalAmount }); }
+function totalFor(visit: VisitSummary) { return visit.totalAmount ?? visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: visit.prescription.totalAmount, paraclinicalAmount: 0 }); }
 type FormValues = {
   fullName: string; gender: Patient["gender"];
   birthDate?: Dayjs | null; birthYear?: string | null;

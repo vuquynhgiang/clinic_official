@@ -39,8 +39,8 @@ export default async function DashboardPage() {
 
   const urgentExpiryAlerts = alerts.expiryAlerts.filter((item) => item.severity === "EXPIRED" || item.severity === "TODAY");
   const tasks: DashboardTask[] = [
-    ...reminders.overdue.map((item) => ({ key: `revisit-${item.visitId}`, label: `${item.patientName} quá hạn tái khám ${item.overdueDays} ngày`, href: `/visits?visitId=${item.visitId}`, tag: "Tái khám", tagColor: "error" as const })),
-    ...reminders.dueToday.map((item) => ({ key: `revisit-${item.visitId}`, label: `${item.patientName} cần nhắc tái khám hôm nay`, href: `/visits?visitId=${item.visitId}`, tag: "Tái khám", tagColor: "processing" as const })),
+    ...reminders.overdue.map((item) => ({ key: `revisit-${item.visitId}`, label: `${item.patientName} quá hạn tái khám ${item.overdueDays} ngày`, href: `/visits/${item.visitId}`, tag: "Tái khám", tagColor: "error" as const })),
+    ...reminders.dueToday.map((item) => ({ key: `revisit-${item.visitId}`, label: `${item.patientName} cần nhắc tái khám hôm nay`, href: `/visits/${item.visitId}`, tag: "Tái khám", tagColor: "processing" as const })),
     ...urgentExpiryAlerts.map((item) => ({ key: `expiry-${item.id}`, label: `${item.medicineName} (lô ${item.lotNumber}) ${item.severity === "EXPIRED" ? "đã quá hạn" : "hết hạn hôm nay"}`, href: "/reports?template=stock-expiring", tag: "Hạn dùng", tagColor: "error" as const })),
   ];
 

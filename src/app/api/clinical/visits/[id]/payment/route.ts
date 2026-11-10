@@ -1,6 +1,8 @@
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getVisitPaymentInfo } from "@/server/clinical/application/payment-info";
+import { getEntitlementState } from "@/server/entitlement/entitlement-client";
+import { isPrepayActive } from "@/server/settings/application/settings-service";
 import { PrismaPaymentRepository } from "@/server/clinical/adapters/prisma-payment-repository";
 import { parseCollectInput, parsePaymentKey, parsePaymentVisitId, PaymentDomainError } from "@/server/clinical/domain/payment-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
@@ -19,7 +21,8 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
     const visitId = parsePaymentVisitId((await context.params).id);
     const key = parsePaymentKey(request.headers.get("idempotency-key"));
     const input = parseCollectInput(await request.json().catch(() => ({})));
-    const result = await new PrismaPaymentRepository(getPrismaClient()).collect(visitId, doctor.id, key, input);
+    const prisma = getPrismaClient();
+    const result = await new PrismaPaymentRepository(prisma).collect(visitId, doctor.id, key, input, { prepayActive: await isPrepayActive(prisma, await getEntitlementState()) });
     return Response.json({ item: { ...result.payment, paidAt: result.payment.paidAt.toISOString(), voidedAt: null }, summary: result.summary }, { status: result.replayed ? 200 : 201 });
   } catch (error) {
     if (error instanceof PaymentDomainError) return domainErrorResponse(error);

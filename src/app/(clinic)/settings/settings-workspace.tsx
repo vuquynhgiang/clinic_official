@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, App, Button, Flex, Input, Switch, Tag, Tooltip, Typography } from "antd";
+import { Alert, App, Button, Flex, Input, Switch, Tag, Tooltip, Typography, Select } from "antd";
 import { SaveOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { useWriteLocked } from "@/app/components/permissions";
@@ -12,7 +12,7 @@ import { PRESET_LABELS, STAGE_LABELS, WORKFLOW_PRESETS, WORKFLOW_STAGES, type St
 const { Text } = Typography;
 
 type Workflow = { preset: StoredPreset; express: boolean; stages: Stages; effectiveStages: Stages; presets: Record<string, { stages: Stages; express: boolean }>; rules: { required: string[]; forbidden: string[] } };
-type Settings = { businessName: string | null; businessType: "CLINIC" | "PHARMACY"; subscription: { status: string | null; validUntil: string | null } | null; paraclinicalAvailable: boolean; workflow: Workflow | null; updatedAt: string | null };
+type Settings = { businessName: string | null; businessType: "CLINIC" | "PHARMACY"; subscription: { status: string | null; validUntil: string | null } | null; paraclinicalAvailable: boolean; paraclinicalPayTiming: "AT_END" | "BEFORE_PERFORMING"; workflow: Workflow | null; updatedAt: string | null };
 
 const TYPE_LABEL = { CLINIC: "Phòng khám", PHARMACY: "Nhà thuốc" } as const;
 const STATUS_LABEL: Record<string, string> = { TRIAL: "Dùng thử", ACTIVE: "Đang hoạt động", GRACE_PERIOD: "Trong thời gian gia hạn", SUSPENDED: "Tạm ngưng (chỉ xem)", ARCHIVED: "Đã lưu trữ (chỉ xem)" };
@@ -32,11 +32,12 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
   const [preset, setPreset] = useState<StoredPreset>(initial.workflow?.preset ?? "EXPRESS");
   const [stages, setStages] = useState<Stages | null>(initial.workflow?.stages ?? null);
   const [express, setExpress] = useState(initial.workflow?.express ?? true);
+  const [payTiming, setPayTiming] = useState(initial.paraclinicalPayTiming);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const workflow = settings.workflow;
-  const dirty = name.trim() !== (settings.businessName ?? "") || (workflow !== null && (preset !== workflow.preset || express !== workflow.express || WORKFLOW_STAGES.some((stage) => stages?.[stage] !== workflow.stages[stage])));
+  const dirty = name.trim() !== (settings.businessName ?? "") || payTiming !== settings.paraclinicalPayTiming || (workflow !== null && (preset !== workflow.preset || express !== workflow.express || WORKFLOW_STAGES.some((stage) => stages?.[stage] !== workflow.stages[stage])));
 
   function choosePreset(next: StoredPreset) {
     if (!workflow || next === "CUSTOM") return;
@@ -46,11 +47,11 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
 
   async function save() {
     setSaving(true); setError("");
-    const body = { businessName: name.trim() || null, ...(workflow && stages ? { workflow: preset === "CUSTOM" ? { stages, express } : { preset } } : {}) };
+    const body = { businessName: name.trim() || null, ...(payTiming !== settings.paraclinicalPayTiming ? { paraclinicalPayTiming: payTiming } : {}), ...(workflow && stages ? { workflow: preset === "CUSTOM" ? { stages, express } : { preset } } : {}) };
     const response = await apiFetch<Settings>("/api/settings", { method: "PUT", body });
     setSaving(false);
     if (!response.ok) { setError(apiErrorMessage(response, "Không thể lưu cấu hình.")); return; }
-    setSettings(response.data); setName(response.data.businessName ?? "");
+    setSettings(response.data); setName(response.data.businessName ?? ""); setPayTiming(response.data.paraclinicalPayTiming);
     if (response.data.workflow) { setPreset(response.data.workflow.preset); setStages(response.data.workflow.stages); setExpress(response.data.workflow.express); }
     message.success("Đã lưu cấu hình.");
   }
@@ -116,6 +117,15 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
               <Text type="secondary" style={{ fontSize: 12 }}>Một người làm mọi chặng đang bật trên một màn hình.</Text>
             </span>
           </div>
+          {stages.PARACLINICAL && stages.CASHIER && !express && (
+            <div style={{ ...row, borderBottom: "none", borderTop: "1px solid var(--line)" }}>
+              <span>Thu tiền cận lâm sàng</span>
+              <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
+                <Select<"AT_END" | "BEFORE_PERFORMING"> value={payTiming} onChange={setPayTiming} disabled={workflowLocked} style={{ minWidth: 220 }} aria-label="Thời điểm thu tiền cận lâm sàng" options={[{ value: "AT_END", label: "Thu một lần ở cuối" }, { value: "BEFORE_PERFORMING", label: "Thu trước khi thực hiện" }]} />
+                <Text type="secondary" style={{ fontSize: 12 }}>Đổi chỉ áp cho chỉ định tạo từ sau đó.</Text>
+              </span>
+            </div>
+          )}
         </section>
       )}
     </div>

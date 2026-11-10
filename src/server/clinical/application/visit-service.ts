@@ -5,7 +5,7 @@ import { parsePatientId, parseVisitFilter, parseVisitId, parseVisitInput, parseV
 export type VisitPatient = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: Date | null };
 export type VisitPrescription = { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number };
 export type VisitClinicalFields = { reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; serviceFee: number; revisitDate: Date | null };
-export type VisitRecord = { id: string; visitCode: string | null; patientId: string; visitDate: Date; status: "DRAFT" | "CONFIRMED" | "CANCELLED"; patient: VisitPatient; prescription: VisitPrescription; bodySites: BodySiteValue[]; cancelReason: string | null; cancelledAt: Date | null; reopenReason: string | null; reopenedAt: Date | null } & VisitClinicalFields & { totalAmount: number };
+export type VisitRecord = { id: string; visitCode: string | null; patientId: string; visitDate: Date; status: "DRAFT" | "CONFIRMED" | "CANCELLED"; patient: VisitPatient; prescription: VisitPrescription; bodySites: BodySiteValue[]; cancelReason: string | null; cancelledAt: Date | null; reopenReason: string | null; reopenedAt: Date | null } & VisitClinicalFields & { totalAmount: number; paraclinicalAmount: number; paraclinicalOpenOrders: number; paraclinicalResultedOrders: number };
 
 /** Lịch sử của một vị trí cơ thể trong các lượt khám đã hoàn thành của một bệnh nhân. */
 export type BodySiteHistoryItem = {

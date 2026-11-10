@@ -2,6 +2,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as listRoute, POST as walkInRoute } from "@/app/api/clinical/queue/route";
 import { POST as reorderRoute } from "@/app/api/clinical/queue/reorder/route";
 import { POST as callRoute } from "@/app/api/clinical/queue/[id]/call/route";
+import { POST as uncallRoute } from "@/app/api/clinical/queue/[id]/uncall/route";
 import { POST as cancelRoute } from "@/app/api/clinical/queue/[id]/cancel/route";
 import { POST as arriveRoute } from "@/app/api/clinical/appointments/[id]/arrive/route";
 import { POST as noShowRoute } from "@/app/api/clinical/appointments/[id]/no-show/route";
@@ -190,6 +191,21 @@ describe("vãng lai và hàng đợi", () => {
     expect(((await list())[0] as unknown as Timed).completedAt).toBe(done.updatedAt.toISOString());
     await prisma.visit.update({ where: { id: item.visitId }, data: { status: "DRAFT" } });
     expect(((await list())[0] as unknown as Timed).completedAt).toBeNull();
+  });
+
+  it("hoàn gọi số: đang khám về chờ khám (xóa mốc gọi và thứ tự cũ), gọi lại được; chỉ khi đang khám, phiếu nháp, chưa có chỉ định cận lâm sàng", async () => {
+    const { item } = await (await walkIn(0)).json();
+    expect((await uncallRoute(post(), ctx(item.id))).status).toBe(409); // chưa gọi
+    await callRoute(post(), ctx(item.id));
+    const undone = await uncallRoute(post(), ctx(item.id));
+    expect(undone.status).toBe(200);
+    expect((await undone.json()).item).toMatchObject({ status: "WAITING", calledAt: null });
+    expect((await list())[0].status).toBe("WAITING");
+    expect((await callRoute(post(), ctx(item.id))).status).toBe(200);
+    expect(await prisma.auditEvent.count({ where: { action: "QUEUE_TICKET_UNCALLED" } })).toBe(1);
+    await prisma.visit.update({ where: { id: item.visitId }, data: { status: "CONFIRMED" } });
+    expect((await uncallRoute(post(), ctx(item.id))).status).toBe(409); // phiếu đã hoàn thành
+    expect((await uncallRoute(post(), ctx(crypto.randomUUID()))).status).toBe(404);
   });
 
   it("kéo thả sắp xếp một cột: lưu thứ tự, người mới vào xuống cuối, sang chặng khác thì bỏ thứ tự cũ, cột sai hoặc đã đổi thì 409", async () => {

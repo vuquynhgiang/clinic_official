@@ -1,4 +1,4 @@
-import { parseQueueFilter, parseQueueId, parseReorderInput, parseWalkInInput, walkInRequestHash, QueueDomainError, type QueueDisplayStatus, type QueueReorderStatus, type WalkInInput } from "../domain/queue-command";
+import { parseQueueFilter, parseQueueId, parseReorderInput, parseWalkInInput, walkInRequestHash, QueueDomainError, type QueueDisplayStatus, type QueueFlags, type QueueReorderStatus, type WalkInInput } from "../domain/queue-command";
 
 export type QueueTicketRecord = {
   id: string;
@@ -17,6 +17,13 @@ export type QueueTicketRecord = {
   /** Tiền khám + tiền toa (không tính dòng mua ngoài); chỉ để hiển thị ở quầy thu ngân, tính ra từ phiếu. */
   /** Thứ tự kéo thả còn hiệu lực ở chặng hiện tại (null: chưa xếp, theo số thứ tự). */
   position: number | null;
+  /** Chỉ định cận lâm sàng chưa có kết quả, đã có kết quả, và mốc chỉ định sớm nhất còn mở (null khi không còn chỉ định mở). */
+  openOrders: number;
+  /** Số khoản thu thường (không tính thu trước) và tiền cận lâm sàng còn phải thu trước khi thực hiện. */
+  regularPaymentCount: number;
+  prepayOutstanding: number;
+  resultedOrders: number;
+  paraclinicalSince: Date | null;
   amountDue: number;
   /** Tổng các khoản thu đang hiệu lực, số khoản đó, và phần còn nợ (= phải thu trừ đã thu); đều tính ra từ phiếu và khoản thu. */
   paid: number;
@@ -25,20 +32,22 @@ export type QueueTicketRecord = {
 };
 
 export interface QueueRepository {
-  list(queueDate: Date, cashierEnabled?: boolean): Promise<QueueTicketRecord[]>;
+  list(queueDate: Date, flags?: QueueFlags): Promise<QueueTicketRecord[]>;
   /** Bệnh nhân đến theo lịch hẹn: lịch → ARRIVED, cấp số, sinh Visit DRAFT trong một transaction. Gọi lại với lịch đã ARRIVED trả đúng ticket cũ. */
   arrive(appointmentId: string, actorId: string, now: Date): Promise<{ ticket: QueueTicketRecord; replayed: boolean }>;
   walkIn(input: WalkInInput, actorId: string, idempotencyKey: string, requestHash: string, now: Date): Promise<{ ticket: QueueTicketRecord; replayed: boolean }>;
   /** Lưu thứ tự kéo thả của một cột: `ids` theo thứ tự mới, mọi ticket phải đang ở đúng chặng `status`. */
-  reorder(status: QueueReorderStatus, ids: string[], cashierEnabled: boolean): Promise<void>;
+  reorder(status: QueueReorderStatus, ids: string[], flags: QueueFlags): Promise<void>;
   call(id: string, actorId: string): Promise<QueueTicketRecord>;
+  /** Hoàn gọi số: IN_PROGRESS → WAITING khi phiếu còn nháp và chưa có chỉ định cận lâm sàng nào. */
+  uncall(id: string, actorId: string): Promise<QueueTicketRecord>;
   cancel(id: string, actorId: string): Promise<QueueTicketRecord>;
   markNoShow(appointmentId: string, actorId: string): Promise<void>;
 }
 
-export async function listQueue(input: unknown, today: Date, repository: QueueRepository, options: { cashierEnabled?: boolean } = {}) {
+export async function listQueue(input: unknown, today: Date, repository: QueueRepository, options: QueueFlags = {}) {
   const filter = parseQueueFilter(input);
-  return repository.list(filter.date ? new Date(`${filter.date}T00:00:00.000Z`) : today, options.cashierEnabled ?? false);
+  return repository.list(filter.date ? new Date(`${filter.date}T00:00:00.000Z`) : today, options);
 }
 
 export const arriveAppointment = (appointmentId: string, actorId: string, repository: QueueRepository, now = new Date()) =>
@@ -53,10 +62,11 @@ export async function addWalkIn(input: unknown, actorId: string, repository: Que
 }
 
 export const callTicket = (id: string, actorId: string, repository: QueueRepository) => repository.call(parseQueueId(id), actorId);
+export const uncallTicket = (id: string, actorId: string, repository: QueueRepository) => repository.uncall(parseQueueId(id), actorId);
 export const cancelTicket = (id: string, actorId: string, repository: QueueRepository) => repository.cancel(parseQueueId(id), actorId);
 export const markAppointmentNoShow = (id: string, actorId: string, repository: QueueRepository) => repository.markNoShow(parseQueueId(id), actorId);
 
-export async function reorderQueue(input: unknown, repository: QueueRepository, options: { cashierEnabled?: boolean } = {}) {
+export async function reorderQueue(input: unknown, repository: QueueRepository, options: QueueFlags = {}) {
   const parsed = parseReorderInput(input);
-  await repository.reorder(parsed.status, parsed.ids, options.cashierEnabled ?? false);
+  await repository.reorder(parsed.status, parsed.ids, options);
 }

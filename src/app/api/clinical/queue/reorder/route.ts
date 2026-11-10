@@ -3,14 +3,15 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { PrismaQueueRepository } from "@/server/clinical/adapters/prisma-queue-repository";
 import { reorderQueue } from "@/server/clinical/application/queue-service";
 import { QueueDomainError } from "@/server/clinical/domain/queue-command";
-import { isCashierStageActive } from "@/server/settings/application/settings-service";
+import { getEntitlementState } from "@/server/entitlement/entitlement-client";
+import { isCashierStageActive, isParaclinicalStageActive } from "@/server/settings/application/settings-service";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
 /**
- * Lưu thứ tự kéo thả của một cột phòng chờ. Body { status: WAITING | IN_PROGRESS | AWAITING_PAYMENT, ids: [...] } theo thứ tự mới.
+ * Lưu thứ tự kéo thả của một cột phòng chờ. Body { status: WAITING | IN_PROGRESS | IN_PARACLINICAL | AWAITING_PAYMENT, ids: [...] } theo thứ tự mới.
  * Đặt thứ tự tuyệt đối nên gọi lại cùng nội dung không đổi gì thêm (idempotent). Không đổi số thứ tự của bệnh nhân.
  */
 async function postHandler(request: Request): Promise<Response> {
@@ -20,7 +21,7 @@ async function postHandler(request: Request): Promise<Response> {
   try { input = await request.json(); } catch { return Response.json({ error: { code: "VALIDATION_ERROR", message: "JSON request không hợp lệ." } }, { status: 400 }); }
   try {
     const prisma = getPrismaClient();
-    await reorderQueue(input, new PrismaQueueRepository(prisma), { cashierEnabled: await isCashierStageActive(prisma) });
+    await reorderQueue(input, new PrismaQueueRepository(prisma), { cashier: await isCashierStageActive(prisma), paraclinical: await isParaclinicalStageActive(prisma, await getEntitlementState()) });
     return new Response(null, { status: 204 });
   } catch (error) {
     if (error instanceof QueueDomainError) return domainErrorResponse(error);

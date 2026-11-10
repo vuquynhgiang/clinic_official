@@ -1,14 +1,14 @@
 import type { ReactNode } from "react";
-import { PageHeading } from "@/app/components/page-heading";
-import { SettingsTabs } from "./settings-tabs";
+import { getPrismaClient } from "@/server/db/prisma";
+import { getEntitlementState } from "@/server/entitlement/entitlement-client";
+import { isParaclinicalStageActive } from "@/server/settings/application/settings-service";
+import { SettingsHeader } from "./settings-header";
 
-export default function SettingsLayout({ children }: { children: ReactNode }) {
+export default async function SettingsLayout({ children }: { children: ReactNode }) {
+  const paraclinicalActive = await isParaclinicalStageActive(getPrismaClient(), await getEntitlementState());
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-        <PageHeading title="Cấu hình hệ thống" note="Doanh nghiệp, chi nhánh, nhân viên và vai trò của phòng khám." />
-        <SettingsTabs />
-      </div>
+      <SettingsHeader paraclinicalActive={paraclinicalActive} />
       {children}
     </div>
   );

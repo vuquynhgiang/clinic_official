@@ -22,8 +22,8 @@ async function putHandler(request: Request): Promise<Response> {
   if (!doctor) return unauthorized();
   const body = await request.json().catch(() => null);
   // Cổng chung chỉ cần một trong hai quyền; từng phần của yêu cầu cần đúng quyền của phần đó (tên: org.manage, quy trình: workflow.manage).
-  const parts = (body ?? {}) as { businessName?: unknown; workflow?: unknown };
-  if ((parts.businessName !== undefined && !(await canNow(doctor, "org.manage"))) || (parts.workflow !== undefined && !(await canNow(doctor, "workflow.manage")))) return forbiddenResponse("DENIED_ROLE");
+  const parts = (body ?? {}) as { businessName?: unknown; workflow?: unknown; paraclinicalPayTiming?: unknown };
+  if ((parts.businessName !== undefined && !(await canNow(doctor, "org.manage"))) || ((parts.workflow !== undefined || parts.paraclinicalPayTiming !== undefined) && !(await canNow(doctor, "workflow.manage")))) return forbiddenResponse("DENIED_ROLE");
   try { return Response.json(await updateSettings(getPrismaClient(), doctor.id, await getEntitlementState(), body)); }
   catch (error) {
     if (error instanceof SettingsDomainError) return domainErrorResponse(error);

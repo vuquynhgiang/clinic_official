@@ -267,6 +267,7 @@ const visits: DatasetDef = {
     { key: "doctorName", label: "Người lập phiếu", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
     { key: "serviceFee", label: "Phí dịch vụ", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
     { key: "prescriptionAmount", label: "Tiền toa", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
+    { key: "paraclinicalAmount", label: "Tiền cận lâm sàng", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
     { key: "totalAmount", label: "Tổng tiền", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
     { key: "revisitDate", label: "Ngày hẹn tái khám", kind: "date", filterable: true, sortable: true, groupable: true, aggregatable: false },
     { key: "createdAt", label: "Ngày tạo", kind: "datetime", filterable: true, sortable: true, groupable: false, aggregatable: false },
@@ -285,6 +286,7 @@ const visits: DatasetDef = {
       d.display_name AS "doctorName",
       v.service_fee AS "serviceFee",
       va.prescription_amount AS "prescriptionAmount",
+      va.paraclinical_amount AS "paraclinicalAmount",
       va.amount_due AS "totalAmount",
       v.revisit_date AS "revisitDate",
       v.created_at AS "createdAt"
@@ -311,6 +313,7 @@ const payments: DatasetDef = {
     { key: "paidAt", label: "Giờ thu", kind: "datetime", filterable: true, sortable: true, groupable: false, aggregatable: false },
     { key: "status", label: "Trạng thái", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: PAYMENT_STATUS_OPTIONS },
     { key: "method", label: "Hình thức", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: PAYMENT_METHOD_OPTIONS },
+    { key: "kind", label: "Loại khoản thu", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: [{ value: "REGULAR", label: "Thu ngân" }, { value: "PARACLINICAL_PREPAY", label: "Thu trước cận lâm sàng" }] },
     { key: "visitCode", label: "Mã phiếu khám", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
     { key: "patientCode", label: "Mã hồ sơ", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
     { key: "patientName", label: "Bệnh nhân", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
@@ -326,6 +329,7 @@ const payments: DatasetDef = {
       vp.paid_at AS "paidAt",
       vp.status::text AS "status",
       vp.method::text AS "method",
+      vp.kind::text AS "kind",
       v.visit_code AS "visitCode",
       p.patient_code AS "patientCode",
       p.full_name AS "patientName",
@@ -367,10 +371,57 @@ const receivables: DatasetDef = {
       JOIN visit_payments vp ON vp.visit_id = v.id AND vp.status = 'PAID'
       WHERE v.status = 'CONFIRMED'
       GROUP BY v.id, p.id, va.amount_due
+      HAVING BOOL_OR(vp.kind = 'REGULAR')
     ) d`,
 };
 
-const DATASETS: DatasetDef[] = [stockByLocation, inventoryLedger, inventoryDocuments, medicineStock, patients, visits, payments, receivables];
+const PARACLINICAL_STATUS_OPTIONS: FieldOption[] = [{ value: "ORDERED", label: "Chờ thực hiện" }, { value: "IN_PROGRESS", label: "Đang thực hiện" }, { value: "RESULTED", label: "Có kết quả" }, { value: "CANCELLED", label: "Đã hủy" }];
+
+/** Chỉ định cận lâm sàng. `orderedDate` là ngày chỉ định theo giờ phòng khám; `turnaroundMinutes` là số phút từ chỉ định đến lúc ghi kết quả (chỉ có khi đã có kết quả). */
+const paraclinicalOrders: DatasetDef = {
+  key: "paraclinical_orders",
+  label: "Chỉ định cận lâm sàng",
+  version: 1,
+  permission: "dataset.clinical",
+  defaultOrder: [{ field: "orderedAt", dir: "desc" }],
+  fields: [
+    { key: "orderedDate", label: "Ngày chỉ định", kind: "date", filterable: true, sortable: true, groupable: true, aggregatable: false },
+    { key: "orderedAt", label: "Giờ chỉ định", kind: "datetime", filterable: true, sortable: true, groupable: false, aggregatable: false },
+    { key: "status", label: "Trạng thái", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: PARACLINICAL_STATUS_OPTIONS },
+    { key: "serviceCode", label: "Mã dịch vụ", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
+    { key: "serviceName", label: "Dịch vụ", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
+    { key: "visitCode", label: "Mã phiếu khám", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
+    { key: "patientCode", label: "Mã hồ sơ", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
+    { key: "patientName", label: "Bệnh nhân", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
+    { key: "orderedByName", label: "Người chỉ định", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
+    { key: "resultedByName", label: "Người ghi kết quả", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
+    { key: "resultedAt", label: "Giờ có kết quả", kind: "datetime", filterable: true, sortable: true, groupable: false, aggregatable: false },
+    { key: "price", label: "Giá", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
+    { key: "turnaroundMinutes", label: "Phút từ chỉ định đến có kết quả", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
+  ],
+  base: () => Prisma.sql`
+    SELECT o.id AS "id",
+      (o.ordered_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS "orderedDate",
+      o.ordered_at AS "orderedAt",
+      o.status::text AS "status",
+      o.service_code AS "serviceCode",
+      o.service_name AS "serviceName",
+      v.visit_code AS "visitCode",
+      p.patient_code AS "patientCode",
+      p.full_name AS "patientName",
+      ob.display_name AS "orderedByName",
+      rb.display_name AS "resultedByName",
+      o.resulted_at AS "resultedAt",
+      o.price AS "price",
+      CASE WHEN o.status = 'RESULTED' THEN ROUND(EXTRACT(EPOCH FROM (o.resulted_at - o.ordered_at)) / 60)::int END AS "turnaroundMinutes"
+    FROM paraclinical_orders o
+    JOIN clinical_visits v ON v.id = o.visit_id
+    JOIN patients p ON p.id = v.patient_id
+    LEFT JOIN doctor_accounts ob ON ob.id = o.ordered_by
+    LEFT JOIN doctor_accounts rb ON rb.id = o.resulted_by`,
+};
+
+const DATASETS: DatasetDef[] = [stockByLocation, inventoryLedger, inventoryDocuments, medicineStock, patients, visits, payments, receivables, paraclinicalOrders];
 for (const dataset of DATASETS) for (const field of dataset.fields) if (!/^[A-Za-z]+$/.test(field.key)) throw new Error(`Tên trường không hợp lệ: ${field.key}`);
 
 export function listDatasets(): DatasetDef[] { return DATASETS; }

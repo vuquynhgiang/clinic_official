@@ -5,7 +5,9 @@ import { addWalkIn, listQueue } from "@/server/clinical/application/queue-servic
 import { QueueDomainError } from "@/server/clinical/domain/queue-command";
 import { clinicTodayDate } from "@/shared/clinic-date";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
-import { isCashierStageActive } from "@/server/settings/application/settings-service";
+import { getEntitlementState } from "@/server/entitlement/entitlement-client";
+import { isCashierStageActive, isParaclinicalStageActive } from "@/server/settings/application/settings-service";
+import { visitAccessFor } from "@/server/authz/visit-access";
 import { serializeTicket } from "./serialize";
 import { guardRoute } from "@/server/authz/guards";
 
@@ -24,8 +26,12 @@ async function getHandler(request: Request): Promise<Response> {
     const params = Object.fromEntries(new URL(request.url).searchParams.entries());
     const prisma = getPrismaClient();
     const cashierEnabled = await isCashierStageActive(prisma);
-    const items = await listQueue(params, clinicTodayDate(), new PrismaQueueRepository(prisma), { cashierEnabled });
-    return Response.json({ items: items.map(serializeTicket), cashierEnabled });
+    const paraclinicalEnabled = await isParaclinicalStageActive(prisma, await getEntitlementState());
+    const items = await listQueue(params, clinicTodayDate(), new PrismaQueueRepository(prisma), { cashier: cashierEnabled, paraclinical: paraclinicalEnabled });
+    // Số tiền thuộc nhóm Chi phí: người xem phòng chờ không có quyền xem thì về 0 (giao diện ẩn số tiền khi `hiddenGroups` có billing).
+    const access = await visitAccessFor(doctor, "GET /api/clinical/queue");
+    const shown = access.billing ? items.map(serializeTicket) : items.map((item) => ({ ...serializeTicket(item), amountDue: 0, paid: 0, outstanding: 0, prepayOutstanding: 0 }));
+    return Response.json({ items: shown, cashierEnabled, paraclinicalEnabled, hiddenGroups: access.hidden });
   } catch (error) { return errorResponse(error); }
 }
 

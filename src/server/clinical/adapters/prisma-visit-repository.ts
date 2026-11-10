@@ -32,11 +32,13 @@ type VisitWithRelations = {
   reopenReason: string | null;
   reopenedAt: Date | null;
   prescription: { id: string; status: PrismaPrescriptionStatus; totalAmount: number } | null;
+  paraclinicalOrders: { price: number; status: "ORDERED" | "IN_PROGRESS" | "RESULTED" | "CANCELLED" }[];
   patient: { id: string; patientCode: string; fullName: string; gender: PrismaPatientGender; phoneRaw: string | null; birthDate: Date | null };
 };
 
 function toRecord(visit: VisitWithRelations): VisitRecord {
   if (!visit.prescription) throw new VisitDomainError("CONFLICT", "Lượt khám chưa có toa thuốc nháp.");
+  const paraclinicalAmount = visit.paraclinicalOrders.reduce((total, order) => total + order.price, 0);
   return {
     id: visit.id,
     visitCode: visit.visitCode,
@@ -58,7 +60,10 @@ function toRecord(visit: VisitWithRelations): VisitRecord {
     cancelledAt: visit.cancelledAt,
     reopenReason: visit.reopenReason,
     reopenedAt: visit.reopenedAt,
-    totalAmount: visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: visit.prescription.totalAmount }),
+    paraclinicalAmount,
+    paraclinicalOpenOrders: visit.paraclinicalOrders.filter((order) => order.status === "ORDERED" || order.status === "IN_PROGRESS").length,
+    paraclinicalResultedOrders: visit.paraclinicalOrders.filter((order) => order.status === "RESULTED").length,
+    totalAmount: visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: visit.prescription.totalAmount, paraclinicalAmount }),
   };
 }
 
@@ -74,6 +79,8 @@ const includeRelations = {
   patient: { select: { id: true, patientCode: true, fullName: true, gender: true, phoneRaw: true, birthDate: true } },
   prescription: { select: { id: true, status: true, totalAmount: true } },
   bodySites: { select: { regionCode: true, side: true } },
+  // Chỉ định chưa hủy: khoản thứ ba của tiền phải thu (visitAmountDue).
+  paraclinicalOrders: { where: { status: { not: "CANCELLED" as const } }, select: { price: true, status: true } },
 } as const;
 
 /** Khoảng ngày khám (00:00 UTC của cột @db.Date) của bộ lọc, tính theo ngày hôm nay giờ phòng khám: từ N-1 ngày trước đến hết hôm nay (không gồm phiếu ngày tương lai). */
