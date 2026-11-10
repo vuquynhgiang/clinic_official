@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { syncAccountWithEcosystem } from "@/server/accounts/application/ecosystem-sync";
 import { hashPassword, verifyPassword } from "../domain/password";
 import {
   createSessionToken,
@@ -42,6 +43,11 @@ export async function authenticate(
     throw new AuthError();
   }
 
+  // Tài khoản liên kết với nhân sự Ecosystem: cập nhật vai trò và kiểm tra có bị khóa không (tối đa 3 giây, lỗi thì dùng bản chụp).
+  if (await syncAccountWithEcosystem(prisma, doctor) === "locked") {
+    await prisma.auditEvent.create({ data: { actorId: doctor.id, action: "AUTH_LOGIN_FAILED", objectType: "DoctorAccount", objectId: doctor.id, correlationId: input.correlationId, metadata: { reason: "locked_by_ecosystem" } } });
+    throw new AuthError();
+  }
   const token = createSessionToken();
   const refreshToken = createSessionToken();
   const current = now();
@@ -109,6 +115,8 @@ export async function refreshSession(prisma: PrismaClient, refreshToken: string,
     return null;
   }
   if (!session.doctor.active || session.revokedAt || !session.refreshExpiresAt || session.refreshExpiresAt <= current) return null;
+  // Làm mới phiên là dịp đồng bộ lại vai trò (tối đa 10 phút một lần); nhân sự đã bị khóa bên Ecosystem thì không được gia hạn phiên.
+  if (await syncAccountWithEcosystem(prisma, session.doctor, { onlyIfStale: true }) === "locked") return null;
   const accessToken = createSessionToken();
   const nextRefreshToken = createSessionToken();
   const accessExpiresAt = sessionExpiry(current);

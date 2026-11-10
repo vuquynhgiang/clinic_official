@@ -157,3 +157,7 @@ Hai migration `20260920000001_*` trùng timestamp; thứ tự chạy dựa trên
 ## doctor_accounts.external_subject
 
 Id nhân sự (`tenant_users`) bên EcosystemClinic mà tài khoản gắn với (unique, nullable). Chỉ để liên kết và khóa một chiều từ Ecosystem; **không** dùng để đăng nhập: mật khẩu và phiên vẫn hoàn toàn do TH Clinic quản lý (`AuthSession`).
+
+## doctor_accounts.roles, is_owner, roles_synced_at
+
+Vai trò hiệu lực (mảng mã vai trò Ecosystem, không gồm OWNER), cờ chủ phòng khám và thời điểm đồng bộ gần nhất. Tài khoản đã liên kết (`external_subject`): bản chụp từ Ecosystem, ghi đè mỗi lần đồng bộ; tài khoản chỉ ở TH Clinic: chủ chọn tay. Quyền được tính từ vai trò, **không** lưu. Migration đặt `is_owner = true` cho mọi tài khoản đang có để giữ hành vi toàn quyền cũ (xem rbac-spec.md).

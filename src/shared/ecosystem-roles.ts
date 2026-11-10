@@ -4,3 +4,7 @@ export const ROLE_LABELS: Record<string, string> = {
   CASHIER: "Thu ngân", PHARMACIST: "Dược sĩ", STOREKEEPER: "Thủ kho",
 };
 export const roleLabel = (role: string): string => ROLE_LABELS[role] ?? role;
+
+/** Vai trò gán được (không gồm OWNER: chủ là cờ riêng `isOwner`). */
+export const ASSIGNABLE_ROLES = ["MANAGER", "RECEPTIONIST", "DOCTOR", "TECHNICIAN", "CASHIER", "PHARMACIST", "STOREKEEPER"] as const;
+export type AssignableRole = (typeof ASSIGNABLE_ROLES)[number];

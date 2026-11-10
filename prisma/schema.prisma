@@ -56,6 +56,10 @@ model DoctorAccount {
   passwordHash String        @map("password_hash") @db.VarChar(255)
   /// Id nhân sự (tenant_users) bên EcosystemClinic mà tài khoản này gắn với; null = tài khoản chỉ tồn tại cục bộ. Chỉ để liên kết và khóa, không dùng để đăng nhập.
   externalSubject String?    @unique @map("external_subject") @db.Uuid
+  /// Vai trò hiệu lực (mã vai trò của Ecosystem, không gồm OWNER). Tài khoản đã liên kết: bản chụp từ Ecosystem, ghi đè mỗi lần đồng bộ; tài khoản chỉ ở TH Clinic: chủ phòng khám tự chọn. Quyền được tính từ vai trò, không lưu.
+  roles        String[]      @default([])
+  isOwner      Boolean       @default(false) @map("is_owner")
+  rolesSyncedAt DateTime?    @map("roles_synced_at") @db.Timestamptz(6)
   active       Boolean       @default(true)
   createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)

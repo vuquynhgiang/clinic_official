@@ -52,18 +52,18 @@ export function createEcosystemReader(options: { baseUrl: string; serviceKey: st
   };
 }
 
-function readerFromEnv(env: NodeJS.ProcessEnv) {
+function readerFromEnv(env: NodeJS.ProcessEnv, timeoutMs?: number) {
   const baseUrl = env.ECOSYSTEM_URL?.trim();
   const serviceKey = env.ECOSYSTEM_SERVICE_KEY?.trim();
-  return baseUrl && serviceKey ? createEcosystemReader({ baseUrl, serviceKey }) : null;
+  return baseUrl && serviceKey ? createEcosystemReader({ baseUrl, serviceKey, timeoutMs }) : null;
 }
 
-async function readFromEnv<T>(path: string, schema: z.ZodType<T>, env: NodeJS.ProcessEnv): Promise<EcosystemRead<T>> {
-  return readerFromEnv(env)?.read(path, schema) ?? { source: "disabled" };
+async function readFromEnv<T>(path: string, schema: z.ZodType<T>, env: NodeJS.ProcessEnv, timeoutMs?: number): Promise<EcosystemRead<T>> {
+  return readerFromEnv(env, timeoutMs)?.read(path, schema) ?? { source: "disabled" };
 }
 
-export async function fetchEcosystemStaff(env: NodeJS.ProcessEnv = process.env): Promise<StaffResult> {
-  const result = await readFromEnv("/entitlement/staff", EcosystemStaffSchema, env);
+export async function fetchEcosystemStaff(env: NodeJS.ProcessEnv = process.env, timeoutMs?: number): Promise<StaffResult> {
+  const result = await readFromEnv("/entitlement/staff", EcosystemStaffSchema, env, timeoutMs);
   return result.source === "ok" ? { source: "ok", items: result.data.items } : result;
 }
 

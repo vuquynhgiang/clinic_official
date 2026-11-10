@@ -89,7 +89,9 @@ describe("dashboard báo cáo", () => {
     const { id } = await create({ name: "Bố cục" });
     await add(id, { type: "report", ref: "t:stock-low" });
     await add(id, { type: "text", title: "Cũ", body: "a" });
-    const [report, text] = (await list())[0].widgets;
+    const widgetsNow = (await list())[0].widgets; // thứ tự khi x/y trùng nhau không cố định, nên tìm theo loại
+    const report = widgetsNow.find((widget) => widget.type === "report")!;
+    const text = widgetsNow.find((widget) => widget.type === "text")!;
     expect((await save(id, [{ id: report.id, kind: "table", x: 0, y: 0, w: 12, h: 10 }, { id: text.id, kind: "auto", x: 0, y: 10, w: 6, h: 3, title: "Mới", body: "" }])).status).toBe(204);
     const after = (await list())[0].widgets;
     expect(after.find((widget) => widget.id === report.id)).toMatchObject({ kind: "table", w: 12, h: 10 });

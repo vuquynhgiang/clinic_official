@@ -3,7 +3,7 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as listRoute, POST as createRoute } from "@/app/api/accounts/route";
 import { PATCH as patchRoute } from "@/app/api/accounts/[id]/route";
 import { POST as resetRoute } from "@/app/api/accounts/[id]/reset-password/route";
-import { authenticate } from "@/server/auth/application/auth-service";
+import { authenticate, refreshSession } from "@/server/auth/application/auth-service";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import type { EntitlementState } from "@/server/entitlement/entitlement-client";
 import type { EcosystemStaff, StaffResult } from "@/server/entitlement/staff-client";
@@ -145,5 +145,93 @@ describe("tài khoản TH Clinic", () => {
     expect((await listRoute()).status).toBe(401);
     expect((await createRoute(json("POST", {}))).status).toBe(401);
     expect((await setActive(owner, false)).status).toBe(401);
+  });
+});
+
+describe("vai trò và đồng bộ với Ecosystem (RBAC R1)", () => {
+  const roleOf = async (id: string) => prisma.doctorAccount.findUniqueOrThrow({ where: { id }, select: { roles: true, isOwner: true, rolesSyncedAt: true, active: true } });
+  const ecoMember = (overrides: Partial<EcosystemStaff> = {}): EcosystemStaff => ({ ...staffMember(), roles: ["DOCTOR"], branchIds: [], ...overrides });
+
+  it("tài khoản chỉ ở TH Clinic: chọn vai trò khi tạo, kiểm tra vai trò hợp lệ, sửa sau được và có audit", async () => {
+    const created = await create({ username: "bs.minh", displayName: "BS Minh", password: PASSWORD, roles: ["DOCTOR", "DOCTOR", "CASHIER"] });
+    expect(created.status).toBe(201);
+    expect(await roleOf(created.body.id!)).toMatchObject({ roles: ["DOCTOR", "CASHIER"], isOwner: false, rolesSyncedAt: null });
+    expect((await create({ username: "bs.sai", displayName: "x", password: PASSWORD, roles: ["OWNER"] })).status).toBe(400);
+    expect((await create({ username: "bs.sai", displayName: "x", password: PASSWORD, roles: ["KHONG_CO"] })).status).toBe(400);
+    expect((await create({ username: "bs.sai", displayName: "x", password: PASSWORD, roles: "DOCTOR" })).status).toBe(400);
+    const patch = (id: string, body: unknown) => patchRoute(json("PATCH", body), ctx(id));
+    expect((await patch(created.body.id!, { roles: ["STOREKEEPER"] })).status).toBe(204);
+    expect(await roleOf(created.body.id!)).toMatchObject({ roles: ["STOREKEEPER"], isOwner: false });
+    expect(await prisma.auditEvent.count({ where: { action: "account.set_roles", objectId: created.body.id } })).toBe(1);
+    expect((await patch(created.body.id!, { roles: ["STOREKEEPER"] })).status).toBe(204); // không đổi: không thêm audit
+    expect(await prisma.auditEvent.count({ where: { action: "account.set_roles", objectId: created.body.id } })).toBe(1);
+  });
+
+  it("luôn còn ít nhất một chủ đang hoạt động: không hạ quyền hoặc khóa chủ cuối cùng", async () => {
+    await prisma.doctorAccount.update({ where: { id: owner }, data: { isOwner: true } });
+    const other = (await create({ username: "nv.khac", displayName: "NV", password: PASSWORD, roles: ["DOCTOR"] })).body.id!;
+    const patch = (id: string, body: unknown) => patchRoute(json("PATCH", body), ctx(id));
+    expect((await patch(owner, { isOwner: false })).status).toBe(400);
+    expect((await patch(other, { isOwner: true })).status).toBe(204);
+    expect((await patch(owner, { isOwner: false })).status).toBe(204); // đã có chủ khác
+    expect((await setActive(other, false)).status).toBe(400); // chủ cuối cùng
+  });
+
+  it("tài khoản đã liên kết lấy vai trò từ Ecosystem và không sửa tay được; mở màn Nhân viên thì đồng bộ lại", async () => {
+    const member = ecoMember({ roles: ["DOCTOR", "CASHIER"] });
+    withStaff(member);
+    const created = await create({ username: "nv.lk", displayName: "NV", password: PASSWORD, externalSubject: member.id, roles: ["MANAGER"], isOwner: true });
+    expect(await roleOf(created.body.id!)).toMatchObject({ roles: ["DOCTOR", "CASHIER"], isOwner: false }); // bỏ qua giá trị người dùng gửi
+    expect((await patchRoute(json("PATCH", { roles: ["MANAGER"] }), ctx(created.body.id!))).status).toBe(400);
+    withStaff({ ...member, roles: ["PHARMACIST"], isOwner: true });
+    await list();
+    expect(await roleOf(created.body.id!)).toMatchObject({ roles: ["PHARMACIST"], isOwner: true });
+  });
+
+  it("đăng nhập: cập nhật vai trò từ Ecosystem; nhân sự bị khóa thì không đăng nhập được; Ecosystem lỗi thì vẫn vào bằng bản chụp", async () => {
+    const member = ecoMember({ roles: ["DOCTOR"] });
+    withStaff(member);
+    const { body } = await create({ username: "nv.dn", displayName: "NV", password: PASSWORD, externalSubject: member.id });
+    withStaff({ ...member, roles: ["STOREKEEPER"] });
+    expect((await authenticate(prisma, { username: "nv.dn", password: PASSWORD })).token).toBeTruthy();
+    expect((await roleOf(body.id!)).roles).toEqual(["STOREKEEPER"]);
+    mocks.staff = { source: "unavailable" };
+    expect((await authenticate(prisma, { username: "nv.dn", password: PASSWORD })).token).toBeTruthy(); // lỗi mạng không chặn
+    withStaff({ ...member, status: "DISABLED" });
+    await expect(authenticate(prisma, { username: "nv.dn", password: PASSWORD })).rejects.toThrow();
+    expect((await roleOf(body.id!)).active).toBe(false);
+    expect(await prisma.auditEvent.count({ where: { action: "AUTH_LOGIN_FAILED", objectId: body.id } })).toBe(1);
+  });
+
+  it("tài khoản chỉ ở TH Clinic không bao giờ gọi Ecosystem lúc đăng nhập", async () => {
+    await create({ username: "nv.cuc.bo", displayName: "NV", password: PASSWORD });
+    mocks.staff = new Proxy({}, { get() { throw new Error("không được gọi Ecosystem"); } });
+    expect((await authenticate(prisma, { username: "nv.cuc.bo", password: PASSWORD })).token).toBeTruthy();
+  });
+
+  it("làm mới phiên: đồng bộ khi bản chụp đã cũ hơn 10 phút (khóa thì không gia hạn), còn mới thì bỏ qua", async () => {
+    const member = ecoMember();
+    withStaff(member);
+    const { body } = await create({ username: "nv.rf", displayName: "NV", password: PASSWORD, externalSubject: member.id });
+    const first = await authenticate(prisma, { username: "nv.rf", password: PASSWORD });
+    withStaff({ ...member, status: "DISABLED" });
+    // bản chụp vừa được đồng bộ lúc đăng nhập: bỏ qua, vẫn làm mới được
+    const refreshed = await refreshSession(prisma, first.refreshToken);
+    expect(refreshed).not.toBeNull();
+    await prisma.doctorAccount.update({ where: { id: body.id }, data: { rolesSyncedAt: new Date(Date.now() - 11 * 60 * 1000) } });
+    expect(await refreshSession(prisma, refreshed!.refreshToken)).toBeNull();
+    expect((await roleOf(body.id!)).active).toBe(false);
+  });
+
+  it("Ecosystem báo chủ duy nhất bị khóa: không khóa, chỉ ghi audit", async () => {
+    const member = ecoMember({ isOwner: true });
+    withStaff(member);
+    await prisma.doctorAccount.update({ where: { id: owner }, data: { active: false } }); // bỏ chủ cũ: chủ liên kết là chủ hoạt động duy nhất
+    const { body } = await create({ username: "chu.lk", displayName: "Chủ", password: PASSWORD, externalSubject: member.id });
+    mockedDoctor.mockResolvedValue({ id: body.id!, username: "chu.lk", displayName: "Chủ", sessionId: "s" });
+    withStaff({ ...member, status: "DISABLED" });
+    await list();
+    expect((await roleOf(body.id!)).active).toBe(true);
+    expect(await prisma.auditEvent.count({ where: { action: "account.lock_by_ecosystem_skipped", objectId: body.id } })).toBe(1);
   });
 });

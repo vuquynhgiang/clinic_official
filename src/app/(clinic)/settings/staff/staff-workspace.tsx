@@ -1,19 +1,19 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, App, Button, Flex, Form, Input, Modal, Popconfirm, Select, Tag, Tooltip, Typography, type TableColumnsType } from "antd";
-import { ExportOutlined, KeyOutlined, LockOutlined, PlusOutlined, UnlockOutlined } from "@ant-design/icons";
+import { Alert, App, Button, Flex, Form, Input, Modal, Popconfirm, Select, Switch, Tag, Tooltip, Typography, type TableColumnsType } from "antd";
+import { ExportOutlined, KeyOutlined, LockOutlined, PlusOutlined, SafetyCertificateOutlined, UnlockOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
-import { roleLabel } from "@/shared/ecosystem-roles";
+import { ASSIGNABLE_ROLES, roleLabel } from "@/shared/ecosystem-roles";
 
 const { Text } = Typography;
 
 type StaffInfo = { id: string; email: string; status: "INVITED" | "ACTIVE" | "DISABLED"; isOwner: boolean; roles: string[] };
-type Account = { id: string; username: string; displayName: string; active: boolean; isSelf: boolean; createdAt: string; link: { email: string | null; status: StaffInfo["status"] | null; roles: string[]; branchIds: string[] } | null };
+type Account = { id: string; username: string; displayName: string; active: boolean; isSelf: boolean; createdAt: string; roles: string[]; isOwner: boolean; link: { email: string | null; status: StaffInfo["status"] | null; roles: string[]; branchIds: string[] } | null };
 type View = { accounts: Account[]; unlinkedStaff: StaffInfo[]; ecosystem: "ok" | "disabled" | "unavailable"; quota: { maxUsers: number | null; activeUsers: number } };
 
 const STAFF_STATUS: Record<string, string> = { INVITED: "Đã mời", ACTIVE: "Hoạt động", DISABLED: "Bị khóa" };
@@ -26,7 +26,10 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
   const [error, setError] = useState("");
   const [createOpen, setCreateOpen] = useState(false);
   const [saving, setSaving] = useState(false);
-  const [createForm] = Form.useForm<{ username: string; displayName: string; password: string; externalSubject?: string }>();
+  const [createForm] = Form.useForm<{ username: string; displayName: string; password: string; externalSubject?: string; roles?: string[]; isOwner?: boolean }>();
+  const linkedChoice = Form.useWatch("externalSubject", createForm);
+  const [rolesTarget, setRolesTarget] = useState<Account | null>(null);
+  const [rolesForm] = Form.useForm<{ roles: string[]; isOwner: boolean }>();
   const [resetTarget, setResetTarget] = useState<Account | null>(null);
   const [resetForm] = Form.useForm<{ password: string }>();
 
@@ -44,7 +47,7 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
   async function submitCreate() {
     const values = await createForm.validateFields();
     setSaving(true);
-    const response = await apiFetch("/api/accounts", { method: "POST", body: { ...values, externalSubject: values.externalSubject ?? null } });
+    const response = await apiFetch("/api/accounts", { method: "POST", body: { ...values, externalSubject: values.externalSubject ?? null, roles: values.externalSubject ? undefined : values.roles ?? [], isOwner: values.externalSubject ? undefined : values.isOwner ?? false } });
     setSaving(false);
     if (!response.ok) { setError(apiErrorMessage(response, "Không thể tạo tài khoản.")); return; }
     setCreateOpen(false); message.success("Đã tạo tài khoản."); await reload();
@@ -54,6 +57,16 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
     const response = await apiFetch(`/api/accounts/${account.id}`, { method: "PATCH", body: { active: !account.active } });
     if (!response.ok) { setError(apiErrorMessage(response, "Không thể cập nhật tài khoản.")); return; }
     message.success(account.active ? "Đã khóa tài khoản." : "Đã mở khóa tài khoản."); await reload();
+  }
+
+  async function submitRoles() {
+    if (!rolesTarget) return;
+    const values = await rolesForm.validateFields();
+    setSaving(true);
+    const response = await apiFetch(`/api/accounts/${rolesTarget.id}`, { method: "PATCH", body: { roles: values.roles ?? [], isOwner: values.isOwner ?? false } });
+    setSaving(false);
+    if (!response.ok) { setError(apiErrorMessage(response, "Không thể lưu vai trò.")); return; }
+    setRolesTarget(null); message.success("Đã lưu vai trò."); await reload();
   }
 
   async function submitReset() {
@@ -72,11 +85,14 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
     { title: "Quản trị hệ thống", key: "link", render: (_value, account) => account.link
       ? <span className="cell-stack"><span>{account.link.email ?? "Đã liên kết"}</span>{account.link.status && <Text type="secondary" style={{ fontSize: 12 }}>{STAFF_STATUS[account.link.status]}</Text>}</span>
       : <Text type="secondary">Chỉ ở TH Clinic</Text> },
-    { title: "Vai trò", key: "roles", render: (_value, account) => account.link && account.link.roles.length > 0 ? <span style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>{account.link.roles.map((role) => <Tag key={role}>{roleLabel(role)}</Tag>)}</span> : <Text type="secondary">—</Text> },
+    { title: "Vai trò", key: "roles", render: (_value, account) => account.isOwner || account.roles.length > 0
+      ? <span style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>{account.isOwner && <Tag color="processing">Chủ phòng khám</Tag>}{account.roles.map((role) => <Tag key={role}>{roleLabel(role)}</Tag>)}</span>
+      : <Text type="secondary">Chưa gán</Text> },
     { title: "Chi nhánh", key: "branches", render: (_value, account) => account.link && account.link.branchIds.length > 0 ? <span style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>{account.link.branchIds.map((id) => <Tag key={id}>{branchNames[id] ?? "Chi nhánh"}</Tag>)}</span> : <Text type="secondary">—</Text> },
     { title: "Ngày tạo", dataIndex: "createdAt", width: 130, render: (value: string) => formatDateOnlyVi(value.slice(0, 10)) },
-    { title: "", key: "actions", width: 110, align: "right", render: (_value, account) => (
+    { title: "", key: "actions", width: 150, align: "right", render: (_value, account) => (
       <span className="row-actions">
+        {!account.link && <Tooltip title={readOnly ? READ_ONLY_HINT : "Sửa vai trò"}><Button type="text" icon={<SafetyCertificateOutlined />} disabled={readOnly} aria-label={`Sửa vai trò của ${account.username}`} onClick={() => { rolesForm.setFieldsValue({ roles: account.roles, isOwner: account.isOwner }); setError(""); setRolesTarget(account); }} /></Tooltip>}
         <Tooltip title={readOnly ? READ_ONLY_HINT : "Đặt lại mật khẩu"}><Button type="text" icon={<KeyOutlined />} disabled={readOnly} aria-label={`Đặt lại mật khẩu của ${account.username}`} onClick={() => { resetForm.resetFields(); setError(""); setResetTarget(account); }} /></Tooltip>
         <Popconfirm title={account.active ? `Khóa tài khoản ${account.username}?` : `Mở khóa tài khoản ${account.username}?`} description={account.active ? "Người này bị đăng xuất ngay và không đăng nhập được." : undefined} okText={account.active ? "Khóa" : "Mở khóa"} cancelText="Đóng" okButtonProps={{ danger: account.active }} onConfirm={() => toggleActive(account)}>
           <Tooltip title={readOnly ? READ_ONLY_HINT : account.isSelf ? "Không thể tự khóa chính bạn" : account.active ? "Khóa tài khoản" : "Mở khóa"}>
@@ -115,7 +131,20 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
           <Form.Item name="displayName" label={required("Họ tên")} rules={[{ required: true, message: "Nhập họ tên." }]}><Input maxLength={200} /></Form.Item>
           <Form.Item name="username" label={required("Tên đăng nhập")} rules={[{ required: true, message: "Nhập tên đăng nhập." }, { pattern: /^[a-z0-9][a-z0-9._@-]{2,99}$/, message: "3–100 ký tự: chữ thường, số và . _ @ -" }]}><Input maxLength={100} autoComplete="off" /></Form.Item>
           <Form.Item name="password" label={required("Mật khẩu ban đầu")} rules={[{ required: true, min: 12, message: "Tối thiểu 12 ký tự." }]}><Input.Password maxLength={128} autoComplete="new-password" /></Form.Item>
+          {!linkedChoice && (
+            <>
+              <Form.Item name="isOwner" label="Chủ phòng khám" valuePropName="checked" extra="Có đầy đủ quyền, gồm quản lý nhân viên và cấu hình."><Switch /></Form.Item>
+              <Form.Item name="roles" label="Vai trò" extra="Nhân sự liên kết với quản trị hệ thống lấy vai trò từ đó."><Select mode="multiple" allowClear placeholder="Chưa gán" options={ASSIGNABLE_ROLES.map((role) => ({ value: role, label: roleLabel(role) }))} /></Form.Item>
+            </>
+          )}
           {view.ecosystem === "ok" && <Form.Item name="externalSubject" label="Liên kết nhân sự quản trị hệ thống (tùy chọn)"><Select allowClear placeholder="Không liên kết" options={view.unlinkedStaff.map((member) => ({ value: member.id, label: member.email }))} /></Form.Item>}
+        </Form>
+      </Modal>
+      <Modal open={rolesTarget !== null} onCancel={() => setRolesTarget(null)} destroyOnHidden title={<ModalTitle icon={<SafetyCertificateOutlined />}>Sửa vai trò</ModalTitle>} okText="Lưu" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitRoles()}>
+        <Form form={rolesForm} layout="vertical" requiredMark={false}>
+          <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>{rolesTarget?.displayName} ({rolesTarget?.username})</Text>
+          <Form.Item name="isOwner" label="Chủ phòng khám" valuePropName="checked"><Switch /></Form.Item>
+          <Form.Item name="roles" label="Vai trò"><Select mode="multiple" allowClear placeholder="Chưa gán" options={ASSIGNABLE_ROLES.map((role) => ({ value: role, label: roleLabel(role) }))} /></Form.Item>
         </Form>
       </Modal>
       <Modal open={resetTarget !== null} onCancel={() => setResetTarget(null)} destroyOnHidden title={<ModalTitle icon={<KeyOutlined />}>Đặt lại mật khẩu</ModalTitle>} okText="Đặt lại" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitReset()}>
