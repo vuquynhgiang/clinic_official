@@ -27,6 +27,15 @@ async function decide(doctor: AuthenticatedDoctor, permission: Permission, where
   return decision;
 }
 
+/** Cần đủ mọi quyền trong danh sách (vd. đánh dấu "đã đến" sinh phiếu khám nên cần cả quyền lịch hẹn lẫn quyền ghi phiếu). */
+async function decideAll(doctor: AuthenticatedDoctor, permissions: readonly Permission[], where: string): Promise<Decision & { permission?: Permission }> {
+  for (const permission of permissions) {
+    const decision = await decide(doctor, permission, where);
+    if (!decision.allowed) return { ...decision, permission };
+  }
+  return { allowed: true };
+}
+
 type RouteHandler<A extends unknown[]> = (doctor: AuthenticatedDoctor, request: Request, ...rest: A) => Promise<Response>;
 
 /**
@@ -59,4 +68,28 @@ export async function requirePagePermission(permission: Permission): Promise<Aut
   const decision = await decide(doctor, permission, "page");
   if (!decision.allowed) redirect("/forbidden");
   return doctor;
+}
+
+type GuardedRoute<A extends unknown[]> = ((request: Request, ...rest: A) => Promise<Response>) & { guardedBy: readonly Permission[] };
+
+/**
+ * Giống `withPermission` nhưng giữ nguyên chữ ký handler (request, ...rest) vì handler tự lấy người dùng khi cần; dùng để bọc
+ * các route đã có sẵn mà không phải sửa thân hàm. Gắn `guardedBy` để test phủ route kiểm tra mọi handler đã khai báo quyền.
+ */
+export function guardRoute<A extends unknown[]>(permission: Permission | readonly Permission[], handler: (request: Request, ...rest: A) => Promise<Response>): GuardedRoute<A> {
+  const required: readonly Permission[] = Array.isArray(permission) ? permission : [permission as Permission];
+  const guarded = async (request: Request, ...rest: A): Promise<Response> => {
+    const doctor = await getCurrentDoctor();
+    if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
+    const path = new URL(request.url).pathname;
+    const decision = await decideAll(doctor, required, `${request.method} ${path}`);
+    if (!decision.allowed) {
+      if (!["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase())) {
+        await getPrismaClient().auditEvent.create({ data: { actorId: doctor.id, action: "rbac.denied", objectType: "route", objectId: path.slice(0, 100), metadata: { permission: decision.permission, reason: decision.reason, method: request.method } } }).catch(() => undefined);
+      }
+      return forbiddenResponse(decision.reason);
+    }
+    return handler(request, ...rest);
+  };
+  return Object.assign(guarded, { guardedBy: required });
 }

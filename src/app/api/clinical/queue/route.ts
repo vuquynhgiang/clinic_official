@@ -6,6 +6,7 @@ import { QueueDomainError } from "@/server/clinical/domain/queue-command";
 import { clinicTodayDate } from "@/shared/clinic-date";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 import { serializeTicket } from "./serialize";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -15,7 +16,7 @@ function errorResponse(error: unknown): Response {
 }
 
 /** Phòng chờ của ngày `date` (YYYY-MM-DD); mặc định hôm nay theo giờ phòng khám do backend xác định. */
-export async function GET(request: Request): Promise<Response> {
+async function getHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -26,7 +27,7 @@ export async function GET(request: Request): Promise<Response> {
 }
 
 /** Lấy số cho bệnh nhân vãng lai (không hẹn). Header Idempotency-Key bắt buộc; đồng thời sinh lượt khám DRAFT. */
-export async function POST(request: Request): Promise<Response> {
+async function postHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   let input: unknown;
@@ -36,3 +37,6 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ item: serializeTicket(result.ticket) }, { status: result.replayed ? 200 : 201 });
   } catch (error) { return errorResponse(error); }
 }
+
+export const GET = guardRoute("queue.view", getHandler);
+export const POST = guardRoute("queue.manage", postHandler);

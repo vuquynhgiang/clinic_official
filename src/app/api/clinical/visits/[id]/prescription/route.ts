@@ -4,6 +4,7 @@ import { PrismaPrescriptionRepository } from "@/server/clinical/adapters/prisma-
 import { createPrescriptionLine, getPrescription } from "@/server/clinical/application/prescription-service";
 import { PrescriptionDomainError } from "@/server/clinical/domain/prescription-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -16,7 +17,7 @@ function errorResponse(error: unknown): Response {
   return internalErrorResponse("clinical_prescription_api_unhandled_error", error, "Không thể xử lý toa thuốc.");
 }
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+async function getHandler(_request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -25,7 +26,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   } catch (error) { return errorResponse(error); }
 }
 
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+async function postHandler(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   let input: unknown;
@@ -35,3 +36,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return Response.json({ item: serializePrescription(item) }, { status: 201 });
   } catch (error) { return errorResponse(error); }
 }
+
+export const GET = guardRoute("visit.view", getHandler);
+export const POST = guardRoute("visit.write", postHandler);

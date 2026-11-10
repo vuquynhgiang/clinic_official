@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { VisitsWorkspace } from "./visits-workspace";
-import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { requirePagePermission } from "@/server/authz/guards";
 import { getVisit, listVisits } from "@/server/clinical/application/visit-service";
 import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-repository";
 import { getPrismaClient } from "@/server/db/prisma";
@@ -12,7 +12,7 @@ function toVisitProps(item: Awaited<ReturnType<typeof listVisits>>["items"][numb
 }
 
 export default async function VisitsPage({ searchParams }: { searchParams: Promise<{ visitId?: string | string[]; patientId?: string | string[]; search?: string | string[] }> }) {
-  const doctor = await getCurrentDoctor();
+  const doctor = await requirePagePermission("visit.view");
   if (!doctor) return null;
   const repository = new PrismaVisitRepository(getPrismaClient());
   const params = await searchParams;

@@ -4,6 +4,7 @@ import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-r
 import { getVisit, updateVisit } from "@/server/clinical/application/visit-service";
 import { VisitDomainError } from "@/server/clinical/domain/visit-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -11,7 +12,7 @@ function serializeVisit(item: Awaited<ReturnType<typeof getVisit>>) {
   return { ...item, visitDate: item.visitDate.toISOString().slice(0, 10), revisitDate: item.revisitDate?.toISOString().slice(0, 10) ?? null, patient: { ...item.patient, birthDate: item.patient.birthDate?.toISOString().slice(0, 10) ?? null } };
 }
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+async function getHandler(_request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -23,7 +24,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   }
 }
 
-export async function PUT(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+async function putHandler(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   let input: unknown;
@@ -36,3 +37,6 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
     return internalErrorResponse("clinical_visit_update_unhandled_error", error, "Không thể cập nhật lượt khám.");
   }
 }
+
+export const GET = guardRoute("visit.view", getHandler);
+export const PUT = guardRoute("visit.write", putHandler);

@@ -4,6 +4,7 @@ import { getPatient, updatePatient } from "@/server/clinical/application/patient
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
 import { PatientDomainError } from "@/server/clinical/domain/patient-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -14,16 +15,19 @@ function errorResponse(error: unknown): Response {
 
 type RouteContext = { params: Promise<{ id: string }> };
 
-export async function GET(_request: Request, context: RouteContext): Promise<Response> {
+async function getHandler(_request: Request, context: RouteContext): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try { return Response.json({ item: await getPatient((await context.params).id, new PrismaPatientRepository(getPrismaClient())) }); } catch (error) { return errorResponse(error); }
 }
 
-export async function PATCH(request: Request, context: RouteContext): Promise<Response> {
+async function patchHandler(request: Request, context: RouteContext): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   let input: unknown;
   try { input = await request.json(); } catch { return Response.json({ error: { code: "VALIDATION_ERROR", message: "JSON request không hợp lệ." } }, { status: 400 }); }
   try { return Response.json({ item: await updatePatient((await context.params).id, input, doctor.id, new PrismaPatientRepository(getPrismaClient())) }); } catch (error) { return errorResponse(error); }
 }
+
+export const GET = guardRoute("patient.view", getHandler);
+export const PATCH = guardRoute("patient.manage", patchHandler);

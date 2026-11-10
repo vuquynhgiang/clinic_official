@@ -5,6 +5,7 @@ import { PrismaDispensePrescriptionRepository } from "@/server/inventory/adapter
 import { DispensePrescriptionDomainError } from "@/server/inventory/domain/dispense-prescription-command";
 import { InventoryDomainError } from "@/server/inventory/domain/ledger-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -12,7 +13,7 @@ export const runtime = "nodejs";
  * Mở lại phiếu khám đã hoàn thành để chỉnh sửa: hoàn kho (bút toán nhập mới) và đưa phiếu/toa về DRAFT.
  * Hoàn thành lại sẽ trừ kho theo nội dung mới. Body: { reason } bắt buộc. Bắt buộc header Idempotency-Key.
  */
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+async function postHandler(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   const idempotencyKey = request.headers.get("idempotency-key");
@@ -27,3 +28,5 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return internalErrorResponse("clinical_visit_reopen_unhandled_error", error, "Không thể mở lại phiếu khám.");
   }
 }
+
+export const POST = guardRoute("visit.reopen", postHandler);

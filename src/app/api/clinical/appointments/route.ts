@@ -5,6 +5,7 @@ import { createAppointment, listAppointments } from "@/server/clinical/applicati
 import { AppointmentDomainError } from "@/server/clinical/domain/appointment-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 import { serializeAppointment, serializeAppointmentResult } from "./serialize";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -14,7 +15,7 @@ function errorResponse(error: unknown): Response {
 }
 
 /** Danh sách lịch hẹn trong khoảng `from`–`to` (ISO 8601 có múi giờ, tối đa 100 ngày), cho giao diện lịch. */
-export async function GET(request: Request): Promise<Response> {
+async function getHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -24,7 +25,7 @@ export async function GET(request: Request): Promise<Response> {
   } catch (error) { return errorResponse(error); }
 }
 
-export async function POST(request: Request): Promise<Response> {
+async function postHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   let input: unknown;
@@ -34,3 +35,6 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json(serializeAppointmentResult(result), { status: 201 });
   } catch (error) { return errorResponse(error); }
 }
+
+export const GET = guardRoute("appointment.view", getHandler);
+export const POST = guardRoute("appointment.manage", postHandler);

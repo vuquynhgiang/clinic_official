@@ -3,6 +3,7 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { getFileStorage } from "@/server/storage";
 import { generateThumbnail, thumbnailStorageKey } from "@/server/storage/thumbnail";
 import { internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 const MAX_SIZE = 10 * 1024 * 1024;
@@ -14,7 +15,7 @@ function attachmentUrls(visitId: string, item: { id: string; thumbnailKey: strin
   return { url, thumbnailUrl: item.thumbnailKey ? `${url}?size=thumb` : url };
 }
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+async function getHandler(_request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     if (!(await getCurrentDoctor())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
     const { id } = await context.params;
@@ -25,7 +26,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   }
 }
 
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+async function postHandler(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const doctor = await getCurrentDoctor();
     if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
@@ -52,3 +53,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return internalErrorResponse("visit_attachments_create_unhandled_error", error, "Không thể tải tệp đính kèm lên.");
   }
 }
+
+export const GET = guardRoute("visit.view", getHandler);
+export const POST = guardRoute("visit.write", postHandler);

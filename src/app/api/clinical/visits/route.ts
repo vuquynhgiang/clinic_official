@@ -4,6 +4,7 @@ import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-r
 import { createVisit, listVisits } from "@/server/clinical/application/visit-service";
 import { clinicTodayIso, VisitDomainError } from "@/server/clinical/domain/visit-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -16,7 +17,7 @@ function errorResponse(error: unknown): Response {
   return internalErrorResponse("clinical_visit_api_unhandled_error", error, "Không thể xử lý lượt khám.");
 }
 
-export async function GET(request: Request): Promise<Response> {
+async function getHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -26,7 +27,7 @@ export async function GET(request: Request): Promise<Response> {
   } catch (error) { return errorResponse(error); }
 }
 
-export async function POST(request: Request): Promise<Response> {
+async function postHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   let input: unknown;
@@ -36,3 +37,6 @@ export async function POST(request: Request): Promise<Response> {
     return Response.json({ item: serializeVisit(result) }, { status: 201 });
   } catch (error) { return errorResponse(error); }
 }
+
+export const GET = guardRoute("visit.view", getHandler);
+export const POST = guardRoute("visit.write", postHandler);

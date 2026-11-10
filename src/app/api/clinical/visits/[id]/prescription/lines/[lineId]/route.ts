@@ -4,6 +4,7 @@ import { PrismaPrescriptionRepository } from "@/server/clinical/adapters/prisma-
 import { deletePrescriptionLine, updatePrescriptionLine } from "@/server/clinical/application/prescription-service";
 import { PrescriptionDomainError } from "@/server/clinical/domain/prescription-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -16,7 +17,7 @@ function errorResponse(error: unknown): Response {
   return internalErrorResponse("clinical_prescription_line_api_unhandled_error", error, "Không thể xử lý dòng toa thuốc.");
 }
 
-export async function PUT(request: Request, context: { params: Promise<{ id: string; lineId: string }> }): Promise<Response> {
+async function putHandler(request: Request, context: { params: Promise<{ id: string; lineId: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   let input: unknown;
@@ -28,7 +29,7 @@ export async function PUT(request: Request, context: { params: Promise<{ id: str
   } catch (error) { return errorResponse(error); }
 }
 
-export async function DELETE(_request: Request, context: { params: Promise<{ id: string; lineId: string }> }): Promise<Response> {
+async function deleteHandler(_request: Request, context: { params: Promise<{ id: string; lineId: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -37,3 +38,6 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
     return Response.json({ item: serializePrescription(item) });
   } catch (error) { return errorResponse(error); }
 }
+
+export const PUT = guardRoute("visit.write", putHandler);
+export const DELETE = guardRoute("visit.write", deleteHandler);

@@ -5,11 +5,12 @@ import { cancelAppointment } from "@/server/clinical/application/appointment-ser
 import { AppointmentDomainError } from "@/server/clinical/domain/appointment-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 import { serializeAppointment } from "../../serialize";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
 /** Hủy lịch hẹn đang BOOKED; body { reason } bắt buộc. Hủy lại lịch đã hủy trả 409. */
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+async function postHandler(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -21,3 +22,5 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return internalErrorResponse("clinical_appointment_cancel_unhandled_error", error, "Không thể hủy lịch hẹn.");
   }
 }
+
+export const POST = guardRoute("appointment.manage", postHandler);

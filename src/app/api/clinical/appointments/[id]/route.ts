@@ -5,6 +5,7 @@ import { getAppointment, updateAppointment } from "@/server/clinical/application
 import { AppointmentDomainError } from "@/server/clinical/domain/appointment-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 import { serializeAppointment, serializeAppointmentResult } from "../serialize";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -13,7 +14,7 @@ function errorResponse(error: unknown): Response {
   return internalErrorResponse("clinical_appointment_api_unhandled_error", error, "Không thể xử lý lịch hẹn.");
 }
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+async function getHandler(_request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -23,7 +24,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
 }
 
 /** Sửa lịch hẹn đang BOOKED (đổi giờ, thời lượng, lý do). Thiếu field = giữ nguyên. */
-export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+async function patchHandler(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   let input: unknown;
@@ -33,3 +34,6 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     return Response.json(serializeAppointmentResult(await updateAppointment(id, input, doctor.id, new PrismaAppointmentRepository(getPrismaClient()))));
   } catch (error) { return errorResponse(error); }
 }
+
+export const GET = guardRoute("appointment.view", getHandler);
+export const PATCH = guardRoute("appointment.manage", patchHandler);

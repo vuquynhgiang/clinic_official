@@ -6,6 +6,7 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 import { bodySiteLabel } from "@/shared/body-regions";
 import { clinicToday, dateToDateOnly } from "@/shared/clinic-date";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -13,7 +14,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 const DIAGNOSIS_SNIPPET = 160;
 
 /** Lịch sử theo từng vị trí cơ thể của một bệnh nhân: số lần, lần gần nhất, cách đây bao nhiêu ngày (theo ngày phòng khám). */
-export async function GET(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+async function getHandler(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   if (!(await getCurrentDoctor())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
     const excludeVisitId = new URL(request.url).searchParams.get("excludeVisitId") ?? undefined;
@@ -43,3 +44,5 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     return internalErrorResponse("clinical_patient_body_sites_unhandled_error", error, "Không thể tải lịch sử vị trí cơ thể.");
   }
 }
+
+export const GET = guardRoute("visit.view", getHandler);

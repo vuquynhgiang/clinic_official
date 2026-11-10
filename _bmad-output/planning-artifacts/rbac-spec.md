@@ -122,8 +122,8 @@ Quyền hiệu lực còn bị **chặn bởi cờ gói**: `assistant.use` cần
 | Nhóm route | GET | Ghi |
 |---|---|---|
 | `clinical/patients*`, `addresses/*` | `patient.view` | `patient.manage` |
-| `clinical/appointments*` | `appointment.view` | `appointment.manage` (arrive/cancel/no-show cùng quyền; arrive sinh phiếu nháp nên cần thêm `visit.write`) |
-| `clinical/queue*` | `queue.view` | `queue.manage` (lấy số sinh phiếu nháp: thêm `visit.write`) |
+| `clinical/appointments*` | `appointment.view` | `appointment.manage` (arrive/cancel/no-show cùng quyền; phiếu nháp do arrive sinh ra là hệ quả của việc tiếp đón nên **không** đòi thêm `visit.write`, nếu không lễ tân không đánh dấu đến được) |
+| `clinical/queue*` | `queue.view` | `queue.manage` (lấy số sinh phiếu nháp nhưng cũng không đòi `visit.write`, lý do như trên) |
 | `clinical/visits*`, `prescription*`, `attachments*` | `visit.view` | `visit.write` |
 | `visits/:id/complete` | – | `visit.complete` |
 | `visits/:id/reopen`, `cancel` | `stock-deductions`: `visit.view` | `visit.reopen` |
@@ -189,3 +189,4 @@ Ma trận mục 5 và bảng route mục 8 là đề xuất dựa trên tên rou
 
 - **R1 (xong):** vai trò và cờ chủ trên tài khoản, đồng bộ lúc đăng nhập, làm mới phiên và mở màn Nhân viên.
 - **R2 (xong):** `src/server/authz/` gồm danh mục quyền, ma trận vai trò, `authorize`/`effectivePermissions`, `withPermission` (route), `requirePagePermission` (trang), chế độ `RBAC_MODE` (`off` mặc định); `GET /api/auth/session` trả `rbac.permissions` và `rbac.enforced`; trang `/forbidden`. **Chưa route hay trang nào dùng `withPermission`** nên hành vi chưa đổi; R3 trở đi áp từng nhóm route.
+- **R3 (xong):** guard cho toàn bộ route `clinical/*`, `reminders/*`, `addresses/*` (qua `guardRoute`) và trang bệnh nhân, lịch hẹn, phòng chờ, phiếu khám. Test phủ route kiểm tra mọi handler đã khai báo quyền và ma trận vai trò × route chạy ở chế độ `enforce`.

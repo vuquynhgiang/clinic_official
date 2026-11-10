@@ -5,6 +5,7 @@ import { PrismaDispensePrescriptionRepository } from "@/server/inventory/adapter
 import { DispensePrescriptionDomainError } from "@/server/inventory/domain/dispense-prescription-command";
 import { InventoryDomainError } from "@/server/inventory/domain/ledger-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -13,7 +14,7 @@ export const runtime = "nodejs";
  * Body tùy chọn: { allocations: [{ lineId, stockId, quantityBase }] } để chọn lô thủ công thay FEFO.
  * Bắt buộc header Idempotency-Key.
  */
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+async function postHandler(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   const idempotencyKey = request.headers.get("idempotency-key");
@@ -28,3 +29,5 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return internalErrorResponse("clinical_visit_complete_unhandled_error", error, "Không thể hoàn thành phiếu khám.");
   }
 }
+
+export const POST = guardRoute("visit.complete", postHandler);

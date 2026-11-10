@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { PatientsWorkspace } from "./patients-workspace";
-import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { requirePagePermission } from "@/server/authz/guards";
 import { getPatient, listPatients } from "@/server/clinical/application/patient-service";
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
 import { getPrismaClient } from "@/server/db/prisma";
@@ -12,7 +12,7 @@ function toPatientProps(item: Awaited<ReturnType<typeof listPatients>>["items"][
 }
 
 export default async function PatientsPage({ searchParams }: { searchParams: Promise<{ patientId?: string | string[] }> }) {
-  const doctor = await getCurrentDoctor();
+  const doctor = await requirePagePermission("patient.view");
   if (!doctor) return null;
   const repository = new PrismaPatientRepository(getPrismaClient());
   const initial = await listPatients({ page: 1, pageSize: 10, search: "" }, repository);

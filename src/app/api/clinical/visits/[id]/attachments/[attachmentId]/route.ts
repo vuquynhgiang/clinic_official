@@ -2,10 +2,11 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getFileStorage } from "@/server/storage";
 import { internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
-export async function GET(request: Request, context: { params: Promise<{ id: string; attachmentId: string }> }) {
+async function getHandler(request: Request, context: { params: Promise<{ id: string; attachmentId: string }> }) {
   try {
     if (!(await getCurrentDoctor())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
     const { id, attachmentId } = await context.params;
@@ -22,7 +23,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   }
 }
 
-export async function DELETE(_request: Request, context: { params: Promise<{ id: string; attachmentId: string }> }) {
+async function deleteHandler(_request: Request, context: { params: Promise<{ id: string; attachmentId: string }> }) {
   try {
     if (!(await getCurrentDoctor())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
     const { id, attachmentId } = await context.params;
@@ -38,3 +39,6 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
     return internalErrorResponse("visit_attachment_delete_unhandled_error", error, "Không thể xóa tệp đính kèm.");
   }
 }
+
+export const GET = guardRoute("visit.view", getHandler);
+export const DELETE = guardRoute("visit.write", deleteHandler);
