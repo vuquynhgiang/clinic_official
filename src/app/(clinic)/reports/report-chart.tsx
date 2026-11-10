@@ -24,7 +24,7 @@ export function ReportChart({ chart, axisField, height = 300 }: { chart: NonNull
   const format = (value: unknown) => new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(Number(value));
   return (
     <div role="img" aria-label={`Biểu đồ ${chart.value.label} theo ${chart.axis.label}`} style={{ width: "100%", height }}>
-      <ResponsiveContainer width="100%" height="100%">
+      <ResponsiveContainer width="100%" height="100%" minWidth={0} initialDimension={{ width: 320, height }}>
         {chart.type === "pie" ? (
           <PieChart>
             <Pie data={data} dataKey="value" nameKey="name" outerRadius={Math.round(height * 0.37)} innerRadius={Math.round(height * 0.18)} stroke="var(--surface)" label={(entry) => String(entry.name)}>

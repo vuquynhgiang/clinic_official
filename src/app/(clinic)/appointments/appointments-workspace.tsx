@@ -52,6 +52,9 @@ async function readError(response: Response, fallback: string): Promise<string> 
   return body?.error?.message ?? fallback;
 }
 
+// Nhãn thứ cố định: weekdayText của FullCalendar dùng Intl nên Node ("Thứ 2") và trình duyệt ("Th 2") cho chữ khác nhau, gây lỗi hydration.
+const WEEKDAY_SHORT = ["CN", "Th 2", "Th 3", "Th 4", "Th 5", "Th 6", "Th 7"];
+
 export function AppointmentsWorkspace() {
   const { message } = App.useApp();
   const subscriptionReadOnly = useSubscriptionReadOnly();
@@ -337,7 +340,7 @@ export function AppointmentsWorkspace() {
           slotHeaderClass="gcal-slot-head"
           slotHeaderInnerClass="gcal-slot-label"
           dayHeaderInnerClass={(info) => (info.isToday ? "gcal-dh gcal-dh-today" : "gcal-dh")}
-          dayHeaderContent={(info) => (info.dayNumberText ? <span className="gcal-dh-stack"><span className="gcal-dh-week">{info.weekdayText}</span><span className="gcal-dh-num">{info.dayNumberText}</span></span> : undefined)}
+          dayHeaderContent={(info) => (info.dayNumberText ? <span className="gcal-dh-stack"><span className="gcal-dh-week">{WEEKDAY_SHORT[info.dow]}</span><span className="gcal-dh-num">{info.dayNumberText}</span></span> : undefined)}
           dayCellTopInnerClass={(info) => (info.isToday ? "gcal-daynum gcal-daynum-today" : "gcal-daynum")}
           eventClass="gcal-event"
           datesSet={(info) => {
@@ -383,7 +386,7 @@ export function AppointmentsWorkspace() {
               <DatePicker showTime={{ format: "HH:mm", minuteStep: 5 }} format="DD/MM/YYYY HH:mm" style={{ width: "100%" }} />
             </Form.Item>
             <Form.Item name="durationMinutes" label={<span>Thời lượng <span style={{ color: "var(--danger)" }}>*</span></span>} rules={[{ required: true, message: "Nhập thời lượng." }]}>
-              <InputNumber min={5} max={480} step={5} precision={0} addonAfter="phút" style={{ width: "100%" }} />
+              <InputNumber min={5} max={480} step={5} precision={0} suffix="phút" style={{ width: "100%" }} />
             </Form.Item>
           </div>
           <Form.Item name="reason" label="Lý do hẹn"><Input.TextArea rows={3} maxLength={1000} showCount /></Form.Item>
