@@ -125,6 +125,7 @@ export async function getPendingDocumentDetail(ctx: ToolContext, kindText: strin
 export async function confirmPendingDocument(ctx: ToolContext, kindText: string, id: string, idempotencyKey: string): Promise<{ kind: PendingKind; id: string; code: string; status: PendingStatus; replayed: boolean }> {
   assertPermission(ctx.actor, "document.confirm");
   const kind = parsePendingKind(kindText);
+  assertPermission(ctx.actor, kind === "RECEIPT" ? "receipt.draft.create" : "issue.draft.create"); // quyền theo loại phiếu
   assertDocumentId(id);
   if (!idempotencyKey || idempotencyKey.length > 100) throw new AssistantDomainError("VALIDATION_ERROR", "Thiếu khóa chống trùng của lần duyệt phiếu.");
   // Cùng chính sách với các endpoint phiếu kho: phiếu kiểm kê/chuyển/xuất chưa ghi kho ở production (phiếu nhập hiện không bị chặn ở endpoint của nó).

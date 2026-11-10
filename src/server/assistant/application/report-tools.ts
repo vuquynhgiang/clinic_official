@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { ReportRunResult } from "@/app/(clinic)/reports/report-templates";
+import type { ReportActor } from "@/server/reports/application/permissions";
 import { listAvailableDatasets, runReport } from "@/server/reports/application/report-service";
 import { CLINIC_TIME_ZONE, formatDateOnlyVi } from "@/shared/clinic-date";
 import type { AssistantCard, AssistantTool, ToolOutput } from "../domain/assistant-types";
@@ -19,7 +20,8 @@ const DEFINITION_HELP = [
 
 const runSchema = z.object({ definition_json: z.string().min(2).max(6_000) });
 
-function actorOf(doctorId: string) { return { id: doctorId }; }
+/** Báo cáo chạy với quyền thật của người chat khi RBAC bật enforce; chưa bật thì không có danh sách và cho qua như trước. */
+function actorOf(actor: { doctorId: string; effective?: ReadonlySet<string> }): ReportActor { return { id: actor.doctorId, ...(actor.effective ? { permissions: actor.effective } : {}) }; }
 
 const formatDateTime = (iso: string) => new Intl.DateTimeFormat("vi-VN", { timeZone: CLINIC_TIME_ZONE, dateStyle: "short", timeStyle: "short" }).format(new Date(iso));
 
@@ -38,7 +40,7 @@ const liet_ke: AssistantTool = {
   parameters: { type: "object", properties: {} },
   permission: "report.read",
   async run(_args, { actor }): Promise<ToolOutput> {
-    const datasets = listAvailableDatasets(actorOf(actor.doctorId)).map((dataset) => ({
+    const datasets = listAvailableDatasets(actorOf(actor)).map((dataset) => ({
       key: dataset.key, label: dataset.label,
       fields: dataset.fields.map((field) => ({
         key: field.key, label: field.label, kind: field.kind,
@@ -63,8 +65,8 @@ const chay: AssistantTool = {
     try { definition = JSON.parse(input.definition_json); } catch { return { data: { status: "error", message: "definition_json không phải JSON hợp lệ." }, card: null }; }
     if (!definition || typeof definition !== "object" || Array.isArray(definition)) return { data: { status: "error", message: "definition_json phải là một đối tượng JSON." }, card: null };
     // ReportDomainError (validation, quyền dataset) được tool-runner trả lại cho mô hình dưới dạng thông báo để sửa và thử lại.
-    const result = await runReport(actorOf(actor.doctorId), prisma, { definition, page: 1, pageSize: CARD_ROWS }) as ReportRunResult;
-    const dataset = listAvailableDatasets(actorOf(actor.doctorId)).find((item) => item.key === result.dataset);
+    const result = await runReport(actorOf(actor), prisma, { definition, page: 1, pageSize: CARD_ROWS }) as ReportRunResult;
+    const dataset = listAvailableDatasets(actorOf(actor)).find((item) => item.key === result.dataset);
     const fieldOf = (key: string) => dataset?.fields.find((field) => field.key === key);
 
     const columns = result.columns.map((column) => ({ key: column.key, label: column.label, ...(column.kind === "number" ? { align: "right" as const } : {}) }));

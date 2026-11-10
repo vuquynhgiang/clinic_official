@@ -8,7 +8,8 @@ import { createDomainErrorClass } from "@/server/shared/domain-error";
 export const ASSISTANT_PERMISSIONS = ["stock.read", "stock.cost.read", "report.read", "receipt.draft.create", "issue.draft.create", "draft.confirm", "document.confirm"] as const;
 export type AssistantPermission = (typeof ASSISTANT_PERMISSIONS)[number];
 
-export type AssistantActor = { doctorId: string; displayName: string; permissions: ReadonlySet<AssistantPermission> };
+/** `effective`: quyền nghiệp vụ đầy đủ của người chat khi RBAC bật enforce (dùng cho dataset báo cáo); để trống khi chưa áp quyền. */
+export type AssistantActor = { doctorId: string; displayName: string; permissions: ReadonlySet<AssistantPermission>; effective?: ReadonlySet<string> };
 
 export class AssistantDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "FORBIDDEN" | "INTERNAL_ERROR">("AssistantDomainError") {}
 

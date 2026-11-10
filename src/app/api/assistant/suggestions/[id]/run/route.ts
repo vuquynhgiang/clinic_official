@@ -1,19 +1,21 @@
+import { assistantActorFor } from "@/server/authz/assistant-actor";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
-import { AssistantDomainError, resolveAssistantActor } from "@/server/assistant/domain/permissions";
+import { AssistantDomainError } from "@/server/assistant/domain/permissions";
 import { appendMessages, ensureConversation } from "@/server/assistant/application/conversation-service";
 import { runSuggestion } from "@/server/assistant/application/suggestions";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
 /** Chạy gợi ý dạng `run`: gọi thẳng tool nghiệp vụ, không qua LLM. */
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+async function postHandler(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
     const { id } = await context.params;
-    const ctx = { actor: resolveAssistantActor(doctor), prisma: getPrismaClient(), now: new Date() };
+    const ctx = { actor: await assistantActorFor(doctor), prisma: getPrismaClient(), now: new Date() };
     // Body tùy chọn: { conversationId, title } để lưu lượt chạy vào lịch sử; không có body vẫn chạy bình thường.
     const body = (await request.json().catch(() => ({}))) as { conversationId?: unknown; title?: unknown };
     const conversationId = typeof body.conversationId === "string" ? body.conversationId : undefined;
@@ -33,3 +35,5 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return internalErrorResponse("assistant_suggestion_run_unhandled_error", error, "Không thể chạy gợi ý.");
   }
 }
+
+export const POST = guardRoute("assistant.use", postHandler);

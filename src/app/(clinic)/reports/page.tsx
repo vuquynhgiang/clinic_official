@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { requirePagePermission } from "@/server/authz/guards";
+import { reportActorFor } from "@/server/authz/report-actor";
 import { getPrismaClient } from "@/server/db/prisma";
 import { listAvailableDatasets, runReport } from "@/server/reports/application/report-service";
 import { listDashboards } from "@/server/reports/application/dashboard-service";
@@ -22,7 +23,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const doctor = await requirePagePermission("report.view");
   if (!doctor) return null;
   const { template, saved: savedParam, def, tab } = await searchParams;
-  const actor = { id: doctor.id };
+  const actor = await reportActorFor(doctor);
   const datasets = listAvailableDatasets(actor);
   const prisma = getPrismaClient();
   const saved = await listSavedReports(actor, prisma) as unknown as SavedReportInfo[];

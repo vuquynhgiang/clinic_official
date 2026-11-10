@@ -89,7 +89,7 @@ export async function listDashboards(actor: ReportActor, prisma: PrismaClient): 
 }
 
 export async function createDashboard(actor: ReportActor, prisma: PrismaClient, body: { name?: unknown; withDefaults?: unknown }): Promise<{ id: string }> {
-  requirePermission(actor, "report.view");
+  requirePermission(actor, "report.create");
   const name = parseName(body.name);
   const existing = await prisma.reportDashboard.findMany({ where: { ownerId: actor.id }, select: { position: true } });
   if (existing.length >= MAX_DASHBOARDS) throw invalid(`Chỉ tạo tối đa ${MAX_DASHBOARDS} dashboard.`);
@@ -101,7 +101,7 @@ export async function createDashboard(actor: ReportActor, prisma: PrismaClient, 
 }
 
 export async function updateDashboard(actor: ReportActor, prisma: PrismaClient, id: string, body: { name?: unknown; datePreset?: unknown }): Promise<void> {
-  requirePermission(actor, "report.view");
+  requirePermission(actor, "report.create");
   const row = await findOwned(actor, prisma, id);
   const data: Prisma.ReportDashboardUpdateInput = {};
   if (body.name !== undefined) data.name = parseName(body.name);
@@ -113,13 +113,13 @@ export async function updateDashboard(actor: ReportActor, prisma: PrismaClient, 
 }
 
 export async function deleteDashboard(actor: ReportActor, prisma: PrismaClient, id: string): Promise<void> {
-  requirePermission(actor, "report.view");
+  requirePermission(actor, "report.create");
   const row = await findOwned(actor, prisma, id);
   await prisma.reportDashboard.delete({ where: { id: row.id } });
 }
 
 export async function addWidget(actor: ReportActor, prisma: PrismaClient, dashboardId: string, input: Record<string, unknown>): Promise<{ id: string }> {
-  requirePermission(actor, "report.view");
+  requirePermission(actor, "report.create");
   const dashboard = await findOwned(actor, prisma, dashboardId);
   if (await prisma.reportWidget.count({ where: { dashboardId: dashboard.id } }) >= MAX_WIDGETS) throw invalid(`Mỗi dashboard tối đa ${MAX_WIDGETS} thẻ.`);
   if (input.type === "text") {
@@ -143,7 +143,7 @@ export async function addWidget(actor: ReportActor, prisma: PrismaClient, dashbo
 
 /** Lưu bố cục, kiểu hiển thị và nội dung văn bản của nhiều thẻ trong một transaction. */
 export async function saveWidgets(actor: ReportActor, prisma: PrismaClient, dashboardId: string, input: unknown): Promise<void> {
-  requirePermission(actor, "report.view");
+  requirePermission(actor, "report.create");
   const dashboard = await findOwned(actor, prisma, dashboardId);
   const list = Array.isArray(input) ? input as Array<Record<string, unknown>> : null;
   if (!list || list.length > MAX_WIDGETS) throw invalid("Bố cục không hợp lệ.");
@@ -165,7 +165,7 @@ export async function saveWidgets(actor: ReportActor, prisma: PrismaClient, dash
 }
 
 export async function deleteWidget(actor: ReportActor, prisma: PrismaClient, dashboardId: string, widgetId: string): Promise<void> {
-  requirePermission(actor, "report.view");
+  requirePermission(actor, "report.create");
   const dashboard = await findOwned(actor, prisma, dashboardId);
   if (ID_PATTERN.test(widgetId)) await prisma.reportWidget.deleteMany({ where: { id: widgetId, dashboardId: dashboard.id } });
 }

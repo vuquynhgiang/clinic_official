@@ -408,6 +408,8 @@ export async function confirmDraft(ctx: ToolContext, id: string, idempotencyKey:
   assertPermission(ctx.actor, "draft.confirm");
   if (!idempotencyKey || idempotencyKey.length > 100) throw new AssistantDomainError("VALIDATION_ERROR", "Thiếu khóa chống trùng của lần xác nhận.");
   const row = await loadOwnedDraft(ctx, id);
+  // Xác nhận cần đúng quyền của loại phiếu (nhập kho khác xuất kho), không chỉ cổng chung draft.confirm.
+  assertPermission(ctx.actor, row.type === "RECEIPT" ? "receipt.draft.create" : "issue.draft.create");
   // Khóa của client được gắn với id nháp (và rút gọn bằng hash) để hai nháp khác nhau dùng chung một header không va chạm unique.
   const scopedKey = `${row.id}:${createHash("sha256").update(idempotencyKey).digest("hex").slice(0, 40)}`;
   if (row.status === "CONFIRMED") {

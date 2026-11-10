@@ -1,6 +1,6 @@
+import { assistantActorFor } from "@/server/authz/assistant-actor";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
-import { resolveAssistantActor } from "@/server/assistant/domain/permissions";
 import { createAssistantLlmClient } from "@/server/assistant/application/gemini-llm-client";
 import { LlmConfigurationError } from "@/server/assistant/application/llm-client";
 import { ChatRequestSchema, runChat, type AssistantEvent } from "@/server/assistant/application/orchestrator";
@@ -9,6 +9,7 @@ import { appendMessages, ensureConversation } from "@/server/assistant/applicati
 import { AssistantDomainError } from "@/server/assistant/domain/permissions";
 import { domainErrorResponse } from "@/server/shared/domain-error";
 import type { AssistantCard } from "@/server/assistant/domain/assistant-types";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
@@ -20,7 +21,7 @@ function jsonError(status: number, code: string, message: string): Response {
 }
 
 /** Chat với trợ lý: trả luồng SSE gồm các sự kiện tool_call, card, text, error, done. */
-export async function POST(request: Request): Promise<Response> {
+async function postHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return jsonError(401, "UNAUTHORIZED", "Vui lòng đăng nhập lại.");
   if (process.env.ASSISTANT_ENABLED !== "true") return jsonError(503, "ASSISTANT_DISABLED", "Trợ lý AI chưa được bật. Liên hệ quản trị để bật tính năng này.");
@@ -35,7 +36,7 @@ export async function POST(request: Request): Promise<Response> {
     if (error instanceof LlmConfigurationError) return jsonError(503, "ASSISTANT_NOT_CONFIGURED", "Trợ lý AI chưa được cấu hình khóa mô hình.");
     throw error;
   }
-  const context = { actor: resolveAssistantActor(doctor), prisma: getPrismaClient(), now: new Date(), conversationId: crypto.randomUUID() };
+  const context = { actor: await assistantActorFor(doctor), prisma: getPrismaClient(), now: new Date(), conversationId: crypto.randomUUID() };
   const uploads = parsed.data.uploadIds.length > 0 ? await context.prisma.assistantUpload.findMany({ where: { id: { in: parsed.data.uploadIds }, doctorId: doctor.id }, select: { fileName: true } }) : [];
   const attachmentNames = uploads.map((upload) => upload.fileName);
   // Lưu lịch sử: câu hỏi của người dùng được ghi ngay (kể cả khi lượt trả lời lỗi hoặc người dùng rời đi); trả lời ghi sau khi chạy xong.
@@ -76,3 +77,5 @@ export async function POST(request: Request): Promise<Response> {
   });
   return new Response(stream, { headers: { "content-type": "text/event-stream; charset=utf-8", "cache-control": "no-cache, no-transform", "x-accel-buffering": "no" } });
 }
+
+export const POST = guardRoute("assistant.use", postHandler);
