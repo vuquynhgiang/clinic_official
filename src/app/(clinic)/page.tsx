@@ -1,6 +1,9 @@
 import type { Metadata } from "next";
+import { redirect } from "next/navigation";
 import { AssistantWorkspace } from "./tro-ly-ai/assistant-workspace";
 import { DashboardTasks, type DashboardTask } from "@/app/dashboard-content";
+import { getEntitlementState } from "@/server/entitlement/entitlement-client";
+import { FEATURE_FLAG_ASSISTANT, isFeatureEnabled } from "@/server/entitlement/feature-flags";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { listInventoryAlerts } from "@/server/inventory/application/inventory-alert-service";
@@ -15,6 +18,9 @@ export default async function DashboardPage() {
   // React cache()) chỉ để lấy doctor.id cho query bên dưới.
   const doctor = await getCurrentDoctor();
   if (!doctor) return null;
+
+  // Gói không có Trợ lý AI (chat, nút nổi và API trợ lý bị chặn ở layout và proxy): trang chủ là dashboard của Báo cáo.
+  if (!isFeatureEnabled(await getEntitlementState(), FEATURE_FLAG_ASSISTANT)) redirect("/reports?tab=overview");
 
   const db = getPrismaClient();
   const [alerts, reminders] = await Promise.all([

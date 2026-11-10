@@ -4,6 +4,7 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { getAuthenticatedDoctor, refreshSession } from "@/server/auth/application/auth-service";
 import { SESSION_COOKIE, REFRESH_COOKIE, ACCESS_EXPIRES_COOKIE } from "@/server/auth/domain/session";
 import { getEntitlementState } from "@/server/entitlement/entitlement-client";
+import { isFeatureEnabled, PLAN_UPGRADE_REQUIRED_CODE, PLAN_UPGRADE_REQUIRED_MESSAGE, requiredFlagForApiPath } from "@/server/entitlement/feature-flags";
 import { isReadOnlyStatus, isWriteApiRequest, SUBSCRIPTION_READ_ONLY_CODE, SUBSCRIPTION_READ_ONLY_MESSAGE } from "@/server/entitlement/read-only";
 
 export const config = {
@@ -25,10 +26,19 @@ export async function proxy(request: NextRequest) {
   // chặn trước xác thực thì người hết phiên bị 403 "chỉ xem" thay vì 401 (client không biết phải đăng nhập lại) và ai cũng kích được
   // lần gọi Ecosystem.
   const hasCredentials = Boolean(request.cookies.get(SESSION_COOKIE)?.value || request.cookies.get(REFRESH_COOKIE)?.value || request.headers.get("authorization"));
-  if (hasCredentials && isWriteApiRequest(request.method, request.nextUrl.pathname)) {
-    const { entitlement } = await getEntitlementState();
-    if (isReadOnlyStatus(entitlement?.status)) {
-      return NextResponse.json({ error: { code: SUBSCRIPTION_READ_ONLY_CODE, message: SUBSCRIPTION_READ_ONLY_MESSAGE } }, { status: 403 });
+  if (hasCredentials) {
+    const pathname = request.nextUrl.pathname;
+    const requiredFlag = requiredFlagForApiPath(pathname);
+    const isWrite = isWriteApiRequest(request.method, pathname);
+    if (requiredFlag || isWrite) {
+      const state = await getEntitlementState();
+      // Cờ gói áp cho mọi phương thức (kể cả đọc); chế độ chỉ xem chỉ áp cho API ghi.
+      if (requiredFlag && !isFeatureEnabled(state, requiredFlag)) {
+        return NextResponse.json({ error: { code: PLAN_UPGRADE_REQUIRED_CODE, message: PLAN_UPGRADE_REQUIRED_MESSAGE } }, { status: 403 });
+      }
+      if (isWrite && isReadOnlyStatus(state.entitlement?.status)) {
+        return NextResponse.json({ error: { code: SUBSCRIPTION_READ_ONLY_CODE, message: SUBSCRIPTION_READ_ONLY_MESSAGE } }, { status: 403 });
+      }
     }
   }
   const sessionToken = request.cookies.get(SESSION_COOKIE)?.value;

@@ -1,13 +1,13 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { NextRequest } from "next/server";
 
-const state = vi.hoisted(() => ({ current: { source: "disabled", entitlement: null } as { source: string; entitlement: { status: string | null } | null } }));
+const state = vi.hoisted(() => ({ current: { source: "disabled", entitlement: null } as { source: string; entitlement: { status: string | null; flags: Record<string, boolean> } | null } }));
 vi.mock("@/server/entitlement/entitlement-client", () => ({ getEntitlementState: async () => state.current }));
 
 import { proxy } from "@/proxy";
 import { isReadOnlyStatus, isWriteApiRequest } from "@/server/entitlement/read-only";
 
-const live = (status: string | null) => { state.current = { source: "live", entitlement: { status } }; };
+const live = (status: string | null, flags: Record<string, boolean> = {}) => { state.current = { source: "live", entitlement: { status, flags } }; };
 const call = (method: string, path: string, headers: Record<string, string> = { cookie: "thclinic_session=token" }) => proxy(new NextRequest(`http://localhost${path}`, { method, headers }));
 
 beforeEach(() => { state.current = { source: "disabled", entitlement: null }; });
@@ -62,5 +62,36 @@ describe("proxy: chế độ chỉ xem theo thuê bao", () => {
     expect((await call("POST", "/api/inventory/receipts")).headers.get("x-middleware-next")).toBe("1");
     state.current = { source: "unknown", entitlement: null };
     expect((await call("POST", "/api/inventory/receipts")).headers.get("x-middleware-next")).toBe("1");
+  });
+});
+
+describe("proxy: cờ gói Trợ lý AI (ALLOW_ASSISTANT)", () => {
+  it("cờ tắt: mọi API trợ lý (đọc lẫn ghi) trả 403 ERR_PLAN_UPGRADE_REQUIRED, API khác không bị ảnh hưởng", async () => {
+    live("ACTIVE", { ALLOW_ASSISTANT: false });
+    for (const [method, path] of [["GET", "/api/assistant/suggestions"], ["POST", "/api/assistant/chat"], ["GET", "/api/assistant/conversations/1"], ["DELETE", "/api/assistant/drafts/1"]] as const) {
+      const response = await call(method, path);
+      expect(response.status, `${method} ${path}`).toBe(403);
+      expect((await response.json()).error.code).toBe("ERR_PLAN_UPGRADE_REQUIRED");
+    }
+    expect((await call("GET", "/api/inventory/stock")).headers.get("x-middleware-next")).toBe("1");
+    expect((await call("POST", "/api/inventory/receipts")).headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("cờ bật, thiếu cờ, chưa cấu hình Ecosystem hoặc không lấy được trạng thái: không chặn", async () => {
+    live("ACTIVE", { ALLOW_ASSISTANT: true });
+    expect((await call("POST", "/api/assistant/chat")).headers.get("x-middleware-next")).toBe("1");
+    live("ACTIVE", {});
+    expect((await call("GET", "/api/assistant/suggestions")).headers.get("x-middleware-next")).toBe("1");
+    state.current = { source: "disabled", entitlement: null };
+    expect((await call("GET", "/api/assistant/suggestions")).headers.get("x-middleware-next")).toBe("1");
+    state.current = { source: "unknown", entitlement: null };
+    expect((await call("GET", "/api/assistant/suggestions")).headers.get("x-middleware-next")).toBe("1");
+  });
+
+  it("request chưa đăng nhập đi tiếp (route trả 401); cờ tắt ưu tiên hơn chế độ chỉ xem", async () => {
+    live("SUSPENDED", { ALLOW_ASSISTANT: false });
+    expect((await call("GET", "/api/assistant/suggestions", {})).headers.get("x-middleware-next")).toBe("1");
+    const response = await call("POST", "/api/assistant/chat");
+    expect((await response.json()).error.code).toBe("ERR_PLAN_UPGRADE_REQUIRED");
   });
 });

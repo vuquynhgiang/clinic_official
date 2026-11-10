@@ -152,7 +152,7 @@ function AssistantFab({ pathname }: { pathname: string }) {
 }
 
 // --- Main shell ---
-export function ClinicShell({ children, displayName, subscriptionNotice = null, subscriptionReadOnly = false }: { children: ReactNode; displayName: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean }) {
+export function ClinicShell({ children, displayName, subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true }: { children: ReactNode; displayName: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -256,7 +256,7 @@ export function ClinicShell({ children, displayName, subscriptionNotice = null, 
           <SubscriptionBanner notice={subscriptionNotice} />
           <SubscriptionReadOnlyProvider readOnly={subscriptionReadOnly}>{children}</SubscriptionReadOnlyProvider>
         </Content>
-        <AssistantFab pathname={pathname} />
+        {assistantEnabled && <AssistantFab pathname={pathname} />}
       </Layout>
     </Layout>
   );

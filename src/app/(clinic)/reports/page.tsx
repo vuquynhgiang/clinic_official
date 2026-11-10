@@ -18,10 +18,10 @@ function decodeDefinition(value: string | undefined): Record<string, unknown> | 
   } catch { return undefined; }
 }
 
-export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ template?: string; saved?: string; def?: string }> }) {
+export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ template?: string; saved?: string; def?: string; tab?: string }> }) {
   const doctor = await getCurrentDoctor();
   if (!doctor) return null;
-  const { template, saved: savedParam, def } = await searchParams;
+  const { template, saved: savedParam, def, tab } = await searchParams;
   const actor = { id: doctor.id };
   const datasets = listAvailableDatasets(actor);
   const prisma = getPrismaClient();
@@ -42,7 +42,7 @@ export default async function ReportsPage({ searchParams }: { searchParams: Prom
   const opened = requested;
   return (
     <ReportsWorkspace
-      key={(def ?? initialSource) + (opened ? "!" : "")} datasets={datasets} initialTab={opened || dashboardCount === 0 ? "report" : "overview"}
+      key={(def ?? initialSource) + (opened ? "!" : "")} datasets={datasets} initialTab={opened || (dashboardCount === 0 && tab !== "overview") ? "report" : "overview"}
       initialSource={initialSource} initialDefinition={customDefinition} initialResult={initialResult} initialError={initialError} initialSaved={saved} currentUserName={doctor.displayName}
     />
   );
