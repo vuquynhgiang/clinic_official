@@ -8,6 +8,7 @@ import { Alert, App, Button, Form, Modal, Popconfirm, Select, Tag, Tooltip } fro
 import type { ColumnsType } from "antd/es/table";
 import { CloseCircleOutlined, FileTextOutlined, PlusOutlined, SearchOutlined, SoundOutlined } from "@ant-design/icons";
 import { ModalTitle } from "@/app/components/modal-title";
+import { useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 
 type DisplayStatus = "WAITING" | "IN_PROGRESS" | "DONE" | "CANCELLED";
@@ -26,7 +27,7 @@ async function readError(response: Response, fallback: string): Promise<string> 
 
 export function WaitingRoomWorkspace() {
   const { message } = App.useApp();
-  const subscriptionReadOnly = useSubscriptionReadOnly();
+  const subscriptionReadOnly = useWriteLocked("queue.manage", useSubscriptionReadOnly());
   const [items, setItems] = useState<Ticket[]>([]);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState("");

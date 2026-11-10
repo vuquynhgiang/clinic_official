@@ -12,6 +12,8 @@ function generateUUID(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+import { useCan } from "@/app/components/permissions";
+import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
 import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
 import { useRouter } from "next/navigation";
@@ -92,6 +94,7 @@ export function PatientsWorkspace({
 }: {
   initialItems: Patient[]; initialTotal: number; initialTotalPages: number; initialSelectedPatient?: Patient | null;
 }) {
+  const can = useCan();
   const router = useRouter();
   const [form] = Form.useForm<FormValues>();
   const [hydrated, setHydrated] = useState(false);
@@ -324,7 +327,7 @@ export function PatientsWorkspace({
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <PageHeading title="Danh sách hồ sơ" note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo mã hồ sơ, tên hoặc số điện thoại." />
           <Space>
-            <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate}>
+            <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate} disabled={!can("patient.manage")} title={can("patient.manage") ? undefined : READ_ONLY_HINT}>
               <PlusOutlined /> Thêm mới
             </button>
           </Space>
@@ -366,7 +369,7 @@ export function PatientsWorkspace({
                 <br />
                 <Text type="secondary">Tạo hồ sơ đầu tiên để bắt đầu tiếp nhận.</Text>
                 <br />
-                <button type="button" className="gcal-pill gcal-pill-primary" style={{ marginTop: 12 }} onClick={openCreate}>Thêm hồ sơ mới</button>
+                <button type="button" className="gcal-pill gcal-pill-primary" style={{ marginTop: 12 }} onClick={openCreate} disabled={!can("patient.manage")} title={can("patient.manage") ? undefined : READ_ONLY_HINT}>Thêm hồ sơ mới</button>
               </div>
             ),
           }}

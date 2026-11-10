@@ -6,6 +6,7 @@ import { ExportOutlined, KeyOutlined, LockOutlined, PlusOutlined, SafetyCertific
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
+import { useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { ASSIGNABLE_ROLES, roleLabel } from "@/shared/ecosystem-roles";
@@ -21,7 +22,7 @@ const required = (label: string) => <span>{label} <span style={{ color: "var(--d
 
 export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: View; branchNames: Record<string, string>; portalHref: string | null }) {
   const { message } = App.useApp();
-  const readOnly = useSubscriptionReadOnly();
+  const readOnly = useWriteLocked("staff.manage", useSubscriptionReadOnly());
   const [view, setView] = useState(initial);
   const [error, setError] = useState("");
   const [createOpen, setCreateOpen] = useState(false);

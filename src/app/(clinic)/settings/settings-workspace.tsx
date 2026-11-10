@@ -4,6 +4,7 @@ import { useState } from "react";
 import { Alert, App, Button, Flex, Input, Switch, Tag, Tooltip, Typography } from "antd";
 import { SaveOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
+import { useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { PRESET_LABELS, STAGE_LABELS, WORKFLOW_PRESETS, WORKFLOW_STAGES, type Stages, type StoredPreset, type WorkflowStage } from "@/shared/workflow";
@@ -21,7 +22,11 @@ const row = { display: "grid", gridTemplateColumns: "180px minmax(0, 1fr)", alig
 
 export function SettingsWorkspace({ initial }: { initial: Settings }) {
   const { message } = App.useApp();
-  const readOnly = useSubscriptionReadOnly();
+  const subscriptionReadOnly = useSubscriptionReadOnly();
+  // Tên doanh nghiệp và quy trình khám là hai quyền riêng (org.manage, workflow.manage).
+  const nameLocked = useWriteLocked("org.manage", subscriptionReadOnly);
+  const workflowLocked = useWriteLocked("workflow.manage", subscriptionReadOnly);
+  const readOnly = nameLocked && workflowLocked;
   const [settings, setSettings] = useState(initial);
   const [name, setName] = useState(initial.businessName ?? "");
   const [preset, setPreset] = useState<StoredPreset>(initial.workflow?.preset ?? "EXPRESS");
@@ -61,7 +66,7 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
         <h2 id="settings-business" style={{ fontSize: 16, margin: "0 0 4px" }}>Thông tin doanh nghiệp</h2>
         <div style={row}>
           <label htmlFor="settings-name">Tên</label>
-          <Input id="settings-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} placeholder="Tên phòng khám" disabled={readOnly} style={{ maxWidth: 420 }} />
+          <Input id="settings-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} placeholder="Tên phòng khám" disabled={nameLocked} style={{ maxWidth: 420 }} />
         </div>
         <div style={row}>
           <span>Loại hình</span>
@@ -83,7 +88,7 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
             <span>Mẫu quy trình</span>
             <div className="gcal-views" role="radiogroup" aria-label="Mẫu quy trình">
               {WORKFLOW_PRESETS.map((value) => (
-                <button key={value} type="button" role="radio" aria-checked={preset === value} className={`gcal-pill${preset === value ? " gcal-pill-active" : ""}`} onClick={() => choosePreset(value)} disabled={readOnly}>{PRESET_LABELS[value]}</button>
+                <button key={value} type="button" role="radio" aria-checked={preset === value} className={`gcal-pill${preset === value ? " gcal-pill-active" : ""}`} onClick={() => choosePreset(value)} disabled={workflowLocked}>{PRESET_LABELS[value]}</button>
               ))}
               {preset === "CUSTOM" && <span className="gcal-pill gcal-pill-active" aria-current="true">{PRESET_LABELS.CUSTOM}</span>}
             </div>
@@ -96,7 +101,7 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
                 <span>{STAGE_LABELS[stage]}</span>
                 <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
                   <Tooltip title={required ? STAGE_HINT[stage] : unavailable ? STAGE_HINT[stage] : undefined}>
-                    <Switch checked={stages[stage]} disabled={required || unavailable || readOnly} aria-label={`Bật chặng ${STAGE_LABELS[stage]}`} onChange={(checked) => { setStages({ ...stages, [stage]: checked }); setPreset("CUSTOM"); }} />
+                    <Switch checked={stages[stage]} disabled={required || unavailable || workflowLocked} aria-label={`Bật chặng ${STAGE_LABELS[stage]}`} onChange={(checked) => { setStages({ ...stages, [stage]: checked }); setPreset("CUSTOM"); }} />
                   </Tooltip>
                   {STAGE_HINT[stage] && <Text type="secondary" style={{ fontSize: 12 }}>{STAGE_HINT[stage]}</Text>}
                   {stage === "PARACLINICAL" && stages[stage] && !workflow.effectiveStages[stage] && <Tag color="warning">Gói hiện tại không còn tính năng này</Tag>}
@@ -107,7 +112,7 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
           <div style={{ ...row, borderBottom: "none" }}>
             <span>Express</span>
             <span style={{ display: "flex", alignItems: "center", gap: 12 }}>
-              <Switch checked={express} disabled={readOnly} aria-label="Một người làm mọi chặng trên một màn hình" onChange={(checked) => { setExpress(checked); setPreset("CUSTOM"); }} />
+              <Switch checked={express} disabled={workflowLocked} aria-label="Một người làm mọi chặng trên một màn hình" onChange={(checked) => { setExpress(checked); setPreset("CUSTOM"); }} />
               <Text type="secondary" style={{ fontSize: 12 }}>Một người làm mọi chặng đang bật trên một màn hình.</Text>
             </span>
           </div>

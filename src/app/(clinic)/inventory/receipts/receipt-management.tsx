@@ -1,5 +1,7 @@
 "use client";
 
+import { useCan } from "@/app/components/permissions";
+import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
@@ -31,6 +33,7 @@ export function toggleExpandedReceipt(currentId: string | null, nextId: string) 
 function defaultLine(medicine?: Option): ReceiptLine { return { medicineId: medicine?.id ?? "", lotNumber: "", expiredDate: "", quantity: "1", purchasePrice: "0" }; }
 
 export function ReceiptManagement({ locations, medicines }: { locations: Option[]; medicines: Option[] }) {
+  const can = useCan();
   const [items, setItems] = useState<ReceiptItem[]>([]);
   const createKeyRef = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -207,7 +210,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
           <PageHeading title="Danh sách phiếu nhập kho" note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo mã phiếu, vị trí hoặc thuốc; lọc theo trạng thái phiếu." />
           <Space>
             <Button icon={<ScanOutlined />} onClick={() => router.push("/inventory/receipts/ocr")}>Tạo từ ảnh (OCR)</Button>
-            <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate}><PlusOutlined /> Thêm mới</button>
+            <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate} disabled={!can("stock.receive")} title={can("stock.receive") ? undefined : READ_ONLY_HINT}><PlusOutlined /> Thêm mới</button>
           </Space>
         </Flex>
 

@@ -1,6 +1,8 @@
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { ClinicShell } from "@/app/components/clinic-shell";
+import { PermissionsProvider } from "@/app/components/permissions";
+import { effectivePermissions, rbacMode } from "@/server/authz/authorize";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getEntitlementState } from "@/server/entitlement/entitlement-client";
 import { FEATURE_FLAG_ASSISTANT, isFeatureEnabled } from "@/server/entitlement/feature-flags";
@@ -18,5 +20,7 @@ export default async function ClinicLayout({ children }: { children: ReactNode }
   // Banner thuê bao lấy từ Ecosystem (cache 5'); layout giữ nguyên khi chuyển trang nên banner cập nhật khi tải lại trang.
   const entitlementState = await getEntitlementState();
   const subscriptionNotice = describeSubscription(entitlementState, clinicToday());
-  return <ClinicShell displayName={doctor.displayName} subscriptionNotice={subscriptionNotice} subscriptionReadOnly={isReadOnlyStatus(entitlementState.entitlement?.status)} assistantEnabled={isFeatureEnabled(entitlementState, FEATURE_FLAG_ASSISTANT)}>{children}</ClinicShell>;
+  const mode = rbacMode();
+  const permissions = mode === "enforce" ? effectivePermissions(doctor, entitlementState) : [];
+  return <PermissionsProvider enforced={mode === "enforce"} permissions={permissions}><ClinicShell displayName={doctor.displayName} subscriptionNotice={subscriptionNotice} subscriptionReadOnly={isReadOnlyStatus(entitlementState.entitlement?.status)} assistantEnabled={isFeatureEnabled(entitlementState, FEATURE_FLAG_ASSISTANT)}>{children}</ClinicShell></PermissionsProvider>;
 }

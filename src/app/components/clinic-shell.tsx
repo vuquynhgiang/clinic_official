@@ -1,6 +1,9 @@
 "use client";
 
 import { formatDateOnlyVi } from "@/shared/clinic-date";
+import { NAV_PERMISSIONS } from "@/shared/navigation";
+import type { Permission } from "@/server/authz/permissions";
+import { useCan } from "@/app/components/permissions";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState, type ReactNode } from "react";
@@ -24,25 +27,27 @@ const { Sider, Content } = Layout;
 const { Text } = Typography;
 
 // --- Nav structure ---
-const mainItems: MenuProps["items"] = [
-  { key: "/patients", icon: <UserAddOutlined />, label: <Link href="/patients">Bệnh nhân</Link> },
-  { key: "/appointments", icon: <CalendarOutlined />, label: <Link href="/appointments">Lịch hẹn</Link> },
-  { key: "/waiting-room", icon: <TeamOutlined />, label: <Link href="/waiting-room">Phòng chờ</Link> },
-  { key: "/visits", icon: <FileTextOutlined />, label: <Link href="/visits">Phiếu khám</Link> },
-  {
-    key: "/inventory", icon: <InboxOutlined />, label: "Quản lý kho",
-    children: [
-      { key: "/inventory/medicines", icon: <MedicineBoxOutlined />, label: <Link href="/inventory/medicines">Danh mục thuốc</Link> },
-      { key: "/inventory/stock", icon: <DatabaseOutlined />, label: <Link href="/inventory/stock">Tồn kho</Link> },
-      { key: "/inventory/count", icon: <AuditOutlined />, label: <Link href="/inventory/count">Kiểm kê</Link> },
-      { key: "/inventory/operations", icon: <SwapOutlined />, label: <Link href="/inventory/operations">Chuyển kho</Link> },
-      { key: "/inventory/receipts", icon: <ImportOutlined />, label: <Link href="/inventory/receipts">Nhập kho</Link> },
-      { key: "/inventory/dispatch", icon: <ExportOutlined />, label: <Link href="/inventory/dispatch">Xuất kho</Link> },
-    ],
-  },
-  { key: "/reports", icon: <BarChartOutlined />, label: <Link href="/reports">Báo cáo</Link> },
-  { key: "/settings", icon: <SettingOutlined />, label: <Link href="/settings">Cấu hình hệ thống</Link> },
-];
+function buildMenu(can: (permission: Permission) => boolean): MenuProps["items"] {
+  const allowed = (path: string) => can(NAV_PERMISSIONS[path]);
+  const only = (path: string, entry: NonNullable<MenuProps["items"]>[number]) => (allowed(path) ? [entry] : []);
+  const inventory = [
+    ...only("/inventory/medicines", { key: "/inventory/medicines", icon: <MedicineBoxOutlined />, label: <Link href="/inventory/medicines">Danh mục thuốc</Link> }),
+    ...only("/inventory/stock", { key: "/inventory/stock", icon: <DatabaseOutlined />, label: <Link href="/inventory/stock">Tồn kho</Link> }),
+    ...only("/inventory/count", { key: "/inventory/count", icon: <AuditOutlined />, label: <Link href="/inventory/count">Kiểm kê</Link> }),
+    ...only("/inventory/operations", { key: "/inventory/operations", icon: <SwapOutlined />, label: <Link href="/inventory/operations">Chuyển kho</Link> }),
+    ...only("/inventory/receipts", { key: "/inventory/receipts", icon: <ImportOutlined />, label: <Link href="/inventory/receipts">Nhập kho</Link> }),
+    ...only("/inventory/dispatch", { key: "/inventory/dispatch", icon: <ExportOutlined />, label: <Link href="/inventory/dispatch">Xuất kho</Link> }),
+  ];
+  return [
+    ...only("/patients", { key: "/patients", icon: <UserAddOutlined />, label: <Link href="/patients">Bệnh nhân</Link> }),
+    ...only("/appointments", { key: "/appointments", icon: <CalendarOutlined />, label: <Link href="/appointments">Lịch hẹn</Link> }),
+    ...only("/waiting-room", { key: "/waiting-room", icon: <TeamOutlined />, label: <Link href="/waiting-room">Phòng chờ</Link> }),
+    ...only("/visits", { key: "/visits", icon: <FileTextOutlined />, label: <Link href="/visits">Phiếu khám</Link> }),
+    ...(inventory.length > 0 ? [{ key: "/inventory", icon: <InboxOutlined />, label: "Quản lý kho", children: inventory }] : []),
+    ...only("/reports", { key: "/reports", icon: <BarChartOutlined />, label: <Link href="/reports">Báo cáo</Link> }),
+    ...only("/settings", { key: "/settings", icon: <SettingOutlined />, label: <Link href="/settings">Cấu hình hệ thống</Link> }),
+  ];
+}
 
 function selectedKey(pathname: string): string {
   if (pathname === "/") return "/";
@@ -163,6 +168,8 @@ export function ClinicShell({ children, displayName, subscriptionNotice = null, 
   const [notifLoading, setNotifLoading] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
+  const can = useCan();
+  const menuItems = buildMenu(can);
 
   useEffect(() => {
     const timer = window.setTimeout(async () => {
@@ -211,7 +218,7 @@ export function ClinicShell({ children, displayName, subscriptionNotice = null, 
             </div>
           )}
         </button>
-        <Menu mode="inline" theme="light" className="clinic-menu" selectedKeys={[active]} defaultOpenKeys={openKeys} items={mainItems} style={{ background: "transparent", border: "none" }} />
+        <Menu mode="inline" theme="light" className="clinic-menu" selectedKeys={[active]} defaultOpenKeys={openKeys} items={menuItems} style={{ background: "transparent", border: "none" }} />
         <div style={{ borderTop: "1px solid var(--line)", padding: collapsed ? "12px 8px" : "12px 16px", display: "flex", alignItems: "center", justifyContent: collapsed ? "center" : "flex-start", gap: 10, marginTop: "auto" }}>
           <Popover
             open={accountOpen} onOpenChange={setAccountOpen} trigger="click" placement={collapsed ? "rightBottom" : "topRight"} arrow={false}
@@ -257,7 +264,7 @@ export function ClinicShell({ children, displayName, subscriptionNotice = null, 
           <SubscriptionBanner notice={subscriptionNotice} />
           <SubscriptionReadOnlyProvider readOnly={subscriptionReadOnly}>{children}</SubscriptionReadOnlyProvider>
         </Content>
-        {assistantEnabled && <AssistantFab pathname={pathname} />}
+        {assistantEnabled && can("assistant.use") && <AssistantFab pathname={pathname} />}
       </Layout>
     </Layout>
   );

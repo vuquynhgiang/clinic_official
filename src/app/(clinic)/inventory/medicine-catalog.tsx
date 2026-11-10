@@ -1,5 +1,7 @@
 "use client";
 
+import { useCan } from "@/app/components/permissions";
+import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
@@ -21,6 +23,7 @@ type MedicineImage = { id: string; isDefault: boolean; url: string; thumbnailUrl
 type PendingImage = { file: File; previewUrl: string };
 
 export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: Medicine[]; initialTotal: number; initialTotalPages?: number }) {
+  const can = useCan();
   const router = useRouter();
   const [items, setItems] = useState<Medicine[]>(initialItems);
   const [submittedSearch, setSubmittedSearch] = useState("");
@@ -245,7 +248,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <PageHeading title={<>Thuốc đang quản lý <Tag color="blue" style={{ marginLeft: 8 }}>{total} thuốc</Tag></>} note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo tên thuốc; lọc theo trạng thái đang dùng hoặc ngừng dùng." />
           <Space>
-            <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate}><PlusOutlined /> Thêm mới</button>
+            <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate} disabled={!can("catalog.manage")} title={can("catalog.manage") ? undefined : READ_ONLY_HINT}><PlusOutlined /> Thêm mới</button>
           </Space>
         </Flex>
 

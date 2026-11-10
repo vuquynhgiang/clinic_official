@@ -1,5 +1,8 @@
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
+import { effectivePermissions, rbacMode } from "@/server/authz/authorize";
+import type { Permission } from "@/server/authz/permissions";
+import { firstAllowedPath } from "@/shared/navigation";
 import { AssistantWorkspace } from "./tro-ly-ai/assistant-workspace";
 import { DashboardTasks, type DashboardTask } from "@/app/dashboard-content";
 import { getEntitlementState } from "@/server/entitlement/entitlement-client";
@@ -19,13 +22,18 @@ export default async function DashboardPage() {
   const doctor = await getCurrentDoctor();
   if (!doctor) return null;
 
-  // Gói không có Trợ lý AI (chat, nút nổi và API trợ lý bị chặn ở layout và proxy): trang chủ là dashboard của Báo cáo.
-  if (!isFeatureEnabled(await getEntitlementState(), FEATURE_FLAG_ASSISTANT)) redirect("/reports?tab=overview");
+  const entitlementState = await getEntitlementState();
+  const enforced = rbacMode() === "enforce";
+  const effective = new Set<string>(enforced ? effectivePermissions(doctor, entitlementState) : []);
+  const can = (permission: Permission) => !enforced || effective.has(permission);
+  // Không có Trợ lý AI (gói tắt cờ hoặc vai trò không có assistant.use): trang chủ là dashboard của Báo cáo, hoặc trang đầu tiên người dùng vào được.
+  if (!isFeatureEnabled(entitlementState, FEATURE_FLAG_ASSISTANT) || !can("assistant.use")) redirect(can("report.view") ? "/reports?tab=overview" : firstAllowedPath(can));
 
   const db = getPrismaClient();
+  // Việc cần làm chỉ lấy dữ liệu mà người dùng được xem: tái khám cần visit.view, hạn dùng lô cần stock.view.
   const [alerts, reminders] = await Promise.all([
-    listInventoryAlerts(new PrismaInventoryAlertRepository(db), doctor.id),
-    listRevisitReminders(new PrismaRevisitReminderRepository(db)),
+    can("stock.view") ? listInventoryAlerts(new PrismaInventoryAlertRepository(db), doctor.id) : Promise.resolve({ expiryAlerts: [] as Array<{ id: string; medicineName: string; lotNumber: string; severity: string }> }),
+    can("visit.view") ? listRevisitReminders(new PrismaRevisitReminderRepository(db)) : Promise.resolve({ overdue: [], dueToday: [] }),
   ]);
 
   const urgentExpiryAlerts = alerts.expiryAlerts.filter((item) => item.severity === "EXPIRED" || item.severity === "TODAY");

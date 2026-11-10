@@ -1,5 +1,7 @@
 "use client";
 
+import { useCan } from "@/app/components/permissions";
+import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
 import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -46,6 +48,7 @@ function totalFor(visit: Visit) { return visit.totalAmount ?? visit.serviceFee +
 function reasonLabel(reasonCode: string) { return ({ INACTIVE_MEDICINE: "Thuốc ngừng", INACTIVE_LOCATION: "Vị trí ngừng", ZERO_STOCK: "Tồn = 0", MISSING_EXPIRY: "Thiếu HSD", EXPIRED: "Hết hạn" } as Record<string, string>)[reasonCode] ?? reasonCode; }
 
 export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages, initialSelectedVisit, initialPatientId, initialSearch = "" }: { initialItems: Visit[]; initialTotal: number; initialTotalPages: number; initialSelectedVisit: Visit | null; initialPatientId: string | null; initialSearch?: string }) {
+  const can = useCan();
   const [items, setItems] = useState(initialItems);
   const [total, setTotal] = useState(initialTotal);
   const [totalPages, setTotalPages] = useState(initialTotalPages);
@@ -705,7 +708,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <PageHeading title="Danh sách lượt khám" note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo mã hồ sơ, tên hoặc SĐT; lọc theo trạng thái, thời gian và tái khám." />
           <Space>
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate}>Lượt khám mới</Button>
+            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate} disabled={!can("visit.write")} title={can("visit.write") ? undefined : READ_ONLY_HINT}>Lượt khám mới</Button>
           </Space>
         </Flex>
 

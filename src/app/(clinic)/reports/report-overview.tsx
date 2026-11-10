@@ -10,6 +10,7 @@ import { CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, HolderOutli
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
+import { useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { ReportChart } from "./report-chart";
 import { applyDatePreset, formatValue, PRESETS } from "./report-format";
@@ -32,7 +33,7 @@ const number = (value: unknown) => new Intl.NumberFormat("vi-VN", { maximumFract
 
 function ReportCard({ widget, box, datasets, preset, editing, onKind, onRemove }: { widget: Widget; box: Box; datasets: ReportDatasetInfo[]; preset: string | null; editing: boolean; onKind: (kind: Kind) => void; onRemove: () => void }) {
   const router = useRouter();
-  const readOnly = useSubscriptionReadOnly();
+  const readOnly = useWriteLocked("report.create", useSubscriptionReadOnly());
   const [result, setResult] = useState<ReportRunResult | null>(null);
   const [error, setError] = useState("");
   const [page, setPage] = useState(1);
@@ -113,7 +114,7 @@ function ReportCard({ widget, box, datasets, preset, editing, onKind, onRemove }
 }
 
 function TextCard({ box, editing, onEdit, onRemove }: { box: Box; editing: boolean; onEdit: () => void; onRemove: () => void }) {
-  const readOnly = useSubscriptionReadOnly();
+  const readOnly = useWriteLocked("report.create", useSubscriptionReadOnly());
   return (
     <article style={{ display: "grid", gridTemplateRows: "auto 1fr", gap: 4, height: "100%", border: `1px ${editing ? "solid var(--primary)" : "dashed var(--line)"}`, borderRadius: 12, padding: "12px 16px", background: "transparent", minWidth: 0, overflow: "hidden" }}>
       <header style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
@@ -152,7 +153,7 @@ export function ReportOverview({ datasets }: { datasets: ReportDatasetInfo[] }) 
   const [widgetBody, setWidgetBody] = useState("");
   const [editTextId, setEditTextId] = useState("");
   const [saved, setSaved] = useState<SavedReportInfo[]>([]);
-  const readOnly = useSubscriptionReadOnly();
+  const readOnly = useWriteLocked("report.create", useSubscriptionReadOnly());
 
   async function reload(selectId?: string) {
     const response = await apiFetch<{ items: Dashboard[] }>("/api/reports/dashboards");

@@ -4,10 +4,11 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { getEntitlementState } from "@/server/entitlement/entitlement-client";
 import { fetchEcosystemStaff } from "@/server/entitlement/staff-client";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
-export async function PATCH(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
+async function patchHandler(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   const { id } = await context.params;
@@ -22,3 +23,5 @@ export async function PATCH(request: Request, context: { params: Promise<{ id: s
     return internalErrorResponse("accounts_update_unhandled_error", error, "Không thể cập nhật tài khoản.");
   }
 }
+
+export const PATCH = guardRoute("staff.manage", patchHandler);

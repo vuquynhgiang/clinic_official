@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
 import { ecosystemPortalLink, PORTAL_PATHS } from "@/server/entitlement/portal-url";
-import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { requirePagePermission } from "@/server/authz/guards";
 import { fetchEcosystemRoles, fetchEcosystemStaff } from "@/server/entitlement/staff-client";
 import { RolesView } from "./roles-view";
 
 export const metadata: Metadata = { title: "Vai trò" };
 
 export default async function RolesPage() {
-  const doctor = await getCurrentDoctor();
+  const doctor = await requirePagePermission("org.view");
   if (!doctor) return null;
   const [roles, staff] = await Promise.all([fetchEcosystemRoles(), fetchEcosystemStaff()]);
   const holders: Record<string, number> = {};

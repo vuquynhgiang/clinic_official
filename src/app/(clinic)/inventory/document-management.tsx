@@ -1,5 +1,7 @@
 "use client";
 
+import { useCan } from "@/app/components/permissions";
+import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
 import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
 import { generateUUID } from "@/app/uuid";
@@ -38,6 +40,7 @@ function normalizeItem(kind: DocumentKind, item: DocumentItem): DocumentItem {
 }
 
 export function InventoryDocumentManagement({ kind, initialItems, initialTotal, initialTotalPages, initialNextCode, stockOptions, locations }: { kind: DocumentKind; initialItems: DocumentItem[]; initialTotal: number; initialTotalPages: number; initialNextCode: string; stockOptions: StockOption[]; locations: LocationOption[] }) {
+  const can = useCan();
   void initialTotalPages;
   const route = kind === "COUNT" ? "count" : kind === "TRANSFER" ? "transfers" : "dispatch";
   const title = kind === "COUNT" ? "Kiểm kê" : kind === "TRANSFER" ? "Chuyển kho" : "Xuất kho";
@@ -256,7 +259,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <PageHeading title={<>{title}</>} note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo mã phiếu, lý do hoặc thuốc; lọc theo trạng thái phiếu." />
           <Space>
-            <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={resetForm}><PlusOutlined /> Thêm mới</button>
+            <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={resetForm} disabled={!can("stock.adjust")} title={can("stock.adjust") ? undefined : READ_ONLY_HINT}><PlusOutlined /> Thêm mới</button>
           </Space>
         </Flex>
 

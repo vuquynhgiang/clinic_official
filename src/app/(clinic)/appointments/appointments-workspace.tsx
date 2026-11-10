@@ -15,6 +15,7 @@ import dayjs, { type Dayjs } from "dayjs";
 import { CalendarOutlined, DownOutlined, MenuFoldOutlined, MenuUnfoldOutlined, CheckCircleOutlined, CloseCircleOutlined, LeftOutlined, RightOutlined, StopOutlined, EditOutlined, EyeOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
 import { ModalTitle } from "@/app/components/modal-title";
 import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
+import { useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { clinicWallClockToIso, ensureOffset, minutesBetween, toClinicWallClock } from "@/shared/appointment-time";
@@ -57,7 +58,7 @@ const WEEKDAY_SHORT = ["CN", "Th 2", "Th 3", "Th 4", "Th 5", "Th 6", "Th 7"];
 
 export function AppointmentsWorkspace() {
   const { message } = App.useApp();
-  const subscriptionReadOnly = useSubscriptionReadOnly();
+  const subscriptionReadOnly = useWriteLocked("appointment.manage", useSubscriptionReadOnly());
   const [form] = Form.useForm<FormValues>();
   const [items, setItems] = useState<Appointment[]>([]);
   const [range, setRange] = useState<{ from: string; to: string } | null>(null);

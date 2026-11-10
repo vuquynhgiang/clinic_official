@@ -1,5 +1,7 @@
 "use client";
 
+import { useCan } from "@/app/components/permissions";
+import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -37,6 +39,7 @@ function stockLabel(stock: OperationStockOption) { return stock.medicine.name + 
 function operationRef(stock: OperationStockOption) { return { locationId: stock.locationId, medicineId: stock.medicineId, lotId: stock.lotId }; }
 
 export function OperationManagement({ stockOptions, locations, initialOperations }: Props) {
+  const can = useCan();
   const [action, setAction] = useState<Action>("TRANSFER");
   const [operations, setOperations] = useState(initialOperations);
   const [reviewing, setReviewing] = useState(false);
@@ -248,7 +251,7 @@ export function OperationManagement({ stockOptions, locations, initialOperations
               <Text type="secondary" style={{ display: "block", marginBottom: 16 }}>Hệ thống sẽ ghi ledger và số dư trong cùng transaction. Ledger cũ không bị sửa hoặc xóa.</Text>
               
               <Space>
-                <Button type="primary" onClick={() => void confirm()} loading={submitting}>Xác nhận xử lý kho</Button>
+                <Button type="primary" onClick={() => void confirm()} loading={submitting} disabled={!can("stock.adjust")} title={can("stock.adjust") ? undefined : READ_ONLY_HINT}>Xác nhận xử lý kho</Button>
                 <Button onClick={() => setReviewing(false)} disabled={submitting}>Quay lại chỉnh sửa</Button>
               </Space>
             </Card>

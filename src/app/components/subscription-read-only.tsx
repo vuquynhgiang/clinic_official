@@ -13,4 +13,5 @@ export function useSubscriptionReadOnly(): boolean {
   return useContext(SubscriptionReadOnlyContext);
 }
 
-export const READ_ONLY_HINT = "Thuê bao đang ở chế độ chỉ xem.";
+/** Dùng chung cho nút bị khóa vì thuê bao chỉ xem hoặc vì vai trò chưa có quyền ghi tương ứng. */
+export const READ_ONLY_HINT = "Không thao tác được: thuê bao đang ở chế độ chỉ xem hoặc tài khoản chưa có quyền này.";

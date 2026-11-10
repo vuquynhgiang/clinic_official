@@ -6,6 +6,7 @@ import { App, Button, Dropdown, Empty, Input, Modal, Space, Table, Tag, Typograp
 import { ExportOutlined, PlusOutlined, PushpinOutlined, SaveOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ModalTitle } from "@/app/components/modal-title";
+import { useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { ReportChart } from "../reports/report-chart";
 
@@ -28,7 +29,7 @@ export function encodeDefinition(definition: Record<string, unknown>): string {
 
 export function ReportChatCard({ card }: { card: ReportCardData }) {
   const { message } = App.useApp();
-  const readOnly = useSubscriptionReadOnly();
+  const readOnly = useWriteLocked("report.create", useSubscriptionReadOnly());
   const [saveOpen, setSaveOpen] = useState(false);
   const [name, setName] = useState("");
   const [saving, setSaving] = useState(false);

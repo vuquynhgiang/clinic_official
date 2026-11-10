@@ -95,3 +95,24 @@ describe("proxy: cờ gói Trợ lý AI (ALLOW_ASSISTANT)", () => {
     expect((await response.json()).error.code).toBe("ERR_PLAN_UPGRADE_REQUIRED");
   });
 });
+
+describe("proxy: cờ gói app mobile (ALLOW_MOBILE)", () => {
+  const bearer = { authorization: "Bearer abc" };
+  it("cờ tắt: mọi API gọi bằng Bearer (app mobile) trả 403 ERR_PLAN_UPGRADE_REQUIRED, request cookie của web không ảnh hưởng", async () => {
+    live("ACTIVE", { ALLOW_MOBILE: false });
+    for (const [method, path] of [["GET", "/api/clinical/visits"], ["POST", "/api/inventory/receipts"], ["GET", "/api/medicines"]] as const) {
+      const response = await call(method, path, bearer);
+      expect(response.status, `${method} ${path}`).toBe(403);
+      expect((await response.json()).error.code).toBe("ERR_PLAN_UPGRADE_REQUIRED");
+    }
+    expect((await call("GET", "/api/clinical/visits")).headers.get("x-middleware-next")).toBe("1");
+  });
+  it("cờ bật, thiếu cờ, chưa cấu hình hoặc không lấy được trạng thái: mobile đi tiếp", async () => {
+    live("ACTIVE", { ALLOW_MOBILE: true });
+    expect((await call("GET", "/api/clinical/visits", bearer)).headers.get("x-middleware-next")).toBe("1");
+    live("ACTIVE", {});
+    expect((await call("GET", "/api/clinical/visits", bearer)).headers.get("x-middleware-next")).toBe("1");
+    state.current = { source: "disabled", entitlement: null };
+    expect((await call("GET", "/api/clinical/visits", bearer)).headers.get("x-middleware-next")).toBe("1");
+  });
+});

@@ -8,6 +8,7 @@ import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
 import { PageHeading } from "@/app/components/page-heading";
+import { useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { ReportChart } from "./report-chart";
 import { formatValue, PRESETS } from "./report-format";
@@ -130,7 +131,7 @@ export function ReportBuilder({ datasets, initialSource, initialDefinition, init
   const [step, setStep] = useState(0);
   const [visited, setVisited] = useState<number[]>([]);
   const [dirty, setDirty] = useState(Boolean(initialDefinition));
-  const readOnly = useSubscriptionReadOnly();
+  const readOnly = useWriteLocked("report.create", useSubscriptionReadOnly());
 
   const dataset = datasets.find((item) => item.key === draft.dataset) ?? datasets[0];
   const fields = dataset?.fields ?? [];
