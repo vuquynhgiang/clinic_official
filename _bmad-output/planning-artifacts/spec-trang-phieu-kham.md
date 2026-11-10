@@ -109,4 +109,4 @@ Mỗi lát đưa lên được độc lập, qua cổng hồi quy (lint, typeche
 - Lệch nhẹ so với bảng mục 4: thu ngân xem dòng tính tiền (tên thuốc, số lượng, thành tiền) thông qua nhóm **Chi phí** chứ không cần quyền xem toa; số điện thoại bệnh nhân hiện theo quyền `patient.view`; lý do khám và vị trí cơ thể thuộc nhóm Khám và kết luận (Kỹ thuật viên không thấy).
 - Chưa có: ghi chú lý do chỉ định (`clinical_note`), sửa ngay trên trang, `/visits/new` (V2, V3).
 - **Làm lại bố cục (2026-11-11):** tiến độ thành stepper ngang giữa trên cùng, chi phí thành hàng thẻ phía trên, "Đi tới" thành tab ngang trong cùng một trang, trường chỉ có gạch dưới. V2 đã làm: sửa ngay trên trang, `/visits/new`, bỏ hai popup tạo và sửa ở danh sách; popup chi tiết đã bỏ từ V1. Chưa làm (V3): hoàn thành, mở lại, hủy ngay trong trang; ghi chú lý do chỉ định.
-
+- **V3 đã làm:** hoàn thành, mở lại, hủy phiếu ngay trong trang (dùng chung hộp thoại với danh sách). Còn lại: ghi chú lý do chỉ định (V4).

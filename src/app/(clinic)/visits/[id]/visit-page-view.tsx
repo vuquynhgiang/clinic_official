@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, App, Button, DatePicker, Dropdown, Flex, InputNumber, Input, Select, Space, Table, Tabs, Tag, Typography, type MenuProps } from "antd";
-import { ArrowLeftOutlined, CalendarOutlined, DollarOutlined, FileTextOutlined, IdcardOutlined, PhoneOutlined, EditOutlined, ExperimentOutlined, LockOutlined, MedicineBoxOutlined, MoreOutlined, PrinterOutlined, SaveOutlined, SearchOutlined, SolutionOutlined, UserOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, CheckCircleOutlined, StopOutlined, UndoOutlined, CalendarOutlined, DollarOutlined, FileTextOutlined, IdcardOutlined, PhoneOutlined, EditOutlined, ExperimentOutlined, LockOutlined, MedicineBoxOutlined, MoreOutlined, PrinterOutlined, SaveOutlined, SearchOutlined, SolutionOutlined, UserOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { fetchWithRefresh } from "@/app/api-client";
 import { BodyMapPicker } from "@/app/components/body-map-picker";
@@ -19,6 +19,7 @@ import { ParaclinicalCard } from "../paraclinical-card";
 import { PrescriptionSection, type PageLine } from "../prescription-section";
 import { VisitAttachments } from "../visit-attachments";
 import { Empty, Field, FieldGrid, Group, orEmpty, ProgressStepper } from "../visit-fields";
+import { useVisitLifecycle } from "../visit-lifecycle";
 import { VisitStatusTags } from "../visit-status";
 
 const { Text } = Typography;
@@ -103,6 +104,20 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
   const dirty = editing && JSON.stringify(draft) !== baseline;
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((previous) => ({ ...previous, [key]: value }));
 
+  const lifecycle = useVisitLifecycle({ onDone: (kind, id) => {
+    if (kind === "reopen") router.replace(`/visits/${id}?edit=1`); // phiếu về nháp: vào thẳng chế độ sửa
+    else router.refresh();
+  } });
+  const lifecycleVisit = { id: visit.id, visitCode: visit.visitCode, patientName: visit.patient.fullName };
+  const [completing, setCompleting] = useState(false);
+  async function startComplete() {
+    if (completing || lifecycle.busy) return;
+    setCompleting(true); setError("");
+    try { await lifecycle.openCompleteDialog(visit.id, [visit.visitCode, visit.patient.fullName].filter(Boolean).join(" · "), setError); }
+    finally { setCompleting(false); }
+  }
+  const canComplete = !creating && visit.status === "DRAFT" && can("visit.complete") && !hidden("prescription");
+
   // Rời trang khi còn thay đổi chưa lưu thì hỏi lại.
   useEffect(() => {
     if (!dirty) return;
@@ -149,6 +164,10 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
   }
 
   const menu: MenuProps["items"] = creating ? [] : [
+    ...(visit.status === "CONFIRMED" && can("visit.reopen") ? [
+      { key: "reopen", icon: <UndoOutlined />, label: "Mở lại để chỉnh sửa", onClick: () => void lifecycle.openReopenDialog(lifecycleVisit, "reopen") },
+      { key: "cancel", icon: <StopOutlined />, danger: true, label: "Hủy phiếu", onClick: () => void lifecycle.openReopenDialog(lifecycleVisit, "cancel") },
+    ] : []),
     ...(!hidden("prescription") && lines.length > 0 ? [{ key: "rx", icon: <PrinterOutlined />, label: <a href={`/visits/${visit.id}/print-prescription`} target="_blank" rel="noopener noreferrer">In toa</a> }] : []),
     ...(!hidden("paraclinical") && visit.paraclinicalOpenOrders + visit.paraclinicalResultedOrders > 0 ? [{ key: "orders", icon: <PrinterOutlined />, label: <a href={`/visits/${visit.id}/print-orders`} target="_blank" rel="noopener noreferrer">In phiếu chỉ định</a> }] : []),
     ...(!hidden("clinical") ? [{ key: "summary", icon: <PrinterOutlined />, label: <a href={`/visits/${visit.id}/print`} target="_blank" rel="noopener noreferrer">In phiếu khám</a> }] : []),
@@ -200,7 +219,12 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
                   <Button onClick={cancel} disabled={saving}>Hủy</Button>
                   <Button type="primary" icon={<SaveOutlined />} loading={saving} onClick={() => void save()}>{creating ? "Tạo phiếu" : "Lưu"}</Button>
                 </>
-              ) : canEdit && <Button type="primary" icon={<EditOutlined />} onClick={() => setEditing(true)}>Chỉnh sửa</Button>}
+              ) : (
+                <>
+                  {canEdit && <Button icon={<EditOutlined />} onClick={() => setEditing(true)}>Chỉnh sửa</Button>}
+                  {canComplete && <Button type="primary" icon={<CheckCircleOutlined />} loading={completing} onClick={() => void startComplete()}>Hoàn thành</Button>}
+                </>
+              )}
               {menu.length > 0 && <Dropdown menu={{ items: menu }} trigger={["click"]} placement="bottomRight"><Button icon={<MoreOutlined />} aria-label="Thao tác khác" /></Dropdown>}
             </Space>
           </div>
@@ -212,6 +236,8 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
       {visit.status === "CANCELLED" && <Alert type="warning" showIcon title={`Phiếu đã hủy${visit.cancelReason ? `: ${visit.cancelReason}` : ""}`} />}
       {visit.reopenedAt && visit.status === "DRAFT" && <Alert type="info" showIcon title={`Phiếu được mở lại để chỉnh sửa${visit.reopenReason ? `: ${visit.reopenReason}` : ""}`} />}
+
+      {lifecycle.dialogs}
 
       <main className="vp-panel">
         {tab === "exam" && (hidden("clinical") ? <HiddenGroup id="kham-ket-luan" title="Khám và kết luận" icon={<SolutionOutlined />} /> : (
