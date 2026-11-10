@@ -22,6 +22,9 @@ export class AuthError extends Error {
 
 type Clock = () => Date;
 
+/** Người dùng đang đăng nhập. `roles` và `isOwner` là bản chụp vai trò (RBAC); để tùy chọn để chỗ giả lập đăng nhập trong test không phải khai báo. */
+export type AuthenticatedDoctor = { id: string; username: string; displayName: string; sessionId: string; roles?: string[]; isOwner?: boolean };
+
 export async function authenticate(
   prisma: PrismaClient,
   input: { username: string; password: string; correlationId?: string },
@@ -94,7 +97,7 @@ export async function revokeSession(prisma: PrismaClient, token: string, now: Cl
   ]);
 }
 
-export async function getAuthenticatedDoctor(prisma: PrismaClient, token: string, now: Clock = () => new Date()) {
+export async function getAuthenticatedDoctor(prisma: PrismaClient, token: string, now: Clock = () => new Date()): Promise<AuthenticatedDoctor | null> {
   const session = await prisma.authSession.findUnique({ where: { tokenHash: hashSessionToken(token) }, include: { doctor: true } });
   if (!session || session.revokedAt || !session.doctor.active) return null;
   const current = now();
@@ -102,7 +105,7 @@ export async function getAuthenticatedDoctor(prisma: PrismaClient, token: string
   if (accessExpiresAt <= current) {
     return null;
   }
-  return { id: session.doctor.id, username: session.doctor.username, displayName: session.doctor.displayName, sessionId: session.id };
+  return { id: session.doctor.id, username: session.doctor.username, displayName: session.doctor.displayName, sessionId: session.id, roles: session.doctor.roles, isOwner: session.doctor.isOwner };
 }
 
 /** Rotate a refresh token. Reuse of a rotated token revokes its entire family. */

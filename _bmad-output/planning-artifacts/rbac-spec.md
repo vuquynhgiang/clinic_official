@@ -88,7 +88,7 @@ Vai trò lấy nguyên từ Ecosystem; chỉ ánh xạ sang quyền của TH Cli
 
 Ghi chú về các chỗ chưa chắc (cần chốt ở mục 11): `visit.complete` của DOCTOR **và** PHARMACIST vì ở quy trình Express bác sĩ hoàn thành và trừ kho, ở quy trình có chặng Cấp thuốc thì dược sĩ; `visit.reopen` chỉ cho quản lý trở lên vì hoàn kho là thao tác ghi sổ; `stock.cost.view` loại bỏ khỏi dược sĩ; `queue.view` của CASHIER để thấy ai vừa khám xong khi chặng Thu ngân bật.
 
-Quyền hiệu lực còn bị **chặn bởi cờ gói**: `assistant.use` cần `ALLOW_ASSISTANT`; nhóm kho cần `ALLOW_INVENTORY`; truy cập bằng app mobile cần `ALLOW_MOBILE` (nối cờ ở bước R6).
+Quyền hiệu lực còn bị **chặn bởi cờ gói**: `assistant.use` cần `ALLOW_ASSISTANT`; `stock.*` và `dataset.inventory` cần `ALLOW_INVENTORY` (danh mục thuốc `catalog.*` **không** gắn cờ kho vì kê toa cần tra thuốc kể cả khi gói không có kho); truy cập bằng app mobile cần `ALLOW_MOBILE` (nối cờ ở bước R6).
 
 ## 6. Nguồn vai trò và đồng bộ
 
@@ -184,3 +184,8 @@ Trang tương ứng dùng cùng quyền đọc của route; menu "Cấu hình h�
 ## 12. Chưa xác minh
 
 Ma trận mục 5 và bảng route mục 8 là đề xuất dựa trên tên route và tên quyền, chưa soát từng handler; số route (~130) đếm từ tên file. Chưa kiểm tra mobile (`apps/mobile`) gọi những route nào để bảo đảm không gãy khi bật RBAC. Chưa đo ảnh hưởng hiệu năng của việc nạp vai trò mỗi request (dự kiến không đáng kể vì chỉ thêm cột vào truy vấn tài khoản đã có).
+
+## 13. Tiến độ triển khai
+
+- **R1 (xong):** vai trò và cờ chủ trên tài khoản, đồng bộ lúc đăng nhập, làm mới phiên và mở màn Nhân viên.
+- **R2 (xong):** `src/server/authz/` gồm danh mục quyền, ma trận vai trò, `authorize`/`effectivePermissions`, `withPermission` (route), `requirePagePermission` (trang), chế độ `RBAC_MODE` (`off` mặc định); `GET /api/auth/session` trả `rbac.permissions` và `rbac.enforced`; trang `/forbidden`. **Chưa route hay trang nào dùng `withPermission`** nên hành vi chưa đổi; R3 trở đi áp từng nhóm route.
