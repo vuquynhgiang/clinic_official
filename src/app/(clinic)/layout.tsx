@@ -1,3 +1,4 @@
+import { getRoleOverrides } from "@/server/authz/role-overrides";
 import { redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { ClinicShell } from "@/app/components/clinic-shell";
@@ -8,6 +9,7 @@ import { getEntitlementState } from "@/server/entitlement/entitlement-client";
 import { FEATURE_FLAG_ASSISTANT, isFeatureEnabled } from "@/server/entitlement/feature-flags";
 import { isReadOnlyStatus } from "@/server/entitlement/read-only";
 import { describeSubscription } from "@/server/entitlement/subscription-notice";
+import { roleSummary } from "@/shared/ecosystem-roles";
 import { clinicToday } from "@/shared/clinic-date";
 
 // Layout dùng chung cho mọi trang trong khu vực clinic (trừ /login và /visits/[id]/print*).
@@ -21,6 +23,6 @@ export default async function ClinicLayout({ children }: { children: ReactNode }
   const entitlementState = await getEntitlementState();
   const subscriptionNotice = describeSubscription(entitlementState, clinicToday());
   const mode = rbacMode();
-  const permissions = mode === "enforce" ? effectivePermissions(doctor, entitlementState) : [];
-  return <PermissionsProvider enforced={mode === "enforce"} permissions={permissions}><ClinicShell displayName={doctor.displayName} subscriptionNotice={subscriptionNotice} subscriptionReadOnly={isReadOnlyStatus(entitlementState.entitlement?.status)} assistantEnabled={isFeatureEnabled(entitlementState, FEATURE_FLAG_ASSISTANT)}>{children}</ClinicShell></PermissionsProvider>;
+  const permissions = mode === "enforce" ? effectivePermissions(doctor, entitlementState, await getRoleOverrides()) : [];
+  return <PermissionsProvider enforced={mode === "enforce"} permissions={permissions}><ClinicShell displayName={doctor.displayName} roleText={roleSummary(doctor.isOwner ?? true, doctor.roles ?? [])} subscriptionNotice={subscriptionNotice} subscriptionReadOnly={isReadOnlyStatus(entitlementState.entitlement?.status)} assistantEnabled={isFeatureEnabled(entitlementState, FEATURE_FLAG_ASSISTANT)}>{children}</ClinicShell></PermissionsProvider>;
 }

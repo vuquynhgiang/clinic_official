@@ -1,3 +1,4 @@
+import { getRoleOverrides } from "./role-overrides";
 import type { AuthenticatedDoctor } from "@/server/auth/application/auth-service";
 import { getEntitlementState } from "@/server/entitlement/entitlement-client";
 import type { ReportActor } from "@/server/reports/application/permissions";
@@ -10,6 +11,6 @@ import { effectivePermissions, rbacMode } from "./authorize";
 export async function reportActorFor(doctor: AuthenticatedDoctor): Promise<ReportActor> {
   const mode = rbacMode();
   if (mode === "off") return { id: doctor.id };
-  const permissions = new Set<string>(effectivePermissions(doctor, await getEntitlementState()));
+  const permissions = new Set<string>(effectivePermissions(doctor, await getEntitlementState(), await getRoleOverrides()));
   return mode === "enforce" ? { id: doctor.id, permissions } : { id: doctor.id, shadowPermissions: permissions };
 }

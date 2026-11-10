@@ -158,7 +158,7 @@ function AssistantFab({ pathname }: { pathname: string }) {
 }
 
 // --- Main shell ---
-export function ClinicShell({ children, displayName, subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true }: { children: ReactNode; displayName: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean }) {
+export function ClinicShell({ children, displayName, roleText = "Chủ phòng khám", subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true }: { children: ReactNode; displayName: string; roleText?: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -242,7 +242,7 @@ export function ClinicShell({ children, displayName, subscriptionNotice = null, 
               {!collapsed && (
                 <span style={{ flex: 1, overflow: "hidden" }}>
                   <span style={{ display: "block", color: "var(--ink)", fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayName}</span>
-                  <span style={{ display: "block", color: "var(--muted)", fontSize: 11 }}>Chủ phòng khám</span>
+                  <span style={{ display: "block", color: "var(--muted)", fontSize: 11 }}>{roleText}</span>
                 </span>
               )}
               {!collapsed && <SettingOutlined style={{ color: "var(--muted)" }} />}

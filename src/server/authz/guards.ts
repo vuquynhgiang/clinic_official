@@ -1,3 +1,4 @@
+import { getRoleOverrides } from "./role-overrides";
 import { redirect } from "next/navigation";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import type { AuthenticatedDoctor } from "@/server/auth/application/auth-service";
@@ -19,7 +20,7 @@ export function forbiddenResponse(reason: "DENIED_ROLE" | "DENIED_PLAN"): Respon
 async function decide(doctor: AuthenticatedDoctor, permission: Permission, where: string): Promise<Decision> {
   const mode = rbacMode();
   if (mode === "off") return { allowed: true };
-  const decision = authorize(doctor, permission, await getEntitlementState());
+  const decision = authorize(doctor, permission, await getEntitlementState(), await getRoleOverrides());
   if (!decision.allowed && mode === "shadow") {
     console.warn("rbac_would_deny", { permission, reason: decision.reason, doctorId: doctor.id, where });
     return { allowed: true };
@@ -60,7 +61,7 @@ async function redactCostFromResponse(response: Response): Promise<Response> {
 /** Người này có quyền theo chế độ hiện tại không (off và shadow luôn là có). Dùng cho logic cần rẽ nhánh theo quyền, như giữ nguyên giá vốn khi sửa thuốc. */
 export async function canNow(doctor: AuthenticatedDoctor, permission: Permission): Promise<boolean> {
   if (rbacMode() !== "enforce") return true;
-  return authorize(doctor, permission, await getEntitlementState()).allowed;
+  return authorize(doctor, permission, await getEntitlementState(), await getRoleOverrides()).allowed;
 }
 
 type RouteHandler<A extends unknown[]> = (doctor: AuthenticatedDoctor, request: Request, ...rest: A) => Promise<Response>;

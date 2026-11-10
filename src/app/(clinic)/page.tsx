@@ -1,3 +1,4 @@
+import { getRoleOverrides } from "@/server/authz/role-overrides";
 import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { effectivePermissions, rbacMode } from "@/server/authz/authorize";
@@ -24,7 +25,7 @@ export default async function DashboardPage() {
 
   const entitlementState = await getEntitlementState();
   const enforced = rbacMode() === "enforce";
-  const effective = new Set<string>(enforced ? effectivePermissions(doctor, entitlementState) : []);
+  const effective = new Set<string>(enforced ? effectivePermissions(doctor, entitlementState, await getRoleOverrides()) : []);
   const can = (permission: Permission) => !enforced || effective.has(permission);
   // Không có Trợ lý AI (gói tắt cờ hoặc vai trò không có assistant.use): trang chủ là dashboard của Báo cáo, hoặc trang đầu tiên người dùng vào được.
   if (!isFeatureEnabled(entitlementState, FEATURE_FLAG_ASSISTANT) || !can("assistant.use")) redirect(can("report.view") ? "/reports?tab=overview" : firstAllowedPath(can));

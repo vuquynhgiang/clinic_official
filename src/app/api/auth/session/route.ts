@@ -1,3 +1,4 @@
+import { getRoleOverrides } from "@/server/authz/role-overrides";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { effectivePermissions, rbacMode } from "@/server/authz/authorize";
 import { getEntitlementState } from "@/server/entitlement/entitlement-client";
@@ -15,7 +16,7 @@ export async function GET(): Promise<Response> {
     return Response.json({
       authenticated: true,
       doctor: { displayName: doctor.displayName, isOwner: doctor.isOwner ?? false, roles: doctor.roles ?? [] },
-      rbac: { mode, enforced: mode === "enforce", permissions: effectivePermissions(doctor, await getEntitlementState()) },
+      rbac: { mode, enforced: mode === "enforce", permissions: effectivePermissions(doctor, await getEntitlementState(), await getRoleOverrides()) },
     });
   } catch (error) {
     return internalErrorResponse("auth_session_get_unhandled_error", error, "Không thể kiểm tra phiên đăng nhập.");

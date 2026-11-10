@@ -977,3 +977,14 @@ model TenantSettings {
 
   @@map("tenant_settings")
 }
+
+/// Quyền do chủ phòng khám chỉnh cho một vai trò, đè lên ma trận mặc định trong code (`role-matrix.ts`). Chưa có dòng nghĩa là dùng mặc định.
+/// `permissions` là toàn bộ quyền của vai trò (không gồm quyền cơ bản); xóa dòng để khôi phục mặc định.
+model RolePermissionOverride {
+  role        String   @id @db.VarChar(30)
+  permissions String[]
+  updatedBy   String?  @map("updated_by") @db.Uuid
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("role_permission_overrides")
+}

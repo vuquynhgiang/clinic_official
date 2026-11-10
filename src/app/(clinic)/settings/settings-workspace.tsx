@@ -116,7 +116,6 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
               <Text type="secondary" style={{ fontSize: 12 }}>Một người làm mọi chặng đang bật trên một màn hình.</Text>
             </span>
           </div>
-          <Alert type="info" showIcon style={{ marginTop: 8 }} title="Hiện chỉ lưu cấu hình. Các chức năng chưa ẩn hay hiện theo chặng, vì Tiếp đón, Cận lâm sàng, Thu ngân và Cấp thuốc chưa là chặng riêng; quy trình đang chạy vẫn là Express (khám, kê toa, hoàn thành thì trừ kho)." />
         </section>
       )}
     </div>

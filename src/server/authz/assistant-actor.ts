@@ -1,3 +1,4 @@
+import { getRoleOverrides } from "./role-overrides";
 import { resolveAssistantActor, type AssistantActor, type AssistantPermission } from "@/server/assistant/domain/permissions";
 import type { AuthenticatedDoctor } from "@/server/auth/application/auth-service";
 import { getEntitlementState } from "@/server/entitlement/entitlement-client";
@@ -22,7 +23,7 @@ const ASSISTANT_FROM_RBAC: ReadonlyArray<[AssistantPermission, readonly Permissi
 export async function assistantActorFor(doctor: AuthenticatedDoctor): Promise<AssistantActor> {
   const base = resolveAssistantActor(doctor);
   if (rbacMode() !== "enforce") return base;
-  const effective = new Set<string>(effectivePermissions(doctor, await getEntitlementState()));
+  const effective = new Set<string>(effectivePermissions(doctor, await getEntitlementState(), await getRoleOverrides()));
   const permissions = new Set<AssistantPermission>(ASSISTANT_FROM_RBAC.filter(([, needed]) => needed.some((permission) => effective.has(permission))).map(([granted]) => granted));
   return { ...base, permissions, effective };
 }
