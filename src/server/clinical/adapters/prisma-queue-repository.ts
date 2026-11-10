@@ -1,5 +1,6 @@
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { clinicToday, dateOnlyToDate } from "@/shared/clinic-date";
+import { visitAmountDue } from "@/shared/visit-amount";
 import { isPrismaErrorCode } from "@/server/shared/domain-error";
 import { allocateDocumentCode } from "@/server/shared/document-code-sequence";
 import type { QueueRepository, QueueTicketRecord } from "../application/queue-service";
@@ -8,15 +9,16 @@ import { displayStatus, QueueDomainError, type QueueReorderStatus, type WalkInIn
 const include = {
   patient: { select: { id: true, patientCode: true, fullName: true, phoneRaw: true } },
   appointment: { select: { appointmentCode: true } },
-  visit: { select: { id: true, visitCode: true, status: true, updatedAt: true, serviceFee: true, prescription: { select: { totalAmount: true } }, payments: { where: { status: "PAID" as const }, select: { amount: true, method: true, paidAt: true } } } },
+  visit: { select: { id: true, visitCode: true, status: true, updatedAt: true, serviceFee: true, prescription: { select: { totalAmount: true } }, payments: { where: { status: "PAID" as const }, select: { amount: true } } } },
 } as const;
 
 type Row = Prisma.QueueTicketGetPayload<{ include: typeof include }>;
 
 function toRecord(row: Row, cashierEnabled = false): QueueTicketRecord {
-  const payment = row.visit.payments[0] ?? null;
-  const status = displayStatus(row.status, row.visit.status, { enabled: cashierEnabled, paid: payment !== null });
-  return { id: row.id, queueDate: row.queueDate, number: row.number, patient: row.patient, appointmentCode: row.appointment?.appointmentCode ?? null, visitId: row.visit.id, visitCode: row.visit.visitCode, status, calledAt: row.calledAt, createdAt: row.createdAt, completedAt: row.status !== "CANCELLED" && row.visit.status === "CONFIRMED" ? row.visit.updatedAt : null, position: row.sortStatus === status ? row.sortPosition : null, amountDue: row.visit.serviceFee + (row.visit.prescription?.totalAmount ?? 0), payment };
+  const paid = row.visit.payments.reduce((total, payment) => total + payment.amount, 0);
+  const amountDue = visitAmountDue({ serviceFee: row.visit.serviceFee, prescriptionAmount: row.visit.prescription?.totalAmount ?? 0 });
+  const status = displayStatus(row.status, row.visit.status, { enabled: cashierEnabled, paid: row.visit.payments.length > 0 });
+  return { id: row.id, queueDate: row.queueDate, number: row.number, patient: row.patient, appointmentCode: row.appointment?.appointmentCode ?? null, visitId: row.visit.id, visitCode: row.visit.visitCode, status, calledAt: row.calledAt, createdAt: row.createdAt, completedAt: row.status !== "CANCELLED" && row.visit.status === "CONFIRMED" ? row.visit.updatedAt : null, position: row.sortStatus === status ? row.sortPosition : null, amountDue, paid, paymentCount: row.visit.payments.length, outstanding: amountDue - paid };
 }
 
 /** Số thứ tự kế tiếp trong ngày; gọi trong cùng transaction tạo ticket (rollback thì số cũng rollback, UNIQUE(queue_date, number) là lưới an toàn). */

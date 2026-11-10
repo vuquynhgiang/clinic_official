@@ -284,15 +284,15 @@ const visits: DatasetDef = {
       v.diagnosis AS "diagnosis",
       d.display_name AS "doctorName",
       v.service_fee AS "serviceFee",
-      COALESCE(rx.total_amount, 0) AS "prescriptionAmount",
-      v.service_fee + COALESCE(rx.total_amount, 0) AS "totalAmount",
+      va.prescription_amount AS "prescriptionAmount",
+      va.amount_due AS "totalAmount",
       v.revisit_date AS "revisitDate",
       v.created_at AS "createdAt"
     FROM clinical_visits v
     JOIN patients p ON p.id = v.patient_id
     LEFT JOIN provinces pr ON pr.id = p.province_id
     LEFT JOIN doctor_accounts d ON d.id = v.created_by
-    LEFT JOIN prescriptions rx ON rx.visit_id = v.id`,
+    JOIN visit_amounts va ON va.visit_id = v.id`,
 };
 
 const PAYMENT_STATUS_OPTIONS: FieldOption[] = [{ value: "PAID", label: "Đã thu" }, { value: "VOIDED", label: "Đã hủy" }];
@@ -317,6 +317,7 @@ const payments: DatasetDef = {
     { key: "receivedByName", label: "Người thu", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
     { key: "amount", label: "Số tiền", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
     { key: "voidReason", label: "Lý do hủy", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false },
+    { key: "note", label: "Ghi chú", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false },
   ],
   base: () => Prisma.sql`
     SELECT vp.id AS "id",
@@ -330,14 +331,46 @@ const payments: DatasetDef = {
       p.full_name AS "patientName",
       d.display_name AS "receivedByName",
       vp.amount AS "amount",
-      vp.void_reason AS "voidReason"
+      vp.void_reason AS "voidReason",
+      vp.note AS "note"
     FROM visit_payments vp
     JOIN clinical_visits v ON v.id = vp.visit_id
     JOIN patients p ON p.id = v.patient_id
     LEFT JOIN doctor_accounts d ON d.id = vp.received_by`,
 };
 
-const DATASETS: DatasetDef[] = [stockByLocation, inventoryLedger, inventoryDocuments, medicineStock, patients, visits, payments];
+/** Công nợ theo lượt khám: lượt khám đã hoàn thành có khoản thu đang hiệu lực (kể cả ghi nợ 0 đồng). Còn nợ = phải thu trừ đã thu, tính ra mỗi lần chạy. */
+const receivables: DatasetDef = {
+  key: "receivables",
+  label: "Công nợ",
+  version: 1,
+  permission: "dataset.payment",
+  defaultOrder: [{ field: "visitDate", dir: "asc" }],
+  fields: [
+    { key: "visitCode", label: "Mã phiếu khám", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
+    { key: "visitDate", label: "Ngày khám", kind: "date", filterable: true, sortable: true, groupable: true, aggregatable: false },
+    { key: "patientCode", label: "Mã hồ sơ", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
+    { key: "patientName", label: "Bệnh nhân", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
+    { key: "dueAmount", label: "Phải thu", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
+    { key: "paidAmount", label: "Đã thu", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
+    { key: "outstanding", label: "Còn nợ", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
+    { key: "lastPaidAt", label: "Thu gần nhất", kind: "datetime", filterable: true, sortable: true, groupable: false, aggregatable: false },
+  ],
+  base: () => Prisma.sql`
+    SELECT d.id AS "id", d."visitCode", d."visitDate", d."patientCode", d."patientName", d."dueAmount", d."paidAmount", d."dueAmount" - d."paidAmount" AS "outstanding", d."lastPaidAt"
+    FROM (
+      SELECT v.id AS "id", v.visit_code AS "visitCode", v.visit_date AS "visitDate", p.patient_code AS "patientCode", p.full_name AS "patientName",
+        va.amount_due::int AS "dueAmount", SUM(vp.amount)::int AS "paidAmount", MAX(vp.paid_at) AS "lastPaidAt"
+      FROM clinical_visits v
+      JOIN patients p ON p.id = v.patient_id
+      JOIN visit_amounts va ON va.visit_id = v.id
+      JOIN visit_payments vp ON vp.visit_id = v.id AND vp.status = 'PAID'
+      WHERE v.status = 'CONFIRMED'
+      GROUP BY v.id, p.id, va.amount_due
+    ) d`,
+};
+
+const DATASETS: DatasetDef[] = [stockByLocation, inventoryLedger, inventoryDocuments, medicineStock, patients, visits, payments, receivables];
 for (const dataset of DATASETS) for (const field of dataset.fields) if (!/^[A-Za-z]+$/.test(field.key)) throw new Error(`Tên trường không hợp lệ: ${field.key}`);
 
 export function listDatasets(): DatasetDef[] { return DATASETS; }

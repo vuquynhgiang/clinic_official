@@ -20,14 +20,14 @@ import {
   UserAddOutlined, UserOutlined, FileTextOutlined, InboxOutlined,
   BellOutlined, BarChartOutlined, LogoutOutlined, SettingOutlined, PlusOutlined, HistoryOutlined,
   MedicineBoxOutlined, DatabaseOutlined, AuditOutlined,
-  SwapOutlined, ImportOutlined, ExportOutlined, CalendarOutlined, TeamOutlined,
+  SwapOutlined, ImportOutlined, ExportOutlined, CalendarOutlined, TeamOutlined, DollarOutlined,
 } from "@ant-design/icons";
 
 const { Sider, Content } = Layout;
 const { Text } = Typography;
 
 // --- Nav structure ---
-function buildMenu(can: (permission: Permission) => boolean): MenuProps["items"] {
+function buildMenu(can: (permission: Permission) => boolean, cashierEnabled: boolean): MenuProps["items"] {
   const allowed = (path: string) => can(NAV_PERMISSIONS[path]);
   const only = (path: string, entry: NonNullable<MenuProps["items"]>[number]) => (allowed(path) ? [entry] : []);
   const inventory = [
@@ -39,12 +39,13 @@ function buildMenu(can: (permission: Permission) => boolean): MenuProps["items"]
     ...only("/inventory/dispatch", { key: "/inventory/dispatch", icon: <ExportOutlined />, label: <Link href="/inventory/dispatch">Xuất kho</Link> }),
   ];
   return [
+    ...only("/reports", { key: "/reports", icon: <BarChartOutlined />, label: <Link href="/reports">Báo cáo</Link> }),
     ...only("/patients", { key: "/patients", icon: <UserAddOutlined />, label: <Link href="/patients">Bệnh nhân</Link> }),
     ...only("/appointments", { key: "/appointments", icon: <CalendarOutlined />, label: <Link href="/appointments">Lịch hẹn</Link> }),
     ...only("/waiting-room", { key: "/waiting-room", icon: <TeamOutlined />, label: <Link href="/waiting-room">Phòng chờ</Link> }),
     ...only("/visits", { key: "/visits", icon: <FileTextOutlined />, label: <Link href="/visits">Phiếu khám</Link> }),
+    ...(cashierEnabled ? only("/debts", { key: "/debts", icon: <DollarOutlined />, label: <Link href="/debts">Công nợ</Link> }) : []),
     ...(inventory.length > 0 ? [{ key: "/inventory", icon: <InboxOutlined />, label: "Quản lý kho", children: inventory }] : []),
-    ...only("/reports", { key: "/reports", icon: <BarChartOutlined />, label: <Link href="/reports">Báo cáo</Link> }),
     ...only("/settings", { key: "/settings", icon: <SettingOutlined />, label: <Link href="/settings">Cấu hình hệ thống</Link> }),
   ];
 }
@@ -54,7 +55,7 @@ function selectedKey(pathname: string): string {
   const inventorySubs = ["/inventory/medicines", "/inventory/stock", "/inventory/count", "/inventory/operations", "/inventory/receipts", "/inventory/dispatch"];
   const sub = inventorySubs.find((s) => pathname === s || pathname.startsWith(s + "/"));
   if (sub) return sub;
-  const top = ["/patients", "/appointments", "/waiting-room", "/visits", "/inventory", "/reports", "/settings"];
+  const top = ["/patients", "/appointments", "/waiting-room", "/visits", "/debts", "/inventory", "/reports", "/settings"];
   return top.find((h) => pathname === h || pathname.startsWith(h + "/")) ?? pathname;
 }
 
@@ -158,7 +159,7 @@ function AssistantFab({ pathname }: { pathname: string }) {
 }
 
 // --- Main shell ---
-export function ClinicShell({ children, displayName, roleText = "Chủ phòng khám", subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true }: { children: ReactNode; displayName: string; roleText?: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean }) {
+export function ClinicShell({ children, displayName, cashierEnabled = false, roleText = "Chủ phòng khám", subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true }: { children: ReactNode; displayName: string; cashierEnabled?: boolean; roleText?: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -169,7 +170,7 @@ export function ClinicShell({ children, displayName, roleText = "Chủ phòng kh
   const [accountOpen, setAccountOpen] = useState(false);
   const { theme, toggleTheme } = useTheme();
   const can = useCan();
-  const menuItems = buildMenu(can);
+  const menuItems = buildMenu(can, cashierEnabled);
 
   useEffect(() => {
     const timer = window.setTimeout(async () => {

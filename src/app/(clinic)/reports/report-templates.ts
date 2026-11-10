@@ -45,7 +45,7 @@ export const REPORT_TEMPLATES: ReportTemplate[] = [
     },
   },
   {
-    key: "visits-by-day", label: "Lượt khám và doanh thu theo ngày (30 ngày qua)",
+    key: "visits-by-day", label: "Lượt khám và doanh số theo ngày (30 ngày qua)",
     definition: {
       dataset: "visits", dateFilter: { field: "visitDate", preset: "last_30_days" },
       filters: { match: "all", rules: [{ field: "status", op: "is", value: "CONFIRMED" }] },
@@ -54,7 +54,7 @@ export const REPORT_TEMPLATES: ReportTemplate[] = [
     },
   },
   {
-    key: "revenue-by-doctor", label: "Doanh thu theo người lập phiếu (tháng này)",
+    key: "revenue-by-doctor", label: "Doanh số theo người lập phiếu (tháng này)",
     definition: {
       dataset: "visits", dateFilter: { field: "visitDate", preset: "this_month" },
       filters: { match: "all", rules: [{ field: "status", op: "is", value: "CONFIRMED" }] },
@@ -83,7 +83,7 @@ export const REPORT_TEMPLATES: ReportTemplate[] = [
     key: "cashier-today", label: "Đối soát thu ngân hôm nay (theo hình thức)",
     definition: {
       dataset: "payments", dateFilter: { field: "paidDate", preset: "today" },
-      filters: { match: "all", rules: [{ field: "status", op: "is", value: "PAID" }] },
+      filters: { match: "all", rules: [{ field: "status", op: "is", value: "PAID" }, { field: "amount", op: "gt", value: 0 }] },
       groupBy: ["method"], summaries: [{ field: "amount", fn: "sum" }], orderBy: [{ field: "method", dir: "asc" }], chart: { type: "pie", axis: "method", value: "amount_sum" },
     },
   },
@@ -93,6 +93,21 @@ export const REPORT_TEMPLATES: ReportTemplate[] = [
       dataset: "payments", dateFilter: { field: "paidDate", preset: "today" },
       filters: { match: "all", rules: [{ field: "status", op: "is", value: "PAID" }] },
       groupBy: ["receivedByName"], summaries: [{ field: "amount", fn: "sum" }], orderBy: [{ field: "receivedByName", dir: "asc" }], chart: { type: "bar", axis: "receivedByName", value: "amount_sum" },
+    },
+  },
+  {
+    key: "cashier-revenue-30d", label: "Thực thu theo ngày (30 ngày qua)",
+    definition: {
+      dataset: "payments", dateFilter: { field: "paidDate", preset: "last_30_days" },
+      filters: { match: "all", rules: [{ field: "status", op: "is", value: "PAID" }] },
+      groupBy: ["paidDate"], summaries: [{ field: "amount", fn: "sum" }], orderBy: [{ field: "paidDate", dir: "asc" }], chart: { type: "line", axis: "paidDate", value: "amount_sum" },
+    },
+  },
+  {
+    key: "receivables-open", label: "Công nợ còn lại",
+    definition: {
+      dataset: "receivables", columns: ["visitCode", "visitDate", "patientName", "dueAmount", "paidAmount", "outstanding", "lastPaidAt"],
+      filters: { match: "all", rules: [{ field: "outstanding", op: "gt", value: 0 }] }, orderBy: [{ field: "visitDate", dir: "asc" }], summaries: [{ field: "outstanding", fn: "sum" }],
     },
   },
   {

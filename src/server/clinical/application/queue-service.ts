@@ -18,8 +18,10 @@ export type QueueTicketRecord = {
   /** Thứ tự kéo thả còn hiệu lực ở chặng hiện tại (null: chưa xếp, theo số thứ tự). */
   position: number | null;
   amountDue: number;
-  /** Khoản thu đang hiệu lực, null khi chưa thu. */
-  payment: { amount: number; method: "CASH" | "TRANSFER" | "CARD"; paidAt: Date } | null;
+  /** Tổng các khoản thu đang hiệu lực, số khoản đó, và phần còn nợ (= phải thu trừ đã thu); đều tính ra từ phiếu và khoản thu. */
+  paid: number;
+  paymentCount: number;
+  outstanding: number;
 };
 
 export interface QueueRepository {

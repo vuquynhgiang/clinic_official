@@ -12,6 +12,7 @@ function generateUUID(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
+import { visitAmountDue } from "@/shared/visit-amount";
 import { useCan } from "@/app/components/permissions";
 import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
@@ -45,7 +46,7 @@ type Patient = {
 };
 type Candidate = Pick<Patient, "id" | "patientCode" | "fullName" | "gender" | "birthDate" | "birthYear" | "phoneRaw">;
 type VisitSummary = { id: string; visitDate: string; reasonForVisit: string; conclusion: string; serviceFee: number; totalAmount: number; prescription: { totalAmount: number } };
-function totalFor(visit: VisitSummary) { return visit.totalAmount ?? visit.serviceFee + visit.prescription.totalAmount; }
+function totalFor(visit: VisitSummary) { return visit.totalAmount ?? visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: visit.prescription.totalAmount }); }
 type FormValues = {
   fullName: string; gender: Patient["gender"];
   birthDate?: Dayjs | null; birthYear?: string | null;

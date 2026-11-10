@@ -1,3 +1,4 @@
+import { visitAmountDue } from "@/shared/visit-amount";
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient, PatientGender as PrismaPatientGender, PrescriptionStatus as PrismaPrescriptionStatus, VisitStatus as PrismaVisitStatus } from "@/generated/prisma/client";
 import { normalizeBodySites } from "@/shared/body-regions";
@@ -57,7 +58,7 @@ function toRecord(visit: VisitWithRelations): VisitRecord {
     cancelledAt: visit.cancelledAt,
     reopenReason: visit.reopenReason,
     reopenedAt: visit.reopenedAt,
-    totalAmount: visit.serviceFee + visit.prescription.totalAmount,
+    totalAmount: visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: visit.prescription.totalAmount }),
   };
 }
 

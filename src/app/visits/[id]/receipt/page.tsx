@@ -3,6 +3,7 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { formatDateOnlyVi, CLINIC_TIME_ZONE } from "@/shared/clinic-date";
+import { visitAmountDue } from "@/shared/visit-amount";
 import { formatClinicTime } from "@/shared/queue-timing";
 import { PrintTrigger } from "../print/print-trigger";
 
@@ -11,13 +12,16 @@ const money = (value: number) => `${value.toLocaleString("vi-VN")} đ`;
 const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 /** Phiếu thu của khoản thu đang hiệu lực. Chỉ in tiền đã thu: dòng thuốc mua ngoài không có trên phiếu. */
-export default async function ReceiptPrintPage({ params }: { params: Promise<{ id: string }> }) {
+export default async function ReceiptPrintPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ payment?: string }> }) {
   if (!await getCurrentDoctor()) redirect("/login");
   if (!await requirePagePermission("visit.view")) redirect("/login");
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const prisma = getPrismaClient();
-  const payment = await prisma.visitPayment.findFirst({ where: { visitId: id, status: "PAID" } });
+  // Mỗi khoản thu có phiếu riêng; không chỉ rõ thì in khoản thu có tiền gần nhất. Ghi nợ toàn bộ (0 đồng) không có phiếu thu.
+  const { payment: requested } = await searchParams;
+  const actives = await prisma.visitPayment.findMany({ where: { visitId: id, status: "PAID", amount: { gt: 0 } }, orderBy: [{ paidAt: "asc" }, { id: "asc" }] });
+  const payment = requested ? actives.find((item) => item.id === requested) : actives[actives.length - 1];
   if (!payment) notFound();
   const [visit, lines, settings, cashier] = await Promise.all([
     prisma.visit.findUniqueOrThrow({ where: { id }, include: { patient: { select: { patientCode: true, fullName: true } } } }),
@@ -25,6 +29,9 @@ export default async function ReceiptPrintPage({ params }: { params: Promise<{ i
     prisma.tenantSettings.findUnique({ where: { id: 1 }, select: { businessName: true } }),
     prisma.doctorAccount.findUnique({ where: { id: payment.receivedBy }, select: { displayName: true } }),
   ]);
+  const paidUntilNow = actives.filter((item) => item.paidAt <= payment.paidAt && (item.paidAt < payment.paidAt || item.id <= payment.id)).reduce((total, item) => total + item.amount, 0);
+  const prescription = await prisma.prescription.findUnique({ where: { visitId: id }, select: { totalAmount: true } });
+  const due = visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: prescription?.totalAmount ?? 0 });
   const paidDate = new Intl.DateTimeFormat("en-CA", { timeZone: CLINIC_TIME_ZONE }).format(payment.paidAt);
 
   return (
@@ -46,7 +53,7 @@ export default async function ReceiptPrintPage({ params }: { params: Promise<{ i
           <div><strong>Họ tên:</strong> {visit.patient.fullName}</div>
           <div><strong>Mã hồ sơ:</strong> {visit.patient.patientCode}</div>
           <div><strong>Phiếu khám:</strong> {visit.visitCode ?? "—"}</div>
-          <div><strong>Hình thức:</strong> {METHOD_LABEL[payment.method]}</div>
+          <div><strong>Hình thức:</strong> {payment.method ? METHOD_LABEL[payment.method] : "—"}</div>
         </div>
       </section>
 
@@ -60,7 +67,10 @@ export default async function ReceiptPrintPage({ params }: { params: Promise<{ i
             {lines.map((line, index) => (
               <tr key={line.id}><td>{index + 2}</td><td>{line.medicine.name}</td><td>{line.quantityBase}</td><td>{money(line.unitPriceSnapshot)}</td><td>{money(line.quantityBase * line.unitPriceSnapshot)}</td></tr>
             ))}
-            <tr><td colSpan={4} style={{ textAlign: "right" }}><strong>Tổng thu</strong></td><td><strong>{money(payment.amount)}</strong></td></tr>
+            <tr><td colSpan={4} style={{ textAlign: "right" }}>Tổng phải thu</td><td>{money(due)}</td></tr>
+            <tr><td colSpan={4} style={{ textAlign: "right" }}><strong>Thu lần này</strong></td><td><strong>{money(payment.amount)}</strong></td></tr>
+            <tr><td colSpan={4} style={{ textAlign: "right" }}>Đã thu đến lần này</td><td>{money(paidUntilNow)}</td></tr>
+            <tr><td colSpan={4} style={{ textAlign: "right" }}>Còn nợ</td><td>{money(Math.max(due - paidUntilNow, 0))}</td></tr>
           </tbody>
         </table>
       </section>

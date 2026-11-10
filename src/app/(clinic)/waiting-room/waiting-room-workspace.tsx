@@ -4,10 +4,11 @@ import { fetchWithRefresh } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, App, Button, Form, Input, Modal, Popconfirm, Segmented, Select, Tag, Tooltip } from "antd";
+import { Alert, App, Button, Form, Modal, Popconfirm, Segmented, Select, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { AppstoreOutlined, PrinterOutlined, CalendarOutlined, CheckCircleFilled, ClockCircleOutlined, CloseCircleOutlined, DollarOutlined, FileTextOutlined, RollbackOutlined, PlusOutlined, SearchOutlined, SoundOutlined, UnorderedListOutlined, UserOutlined } from "@ant-design/icons";
 import { ModalTitle } from "@/app/components/modal-title";
+import { CollectPaymentModal, VoidPaymentModal, money, type PayTarget } from "@/app/components/payment-dialogs";
 import { useCan, useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { DndContext, KeyboardSensor, PointerSensor, closestCenter, useSensor, useSensors, type DragEndEvent } from "@dnd-kit/core";
@@ -17,13 +18,10 @@ import { SortableCard } from "./sortable-card";
 import { formatClinicTime, formatDuration, minutesBetween, waitTone, type WaitTone } from "@/shared/queue-timing";
 
 type DisplayStatus = "WAITING" | "IN_PROGRESS" | "AWAITING_PAYMENT" | "DONE" | "CANCELLED";
-type PaymentMethod = "CASH" | "TRANSFER" | "CARD";
 type PatientOption = { id: string; patientCode: string; fullName: string; phoneRaw: string | null };
-type Ticket = { id: string; number: number; patient: PatientOption; appointmentCode: string | null; visitId: string; visitCode: string | null; status: DisplayStatus; calledAt: string | null; createdAt: string; completedAt: string | null; position: number | null; amountDue: number; payment: { amount: number; method: PaymentMethod; paidAt: string } | null };
+type Ticket = { id: string; number: number; patient: PatientOption; appointmentCode: string | null; visitId: string; visitCode: string | null; status: DisplayStatus; calledAt: string | null; createdAt: string; completedAt: string | null; position: number | null; amountDue: number; paid: number; paymentCount: number; outstanding: number };
 
 const STATUS_LABEL: Record<DisplayStatus, string> = { WAITING: "Đang chờ", IN_PROGRESS: "Đang khám", AWAITING_PAYMENT: "Chờ thu ngân", DONE: "Xong", CANCELLED: "Đã hủy" };
-const METHOD_LABEL: Record<PaymentMethod, string> = { CASH: "Tiền mặt", TRANSFER: "Chuyển khoản", CARD: "Thẻ" };
-const money = (value: number) => `${value.toLocaleString("vi-VN")} đ`;
 // Màu qua token CSS, không hardcode mã màu.
 const STATUS_COLOR: Record<DisplayStatus, string> = { WAITING: "var(--warning)", IN_PROGRESS: "var(--primary)", AWAITING_PAYMENT: "var(--secondary)", DONE: "var(--accent)", CANCELLED: "var(--muted)" };
 const POLL_MS = 15_000;
@@ -45,14 +43,8 @@ export function WaitingRoomWorkspace() {
   const canCollect = can("payment.collect");
   const canVoid = can("payment.void");
   const [cashierEnabled, setCashierEnabled] = useState(false);
-  const [payTarget, setPayTarget] = useState<Ticket | null>(null);
-  const [payMethod, setPayMethod] = useState<PaymentMethod>("CASH");
-  const [voidTarget, setVoidTarget] = useState<Ticket | null>(null);
-  const [voidReason, setVoidReason] = useState("");
-  const [payBusy, setPayBusy] = useState(false);
-  const [payError, setPayError] = useState("");
-  // Một khóa idempotency cho mỗi lần mở hộp thoại: bấm lại hoặc mạng chập chờn không thu hai lần.
-  const payKey = useRef("");
+  const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
+  const [voidTarget, setVoidTarget] = useState<{ visitId: string; label: string } | null>(null);
   const [items, setItems] = useState<Ticket[]>([]);
   const [view, setView] = useState<"board" | "list">("board");
   const [showAllDone, setShowAllDone] = useState(false);
@@ -114,32 +106,8 @@ export function WaitingRoomWorkspace() {
     void load();
   }
 
-  function openPay(ticket: Ticket) { payKey.current = crypto.randomUUID(); setPayMethod("CASH"); setPayError(""); setPayTarget(ticket); }
-  async function submitPay() {
-    if (!payTarget) return;
-    setPayBusy(true); setPayError("");
-    try {
-      const response = await fetchWithRefresh(`/api/clinical/visits/${payTarget.visitId}/payment`, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": payKey.current }, body: JSON.stringify({ method: payMethod }) });
-      if (!response.ok) throw new Error(await readError(response, "Không thể thu tiền."));
-      message.success(`Đã thu tiền số ${payTarget.number}.`);
-      setPayTarget(null);
-      void load();
-    } catch (error) { setPayError(error instanceof Error ? error.message : "Không thể thu tiền."); }
-    finally { setPayBusy(false); }
-  }
-  function openVoid(ticket: Ticket) { payKey.current = crypto.randomUUID(); setVoidReason(""); setPayError(""); setVoidTarget(ticket); }
-  async function submitVoid() {
-    if (!voidTarget) return;
-    setPayBusy(true); setPayError("");
-    try {
-      const response = await fetchWithRefresh(`/api/clinical/visits/${voidTarget.visitId}/payment/void`, { method: "POST", headers: { "content-type": "application/json", "idempotency-key": payKey.current }, body: JSON.stringify({ reason: voidReason }) });
-      if (!response.ok) throw new Error(await readError(response, "Không thể hủy khoản thu."));
-      message.success(`Đã hủy khoản thu số ${voidTarget.number}.`);
-      setVoidTarget(null);
-      void load();
-    } catch (error) { setPayError(error instanceof Error ? error.message : "Không thể hủy khoản thu."); }
-    finally { setPayBusy(false); }
-  }
+  const openPay = (ticket: Ticket) => setPayTarget({ visitId: ticket.visitId, label: `số ${ticket.number}`, patientCode: ticket.patient.patientCode, due: ticket.amountDue, paid: ticket.paid, paymentCount: ticket.paymentCount });
+  const openVoid = (ticket: Ticket) => setVoidTarget({ visitId: ticket.visitId, label: `số ${ticket.number}` });
 
   async function takeNumber() {
     if (!patientId) { setFormError("Chọn bệnh nhân."); return; }
@@ -160,7 +128,7 @@ export function WaitingRoomWorkspace() {
   const timingOf = (ticket: Ticket): { text: string; tone: WaitTone } => {
     if (ticket.status === "DONE" && ticket.completedAt) {
       const examined = ticket.calledAt ? ` · khám ${formatDuration(minutesBetween(ticket.calledAt, ticket.completedAt))}` : "";
-      const paid = ticket.payment ? ` · Đã thu ${money(ticket.payment.amount)} (${METHOD_LABEL[ticket.payment.method]})` : "";
+      const paid = ticket.paid > 0 ? ` · Đã thu ${money(ticket.paid)}` : ticket.paymentCount > 0 ? " · Ghi nợ toàn bộ" : "";
       return { text: `Xong ${formatClinicTime(ticket.completedAt)}${examined}${paid}`, tone: "normal" };
     }
     if (!now) return { text: "", tone: "normal" };
@@ -184,8 +152,10 @@ export function WaitingRoomWorkspace() {
             {ticket.status === "WAITING" && <Tooltip title="Gọi số"><Button type="text" icon={<SoundOutlined />} disabled={subscriptionReadOnly} aria-label={`Gọi số ${ticket.number}`} onClick={() => void act(ticket, "call")} /></Tooltip>}
             <Tooltip title="Mở phiếu khám"><Link href={`/visits?visitId=${ticket.visitId}`} aria-label={`Mở phiếu khám của số ${ticket.number}`}><Button type="text" icon={<FileTextOutlined />} /></Link></Tooltip>
             {ticket.status === "AWAITING_PAYMENT" && canCollect && <Tooltip title="Thu tiền"><Button type="text" icon={<DollarOutlined />} disabled={subscriptionReadOnly} aria-label={`Thu tiền số ${ticket.number}`} onClick={() => openPay(ticket)} /></Tooltip>}
-            {ticket.status === "DONE" && ticket.payment && <Tooltip title="In phiếu thu"><a href={`/visits/${ticket.visitId}/receipt`} target="_blank" rel="noopener noreferrer" aria-label={`In phiếu thu của số ${ticket.number}`}><Button type="text" icon={<PrinterOutlined />} /></a></Tooltip>}
-            {ticket.status === "DONE" && ticket.payment && canVoid && <Tooltip title="Hủy khoản thu"><Button type="text" danger icon={<RollbackOutlined />} disabled={subscriptionReadOnly} aria-label={`Hủy khoản thu số ${ticket.number}`} onClick={() => openVoid(ticket)} /></Tooltip>}
+            {ticket.status === "DONE" && ticket.outstanding > 0 && canCollect && <Tooltip title="Thu nợ"><Button type="text" icon={<DollarOutlined />} disabled={subscriptionReadOnly} aria-label={`Thu nợ số ${ticket.number}`} onClick={() => openPay(ticket)} /></Tooltip>}
+            {ticket.status === "DONE" && ticket.outstanding > 0 && canCollect && <Button size="small" icon={<DollarOutlined />} disabled={subscriptionReadOnly} onClick={() => openPay(ticket)}>Thu nợ</Button>}
+          {ticket.status === "DONE" && ticket.paid > 0 && <Tooltip title="In phiếu thu"><a href={`/visits/${ticket.visitId}/receipt`} target="_blank" rel="noopener noreferrer" aria-label={`In phiếu thu của số ${ticket.number}`}><Button type="text" icon={<PrinterOutlined />} /></a></Tooltip>}
+            {ticket.status === "DONE" && ticket.paymentCount > 0 && canVoid && <Tooltip title="Hủy khoản thu"><Button type="text" danger icon={<RollbackOutlined />} disabled={subscriptionReadOnly} aria-label={`Hủy khoản thu số ${ticket.number}`} onClick={() => openVoid(ticket)} /></Tooltip>}
             {open && (
               <Popconfirm title={`Hủy số ${ticket.number}?`} okText="Hủy số" cancelText="Đóng" okButtonProps={{ danger: true }} onConfirm={() => act(ticket, "cancel")}>
                 <Tooltip title="Hủy số"><Button type="text" danger icon={<CloseCircleOutlined />} disabled={subscriptionReadOnly} aria-label={`Hủy số ${ticket.number}`} /></Tooltip>
@@ -261,8 +231,8 @@ export function WaitingRoomWorkspace() {
             </span>
           )}
           {ticket.status === "DONE" && visitButton(ticket, "Xem phiếu")}
-          {ticket.status === "DONE" && ticket.payment && <Tooltip title="In phiếu thu"><a href={`/visits/${ticket.visitId}/receipt`} target="_blank" rel="noopener noreferrer" aria-label={`In phiếu thu của số ${ticket.number}`}><Button size="small" type="text" icon={<PrinterOutlined />} /></a></Tooltip>}
-          {ticket.status === "DONE" && ticket.payment && canVoid && <Tooltip title="Hủy khoản thu"><Button size="small" type="text" danger icon={<RollbackOutlined />} disabled={subscriptionReadOnly} aria-label={`Hủy khoản thu số ${ticket.number}`} onClick={() => openVoid(ticket)} /></Tooltip>}
+          {ticket.status === "DONE" && ticket.paid > 0 && <Tooltip title="In phiếu thu"><a href={`/visits/${ticket.visitId}/receipt`} target="_blank" rel="noopener noreferrer" aria-label={`In phiếu thu của số ${ticket.number}`}><Button size="small" type="text" icon={<PrinterOutlined />} /></a></Tooltip>}
+          {ticket.status === "DONE" && ticket.paymentCount > 0 && canVoid && <Tooltip title="Hủy khoản thu"><Button size="small" type="text" danger icon={<RollbackOutlined />} disabled={subscriptionReadOnly} aria-label={`Hủy khoản thu số ${ticket.number}`} onClick={() => openVoid(ticket)} /></Tooltip>}
           {(ticket.status === "WAITING" || ticket.status === "IN_PROGRESS") && cancelButton(ticket)}
         </div>
       </>
@@ -313,37 +283,8 @@ export function WaitingRoomWorkspace() {
         <ClinicTable<Ticket> className="list-table" rowKey="id" loading={loading} columns={columns} dataSource={items} pagination={false} locale={{ emptyText: "Chưa có ai trong phòng chờ hôm nay." }} />
       )}
 
-      <Modal
-        open={payTarget !== null} onCancel={() => setPayTarget(null)} destroyOnHidden width={440}
-        title={<ModalTitle icon={<DollarOutlined />}>Thu tiền số {payTarget?.number}</ModalTitle>}
-        okText="Xác nhận đã thu" cancelText="Đóng" okButtonProps={{ loading: payBusy }} onOk={() => void submitPay()}
-      >
-        {payError && <Alert type="error" showIcon title={payError} style={{ marginBottom: 12 }} />}
-        {payTarget && (
-          <div style={{ display: "grid", gap: 12 }}>
-            <div><strong>{payTarget.patient.fullName}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{payTarget.patient.patientCode}</span></div>
-            <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between" }}><span>Số tiền phải thu</span><strong style={{ fontSize: 22, color: "var(--primary-dark)" }}>{money(payTarget.amountDue)}</strong></div>
-            <Form layout="vertical" requiredMark={false}>
-              <Form.Item label={<span>Hình thức <span style={{ color: "var(--danger)" }}>*</span></span>} style={{ marginBottom: 0 }}>
-                <Select value={payMethod} onChange={setPayMethod} options={(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((value) => ({ value, label: METHOD_LABEL[value] }))} />
-              </Form.Item>
-            </Form>
-          </div>
-        )}
-      </Modal>
-
-      <Modal
-        open={voidTarget !== null} onCancel={() => setVoidTarget(null)} destroyOnHidden width={440}
-        title={<ModalTitle icon={<RollbackOutlined />}>Hủy khoản thu số {voidTarget?.number}</ModalTitle>}
-        okText="Hủy khoản thu" cancelText="Đóng" okButtonProps={{ danger: true, loading: payBusy, disabled: !voidReason.trim() }} onOk={() => void submitVoid()}
-      >
-        {payError && <Alert type="error" showIcon title={payError} style={{ marginBottom: 12 }} />}
-        <Form layout="vertical" requiredMark={false}>
-          <Form.Item label={<span>Lý do <span style={{ color: "var(--danger)" }}>*</span></span>} extra="Hủy khoản thu xong mới mở lại hoặc hủy phiếu khám được. Tiền đã nhận cần hoàn lại cho bệnh nhân ngoài hệ thống." style={{ marginBottom: 0 }}>
-            <Input.TextArea value={voidReason} onChange={(event) => setVoidReason(event.target.value)} maxLength={500} rows={3} />
-          </Form.Item>
-        </Form>
-      </Modal>
+      <CollectPaymentModal target={payTarget} onClose={() => setPayTarget(null)} onDone={() => { setPayTarget(null); void load(); }} />
+      <VoidPaymentModal target={voidTarget} onClose={() => setVoidTarget(null)} onDone={() => { setVoidTarget(null); void load(); }} />
 
       <Modal
         open={modalOpen} onCancel={() => setModalOpen(false)} destroyOnHidden width={480}

@@ -1004,14 +1004,16 @@ model RolePermissionOverride {
   @@map("role_permission_overrides")
 }
 
-/// Khoản thu của một lượt khám tại quầy thu ngân (chỉ dùng khi quy trình có chặng Thu ngân, không phải Express). Thu đủ một lần: `amount` là
-/// số tiền thực nhận lúc thu, bằng tiền khám + tiền toa (không tính dòng mua ngoài) tại thời điểm đó; phiếu có khoản thu đang hiệu lực thì không mở lại/hủy được.
-/// Hủy thu không xóa dòng mà chuyển `VOIDED` kèm lý do; mỗi lượt khám có tối đa một dòng `PAID` (index duy nhất từng phần trong migration).
+/// Khoản thu của một lượt khám tại quầy thu ngân (chỉ dùng khi quy trình có chặng Thu ngân, không phải Express). Một lượt khám có thể có nhiều khoản thu
+/// (thu một phần, thu nợ); tổng các khoản `PAID` không vượt tiền phải thu (khoản khám + tiền toa không tính dòng mua ngoài), phần còn thiếu là công nợ và
+/// được tính ra, không lưu. Dòng `amount = 0` là ghi nợ toàn bộ (không có hình thức, bắt buộc `note`). Phiếu có khoản thu hiệu lực thì không mở lại/hủy được.
+/// Hủy thu không xóa dòng mà chuyển `VOIDED` kèm lý do.
 model VisitPayment {
   id             String        @id @default(uuid()) @db.Uuid
   visitId        String        @map("visit_id") @db.Uuid
   amount         Int
-  method         PaymentMethod
+  method         PaymentMethod?
+  note           String?       @db.Text
   status         PaymentStatus @default(PAID)
   paidAt         DateTime      @default(now()) @map("paid_at") @db.Timestamptz(6)
   receivedBy     String        @map("received_by") @db.Uuid

@@ -1,5 +1,6 @@
 "use client";
 
+import { visitAmountDue } from "@/shared/visit-amount";
 import { useCan } from "@/app/components/permissions";
 import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
@@ -32,7 +33,7 @@ type FefoExcluded = { stockId: string; medicineId: string; lotId: string; lotNum
 type FefoAvailableCandidate = { stockId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; qtyOnHand: number };
 type FefoPreviewLine = { lineId: string; medicineId: string; medicineName: string; quantityRequestedBase: number; quantityAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; allocations: FefoAllocation[]; excluded: FefoExcluded[]; availableCandidates: FefoAvailableCandidate[] };
 type FefoPreview = { prescriptionId: string; visitId: string; clinicDate: string; totalRequestedBase: number; totalAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; lines: FefoPreviewLine[] };
-type Visit = { id: string; visitCode: string | null; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number } } & ClinicalFields & { totalAmount: number; bodySites?: BodySiteValue[]; cancelReason?: string | null; cancelledAt?: string | null; reopenReason?: string | null; reopenedAt?: string | null; cashierEnabled?: boolean; payment?: { amount: number; method: "CASH" | "TRANSFER" | "CARD"; paidAt: string } | null };
+type Visit = { id: string; visitCode: string | null; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number } } & ClinicalFields & { totalAmount: number; bodySites?: BodySiteValue[]; cancelReason?: string | null; cancelledAt?: string | null; reopenReason?: string | null; reopenedAt?: string | null; cashierEnabled?: boolean; due?: number; paid?: number; outstanding?: number; payments?: Array<{ id: string; amount: number; method: "CASH" | "TRANSFER" | "CARD" | null }> };
 type StockDeductionItem = { medicineId: string; medicineName: string; locationCode: string; lotNumber: string; expiryDate: string | null; quantityBase: number };
 type PatientOption = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: string | null };
 type VisitAttachment = { id: string; fileName: string; contentType: string; size: number; createdAt: string; url: string; thumbnailUrl: string };
@@ -44,7 +45,7 @@ type DraftLine = { tempId: string; lineId: string | null; medicineId: string; me
 
 function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 function formatFileSize(bytes: number) { if (bytes < 1024) return `${bytes} B`; if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`; return `${(bytes / (1024 * 1024)).toFixed(1)} MB`; }
-function totalFor(visit: Visit) { return visit.totalAmount ?? visit.serviceFee + visit.prescription.totalAmount; }
+function totalFor(visit: Visit) { return visit.totalAmount ?? visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: visit.prescription.totalAmount }); }
 function reasonLabel(reasonCode: string) { return ({ INACTIVE_MEDICINE: "Thuốc ngừng", INACTIVE_LOCATION: "Vị trí ngừng", ZERO_STOCK: "Tồn = 0", MISSING_EXPIRY: "Thiếu HSD", EXPIRED: "Hết hạn" } as Record<string, string>)[reasonCode] ?? reasonCode; }
 
 export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages, initialSelectedVisit, initialPatientId, initialSearch = "" }: { initialItems: Visit[]; initialTotal: number; initialTotalPages: number; initialSelectedVisit: Visit | null; initialPatientId: string | null; initialSearch?: string }) {
@@ -912,9 +913,11 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
               <Descriptions.Item label="Ngày hẹn tái khám">{selectedVisit.revisitDate ? formatDateOnlyVi(selectedVisit.revisitDate) : "—"}</Descriptions.Item>
               {selectedVisit.cashierEnabled && selectedVisit.status === "CONFIRMED" && (
                 <Descriptions.Item label="Thanh toán">
-                  {selectedVisit.payment
-                    ? <Tag color="green" style={{ marginInlineEnd: 0 }}>Đã thu {selectedVisit.payment.amount.toLocaleString("vi-VN")} đ · {{ CASH: "Tiền mặt", TRANSFER: "Chuyển khoản", CARD: "Thẻ" }[selectedVisit.payment.method]}</Tag>
-                    : <Tag color="warning" style={{ marginInlineEnd: 0 }}>Chưa thu tiền</Tag>}
+                  {(selectedVisit.payments?.length ?? 0) === 0
+                    ? <Tag color="warning" style={{ marginInlineEnd: 0 }}>Chưa thu tiền</Tag>
+                    : (selectedVisit.outstanding ?? 0) > 0
+                      ? <Tag color="orange" style={{ marginInlineEnd: 0 }}>Đã thu {(selectedVisit.paid ?? 0).toLocaleString("vi-VN")} đ · Còn nợ {(selectedVisit.outstanding ?? 0).toLocaleString("vi-VN")} đ</Tag>
+                      : <Tag color="green" style={{ marginInlineEnd: 0 }}>Đã thu đủ {(selectedVisit.paid ?? 0).toLocaleString("vi-VN")} đ</Tag>}
                 </Descriptions.Item>
               )}
               {selectedVisit.status === "CANCELLED" && (

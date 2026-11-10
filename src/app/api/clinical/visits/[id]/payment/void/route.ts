@@ -7,16 +7,16 @@ import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
-/** Hủy khoản thu đang hiệu lực của lượt khám (để mở lại hoặc hủy phiếu, hoặc thu lại). Body { reason } bắt buộc; header Idempotency-Key bắt buộc. */
+/** Hủy một khoản thu đang hiệu lực (để mở lại hoặc hủy phiếu, hoặc thu lại). Body { reason, paymentId? }: lượt khám có nhiều khoản thu phải chỉ rõ `paymentId`. Header Idempotency-Key bắt buộc. */
 async function postHandler(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
     const visitId = parsePaymentVisitId((await context.params).id);
     const key = parsePaymentKey(request.headers.get("idempotency-key"));
-    const { reason } = parseVoidInput(await request.json().catch(() => ({})));
-    const payment = await new PrismaPaymentRepository(getPrismaClient()).voidPayment(visitId, doctor.id, key, reason);
-    return Response.json({ item: { ...payment, paidAt: payment.paidAt.toISOString(), voidedAt: payment.voidedAt?.toISOString() ?? null } });
+    const { reason, paymentId } = parseVoidInput(await request.json().catch(() => ({})));
+    const { payment, summary } = await new PrismaPaymentRepository(getPrismaClient()).voidPayment(visitId, doctor.id, key, reason, paymentId);
+    return Response.json({ item: { ...payment, paidAt: payment.paidAt.toISOString(), voidedAt: payment.voidedAt?.toISOString() ?? null }, summary });
   } catch (error) {
     if (error instanceof PaymentDomainError) return domainErrorResponse(error);
     return internalErrorResponse("clinical_payment_void_unhandled_error", error, "Không thể hủy khoản thu.");

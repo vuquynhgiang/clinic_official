@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as listRoute } from "@/app/api/clinical/queue/route";
+import { GET as debtsRoute } from "@/app/api/clinical/debts/route";
 import { GET as visitDetailRoute } from "@/app/api/clinical/visits/[id]/route";
 import { runReport } from "@/server/reports/application/report-service";
 import { POST as collectRoute } from "@/app/api/clinical/visits/[id]/payment/route";
@@ -24,7 +25,7 @@ const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const request = (body?: unknown, key: string | null = randomUUID()) => new Request("http://localhost/x", { method: "POST", headers: { "content-type": "application/json", ...(key ? { "idempotency-key": key } : {}) }, body: JSON.stringify(body ?? {}) });
 const collect = (method: unknown = "CASH", key: string | null = randomUUID(), id = visitId) => collectRoute(request({ method }, key), ctx(id));
 const voidPayment = (reason: unknown = "Nhầm hình thức", key: string | null = randomUUID(), id = visitId) => voidRoute(request({ reason }, key), ctx(id));
-type Item = { status: string; amountDue: number; payment: { amount: number; method: string } | null };
+type Item = { status: string; amountDue: number; paid: number; paymentCount: number; outstanding: number };
 const queue = async () => (await (await listRoute(new Request("http://localhost/api/clinical/queue"))).json()) as { items: Item[]; cashierEnabled: boolean };
 
 async function setWorkflow(stages: Record<string, boolean>, express: boolean) {
@@ -57,24 +58,24 @@ describe("chặng Thu ngân trên phòng chờ", () => {
 
   it("Gọn: hoàn thành xong chờ thu ngân với số tiền tính từ phiếu; thu xong thì Xong kèm khoản thu", async () => {
     await setWorkflow(lean, false);
-    expect(await queue()).toMatchObject({ cashierEnabled: true, items: [{ status: "AWAITING_PAYMENT", amountDue: 150_000, payment: null }] });
+    expect(await queue()).toMatchObject({ cashierEnabled: true, items: [{ status: "AWAITING_PAYMENT", amountDue: 150_000, paid: 0, paymentCount: 0, outstanding: 150_000 }] });
     const response = await collect("TRANSFER");
     expect(response.status).toBe(201);
     expect((await response.json()).item).toMatchObject({ amount: 150_000, method: "TRANSFER", status: "PAID" });
-    expect((await queue()).items[0]).toMatchObject({ status: "DONE", payment: { amount: 150_000, method: "TRANSFER" } });
+    expect((await queue()).items[0]).toMatchObject({ status: "DONE", paid: 150_000, paymentCount: 1, outstanding: 0 });
     expect(await prisma.auditEvent.count({ where: { action: "PAYMENT_COLLECTED" } })).toBe(1);
   });
 });
 
 describe("chi tiết phiếu khám", () => {
   it("hiện trạng thái thu tiền khi quy trình có chặng Thu ngân; Express thì không có khoản thu", async () => {
-    type Detail = { item: { cashierEnabled: boolean; payment: { amount: number; method: string } | null } };
+    type Detail = { item: { cashierEnabled: boolean; due: number; paid: number; outstanding: number; payments: Array<{ amount: number; method: string | null }> } };
     const detail = async () => (await (await visitDetailRoute(new Request("http://localhost/x"), ctx(visitId))).json()) as Detail;
-    expect((await detail()).item).toMatchObject({ cashierEnabled: false, payment: null });
+    expect((await detail()).item).toMatchObject({ cashierEnabled: false, payments: [] });
     await setWorkflow(lean, false);
-    expect((await detail()).item).toMatchObject({ cashierEnabled: true, payment: null });
+    expect((await detail()).item).toMatchObject({ cashierEnabled: true, due: 150_000, paid: 0, outstanding: 150_000, payments: [] });
     await collect("CARD");
-    expect((await detail()).item).toMatchObject({ cashierEnabled: true, payment: { amount: 150_000, method: "CARD" } });
+    expect((await detail()).item).toMatchObject({ cashierEnabled: true, paid: 150_000, outstanding: 0, payments: [{ amount: 150_000, method: "CARD" }] });
   });
 });
 
@@ -97,8 +98,8 @@ describe("số phiếu thu và nguồn dữ liệu Thu ngân", () => {
 });
 
 describe("thu tiền", () => {
-  it("số tiền do backend tính, client không gửi được; hình thức sai hoặc thiếu khóa idempotency bị từ chối", async () => {
-    expect((await collectRoute(request({ method: "CASH", amount: 1 }), ctx(visitId))).status).toBe(400);
+  it("bỏ trống số tiền thì thu đủ do backend tính; hình thức sai, thiếu khóa idempotency, trường lạ bị từ chối", async () => {
+    expect((await collectRoute(request({ method: "CASH", bogus: 1 }), ctx(visitId))).status).toBe(400);
     expect((await collect("VANG")).status).toBe(400);
     expect((await collect("CASH", null)).status).toBe(400);
     expect(await prisma.visitPayment.count()).toBe(0);
@@ -126,6 +127,90 @@ describe("thu tiền", () => {
   it("dòng mua ngoài không vào tiền phải thu (tính theo tiền toa đã lưu)", async () => {
     await prisma.prescription.update({ where: { visitId }, data: { totalAmount: 0 } });
     expect((await (await collect()).json()).item.amount).toBe(100_000);
+  });
+});
+
+const pay = (body: unknown, key: string | null = randomUUID(), id = visitId) => collectRoute(request(body, key), ctx(id));
+
+describe("thu một phần và công nợ", () => {
+  it("thu thấp hơn lần đầu cần xác nhận ghi nợ; vượt phần còn phải thu thì 400", async () => {
+    expect((await pay({ method: "CASH", amount: 50_000 })).status).toBe(400);
+    expect((await pay({ method: "CASH", amount: 150_001, leaveDebt: true })).status).toBe(400);
+    expect((await pay({ amount: 50_000, leaveDebt: true })).status).toBe(400); // thiếu hình thức
+    expect(await prisma.visitPayment.count()).toBe(0);
+    const response = await pay({ method: "CASH", amount: 50_000, leaveDebt: true, note: "Trả phần còn lại tuần sau" });
+    expect(response.status).toBe(201);
+    expect(await response.json()).toMatchObject({ item: { amount: 50_000, status: "PAID" }, summary: { due: 150_000, paid: 50_000, outstanding: 100_000 } });
+  });
+  it("thu nợ nhiều đợt: tổng không vượt phải thu, đủ thì chặn thu thêm, mỗi đợt có số phiếu riêng", async () => {
+    await pay({ method: "CASH", amount: 50_000, leaveDebt: true });
+    const second = await pay({ method: "TRANSFER", amount: 60_000 }); // lần sau không cần xác nhận ghi nợ lại
+    expect(second.status).toBe(201);
+    expect((await pay({ method: "CASH", amount: 40_001 })).status).toBe(400);
+    expect((await pay({ method: "CARD" })).status).toBe(201); // mặc định thu đủ phần còn nợ 40.000
+    expect((await pay({ method: "CASH", amount: 1 })).status).toBe(409);
+    const rows = await prisma.visitPayment.findMany({ where: { visitId }, orderBy: { paidAt: "asc" } });
+    expect(rows.map((row) => row.amount)).toEqual([50_000, 60_000, 40_000]);
+    expect(new Set(rows.map((row) => row.receiptCode)).size).toBe(3);
+  });
+  it("ghi nợ toàn bộ: chỉ lần đầu, cần xác nhận và lý do, không có hình thức và không có phiếu thu", async () => {
+    expect((await pay({ amount: 0 })).status).toBe(400);
+    expect((await pay({ amount: 0, leaveDebt: true })).status).toBe(400);
+    expect((await pay({ method: "CASH", amount: 0, leaveDebt: true, note: "Nợ" })).status).toBe(400);
+    const response = await pay({ amount: 0, leaveDebt: true, note: "Bệnh nhân hẹn trả sau" });
+    expect(response.status).toBe(201);
+    expect((await response.json()).item).toMatchObject({ amount: 0, method: null, receiptCode: null });
+    expect((await pay({ amount: 0, leaveDebt: true, note: "Lần hai" })).status).toBe(400);
+    expect((await pay({ method: "CASH", amount: 150_000 })).status).toBe(201); // trả nợ một lần
+  });
+  it("phiếu miễn phí (phải thu 0 đồng): xác nhận 0 đồng một lần để rời cột Chờ thu ngân, không thành công nợ", async () => {
+    await setWorkflow(lean, false);
+    await prisma.visit.update({ where: { id: visitId }, data: { serviceFee: 0 } });
+    await prisma.prescription.update({ where: { visitId }, data: { totalAmount: 0 } });
+    expect((await queue()).items[0]).toMatchObject({ status: "AWAITING_PAYMENT", amountDue: 0 });
+    expect((await pay({ method: "CASH", amount: 0 })).status).toBe(400);
+    expect((await pay({ amount: 0 })).status).toBe(201);
+    expect((await queue()).items[0]).toMatchObject({ status: "DONE", paid: 0, paymentCount: 1, outstanding: 0 });
+    expect((await pay({ amount: 0 })).status).toBe(409);
+    expect((await (await debtsRoute(new Request("http://localhost/api/clinical/debts"))).json()).total).toBe(0);
+  });
+  it("phòng chờ: có khoản thu thì rời cột Chờ thu ngân, còn nợ hiện ở outstanding; danh sách công nợ và báo cáo khớp", async () => {
+    await setWorkflow(lean, false);
+    await pay({ method: "CASH", amount: 50_000, leaveDebt: true });
+    expect((await queue()).items[0]).toMatchObject({ status: "DONE", paid: 50_000, paymentCount: 1, outstanding: 100_000 });
+    const debts = await (await debtsRoute(new Request("http://localhost/api/clinical/debts"))).json() as { items: Array<{ visitId: string; due: number; paid: number; outstanding: number }>; total: number; totalOutstanding: number };
+    expect(debts).toMatchObject({ total: 1, totalOutstanding: 100_000, items: [{ visitId, due: 150_000, paid: 50_000, outstanding: 100_000 }] });
+    expect((await (await debtsRoute(new Request("http://localhost/api/clinical/debts?search=KhongCoAi"))).json()).total).toBe(0);
+    const report = await runReport({ id: doctorId }, prisma, { definition: { dataset: "receivables", filters: { match: "all", rules: [{ field: "outstanding", op: "gt", value: 0 }] }, columns: ["patientName", "outstanding"] }, page: 1, pageSize: 20 }) as { totalRows: number; rows: Array<Record<string, unknown>> };
+    expect(report.rows).toEqual([expect.objectContaining({ outstanding: 100_000 })]);
+    await pay({ method: "CASH" }); // trả hết nợ
+    expect((await (await debtsRoute(new Request("http://localhost/api/clinical/debts"))).json()).total).toBe(0);
+  });
+  it("hủy một khoản trong nhiều khoản cần chỉ rõ paymentId; còn khoản thu thì vẫn chặn mở lại phiếu", async () => {
+    await pay({ method: "CASH", amount: 50_000, leaveDebt: true });
+    await pay({ method: "TRANSFER", amount: 20_000 });
+    expect((await voidPayment("Nhầm")).status).toBe(400);
+    const [first, second] = await prisma.visitPayment.findMany({ where: { visitId }, orderBy: { paidAt: "asc" } });
+    expect((await voidRoute(request({ reason: "Nhầm", paymentId: randomUUID() }), ctx(visitId))).status).toBe(404);
+    expect((await voidRoute(request({ reason: "Nhầm", paymentId: second.id }), ctx(visitId))).status).toBe(200);
+    expect((await reopenRoute(request({ reason: "Sửa" }), ctx(visitId))).status).toBe(409);
+    expect((await voidRoute(request({ reason: "Nhầm" }), ctx(visitId))).status).toBe(200); // còn đúng một khoản nên không cần paymentId
+    expect((await prisma.visitPayment.findUniqueOrThrow({ where: { id: first.id } })).status).toBe("VOIDED");
+    expect((await reopenRoute(request({ reason: "Sửa" }), ctx(visitId))).status).toBe(200);
+  });
+  it("thu đồng thời hai đợt vừa đủ: tổng không bao giờ vượt phải thu", async () => {
+    await pay({ method: "CASH", amount: 50_000, leaveDebt: true });
+    const results = await Promise.all([pay({ method: "CASH", amount: 100_000 }), pay({ method: "CASH", amount: 100_000 })]);
+    expect(results.map((response) => response.status).sort()).toEqual([201, 409]);
+    expect((await prisma.visitPayment.aggregate({ where: { visitId, status: "PAID" }, _sum: { amount: true } }))._sum.amount).toBe(150_000);
+  });
+  it("Thu ngân không có quyền xem công nợ khi thiếu payment.collect", async () => {
+    process.env.RBAC_MODE = "enforce";
+    mockedDoctor.mockResolvedValue({ id: doctorId, username: "d", displayName: "TK", sessionId: "s", roles: ["DOCTOR"] });
+    expect((await debtsRoute(new Request("http://localhost/api/clinical/debts"))).status).toBe(403);
+    mockedDoctor.mockResolvedValue({ id: doctorId, username: "d", displayName: "TK", sessionId: "s", roles: ["CASHIER"] });
+    expect((await debtsRoute(new Request("http://localhost/api/clinical/debts"))).status).toBe(200);
+    process.env.RBAC_MODE = "off";
   });
 });
 
