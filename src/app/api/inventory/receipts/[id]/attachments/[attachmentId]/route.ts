@@ -2,10 +2,11 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { internalErrorResponse } from "@/server/shared/domain-error";
 import { getFileStorage } from "@/server/storage";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
-export async function GET(request: Request, context: { params: Promise<{ id: string; attachmentId: string }> }) {
+async function getHandler(request: Request, context: { params: Promise<{ id: string; attachmentId: string }> }) {
   try {
     if (!(await getCurrentDoctor())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Phiên đăng nhập đã hết hạn." } }, { status: 401 });
     const { id, attachmentId } = await context.params;
@@ -20,3 +21,5 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
     return internalErrorResponse("inventory_receipt_attachment_get_unhandled_error", error, "Không thể tải chứng từ.");
   }
 }
+
+export const GET = guardRoute("stock.view", getHandler, { redactCost: true });

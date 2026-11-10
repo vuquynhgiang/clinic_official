@@ -4,10 +4,11 @@ import { lookupMedicineBarcode } from "@/server/medicine/application/medicine-se
 import { PrismaMedicineRepository } from "@/server/medicine/adapters/prisma-medicine-repository";
 import { MedicineDomainError } from "@/server/medicine/domain/medicine-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
-export async function GET(request: Request): Promise<Response> {
+async function getHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -20,3 +21,5 @@ export async function GET(request: Request): Promise<Response> {
     return internalErrorResponse("medicine_lookup_unhandled_error", error, "Không thể tra cứu barcode.");
   }
 }
+
+export const GET = guardRoute("catalog.view", getHandler, { redactCost: true });

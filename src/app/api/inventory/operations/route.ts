@@ -4,6 +4,7 @@ import { postInventoryOperation } from "@/server/inventory/application/inventory
 import { PrismaInventoryOperationRepository } from "@/server/inventory/adapters/prisma-inventory-operation-repository";
 import { InventoryOperationDomainError } from "@/server/inventory/domain/inventory-operation-command";
 import { internalErrorResponse, domainErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -15,7 +16,7 @@ function serializeResult(result: Awaited<ReturnType<typeof postInventoryOperatio
   };
 }
 
-export async function GET(): Promise<Response> {
+async function getHandler(): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -26,7 +27,7 @@ export async function GET(): Promise<Response> {
   }
 }
 
-export async function POST(request: Request): Promise<Response> {
+async function postHandler(request: Request): Promise<Response> {
   if (process.env.NODE_ENV === "production") return Response.json({ error: { code: "INTERNAL_ERROR", message: "Endpoint xử lý kho chưa được phép hoạt động ở production." } }, { status: 500 });
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
@@ -40,3 +41,6 @@ export async function POST(request: Request): Promise<Response> {
     return internalErrorResponse("inventory_operation_unhandled_error", error, "Không thể ghi nhận xử lý kho.");
   }
 }
+
+export const GET = guardRoute("stock.view", getHandler, { redactCost: true });
+export const POST = guardRoute("stock.adjust", postHandler, { redactCost: true });

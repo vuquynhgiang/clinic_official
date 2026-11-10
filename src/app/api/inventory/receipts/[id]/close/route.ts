@@ -4,10 +4,11 @@ import { PrismaInventoryReceiptRepository } from "@/server/inventory/adapters/pr
 import { InventoryReceiptDomainError } from "@/server/inventory/domain/inventory-receipt-command";
 import { getPrismaClient } from "@/server/db/prisma";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 function failure(error: unknown) { if (error instanceof InventoryReceiptDomainError) return domainErrorResponse(error); return internalErrorResponse("inventory_receipt_close_unhandled_error", error, "Không thể đóng phiếu nhập kho."); }
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+async function postHandler(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const doctor = await getCurrentDoctor();
     if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Phiên đăng nhập đã hết hạn." } }, { status: 401 });
@@ -19,3 +20,5 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return Response.json({ item: result }, { status: 200 });
   } catch (error) { return failure(error); }
 }
+
+export const POST = guardRoute("stock.receive", postHandler, { redactCost: true });

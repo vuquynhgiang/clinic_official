@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { requirePagePermission, withoutCostFor } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { initializeLocations } from "@/server/inventory/application/location-lot-service";
 import { PrismaLocationLotRepository } from "@/server/inventory/adapters/prisma-location-lot-repository";
@@ -8,7 +8,7 @@ import { ReceiptManagement } from "./receipt-management";
 export const metadata: Metadata = { title: "Nhập kho" };
 
 export default async function ReceiptsPage() {
-  const doctor = await getCurrentDoctor();
+  const doctor = await requirePagePermission("stock.view");
   if (!doctor) return null;
   const db = getPrismaClient();
   let locations = await db.location.findMany({ where: { active: true }, orderBy: { level: "asc" } });
@@ -20,5 +20,5 @@ export default async function ReceiptsPage() {
   const medicines = await db.medicine.findMany({ where: { active: true }, select: { id: true, name: true, unitBase: true, purchasePrice: true, price: true }, orderBy: { name: "asc" } });
   const unitLabels = { BOX: "Hộp", PIECE: "Cái" } as const;
   const medicineOptions = medicines.map((medicine) => ({ ...medicine, unitBase: unitLabels[medicine.unitBase] }));
-  return <ReceiptManagement locations={locations} medicines={medicineOptions} />;
+  return <ReceiptManagement locations={locations} medicines={await withoutCostFor(doctor, medicineOptions)} />;
 }

@@ -9,6 +9,7 @@ import { InventoryReceiptDomainError } from "@/server/inventory/domain/inventory
 import { clinicTodayDate } from "@/shared/clinic-date";
 import { parseStatusParam } from "@/shared/query-list";
 import { internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -26,7 +27,7 @@ function parsePage(value: string | null, fallback: number, maximum: number) {
   return Number.isSafeInteger(parsed) && parsed >= 1 && parsed <= maximum ? parsed : null;
 }
 
-export async function GET(request: Request) {
+async function getHandler(request: Request) {
   try {
     if (!(await getCurrentDoctor())) return errorResponse("UNAUTHORIZED", "Phiên đăng nhập đã hết hạn.", 401);
     const params = new URL(request.url).searchParams;
@@ -57,7 +58,7 @@ export async function GET(request: Request) {
   }
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   try {
     const doctor = await getCurrentDoctor();
     if (!doctor) return errorResponse("UNAUTHORIZED", "Phiên đăng nhập đã hết hạn.", 401);
@@ -87,3 +88,6 @@ export async function POST(request: Request) {
     return internalErrorResponse("inventory_receipt_create_unhandled_error", error, "Không thể tạo phiếu nhập kho.");
   }
 }
+
+export const GET = guardRoute("stock.view", getHandler, { redactCost: true });
+export const POST = guardRoute("stock.receive", postHandler, { redactCost: true });

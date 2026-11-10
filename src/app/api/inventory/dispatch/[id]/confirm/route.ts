@@ -1,3 +1,6 @@
 import { confirmDocument } from "../../../document-route-helpers";
+import { guardRoute } from "@/server/authz/guards";
 export const runtime = "nodejs";
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) { return confirmDocument("DISPATCH", (await context.params).id, request); }
+async function postHandler(request: Request, context: { params: Promise<{ id: string }> }) { return confirmDocument("DISPATCH", (await context.params).id, request); }
+
+export const POST = guardRoute("stock.adjust", postHandler, { redactCost: true });

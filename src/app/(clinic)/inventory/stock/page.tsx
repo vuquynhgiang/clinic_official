@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { listStock } from "@/server/inventory/application/inventory-stock-service";
 import type { ProductStockRecord } from "@/server/inventory/application/inventory-stock-service";
@@ -10,7 +10,7 @@ import { StockManagement } from "./stock-management";
 export const metadata: Metadata = { title: "Tồn kho" };
 
 export default async function StockPage({ searchParams }: { searchParams: Promise<{ search?: string | string[]; medicineId?: string | string[]; lotId?: string | string[]; locationId?: string | string[]; openCard?: string | string[]; view?: string | string[] }> }) {
-  const doctor = await getCurrentDoctor();
+  const doctor = await requirePagePermission("stock.view");
   if (!doctor) return null;
   const query = await searchParams;
   const rawInitialSearch = typeof query.search === "string" ? query.search.trim() : "";

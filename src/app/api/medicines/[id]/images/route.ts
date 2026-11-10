@@ -3,12 +3,13 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { getFileStorage } from "@/server/storage";
 import { generateThumbnail, thumbnailStorageKey } from "@/server/storage/thumbnail";
 import { internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 const MAX = 5 * 1024 * 1024;
 const TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
 
-export async function GET(_request: Request, context: { params: Promise<{ id: string }> }) {
+async function getHandler(_request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     if (!(await getCurrentDoctor())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
     const { id } = await context.params;
@@ -19,7 +20,7 @@ export async function GET(_request: Request, context: { params: Promise<{ id: st
   }
 }
 
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+async function postHandler(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const doctor = await getCurrentDoctor();
     if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
@@ -47,3 +48,6 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return internalErrorResponse("medicine_images_create_unhandled_error", error, "Không thể tải ảnh thuốc lên.");
   }
 }
+
+export const GET = guardRoute("catalog.view", getHandler, { redactCost: true });
+export const POST = guardRoute("catalog.manage", postHandler, { redactCost: true });

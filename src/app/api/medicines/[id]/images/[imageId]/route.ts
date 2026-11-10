@@ -2,10 +2,11 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getFileStorage } from "@/server/storage";
 import { internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
-export async function GET(request: Request, context: { params: Promise<{ id: string; imageId: string }> }) {
+async function getHandler(request: Request, context: { params: Promise<{ id: string; imageId: string }> }) {
   try {
     if (!(await getCurrentDoctor())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
     const { id, imageId } = await context.params;
@@ -22,7 +23,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   }
 }
 
-export async function PATCH(_request: Request, context: { params: Promise<{ id: string; imageId: string }> }) {
+async function patchHandler(_request: Request, context: { params: Promise<{ id: string; imageId: string }> }) {
   try {
     if (!(await getCurrentDoctor())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
     const { id, imageId } = await context.params;
@@ -36,7 +37,7 @@ export async function PATCH(_request: Request, context: { params: Promise<{ id: 
   }
 }
 
-export async function DELETE(_request: Request, context: { params: Promise<{ id: string; imageId: string }> }) {
+async function deleteHandler(_request: Request, context: { params: Promise<{ id: string; imageId: string }> }) {
   try {
     if (!(await getCurrentDoctor())) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
     const { id, imageId } = await context.params;
@@ -53,3 +54,7 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
     return internalErrorResponse("medicine_image_item_delete_unhandled_error", error, "Không thể xóa ảnh.");
   }
 }
+
+export const GET = guardRoute("catalog.view", getHandler, { redactCost: true });
+export const PATCH = guardRoute("catalog.manage", patchHandler, { redactCost: true });
+export const DELETE = guardRoute("catalog.manage", deleteHandler, { redactCost: true });

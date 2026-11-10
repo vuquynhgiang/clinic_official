@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { listAvailableDatasets, runReport } from "@/server/reports/application/report-service";
 import { listDashboards } from "@/server/reports/application/dashboard-service";
@@ -19,7 +19,7 @@ function decodeDefinition(value: string | undefined): Record<string, unknown> | 
 }
 
 export default async function ReportsPage({ searchParams }: { searchParams: Promise<{ template?: string; saved?: string; def?: string; tab?: string }> }) {
-  const doctor = await getCurrentDoctor();
+  const doctor = await requirePagePermission("report.view");
   if (!doctor) return null;
   const { template, saved: savedParam, def, tab } = await searchParams;
   const actor = { id: doctor.id };

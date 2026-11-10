@@ -4,6 +4,7 @@ import { activateMedicine, createMedicine, deactivateMedicine, listMedicines, up
 import { PrismaMedicineRepository } from "@/server/medicine/adapters/prisma-medicine-repository";
 import { MedicineDomainError } from "@/server/medicine/domain/medicine-command";
 import { domainErrorResponse, internalErrorResponse, isPrismaErrorCode } from "@/server/shared/domain-error";
+import { canNow, guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -14,7 +15,7 @@ function errorResponse(error: unknown): Response {
   return internalErrorResponse("medicine_api_unhandled_error", error, "Không thể xử lý danh mục thuốc.");
 }
 
-export async function GET(request: Request): Promise<Response> {
+async function getHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -24,7 +25,7 @@ export async function GET(request: Request): Promise<Response> {
   } catch (error) { return errorResponse(error); }
 }
 
-export async function POST(request: Request): Promise<Response> {
+async function postHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -33,15 +34,24 @@ export async function POST(request: Request): Promise<Response> {
   } catch (error) { return errorResponse(error); }
 }
 
-export async function PATCH(request: Request): Promise<Response> {
+async function patchHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
     const body = await request.json() as { id?: string; active?: boolean } & Record<string, unknown>;
     const repository = new PrismaMedicineRepository(getPrismaClient());
+    // Người sửa thuốc mà không được xem giá vốn thì không thấy giá nhập trên form; giữ nguyên giá nhập đang lưu thay vì để họ ghi đè bằng giá trị thiếu.
+    if (body.id && body.active === undefined && !(await canNow(doctor, "stock.cost.view"))) {
+      const current = await getPrismaClient().medicine.findUnique({ where: { id: body.id }, select: { purchasePrice: true } });
+      if (current) body.purchasePrice = current.purchasePrice;
+    }
     const result = body.active === false ? await deactivateMedicine(body.id ?? "", doctor.id, repository)
       : body.active === true ? await activateMedicine(body.id ?? "", doctor.id, repository)
       : await updateMedicine(body.id ?? "", body, doctor.id, repository);
     return Response.json({ item: result });
   } catch (error) { return errorResponse(error); }
 }
+
+export const GET = guardRoute("catalog.view", getHandler, { redactCost: true });
+export const POST = guardRoute(["catalog.manage", "stock.cost.view"], postHandler, { redactCost: true });
+export const PATCH = guardRoute("catalog.manage", patchHandler, { redactCost: true });

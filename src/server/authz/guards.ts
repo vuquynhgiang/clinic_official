@@ -28,12 +28,39 @@ async function decide(doctor: AuthenticatedDoctor, permission: Permission, where
 }
 
 /** Cần đủ mọi quyền trong danh sách (vd. đánh dấu "đã đến" sinh phiếu khám nên cần cả quyền lịch hẹn lẫn quyền ghi phiếu). */
-async function decideAll(doctor: AuthenticatedDoctor, permissions: readonly Permission[], where: string): Promise<Decision & { permission?: Permission }> {
+async function decideAll(doctor: AuthenticatedDoctor, permissions: readonly Permission[], where: string, any = false): Promise<Decision & { permission?: Permission }> {
+  let firstDenied: (Decision & { permission?: Permission }) | null = null;
   for (const permission of permissions) {
     const decision = await decide(doctor, permission, where);
-    if (!decision.allowed) return { ...decision, permission };
+    if (decision.allowed) { if (any) return { allowed: true }; continue; }
+    if (!any) return { ...decision, permission };
+    firstDenied ??= { ...decision, permission };
   }
-  return { allowed: true };
+  return firstDenied ?? { allowed: true };
+}
+
+/** Khóa JSON mang giá vốn: bị bỏ khỏi phản hồi khi người gọi thiếu `stock.cost.view` (chỉ ở chế độ enforce). */
+export const COST_KEYS: readonly string[] = ["purchasePrice"];
+
+function stripKeys(value: unknown): unknown {
+  if (Array.isArray(value)) return value.map(stripKeys);
+  if (value && typeof value === "object") return Object.fromEntries(Object.entries(value as Record<string, unknown>).filter(([key]) => !COST_KEYS.includes(key)).map(([key, inner]) => [key, stripKeys(inner)]));
+  return value;
+}
+
+async function redactCostFromResponse(response: Response): Promise<Response> {
+  if (!response.headers.get("content-type")?.includes("application/json")) return response;
+  const body = await response.clone().json().catch(() => undefined);
+  if (body === undefined) return response;
+  const headers = new Headers(response.headers);
+  headers.delete("content-length");
+  return new Response(JSON.stringify(stripKeys(body)), { status: response.status, statusText: response.statusText, headers });
+}
+
+/** Người này có quyền theo chế độ hiện tại không (off và shadow luôn là có). Dùng cho logic cần rẽ nhánh theo quyền, như giữ nguyên giá vốn khi sửa thuốc. */
+export async function canNow(doctor: AuthenticatedDoctor, permission: Permission): Promise<boolean> {
+  if (rbacMode() !== "enforce") return true;
+  return authorize(doctor, permission, await getEntitlementState()).allowed;
 }
 
 type RouteHandler<A extends unknown[]> = (doctor: AuthenticatedDoctor, request: Request, ...rest: A) => Promise<Response>;
@@ -70,26 +97,42 @@ export async function requirePagePermission(permission: Permission): Promise<Aut
   return doctor;
 }
 
-type GuardedRoute<A extends unknown[]> = ((request: Request, ...rest: A) => Promise<Response>) & { guardedBy: readonly Permission[] };
+type GuardedRoute<A extends unknown[]> = ((request?: Request, ...rest: A) => Promise<Response>) & { guardedBy: readonly Permission[] };
 
 /**
  * Giống `withPermission` nhưng giữ nguyên chữ ký handler (request, ...rest) vì handler tự lấy người dùng khi cần; dùng để bọc
  * các route đã có sẵn mà không phải sửa thân hàm. Gắn `guardedBy` để test phủ route kiểm tra mọi handler đã khai báo quyền.
  */
-export function guardRoute<A extends unknown[]>(permission: Permission | readonly Permission[], handler: (request: Request, ...rest: A) => Promise<Response>): GuardedRoute<A> {
+export type GuardOptions = {
+  /** Danh sách quyền: mặc định cần đủ tất cả; `any` thì chỉ cần một. */
+  any?: boolean;
+  /** Bỏ giá vốn (`purchasePrice`) khỏi phản hồi JSON khi người gọi thiếu `stock.cost.view`. */
+  redactCost?: boolean;
+};
+
+export function guardRoute<A extends unknown[]>(permission: Permission | readonly Permission[], handler: (request: Request, ...rest: A) => Response | Promise<Response>, options: GuardOptions = {}): GuardedRoute<A> {
   const required: readonly Permission[] = Array.isArray(permission) ? permission : [permission as Permission];
-  const guarded = async (request: Request, ...rest: A): Promise<Response> => {
+  const guarded = async (request?: Request, ...rest: A): Promise<Response> => {
     const doctor = await getCurrentDoctor();
     if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
-    const path = new URL(request.url).pathname;
-    const decision = await decideAll(doctor, required, `${request.method} ${path}`);
+    // Một số handler (và test) được gọi không kèm request; vẫn phải kiểm tra quyền.
+    const method = request?.method ?? "GET";
+    const path = request ? new URL(request.url).pathname : "(không rõ)";
+    const decision = await decideAll(doctor, required, `${method} ${path}`, options.any);
     if (!decision.allowed) {
-      if (!["GET", "HEAD", "OPTIONS"].includes(request.method.toUpperCase())) {
-        await getPrismaClient().auditEvent.create({ data: { actorId: doctor.id, action: "rbac.denied", objectType: "route", objectId: path.slice(0, 100), metadata: { permission: decision.permission, reason: decision.reason, method: request.method } } }).catch(() => undefined);
+      if (!["GET", "HEAD", "OPTIONS"].includes(method.toUpperCase())) {
+        await getPrismaClient().auditEvent.create({ data: { actorId: doctor.id, action: "rbac.denied", objectType: "route", objectId: path.slice(0, 100), metadata: { permission: decision.permission, reason: decision.reason, method } } }).catch(() => undefined);
       }
       return forbiddenResponse(decision.reason);
     }
-    return handler(request, ...rest);
+    const response = await handler(request as Request, ...rest);
+    if (options.redactCost && !(await canNow(doctor, "stock.cost.view"))) return redactCostFromResponse(response);
+    return response;
   };
   return Object.assign(guarded, { guardedBy: required });
+}
+
+/** Dùng cho trang server: bỏ giá vốn khỏi dữ liệu truyền xuống giao diện khi người xem thiếu `stock.cost.view` (chỉ ở chế độ enforce). */
+export async function withoutCostFor<T>(doctor: AuthenticatedDoctor, value: T): Promise<T> {
+  return (await canNow(doctor, "stock.cost.view")) ? value : (stripKeys(value) as T);
 }

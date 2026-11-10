@@ -4,10 +4,11 @@ import { createMedicineSpecification, listMedicineSpecifications } from "@/serve
 import { PrismaMedicineRepository } from "@/server/medicine/adapters/prisma-medicine-repository";
 import { MedicineDomainError } from "@/server/medicine/domain/medicine-command";
 import { domainErrorResponse, internalErrorResponse, isPrismaErrorCode } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
-export async function GET(request: Request): Promise<Response> {
+async function getHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -20,7 +21,7 @@ export async function GET(request: Request): Promise<Response> {
   }
 }
 
-export async function POST(request: Request): Promise<Response> {
+async function postHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -36,3 +37,6 @@ export async function POST(request: Request): Promise<Response> {
     return internalErrorResponse("medicine_specification_unhandled_error", error, "Không thể tạo quy cách.");
   }
 }
+
+export const GET = guardRoute("catalog.view", getHandler, { redactCost: true });
+export const POST = guardRoute("catalog.manage", postHandler, { redactCost: true });

@@ -4,6 +4,7 @@ import { listStock } from "@/server/inventory/application/inventory-stock-servic
 import { PrismaInventoryStockRepository } from "@/server/inventory/adapters/prisma-inventory-stock-repository";
 import { InventoryStockDomainError } from "@/server/inventory/domain/inventory-stock-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -12,7 +13,7 @@ function errorResponse(error: unknown): Response {
   return internalErrorResponse("inventory_stock_list_unhandled_error", error, "Không thể tải tồn kho.");
 }
 
-export async function GET(request: Request): Promise<Response> {
+async function getHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -23,3 +24,5 @@ export async function GET(request: Request): Promise<Response> {
     return errorResponse(error);
   }
 }
+
+export const GET = guardRoute(["stock.view", "visit.write"], getHandler, { redactCost: true, any: true });

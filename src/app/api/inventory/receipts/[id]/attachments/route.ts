@@ -4,6 +4,7 @@ import { OCR_ALLOWED_CONTENT_TYPES, OCR_MAX_IMAGE_BYTES } from "@/server/invento
 import { internalErrorResponse } from "@/server/shared/domain-error";
 import { getFileStorage } from "@/server/storage";
 import { generateThumbnail, thumbnailStorageKey } from "@/server/storage/thumbnail";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 const MAX_COUNT = 5;
@@ -13,7 +14,7 @@ function errorResponse(code: string, message: string, status: number) {
 }
 
 /** Lưu ảnh hóa đơn gốc làm chứng từ của phiếu nhập (mọi trạng thái phiếu). */
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+async function postHandler(request: Request, context: { params: Promise<{ id: string }> }) {
   const stored: string[] = [];
   try {
     const doctor = await getCurrentDoctor();
@@ -44,3 +45,5 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     return internalErrorResponse("inventory_receipt_attachment_create_unhandled_error", error, "Không thể lưu chứng từ phiếu nhập.");
   }
 }
+
+export const POST = guardRoute("stock.receive", postHandler, { redactCost: true });

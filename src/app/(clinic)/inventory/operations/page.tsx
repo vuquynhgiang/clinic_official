@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { PrismaInventoryDocumentRepository } from "@/server/inventory/adapters/prisma-inventory-document-repository";
 import { InventoryDocumentManagement, type DocumentItem } from "../document-management";
@@ -8,7 +8,7 @@ import { loadDocumentOptions } from "../document-page-data";
 export const metadata: Metadata = { title: "Chuyển kho" };
 
 export default async function OperationsPage() {
-  const doctor = await getCurrentDoctor();
+  const doctor = await requirePagePermission("stock.view");
   if (!doctor) return null;
   const prisma = getPrismaClient();
   const [initial, options] = await Promise.all([

@@ -3,12 +3,13 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getFileStorage } from "@/server/storage";
 import { generateThumbnail, thumbnailStorageKey } from "@/server/storage/thumbnail";
 import { internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 const MAX_IMAGE_SIZE = 5 * 1024 * 1024;
 const allowedTypes = new Set(["image/jpeg", "image/png", "image/webp"]);
 
-export async function GET(request: Request, context: { params: Promise<{ id: string }> }) {
+async function getHandler(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const doctor = await getCurrentDoctor();
     if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
@@ -26,7 +27,7 @@ export async function GET(request: Request, context: { params: Promise<{ id: str
   }
 }
 
-export async function POST(request: Request, context: { params: Promise<{ id: string }> }) {
+async function postHandler(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const doctor = await getCurrentDoctor();
     if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
@@ -56,7 +57,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   }
 }
 
-export async function DELETE(_request: Request, context: { params: Promise<{ id: string }> }) {
+async function deleteHandler(_request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const doctor = await getCurrentDoctor();
     if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
@@ -73,3 +74,7 @@ export async function DELETE(_request: Request, context: { params: Promise<{ id:
     return internalErrorResponse("medicine_image_delete_unhandled_error", error, "Không thể xóa ảnh thuốc.");
   }
 }
+
+export const GET = guardRoute("catalog.view", getHandler, { redactCost: true });
+export const POST = guardRoute("catalog.manage", postHandler, { redactCost: true });
+export const DELETE = guardRoute("catalog.manage", deleteHandler, { redactCost: true });

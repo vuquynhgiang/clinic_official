@@ -4,6 +4,7 @@ import { listStockReport, stockReportToCsv } from "@/server/inventory/applicatio
 import { PrismaInventoryReportRepository } from "@/server/inventory/adapters/prisma-inventory-report-repository";
 import { InventoryReportDomainError } from "@/server/inventory/domain/inventory-report-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -12,7 +13,7 @@ function errorResponse(error: unknown): Response {
   return internalErrorResponse("inventory_stock_report_unhandled_error", error, "Không thể tải báo cáo tồn kho.");
 }
 
-export async function GET(request: Request): Promise<Response> {
+async function getHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
@@ -33,3 +34,5 @@ export async function GET(request: Request): Promise<Response> {
     return errorResponse(error);
   }
 }
+
+export const GET = guardRoute("stock.view", getHandler, { redactCost: true });

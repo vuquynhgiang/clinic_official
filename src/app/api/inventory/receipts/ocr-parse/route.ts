@@ -5,6 +5,7 @@ import { describeOcrError } from "@/server/inventory/ocr/ocr-errors";
 import { OCR_ALLOWED_CONTENT_TYPES, OCR_MAX_IMAGE_BYTES } from "@/server/inventory/ocr/ocr-schema";
 import { buildOcrProposal, OCR_STRATEGIES, OcrConfigurationError, resolveOcrEngine, type OcrStrategy } from "@/server/inventory/ocr/ocr-receipt-service";
 import { internalErrorResponse } from "@/server/shared/domain-error";
+import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
 
@@ -12,7 +13,7 @@ function errorResponse(code: string, message: string, status: number) {
   return Response.json({ error: { code, message } }, { status });
 }
 
-export async function POST(request: Request) {
+async function postHandler(request: Request) {
   try {
     if (!(await getCurrentDoctor())) return errorResponse("UNAUTHORIZED", "Phiên đăng nhập đã hết hạn.", 401);
     let form: FormData;
@@ -40,3 +41,5 @@ export async function POST(request: Request) {
     return internalErrorResponse("inventory_receipt_ocr_unhandled_error", error, "Không thể đọc hóa đơn từ ảnh.");
   }
 }
+
+export const POST = guardRoute("stock.receive", postHandler, { redactCost: true });

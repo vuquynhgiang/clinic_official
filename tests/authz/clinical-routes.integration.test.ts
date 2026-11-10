@@ -14,8 +14,10 @@ let doctorId = "";
 const as = (roles: string[], isOwner = false) => mockedDoctor.mockResolvedValue({ id: doctorId, username: "u", displayName: "U", sessionId: "s", roles, isOwner });
 
 const API_ROOT = join(process.cwd(), "src/app/api");
-const GROUPS = ["clinical", "reminders", "addresses"];
+const GROUPS = ["clinical", "reminders", "addresses", "inventory", "medicines"];
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
+// Route cố ý không bọc quyền: đường ghi ledger cũ chỉ để phát triển và kiểm thử, tự chặn khi NODE_ENV=production (fail closed) và không có người dùng đăng nhập.
+const UNGUARDED = new Set(["inventory/ledger/route.ts"]);
 function routeFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => { const full = join(dir, name); return statSync(full).isDirectory() ? routeFiles(full) : name === "route.ts" ? [full] : []; });
 }
@@ -32,11 +34,12 @@ afterEach(() => vi.unstubAllEnvs());
 afterAll(async () => { await resetTestDatabase(prisma); await disconnectPrisma(); });
 
 describe("phủ quyền cho route lâm sàng (RBAC R3)", () => {
-  it("mọi handler HTTP trong clinical, reminders và addresses đều đã khai báo quyền", async () => {
+  it("mọi handler HTTP trong clinical, reminders, addresses, inventory và medicines đều đã khai báo quyền", async () => {
     const files = GROUPS.flatMap((group) => routeFiles(join(API_ROOT, group)));
-    expect(files.length).toBeGreaterThan(20);
+    expect(files.length).toBeGreaterThan(55);
     const missing: string[] = [];
     for (const file of files) {
+      if (UNGUARDED.has(relative(API_ROOT, file))) continue;
       const routeModule = await load(file);
       for (const method of METHODS) {
         const handler = routeModule[method];
@@ -66,6 +69,22 @@ const CASES: Case[] = [
   { route: `clinical/visits/${ID}/cancel`, method: "POST", needs: ["visit.reopen"], allow: ["MANAGER"] },
   { route: `clinical/visits/${ID}/stock-deductions`, method: "GET", needs: ["visit.view"], allow: ["MANAGER", "DOCTOR", "TECHNICIAN", "CASHIER", "PHARMACIST"] },
   { route: "reminders/revisits", method: "GET", needs: ["visit.view"], allow: ["MANAGER", "DOCTOR", "TECHNICIAN", "CASHIER", "PHARMACIST"] },
+  { route: "inventory/stock", method: "GET", needs: ["stock.view", "visit.write"], allow: ["MANAGER", "DOCTOR", "PHARMACIST", "STOREKEEPER"] }, // bác sĩ cần xem tồn khi kê toa (any-of)
+  { route: "inventory/stock/card", method: "GET", needs: ["stock.view"], allow: ["MANAGER", "PHARMACIST", "STOREKEEPER"] },
+  { route: "inventory/receipts", method: "GET", needs: ["stock.view"], allow: ["MANAGER", "PHARMACIST", "STOREKEEPER"] },
+  { route: "inventory/receipts", method: "POST", needs: ["stock.receive"], allow: ["MANAGER", "STOREKEEPER"] },
+  { route: "inventory/receipts/ocr-parse", method: "POST", needs: ["stock.receive"], allow: ["MANAGER", "STOREKEEPER"] },
+  { route: "inventory/count", method: "POST", needs: ["stock.adjust"], allow: ["MANAGER", "STOREKEEPER"] },
+  { route: `inventory/count/${ID}/confirm`, method: "POST", needs: ["stock.adjust"], allow: ["MANAGER", "STOREKEEPER"] },
+  { route: "inventory/transfers", method: "POST", needs: ["stock.adjust"], allow: ["MANAGER", "STOREKEEPER"] },
+  { route: "inventory/dispatch", method: "POST", needs: ["stock.adjust"], allow: ["MANAGER", "STOREKEEPER"] },
+  { route: "inventory/locations", method: "POST", needs: ["stock.adjust"], allow: ["MANAGER", "STOREKEEPER"] },
+  { route: "inventory/alerts", method: "GET", needs: ["stock.view"], allow: ["MANAGER", "PHARMACIST", "STOREKEEPER"] },
+  { route: "inventory/reports/stock", method: "GET", needs: ["stock.view"], allow: ["MANAGER", "PHARMACIST", "STOREKEEPER"] },
+  { route: "medicines", method: "GET", needs: ["catalog.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST", "STOREKEEPER"] },
+  { route: "medicines", method: "POST", needs: ["catalog.manage", "stock.cost.view"], allow: ["MANAGER", "STOREKEEPER"] }, // thêm thuốc phải nhập giá nhập nên cần cả quyền xem giá vốn
+  { route: "medicines", method: "PATCH", needs: ["catalog.manage"], allow: ["MANAGER", "PHARMACIST", "STOREKEEPER"] },
+  { route: "medicines/lookup", method: "GET", needs: ["catalog.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST", "STOREKEEPER"] },
   { route: "addresses/provinces", method: "GET", needs: ["patient.view"], allow: ["MANAGER", "RECEPTIONIST", "DOCTOR", "TECHNICIAN", "CASHIER"] },
 ];
 const ALL_ROLES = ["MANAGER", "RECEPTIONIST", "DOCTOR", "TECHNICIAN", "CASHIER", "PHARMACIST", "STOREKEEPER"];
