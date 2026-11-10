@@ -153,3 +153,7 @@ Hai migration `20260920000001_*` trùng timestamp; thứ tự chạy dựa trên
 ## tenant_settings (cấu hình hệ thống)
 
 Đúng một dòng (`id = 1`, có CHECK), chưa có dòng nghĩa là dùng mặc định (quy trình Express). `business_name` (≤200), `workflow_preset` (`FULL|LEAN|EXPRESS|CUSTOM`), `workflow_express`, `stages` (jsonb `{ RECEPTION, DOCTOR, PARACLINICAL, CASHIER, DISPENSING, SALES: boolean }`), `updated_by`. Loại hình, thuê bao và cờ gói **không** lưu ở đây: luôn đọc từ entitlement của Ecosystem. Giai đoạn 1 chỉ lưu cấu hình, chưa dùng để ẩn hiện chức năng.
+
+## doctor_accounts.external_subject
+
+Id nhân sự (`tenant_users`) bên EcosystemClinic mà tài khoản gắn với (unique, nullable). Chỉ để liên kết và khóa một chiều từ Ecosystem; **không** dùng để đăng nhập: mật khẩu và phiên vẫn hoàn toàn do TH Clinic quản lý (`AuthSession`).

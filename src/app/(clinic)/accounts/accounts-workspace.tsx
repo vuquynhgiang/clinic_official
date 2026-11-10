@@ -1,0 +1,126 @@
+"use client";
+
+import { useState } from "react";
+import { Alert, App, Button, Flex, Form, Input, Modal, Popconfirm, Select, Tag, Tooltip, Typography, type TableColumnsType } from "antd";
+import { KeyOutlined, LockOutlined, PlusOutlined, UnlockOutlined } from "@ant-design/icons";
+import { apiErrorMessage, apiFetch } from "@/app/api-client";
+import { ClinicTable } from "@/app/components/clinic-table";
+import { ModalTitle } from "@/app/components/modal-title";
+import { PageHeading } from "@/app/components/page-heading";
+import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
+import { formatDateOnlyVi } from "@/shared/clinic-date";
+
+const { Text } = Typography;
+
+type StaffInfo = { id: string; email: string; status: "INVITED" | "ACTIVE" | "DISABLED"; isOwner: boolean; roles: string[] };
+type Account = { id: string; username: string; displayName: string; active: boolean; isSelf: boolean; createdAt: string; link: { email: string | null; status: StaffInfo["status"] | null } | null };
+type View = { accounts: Account[]; unlinkedStaff: StaffInfo[]; ecosystem: "ok" | "disabled" | "unavailable"; quota: { maxUsers: number | null; activeUsers: number } };
+
+const STAFF_STATUS: Record<string, string> = { INVITED: "Đã mời", ACTIVE: "Hoạt động", DISABLED: "Bị khóa" };
+const required = (label: string) => <span>{label} <span style={{ color: "var(--danger)" }}>*</span></span>;
+
+export function AccountsWorkspace({ initial }: { initial: View }) {
+  const { message } = App.useApp();
+  const readOnly = useSubscriptionReadOnly();
+  const [view, setView] = useState(initial);
+  const [error, setError] = useState("");
+  const [createOpen, setCreateOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [createForm] = Form.useForm<{ username: string; displayName: string; password: string; externalSubject?: string }>();
+  const [resetTarget, setResetTarget] = useState<Account | null>(null);
+  const [resetForm] = Form.useForm<{ password: string }>();
+
+  async function reload() {
+    const response = await apiFetch<View>("/api/accounts");
+    if (response.ok) setView(response.data); else setError(apiErrorMessage(response, "Không thể tải danh sách tài khoản."));
+  }
+
+  function openCreate(member?: StaffInfo) {
+    createForm.resetFields();
+    if (member) createForm.setFieldsValue({ externalSubject: member.id, username: member.email.split("@")[0].toLowerCase() });
+    setError(""); setCreateOpen(true);
+  }
+
+  async function submitCreate() {
+    const values = await createForm.validateFields();
+    setSaving(true);
+    const response = await apiFetch("/api/accounts", { method: "POST", body: { ...values, externalSubject: values.externalSubject ?? null } });
+    setSaving(false);
+    if (!response.ok) { setError(apiErrorMessage(response, "Không thể tạo tài khoản.")); return; }
+    setCreateOpen(false); message.success("Đã tạo tài khoản."); await reload();
+  }
+
+  async function toggleActive(account: Account) {
+    const response = await apiFetch(`/api/accounts/${account.id}`, { method: "PATCH", body: { active: !account.active } });
+    if (!response.ok) { setError(apiErrorMessage(response, "Không thể cập nhật tài khoản.")); return; }
+    message.success(account.active ? "Đã khóa tài khoản." : "Đã mở khóa tài khoản."); await reload();
+  }
+
+  async function submitReset() {
+    if (!resetTarget) return;
+    const { password } = await resetForm.validateFields();
+    setSaving(true);
+    const response = await apiFetch(`/api/accounts/${resetTarget.id}/reset-password`, { method: "POST", body: { password } });
+    setSaving(false);
+    if (!response.ok) { setError(apiErrorMessage(response, "Không thể đặt lại mật khẩu.")); return; }
+    setResetTarget(null); message.success("Đã đặt lại mật khẩu. Người dùng cần đăng nhập lại.");
+  }
+
+  const columns: TableColumnsType<Account> = [
+    { title: "Tài khoản", key: "name", render: (_value, account) => <span className="cell-stack"><strong>{account.displayName}{account.isSelf ? " (bạn)" : ""}</strong><Text type="secondary" style={{ fontSize: 12 }}>{account.username}</Text></span> },
+    { title: "Trạng thái", key: "active", width: 130, render: (_value, account) => <Tag color={account.active ? "success" : "default"}>{account.active ? "Hoạt động" : "Đã khóa"}</Tag> },
+    { title: "Quản trị hệ thống", key: "link", render: (_value, account) => account.link
+      ? <span className="cell-stack"><span>{account.link.email ?? "Đã liên kết"}</span>{account.link.status && <Text type="secondary" style={{ fontSize: 12 }}>{STAFF_STATUS[account.link.status]}</Text>}</span>
+      : <Text type="secondary">Chỉ ở TH Clinic</Text> },
+    { title: "Ngày tạo", dataIndex: "createdAt", width: 130, render: (value: string) => formatDateOnlyVi(value.slice(0, 10)) },
+    { title: "", key: "actions", width: 110, align: "right", render: (_value, account) => (
+      <span className="row-actions">
+        <Tooltip title={readOnly ? READ_ONLY_HINT : "Đặt lại mật khẩu"}><Button type="text" icon={<KeyOutlined />} disabled={readOnly} aria-label={`Đặt lại mật khẩu của ${account.username}`} onClick={() => { resetForm.resetFields(); setError(""); setResetTarget(account); }} /></Tooltip>
+        <Popconfirm title={account.active ? `Khóa tài khoản ${account.username}?` : `Mở khóa tài khoản ${account.username}?`} description={account.active ? "Người này bị đăng xuất ngay và không đăng nhập được." : undefined} okText={account.active ? "Khóa" : "Mở khóa"} cancelText="Đóng" okButtonProps={{ danger: account.active }} onConfirm={() => toggleActive(account)}>
+          <Tooltip title={readOnly ? READ_ONLY_HINT : account.isSelf ? "Không thể tự khóa chính bạn" : account.active ? "Khóa tài khoản" : "Mở khóa"}>
+            <Button type="text" danger={account.active} icon={account.active ? <LockOutlined /> : <UnlockOutlined />} disabled={readOnly || (account.isSelf && account.active)} aria-label={account.active ? `Khóa ${account.username}` : `Mở khóa ${account.username}`} />
+          </Tooltip>
+        </Popconfirm>
+      </span>
+    ) },
+  ];
+
+  const { maxUsers, activeUsers } = view.quota;
+  return (
+    <div style={{ display: "grid", gap: 12 }}>
+      <Flex align="flex-end" justify="space-between" gap={16} wrap>
+        <PageHeading title="Tài khoản" note="Người được đăng nhập vào phòng khám này. Mật khẩu do TH Clinic quản lý." />
+        <Flex align="center" gap={12}>
+          <Text type="secondary">Đang hoạt động <strong style={{ color: "var(--ink)" }}>{activeUsers}</strong>{maxUsers !== null ? ` / ${maxUsers} theo gói` : ""}</Text>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => openCreate()} disabled={readOnly || (maxUsers !== null && activeUsers >= maxUsers)} title={readOnly ? READ_ONLY_HINT : maxUsers !== null && activeUsers >= maxUsers ? "Đã đủ hạn ngạch của gói. Khóa bớt tài khoản để thêm mới." : undefined}>Thêm tài khoản</Button>
+        </Flex>
+      </Flex>
+      {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
+      {view.ecosystem === "unavailable" && <Alert type="warning" showIcon title="Không kết nối được quản trị hệ thống nên chưa đối chiếu được danh sách nhân sự. Quản lý tài khoản tại đây vẫn dùng bình thường." />}
+      {view.unlinkedStaff.length > 0 && (
+        <Alert
+          type="info" showIcon title={`${view.unlinkedStaff.length} nhân sự ở quản trị hệ thống chưa có tài khoản TH Clinic`}
+          description={<div style={{ display: "grid", gap: 4, marginTop: 4 }}>{view.unlinkedStaff.map((member) => (
+            <Flex key={member.id} align="center" gap={8}><span>{member.email}</span><Text type="secondary" style={{ fontSize: 12 }}>{STAFF_STATUS[member.status]}</Text><Button size="small" onClick={() => openCreate(member)} disabled={readOnly}>Tạo tài khoản</Button></Flex>
+          ))}</div>}
+        />
+      )}
+      <ClinicTable<Account> className="list-table" rowKey="id" columns={columns} dataSource={view.accounts} pagination={false} />
+
+      <Modal open={createOpen} onCancel={() => setCreateOpen(false)} destroyOnHidden title={<ModalTitle icon={<PlusOutlined />}>Thêm tài khoản</ModalTitle>} okText="Tạo" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitCreate()}>
+        <Form form={createForm} layout="vertical" requiredMark={false}>
+          <Form.Item name="displayName" label={required("Họ tên")} rules={[{ required: true, message: "Nhập họ tên." }]}><Input maxLength={200} /></Form.Item>
+          <Form.Item name="username" label={required("Tên đăng nhập")} rules={[{ required: true, message: "Nhập tên đăng nhập." }, { pattern: /^[a-z0-9][a-z0-9._@-]{2,99}$/, message: "3–100 ký tự: chữ thường, số và . _ @ -" }]}><Input maxLength={100} autoComplete="off" /></Form.Item>
+          <Form.Item name="password" label={required("Mật khẩu ban đầu")} rules={[{ required: true, min: 12, message: "Tối thiểu 12 ký tự." }]}><Input.Password maxLength={128} autoComplete="new-password" /></Form.Item>
+          {view.ecosystem === "ok" && <Form.Item name="externalSubject" label="Liên kết nhân sự quản trị hệ thống (tùy chọn)"><Select allowClear placeholder="Không liên kết" options={view.unlinkedStaff.map((member) => ({ value: member.id, label: member.email }))} /></Form.Item>}
+        </Form>
+      </Modal>
+      <Modal open={resetTarget !== null} onCancel={() => setResetTarget(null)} destroyOnHidden title={<ModalTitle icon={<KeyOutlined />}>Đặt lại mật khẩu</ModalTitle>} okText="Đặt lại" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitReset()}>
+        <Form form={resetForm} layout="vertical" requiredMark={false}>
+          <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>{resetTarget?.displayName} ({resetTarget?.username}) sẽ bị đăng xuất và phải dùng mật khẩu mới.</Text>
+          <Form.Item name="password" label={required("Mật khẩu mới")} rules={[{ required: true, min: 12, message: "Tối thiểu 12 ký tự." }]}><Input.Password maxLength={128} autoComplete="new-password" /></Form.Item>
+        </Form>
+      </Modal>
+    </div>
+  );
+}

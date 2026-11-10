@@ -105,7 +105,7 @@ Quy tắc hình dạng (lấy từ `STAGE_RULES` của Ecosystem): `CLINIC` bắ
 | T3 | Banner thuê bao (GRACE_PERIOD vàng, SUSPENDED đỏ, còn <= 7 ngày) | Hiện trên mọi trang clinic theo token teal; không hardcode hex; có ở dark theme |
 | T4 | Mục "Cấu hình hệ thống" > Thông tin doanh nghiệp + Quy trình (CLINIC) (**đã làm**, `/settings`; chưa có RBAC nên mọi tài khoản đều thấy) | Chỉ OWNER; modal dùng `ModalTitle`; mặc định Express; lưu + audit; `PHARMACY` không thấy mục Quy trình |
 | T5 | Cờ gói chặn tính năng (Trợ lý AI trước; **đã làm cho `ALLOW_ASSISTANT`**, `ALLOW_INVENTORY` và `ALLOW_MOBILE` chưa nối) | Cờ tắt thì ẩn FAB/route và API trả `403 ERR_PLAN_UPGRADE_REQUIRED`; cờ bật hoạt động như cũ |
-| T6 | Ánh xạ tài khoản / SSO (chốt phương án ở spike) | Một người dùng thấy đúng tenant của mình; không tạo đường vòng quanh `AuthSession` hiện có |
+| T6 | Ánh xạ tài khoản / SSO (chốt phương án ở spike; **đã làm phương án B**, xem ecosystem-spike-t6-tai-khoan.md) | Một người dùng thấy đúng tenant của mình; không tạo đường vòng quanh `AuthSession` hiện có |
 
 ### Phía giao diện Super Admin (style TH Clinic)
 
