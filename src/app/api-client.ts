@@ -56,6 +56,17 @@ export async function apiFetch<T = unknown>(path: string, options: ApiFetchOptio
   }
 }
 
+/**
+ * fetch() trả về nguyên `Response` nhưng tự làm mới phiên một lần khi gặp 401 (access token chỉ sống 15 phút) rồi gửi lại.
+ * Dành cho màn hình đang dùng fetch thô; màn mới nên dùng `apiFetch`.
+ */
+export async function fetchWithRefresh(input: string, init?: RequestInit): Promise<Response> {
+  const response = await fetch(input, init);
+  if (response.status !== 401) return response;
+  refreshPromise ??= fetch("/api/auth/refresh", { method: "POST" }).then((refreshed) => refreshed.ok).catch(() => false).finally(() => { refreshPromise = null; });
+  return (await refreshPromise) ? fetch(input, init) : response;
+}
+
 /** Thông báo lỗi chung để hiển thị, ưu tiên message từ backend, rồi lỗi kết nối, rồi fallback. */
 export function apiErrorMessage(result: ApiResult<unknown>, fallback: string): string {
   if (result.ok) return "";

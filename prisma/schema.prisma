@@ -263,6 +263,9 @@ model QueueTicket {
   cancelledAt    DateTime?         @map("cancelled_at") @db.Timestamptz(6)
   idempotencyKey String?           @unique @map("idempotency_key") @db.VarChar(100)
   requestHash    String?           @map("request_hash") @db.Char(64)
+  /// Thứ tự do nhân viên kéo thả trong một cột của bảng phòng chờ. `sortStatus` là chặng hiển thị lúc xếp: ticket sang chặng khác thì bỏ qua thứ tự cũ (chưa xếp thì theo số thứ tự).
+  sortStatus     String?           @map("sort_status") @db.VarChar(20)
+  sortPosition   Int?              @map("sort_position")
   createdBy      String            @map("created_by") @db.Uuid
   createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
 
@@ -302,6 +305,17 @@ model PatientCreateRequest {
   @@map("patient_create_requests")
 }
 
+enum PaymentMethod {
+  CASH
+  TRANSFER
+  CARD
+}
+
+enum PaymentStatus {
+  PAID
+  VOIDED
+}
+
 model Visit {
   id              String       @id @default(uuid()) @db.Uuid
   visitCode       String?      @unique @map("visit_code") @db.VarChar(20)
@@ -330,6 +344,7 @@ model Visit {
   patient       Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
   prescription  Prescription?
   queueTicket   QueueTicket?
+  payments      VisitPayment[]
   createRequests VisitCreateRequest[]
   attachments    VisitAttachment[]
   bodySites      VisitBodySite[]
@@ -987,4 +1002,29 @@ model RolePermissionOverride {
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("role_permission_overrides")
+}
+
+/// Khoản thu của một lượt khám tại quầy thu ngân (chỉ dùng khi quy trình có chặng Thu ngân, không phải Express). Thu đủ một lần: `amount` là
+/// số tiền thực nhận lúc thu, bằng tiền khám + tiền toa (không tính dòng mua ngoài) tại thời điểm đó; phiếu có khoản thu đang hiệu lực thì không mở lại/hủy được.
+/// Hủy thu không xóa dòng mà chuyển `VOIDED` kèm lý do; mỗi lượt khám có tối đa một dòng `PAID` (index duy nhất từng phần trong migration).
+model VisitPayment {
+  id             String        @id @default(uuid()) @db.Uuid
+  visitId        String        @map("visit_id") @db.Uuid
+  amount         Int
+  method         PaymentMethod
+  status         PaymentStatus @default(PAID)
+  paidAt         DateTime      @default(now()) @map("paid_at") @db.Timestamptz(6)
+  receivedBy     String        @map("received_by") @db.Uuid
+  /// Mã phiếu thu (PTddMMyy-NNN) do backend cấp lúc thu; để trống ở khoản thu tạo trước khi có mã.
+  receiptCode    String?       @unique @map("receipt_code") @db.VarChar(20)
+  idempotencyKey String        @unique @map("idempotency_key") @db.VarChar(100)
+  voidedAt       DateTime?     @map("voided_at") @db.Timestamptz(6)
+  voidedBy       String?       @map("voided_by") @db.Uuid
+  voidReason     String?       @map("void_reason") @db.Text
+  voidKey        String?       @unique @map("void_key") @db.VarChar(100)
+
+  visit Visit @relation(fields: [visitId], references: [id], onDelete: Restrict)
+
+  @@index([visitId], map: "visit_payments_visit_idx")
+  @@map("visit_payments")
 }

@@ -83,3 +83,7 @@ Module riêng `src/server/reminders/` (không nằm trong `clinical`, tương t�
 - **Quá hạn** (`OVERDUE`): `revisitDate < ngày phòng khám hôm nay` và chưa xử lý. `overdueDays` là số ngày đã trôi qua kể từ `revisitDate`.
 - Một `Visit` chỉ rơi vào đúng 1 trong 2 nhóm hoặc không nhóm nào (chưa tới ngày nhắc) — `groupForRevisit()` trả `null` cho trường hợp đó.
 - Chọn một dòng trong danh sách mở `/visits?visitId=...` để vào đúng lượt khám tạo ra lịch hẹn.
+
+## Phòng chờ và chặng Thu ngân
+
+Phòng chờ hiển thị dạng bảng theo chặng. Express: Chờ khám, Đang khám, Xong. Khi quy trình khám **bật chặng Thu ngân và không phải Express** (mẫu Gọn, Đầy đủ), thêm cột **Chờ thu ngân**: phiếu đã hoàn thành mà chưa có khoản thu hiệu lực. Vị trí bệnh nhân luôn **suy ra** từ số thứ tự, trạng thái phiếu khám và khoản thu, không có cột trạng thái riêng. Thu tiền (`visit_payments`) không đụng kho: trừ kho vẫn chỉ xảy ra khi hoàn thành phiếu. Phiếu đã thu tiền không mở lại hay hủy được cho tới khi hủy khoản thu (có lý do). Mỗi khoản thu có số phiếu thu (`PTddMMyy-NNN`) và in được tại `/visits/:id/receipt` (chỉ in tiền đã thu; dòng thuốc mua ngoài không có trên phiếu). Đối soát cuối ngày dùng nguồn dữ liệu báo cáo **Thu ngân** (`payments`, quyền `dataset.payment`) với 3 mẫu hệ thống: theo hình thức, theo người thu, phiếu thu chi tiết hôm nay. Chặng Cấp thuốc và Cận lâm sàng chưa có.

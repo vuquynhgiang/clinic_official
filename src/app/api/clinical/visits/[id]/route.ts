@@ -1,6 +1,7 @@
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-repository";
+import { getVisitPaymentInfo } from "@/server/clinical/application/payment-info";
 import { getVisit, updateVisit } from "@/server/clinical/application/visit-service";
 import { VisitDomainError } from "@/server/clinical/domain/visit-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
@@ -16,8 +17,9 @@ async function getHandler(_request: Request, context: { params: Promise<{ id: st
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
-    const item = await getVisit((await context.params).id, new PrismaVisitRepository(getPrismaClient()));
-    return Response.json({ item: serializeVisit(item) });
+    const prisma = getPrismaClient();
+    const item = await getVisit((await context.params).id, new PrismaVisitRepository(prisma));
+    return Response.json({ item: { ...serializeVisit(item), ...(await getVisitPaymentInfo(prisma, item.id)) } });
   } catch (error) {
     if (error instanceof VisitDomainError) return domainErrorResponse(error);
     return internalErrorResponse("clinical_visit_detail_unhandled_error", error, "Không thể tải lượt khám.");

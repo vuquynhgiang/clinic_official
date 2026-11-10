@@ -32,7 +32,7 @@ type FefoExcluded = { stockId: string; medicineId: string; lotId: string; lotNum
 type FefoAvailableCandidate = { stockId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; qtyOnHand: number };
 type FefoPreviewLine = { lineId: string; medicineId: string; medicineName: string; quantityRequestedBase: number; quantityAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; allocations: FefoAllocation[]; excluded: FefoExcluded[]; availableCandidates: FefoAvailableCandidate[] };
 type FefoPreview = { prescriptionId: string; visitId: string; clinicDate: string; totalRequestedBase: number; totalAllocatedBase: number; shortageBase: number; fullyAvailable: boolean; lines: FefoPreviewLine[] };
-type Visit = { id: string; visitCode: string | null; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number } } & ClinicalFields & { totalAmount: number; bodySites?: BodySiteValue[]; cancelReason?: string | null; cancelledAt?: string | null; reopenReason?: string | null; reopenedAt?: string | null };
+type Visit = { id: string; visitCode: string | null; patientId: string; visitDate: string; status: VisitStatus; patient: PatientOption; prescription: { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number } } & ClinicalFields & { totalAmount: number; bodySites?: BodySiteValue[]; cancelReason?: string | null; cancelledAt?: string | null; reopenReason?: string | null; reopenedAt?: string | null; cashierEnabled?: boolean; payment?: { amount: number; method: "CASH" | "TRANSFER" | "CARD"; paidAt: string } | null };
 type StockDeductionItem = { medicineId: string; medicineName: string; locationCode: string; lotNumber: string; expiryDate: string | null; quantityBase: number };
 type PatientOption = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: string | null };
 type VisitAttachment = { id: string; fileName: string; contentType: string; size: number; createdAt: string; url: string; thumbnailUrl: string };
@@ -910,6 +910,13 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
               <Descriptions.Item label="Ngày khám">{formatDateOnlyVi(selectedVisit.visitDate)}</Descriptions.Item>
               <Descriptions.Item label="Trạng thái">{selectedVisit.status === "CONFIRMED" ? <Tag color="green" style={{ marginInlineEnd: 0 }}>Hoàn thành</Tag> : selectedVisit.status === "CANCELLED" ? <Tag style={{ marginInlineEnd: 0 }}>Đã hủy</Tag> : <Tag color="warning" style={{ marginInlineEnd: 0 }}>Nháp</Tag>}</Descriptions.Item>
               <Descriptions.Item label="Ngày hẹn tái khám">{selectedVisit.revisitDate ? formatDateOnlyVi(selectedVisit.revisitDate) : "—"}</Descriptions.Item>
+              {selectedVisit.cashierEnabled && selectedVisit.status === "CONFIRMED" && (
+                <Descriptions.Item label="Thanh toán">
+                  {selectedVisit.payment
+                    ? <Tag color="green" style={{ marginInlineEnd: 0 }}>Đã thu {selectedVisit.payment.amount.toLocaleString("vi-VN")} đ · {{ CASH: "Tiền mặt", TRANSFER: "Chuyển khoản", CARD: "Thẻ" }[selectedVisit.payment.method]}</Tag>
+                    : <Tag color="warning" style={{ marginInlineEnd: 0 }}>Chưa thu tiền</Tag>}
+                </Descriptions.Item>
+              )}
               {selectedVisit.status === "CANCELLED" && (
                 <Descriptions.Item label="Đã hủy" span={2}>
                   <Space orientation="vertical" size={0}>

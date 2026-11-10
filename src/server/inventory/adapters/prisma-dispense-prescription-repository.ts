@@ -148,6 +148,8 @@ export class PrismaDispensePrescriptionRepository implements DispensePrescriptio
       }
       if (rows[0].visit_status === "CANCELLED") throw new DispensePrescriptionDomainError("CONFLICT", "Lượt khám này đã được hủy trước đó.");
       if (rows[0].visit_status !== "CONFIRMED") throw new DispensePrescriptionDomainError("CONFLICT", "Chỉ lượt khám đã hoàn thành mới hủy hoặc mở lại được.");
+      // Đã thu tiền thì phải hủy khoản thu trước: sửa phiếu làm đổi số tiền phải thu mà tiền đã nhận thì không tự đổi theo.
+      if (await transaction.visitPayment.findFirst({ where: { visitId, status: "PAID" }, select: { id: true } })) throw new DispensePrescriptionDomainError("CONFLICT", "Lượt khám này đã thu tiền. Hãy hủy khoản thu trước khi mở lại hoặc hủy phiếu.");
 
       const requests = await transaction.prescriptionDispenseRequest.findMany({ where: { visitId }, select: { idempotencyKey: true, result: true }, orderBy: { createdAt: "asc" } });
       const restored = deductionsFromRequests(requests.map((request) => request.result));

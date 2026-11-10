@@ -11,8 +11,15 @@ export const QueueFilterSchema = z.object({
 });
 
 export type WalkInInput = z.infer<typeof WalkInInputSchema>;
-/** `DONE` không lưu trong DB: suy ra từ lượt khám đã hoàn thành (Visit.status = CONFIRMED). */
-export type QueueDisplayStatus = "WAITING" | "IN_PROGRESS" | "DONE" | "CANCELLED";
+/** Các cột có thể kéo thả sắp xếp; cột Xong luôn theo giờ hoàn thành. */
+export const REORDER_STATUSES = ["WAITING", "IN_PROGRESS", "AWAITING_PAYMENT"] as const;
+export type QueueReorderStatus = (typeof REORDER_STATUSES)[number];
+const ReorderSchema = z.object({
+  status: z.enum(REORDER_STATUSES, { message: "Cột không hợp lệ." }),
+  ids: z.array(IdSchema).min(1, "Danh sách trống.").max(200, "Danh sách quá dài.").refine((ids) => new Set(ids).size === ids.length, "Danh sách có mã trùng."),
+}).strict();
+/** `DONE` và `AWAITING_PAYMENT` không lưu trong DB: suy ra từ lượt khám đã hoàn thành (Visit.status = CONFIRMED) và, khi quy trình có chặng Thu ngân, từ việc đã có khoản thu hay chưa. */
+export type QueueDisplayStatus = "WAITING" | "IN_PROGRESS" | "AWAITING_PAYMENT" | "DONE" | "CANCELLED";
 
 export class QueueDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT">("QueueDomainError") {}
 
@@ -23,14 +30,15 @@ function parse<T>(schema: z.ZodType<T>, input: unknown, fallback: string): T {
 }
 export const parseWalkInInput = (input: unknown) => parse(WalkInInputSchema, input, "Thông tin bệnh nhân không hợp lệ.");
 export const parseQueueFilter = (input: unknown) => parse(QueueFilterSchema, input, "Bộ lọc phòng chờ không hợp lệ.");
+export const parseReorderInput = (input: unknown) => parse(ReorderSchema, input, "Thứ tự không hợp lệ.");
 export const parseQueueId = (input: unknown) => parse(IdSchema, input, "Mã số thứ tự không hợp lệ.");
 
 export function walkInRequestHash(input: WalkInInput): string {
   return createHash("sha256").update(JSON.stringify({ patientId: input.patientId })).digest("hex");
 }
 
-export function displayStatus(ticketStatus: "WAITING" | "IN_PROGRESS" | "CANCELLED", visitStatus: "DRAFT" | "CONFIRMED" | "CANCELLED"): QueueDisplayStatus {
+export function displayStatus(ticketStatus: "WAITING" | "IN_PROGRESS" | "CANCELLED", visitStatus: "DRAFT" | "CONFIRMED" | "CANCELLED", cashier: { enabled: boolean; paid: boolean } = { enabled: false, paid: false }): QueueDisplayStatus {
   if (ticketStatus === "CANCELLED" || visitStatus === "CANCELLED") return "CANCELLED";
-  if (visitStatus === "CONFIRMED") return "DONE";
+  if (visitStatus === "CONFIRMED") return cashier.enabled && !cashier.paid ? "AWAITING_PAYMENT" : "DONE";
   return ticketStatus;
 }

@@ -3,18 +3,20 @@ import { clinicToday, dateOnlyToDate } from "@/shared/clinic-date";
 import { isPrismaErrorCode } from "@/server/shared/domain-error";
 import { allocateDocumentCode } from "@/server/shared/document-code-sequence";
 import type { QueueRepository, QueueTicketRecord } from "../application/queue-service";
-import { displayStatus, QueueDomainError, type WalkInInput } from "../domain/queue-command";
+import { displayStatus, QueueDomainError, type QueueReorderStatus, type WalkInInput } from "../domain/queue-command";
 
 const include = {
   patient: { select: { id: true, patientCode: true, fullName: true, phoneRaw: true } },
   appointment: { select: { appointmentCode: true } },
-  visit: { select: { id: true, visitCode: true, status: true } },
+  visit: { select: { id: true, visitCode: true, status: true, updatedAt: true, serviceFee: true, prescription: { select: { totalAmount: true } }, payments: { where: { status: "PAID" as const }, select: { amount: true, method: true, paidAt: true } } } },
 } as const;
 
 type Row = Prisma.QueueTicketGetPayload<{ include: typeof include }>;
 
-function toRecord(row: Row): QueueTicketRecord {
-  return { id: row.id, queueDate: row.queueDate, number: row.number, patient: row.patient, appointmentCode: row.appointment?.appointmentCode ?? null, visitId: row.visit.id, visitCode: row.visit.visitCode, status: displayStatus(row.status, row.visit.status), calledAt: row.calledAt };
+function toRecord(row: Row, cashierEnabled = false): QueueTicketRecord {
+  const payment = row.visit.payments[0] ?? null;
+  const status = displayStatus(row.status, row.visit.status, { enabled: cashierEnabled, paid: payment !== null });
+  return { id: row.id, queueDate: row.queueDate, number: row.number, patient: row.patient, appointmentCode: row.appointment?.appointmentCode ?? null, visitId: row.visit.id, visitCode: row.visit.visitCode, status, calledAt: row.calledAt, createdAt: row.createdAt, completedAt: row.status !== "CANCELLED" && row.visit.status === "CONFIRMED" ? row.visit.updatedAt : null, position: row.sortStatus === status ? row.sortPosition : null, amountDue: row.visit.serviceFee + (row.visit.prescription?.totalAmount ?? 0), payment };
 }
 
 /** Số thứ tự kế tiếp trong ngày; gọi trong cùng transaction tạo ticket (rollback thì số cũng rollback, UNIQUE(queue_date, number) là lưới an toàn). */
@@ -30,9 +32,19 @@ async function allocateNumber(transaction: Prisma.TransactionClient, queueDate: 
 export class PrismaQueueRepository implements QueueRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
-  async list(queueDate: Date) {
+  async list(queueDate: Date, cashierEnabled = false) {
     const rows = await this.prisma.queueTicket.findMany({ where: { queueDate }, include, orderBy: { number: "asc" } });
-    return rows.map(toRecord);
+    return rows.map((row) => toRecord(row, cashierEnabled));
+  }
+
+  async reorder(status: QueueReorderStatus, ids: string[], cashierEnabled: boolean) {
+    await this.prisma.$transaction(async (transaction) => {
+      const rows = await transaction.queueTicket.findMany({ where: { id: { in: ids } }, include });
+      const mismatch = rows.length !== ids.length || rows.some((row) => toRecord(row, cashierEnabled).status !== status);
+      // Phòng chờ vừa đổi (có người gọi số, thu tiền...): để client tải lại thay vì ghi thứ tự lên danh sách đã cũ.
+      if (mismatch) throw new QueueDomainError("CONFLICT", "Phòng chờ vừa thay đổi. Hãy tải lại rồi sắp xếp lại.");
+      for (const [index, id] of ids.entries()) await transaction.queueTicket.update({ where: { id }, data: { sortStatus: status, sortPosition: index + 1 } });
+    });
   }
 
   /** Bệnh nhân đã có số đang chờ/đang khám trong ngày (lượt khám còn DRAFT) thì không cấp thêm số. */

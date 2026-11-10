@@ -8,14 +8,14 @@ import { PERMISSIONS, type Permission } from "./permissions";
 export const ROLE_PERMISSIONS: Record<AssignableRole, readonly Permission[]> = {
   MANAGER: [
     "patient.view", "patient.manage", "appointment.view", "appointment.manage", "queue.view", "queue.manage",
-    "visit.view", "visit.write", "visit.complete", "visit.reopen", "catalog.view", "catalog.manage",
+    "visit.view", "visit.write", "visit.complete", "visit.reopen", "payment.collect", "payment.void", "catalog.view", "catalog.manage",
     "stock.view", "stock.cost.view", "stock.receive", "stock.adjust",
-    "report.view", "report.create", "dataset.inventory", "dataset.clinical", "assistant.use", "staff.view", "staff.manage",
+    "report.view", "report.create", "dataset.inventory", "dataset.clinical", "dataset.payment", "assistant.use", "staff.view", "staff.manage",
   ],
   RECEPTIONIST: ["patient.view", "patient.manage", "appointment.view", "appointment.manage", "queue.view", "queue.manage"],
   DOCTOR: ["patient.view", "appointment.view", "queue.view", "queue.manage", "visit.view", "visit.write", "visit.complete", "catalog.view", "assistant.use"],
   TECHNICIAN: ["patient.view", "visit.view"],
-  CASHIER: ["patient.view", "queue.view", "visit.view"],
+  CASHIER: ["patient.view", "queue.view", "visit.view", "payment.collect", "report.view", "dataset.payment"],
   PHARMACIST: ["visit.view", "visit.complete", "catalog.view", "catalog.manage", "stock.view", "report.view", "dataset.inventory", "assistant.use"],
   STOREKEEPER: ["catalog.view", "catalog.manage", "stock.view", "stock.cost.view", "stock.receive", "stock.adjust", "report.view", "dataset.inventory", "assistant.use"],
 };

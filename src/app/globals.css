@@ -704,3 +704,16 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 .report-grid .react-grid-item.react-grid-placeholder { background: var(--primary-tint); border-radius: 12px; opacity: 0.8; }
 .report-grid .react-resizable-handle::after { border-color: var(--muted); }
 .report-grid .react-grid-item.react-draggable-dragging { z-index: 5; box-shadow: var(--shadow-md); }
+.queue-board { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; align-items: start; }
+@media (max-width: 767px) { .queue-board { grid-template-columns: 1fr; } .queue-board > :nth-child(1) { order: 2; } .queue-board > :nth-child(2) { order: 1; } .queue-board > :nth-child(3) { order: 3; } }
+.queue-board.queue-board-cashier { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .queue-board.queue-board-cashier { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 767px) { .queue-board.queue-board-cashier { grid-template-columns: 1fr; } }
+@media (max-width: 767px) { .queue-board.queue-board-cashier > :nth-child(1) { order: 2; } .queue-board.queue-board-cashier > :nth-child(2) { order: 1; } .queue-board.queue-board-cashier > :nth-child(3) { order: 3; } .queue-board.queue-board-cashier > :nth-child(4) { order: 4; } }
+.queue-card { position: relative; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); padding: 12px; display: grid; gap: 8px; }
+.queue-card:hover { box-shadow: var(--shadow-sm); }
+.queue-card-handle { position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 24px; height: 24px; border: 0; border-radius: 6px; background: transparent; color: var(--muted); cursor: grab; touch-action: none; opacity: 0.55; }
+.queue-card:hover .queue-card-handle, .queue-card-handle:focus-visible { opacity: 1; background: var(--muted-surface); }
+.queue-card-handle:active { cursor: grabbing; }
+.queue-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--line); border-radius: 6px; padding: 1px 8px; font-size: 12px; line-height: 20px; color: var(--muted); white-space: nowrap; }
+.queue-column-list { display: grid; gap: 8px; align-content: start; max-height: calc(100vh - 230px); overflow-y: auto; padding: 2px 2px 8px; }

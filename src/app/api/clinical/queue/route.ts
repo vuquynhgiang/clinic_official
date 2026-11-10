@@ -5,6 +5,7 @@ import { addWalkIn, listQueue } from "@/server/clinical/application/queue-servic
 import { QueueDomainError } from "@/server/clinical/domain/queue-command";
 import { clinicTodayDate } from "@/shared/clinic-date";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
+import { isCashierStageActive } from "@/server/settings/application/settings-service";
 import { serializeTicket } from "./serialize";
 import { guardRoute } from "@/server/authz/guards";
 
@@ -21,8 +22,10 @@ async function getHandler(request: Request): Promise<Response> {
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   try {
     const params = Object.fromEntries(new URL(request.url).searchParams.entries());
-    const items = await listQueue(params, clinicTodayDate(), new PrismaQueueRepository(getPrismaClient()));
-    return Response.json({ items: items.map(serializeTicket) });
+    const prisma = getPrismaClient();
+    const cashierEnabled = await isCashierStageActive(prisma);
+    const items = await listQueue(params, clinicTodayDate(), new PrismaQueueRepository(prisma), { cashierEnabled });
+    return Response.json({ items: items.map(serializeTicket), cashierEnabled });
   } catch (error) { return errorResponse(error); }
 }
 

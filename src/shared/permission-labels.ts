@@ -10,6 +10,7 @@ export const PERMISSION_GROUPS: Array<{ label: string; items: Array<{ key: Permi
   { label: "Khám bệnh", items: [
     { key: "visit.view", label: "Xem phiếu khám" }, { key: "visit.write", label: "Lập, sửa phiếu khám và toa" },
     { key: "visit.complete", label: "Hoàn thành phiếu (trừ kho)" }, { key: "visit.reopen", label: "Mở lại, hủy phiếu" },
+    { key: "payment.collect", label: "Thu tiền tại quầy" }, { key: "payment.void", label: "Hủy khoản đã thu" },
   ] },
   { label: "Danh mục thuốc và kho", items: [
     { key: "catalog.view", label: "Xem danh mục thuốc" }, { key: "catalog.manage", label: "Quản lý danh mục thuốc" },
@@ -19,7 +20,7 @@ export const PERMISSION_GROUPS: Array<{ label: string; items: Array<{ key: Permi
   { label: "Báo cáo và Trợ lý", items: [
     { key: "report.view", label: "Xem báo cáo" }, { key: "report.create", label: "Tạo, sửa báo cáo và dashboard" },
     { key: "report.manage", label: "Quản lý báo cáo của người khác" },
-    { key: "dataset.inventory", label: "Dữ liệu kho trong báo cáo" }, { key: "dataset.clinical", label: "Dữ liệu lâm sàng trong báo cáo" },
+    { key: "dataset.inventory", label: "Dữ liệu kho trong báo cáo" }, { key: "dataset.clinical", label: "Dữ liệu lâm sàng trong báo cáo" }, { key: "dataset.payment", label: "Dữ liệu thu ngân trong báo cáo" },
     { key: "assistant.use", label: "Dùng Trợ lý AI" },
   ] },
   { label: "Quản trị", items: [

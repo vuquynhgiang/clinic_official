@@ -80,6 +80,29 @@ export const REPORT_TEMPLATES: ReportTemplate[] = [
     definition: { dataset: "patients", columns: ["createdAt", "patientCode", "fullName", "gender", "age", "provinceName", "phone"], dateFilter: { field: "createdAt", preset: "last_30_days" }, orderBy: [{ field: "createdAt", dir: "desc" }] },
   },
   {
+    key: "cashier-today", label: "Đối soát thu ngân hôm nay (theo hình thức)",
+    definition: {
+      dataset: "payments", dateFilter: { field: "paidDate", preset: "today" },
+      filters: { match: "all", rules: [{ field: "status", op: "is", value: "PAID" }] },
+      groupBy: ["method"], summaries: [{ field: "amount", fn: "sum" }], orderBy: [{ field: "method", dir: "asc" }], chart: { type: "pie", axis: "method", value: "amount_sum" },
+    },
+  },
+  {
+    key: "cashier-by-user-today", label: "Thu ngân hôm nay theo người thu",
+    definition: {
+      dataset: "payments", dateFilter: { field: "paidDate", preset: "today" },
+      filters: { match: "all", rules: [{ field: "status", op: "is", value: "PAID" }] },
+      groupBy: ["receivedByName"], summaries: [{ field: "amount", fn: "sum" }], orderBy: [{ field: "receivedByName", dir: "asc" }], chart: { type: "bar", axis: "receivedByName", value: "amount_sum" },
+    },
+  },
+  {
+    key: "cashier-receipts-today", label: "Phiếu thu hôm nay (chi tiết)",
+    definition: {
+      dataset: "payments", columns: ["receiptCode", "paidAt", "patientName", "method", "status", "amount", "receivedByName"],
+      dateFilter: { field: "paidDate", preset: "today" }, filters: { match: "all", rules: [{ field: "status", op: "is", value: "PAID" }] }, orderBy: [{ field: "paidAt", dir: "desc" }], summaries: [{ field: "amount", fn: "sum" }],
+    },
+  },
+  {
     key: "ledger-30d", label: "Bút toán kho 30 ngày qua",
     definition: { dataset: "inventory_ledger", groupBy: ["type"], dateFilter: { field: "performedAt", preset: "last_30_days" }, summaries: [{ field: "qtyDelta", fn: "sum" }], orderBy: [{ field: "type", dir: "asc" }], chart: { type: "pie", axis: "type", value: "count" } },
   },

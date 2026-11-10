@@ -116,3 +116,9 @@ export async function updateSettings(prisma: PrismaClient, actorId: string, stat
   });
   return toView(saved, state);
 }
+
+/** Quy trình có chặng Thu ngân riêng (bật CASHIER và không phải Express: một người làm mọi chặng thì không có quầy thu ngân tách). Chưa có cấu hình = Express = tắt. */
+export async function isCashierStageActive(prisma: PrismaClient): Promise<boolean> {
+  const row = await prisma.tenantSettings.findUnique({ where: { id: 1 }, select: { workflowExpress: true, stages: true } });
+  return Boolean(row && !row.workflowExpress && (row.stages as unknown as Partial<Stages>).CASHIER === true);
+}

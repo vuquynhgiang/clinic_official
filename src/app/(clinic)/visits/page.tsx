@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { VisitsWorkspace } from "./visits-workspace";
 import { requirePagePermission } from "@/server/authz/guards";
+import { getVisitPaymentInfo } from "@/server/clinical/application/payment-info";
 import { getVisit, listVisits } from "@/server/clinical/application/visit-service";
 import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-repository";
 import { getPrismaClient } from "@/server/db/prisma";
@@ -21,5 +22,5 @@ export default async function VisitsPage({ searchParams }: { searchParams: Promi
   const requestedVisitId = Array.isArray(params.visitId) ? params.visitId[0] : params.visitId;
   const selected = requestedVisitId ? await getVisit(requestedVisitId, repository).catch(() => null) : null;
   const requestedPatientId = Array.isArray(params.patientId) ? params.patientId[0] : params.patientId;
-  return <VisitsWorkspace initialItems={initial.items.map(toVisitProps)} initialTotal={initial.total} initialTotalPages={initial.totalPages} initialSelectedVisit={selected ? toVisitProps(selected) : null} initialPatientId={requestedPatientId ?? null} initialSearch={requestedSearch} />;
+  return <VisitsWorkspace initialItems={initial.items.map(toVisitProps)} initialTotal={initial.total} initialTotalPages={initial.totalPages} initialSelectedVisit={selected ? { ...toVisitProps(selected), ...(await getVisitPaymentInfo(getPrismaClient(), selected.id)) } : null} initialPatientId={requestedPatientId ?? null} initialSearch={requestedSearch} />;
 }

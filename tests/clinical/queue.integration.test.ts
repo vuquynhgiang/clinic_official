@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as listRoute, POST as walkInRoute } from "@/app/api/clinical/queue/route";
+import { POST as reorderRoute } from "@/app/api/clinical/queue/reorder/route";
 import { POST as callRoute } from "@/app/api/clinical/queue/[id]/call/route";
 import { POST as cancelRoute } from "@/app/api/clinical/queue/[id]/cancel/route";
 import { POST as arriveRoute } from "@/app/api/clinical/appointments/[id]/arrive/route";
@@ -174,6 +175,40 @@ describe("vãng lai và hàng đợi", () => {
     expect((await list())[0].status).toBe("IN_PROGRESS");
     await prisma.visit.update({ where: { id: item.visitId }, data: { status: "CANCELLED" } });
     expect((await list())[0].status).toBe("CANCELLED");
+  });
+
+  it("trả mốc thời gian: createdAt khi lấy số, calledAt khi gọi, completedAt chỉ khi phiếu hoàn thành (theo updatedAt của phiếu) và mất khi mở lại", async () => {
+    const { item } = await (await walkIn(0)).json();
+    type Timed = { createdAt: string; calledAt: string | null; completedAt: string | null };
+    const first = (await list())[0] as unknown as Timed;
+    expect(first.createdAt).toMatch(/^\d{4}-\d{2}-\d{2}T.*(Z|[+-]\d{2}:\d{2})$/);
+    expect(first.calledAt).toBeNull();
+    expect(first.completedAt).toBeNull();
+    await callRoute(post(), ctx(item.id));
+    expect(((await list())[0] as unknown as Timed).calledAt).not.toBeNull();
+    const done = await prisma.visit.update({ where: { id: item.visitId }, data: { status: "CONFIRMED" } });
+    expect(((await list())[0] as unknown as Timed).completedAt).toBe(done.updatedAt.toISOString());
+    await prisma.visit.update({ where: { id: item.visitId }, data: { status: "DRAFT" } });
+    expect(((await list())[0] as unknown as Timed).completedAt).toBeNull();
+  });
+
+  it("kéo thả sắp xếp một cột: lưu thứ tự, người mới vào xuống cuối, sang chặng khác thì bỏ thứ tự cũ, cột sai hoặc đã đổi thì 409", async () => {
+    const [a, b, c] = [(await (await walkIn(0)).json()).item, (await (await walkIn(1)).json()).item, (await (await walkIn(2)).json()).item];
+    const reorder = (status: string, ids: string[]) => reorderRoute(post({ status, ids }));
+    type Pos = Array<{ id: string; position: number | null; status: string }>;
+    const positions = async () => Object.fromEntries(((await list()) as unknown as Pos).map((item) => [item.id, item.position]));
+    expect((await positions())[a.id]).toBeNull();
+    expect((await reorder("WAITING", [c.id, a.id])).status).toBe(204);
+    expect(await positions()).toEqual({ [a.id]: 2, [b.id]: null, [c.id]: 1 });
+    expect((await reorder("WAITING", [c.id, a.id])).status).toBe(204); // gọi lại cùng nội dung: không đổi gì
+    expect(await positions()).toEqual({ [a.id]: 2, [b.id]: null, [c.id]: 1 });
+    await callRoute(post(), ctx(c.id)); // sang Đang khám: thứ tự cũ của cột Chờ khám không còn hiệu lực
+    expect((await positions())[c.id]).toBeNull();
+    expect((await reorder("WAITING", [c.id, a.id])).status).toBe(409); // c không còn ở cột Chờ khám
+    expect((await reorder("IN_PROGRESS", [a.id])).status).toBe(409);
+    expect((await reorder("DONE", [a.id])).status).toBe(400);
+    expect((await reorder("WAITING", [a.id, a.id])).status).toBe(400);
+    expect((await reorder("WAITING", [crypto.randomUUID()])).status).toBe(409);
   });
 
   it("danh sách mặc định là hôm nay, sắp theo số, lọc được theo ngày; ngày sai bị từ chối", async () => {

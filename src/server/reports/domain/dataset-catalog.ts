@@ -295,7 +295,49 @@ const visits: DatasetDef = {
     LEFT JOIN prescriptions rx ON rx.visit_id = v.id`,
 };
 
-const DATASETS: DatasetDef[] = [stockByLocation, inventoryLedger, inventoryDocuments, medicineStock, patients, visits];
+const PAYMENT_STATUS_OPTIONS: FieldOption[] = [{ value: "PAID", label: "Đã thu" }, { value: "VOIDED", label: "Đã hủy" }];
+const PAYMENT_METHOD_OPTIONS: FieldOption[] = [{ value: "CASH", label: "Tiền mặt" }, { value: "TRANSFER", label: "Chuyển khoản" }, { value: "CARD", label: "Thẻ" }];
+
+/** Khoản thu tại quầy thu ngân (chỉ có dữ liệu khi quy trình dùng chặng Thu ngân). `paidDate` là ngày thu theo giờ phòng khám. */
+const payments: DatasetDef = {
+  key: "payments",
+  label: "Thu ngân",
+  version: 1,
+  permission: "dataset.payment",
+  defaultOrder: [{ field: "paidAt", dir: "desc" }],
+  fields: [
+    { key: "receiptCode", label: "Số phiếu thu", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
+    { key: "paidDate", label: "Ngày thu", kind: "date", filterable: true, sortable: true, groupable: true, aggregatable: false },
+    { key: "paidAt", label: "Giờ thu", kind: "datetime", filterable: true, sortable: true, groupable: false, aggregatable: false },
+    { key: "status", label: "Trạng thái", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: PAYMENT_STATUS_OPTIONS },
+    { key: "method", label: "Hình thức", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: PAYMENT_METHOD_OPTIONS },
+    { key: "visitCode", label: "Mã phiếu khám", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
+    { key: "patientCode", label: "Mã hồ sơ", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
+    { key: "patientName", label: "Bệnh nhân", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
+    { key: "receivedByName", label: "Người thu", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
+    { key: "amount", label: "Số tiền", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
+    { key: "voidReason", label: "Lý do hủy", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false },
+  ],
+  base: () => Prisma.sql`
+    SELECT vp.id AS "id",
+      vp.receipt_code AS "receiptCode",
+      (vp.paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS "paidDate",
+      vp.paid_at AS "paidAt",
+      vp.status::text AS "status",
+      vp.method::text AS "method",
+      v.visit_code AS "visitCode",
+      p.patient_code AS "patientCode",
+      p.full_name AS "patientName",
+      d.display_name AS "receivedByName",
+      vp.amount AS "amount",
+      vp.void_reason AS "voidReason"
+    FROM visit_payments vp
+    JOIN clinical_visits v ON v.id = vp.visit_id
+    JOIN patients p ON p.id = v.patient_id
+    LEFT JOIN doctor_accounts d ON d.id = vp.received_by`,
+};
+
+const DATASETS: DatasetDef[] = [stockByLocation, inventoryLedger, inventoryDocuments, medicineStock, patients, visits, payments];
 for (const dataset of DATASETS) for (const field of dataset.fields) if (!/^[A-Za-z]+$/.test(field.key)) throw new Error(`Tên trường không hợp lệ: ${field.key}`);
 
 export function listDatasets(): DatasetDef[] { return DATASETS; }

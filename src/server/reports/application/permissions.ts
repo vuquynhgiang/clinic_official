@@ -1,7 +1,7 @@
 import { ReportDomainError } from "../domain/report-errors";
 
 /** Quyền của tính năng báo cáo (xem bao-cao-dong.md mục 3). `dataset.<tên>` gắn với `DatasetDef.permission`. */
-export const REPORT_PERMISSIONS = ["report.view", "report.create", "report.manage", "dataset.inventory", "dataset.clinical"] as const;
+export const REPORT_PERMISSIONS = ["report.view", "report.create", "report.manage", "dataset.inventory", "dataset.clinical", "dataset.payment"] as const;
 export type ReportPermission = (typeof REPORT_PERMISSIONS)[number];
 
 /**
