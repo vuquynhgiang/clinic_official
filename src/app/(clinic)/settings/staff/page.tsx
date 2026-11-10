@@ -1,0 +1,18 @@
+import type { Metadata } from "next";
+import { listAccounts } from "@/server/accounts/application/account-service";
+import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { getPrismaClient } from "@/server/db/prisma";
+import { getEntitlementState } from "@/server/entitlement/entitlement-client";
+import { fetchEcosystemBranches, fetchEcosystemStaff } from "@/server/entitlement/staff-client";
+import { StaffWorkspace } from "./staff-workspace";
+
+export const metadata: Metadata = { title: "Nhân viên" };
+
+export default async function StaffPage() {
+  const doctor = await getCurrentDoctor();
+  if (!doctor) return null;
+  const [state, staff, branches] = await Promise.all([getEntitlementState(), fetchEcosystemStaff(), fetchEcosystemBranches()]);
+  const initial = await listAccounts(getPrismaClient(), state, staff, doctor.id);
+  const branchNames = Object.fromEntries(branches.source === "ok" ? branches.data.map((branch) => [branch.id, branch.name]) : []);
+  return <StaffWorkspace initial={initial} branchNames={branchNames} />;
+}

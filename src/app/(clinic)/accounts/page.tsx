@@ -1,15 +1,6 @@
-import type { Metadata } from "next";
-import { listAccounts } from "@/server/accounts/application/account-service";
-import { getCurrentDoctor } from "@/server/auth/application/session-guard";
-import { getPrismaClient } from "@/server/db/prisma";
-import { getEntitlementState } from "@/server/entitlement/entitlement-client";
-import { fetchEcosystemStaff } from "@/server/entitlement/staff-client";
-import { AccountsWorkspace } from "./accounts-workspace";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = { title: "Tài khoản" };
-
-export default async function AccountsPage() {
-  const doctor = await getCurrentDoctor();
-  if (!doctor) return null;
-  return <AccountsWorkspace initial={await listAccounts(getPrismaClient(), await getEntitlementState(), await fetchEcosystemStaff(), doctor.id)} />;
+/** Màn Tài khoản đã gộp vào Cấu hình hệ thống > Nhân viên; giữ đường dẫn cũ để liên kết cũ vẫn dùng được. */
+export default function AccountsPage() {
+  redirect("/settings/staff");
 }

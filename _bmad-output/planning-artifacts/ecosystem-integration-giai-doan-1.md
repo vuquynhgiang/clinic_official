@@ -128,3 +128,7 @@ Thứ tự đề xuất: E1 → T1 → T2 → T3 → E2 → E3 → E4 → T4 →
 ## 9. Việc chưa xác minh
 
 Mới đọc tài liệu BMAD, ADR, `packages/shared` và cấu trúc thư mục của Ecosystem; chưa đọc từng file code của `apps/api`/`apps/web`, chưa chạy thử. Hợp đồng entitlement (mục 5) và tên cờ mới là đề xuất, chưa có trong Ecosystem.
+
+## 10. Cập nhật 2026-11-10: cấu trúc menu Cấu hình hệ thống
+
+Menu "Cấu hình hệ thống" gồm 4 tab (mỗi tab một đường dẫn): Thông tin doanh nghiệp (kèm Quy trình khám), Chi nhánh, Nhân viên (gộp màn Tài khoản của T6), Vai trò. Chi nhánh và Vai trò là **bản chỉ xem** đọc từ Ecosystem (hướng 1); TH Clinic chưa có thực thể chi nhánh (Q10) và chưa áp quyền theo vai trò. Đa chi nhánh thật (thêm `branch_id` vào dữ liệu nghiệp vụ và giới hạn theo chi nhánh của nhân viên) và RBAC thật vẫn là việc riêng, cần spec.

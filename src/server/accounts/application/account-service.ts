@@ -12,7 +12,7 @@ const PASSWORD_MAX = 128;
 const NAME_MAX = 200;
 const QUOTA_KEY = "max_users";
 
-export type AccountView = { id: string; username: string; displayName: string; active: boolean; isSelf: boolean; createdAt: string; link: { email: string; status: EcosystemStaff["status"] } | { email: null; status: null } | null };
+export type AccountView = { id: string; username: string; displayName: string; active: boolean; isSelf: boolean; createdAt: string; link: { email: string | null; status: EcosystemStaff["status"] | null; roles: string[]; branchIds: string[] } | null };
 export type AccountsView = {
   accounts: AccountView[];
   /** Nhân sự bên Ecosystem chưa có tài khoản TH Clinic (không gồm người đã bị khóa bên đó). */
@@ -61,7 +61,7 @@ export async function listAccounts(prisma: PrismaClient, state: EntitlementState
   return {
     accounts: rows.map((row) => {
       const member = row.externalSubject ? staffById.get(row.externalSubject) : undefined;
-      return { id: row.id, username: row.username, displayName: row.displayName, active: row.active, isSelf: row.id === actorId, createdAt: row.createdAt.toISOString(), link: row.externalSubject ? { email: member?.email ?? null, status: member?.status ?? null } : null } as AccountView;
+      return { id: row.id, username: row.username, displayName: row.displayName, active: row.active, isSelf: row.id === actorId, createdAt: row.createdAt.toISOString(), link: row.externalSubject ? { email: member?.email ?? null, status: member?.status ?? null, roles: member?.roles ?? [], branchIds: member?.branchIds ?? [] } : null } as AccountView;
     }),
     unlinkedStaff: staff.source === "ok" ? staff.items.filter((item) => item.status !== "DISABLED" && !linkedIds.has(item.id)) : [],
     ecosystem: staff.source,

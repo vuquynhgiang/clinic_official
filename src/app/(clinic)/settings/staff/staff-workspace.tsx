@@ -6,20 +6,20 @@ import { KeyOutlined, LockOutlined, PlusOutlined, UnlockOutlined } from "@ant-de
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
-import { PageHeading } from "@/app/components/page-heading";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
+import { roleLabel } from "@/shared/ecosystem-roles";
 
 const { Text } = Typography;
 
 type StaffInfo = { id: string; email: string; status: "INVITED" | "ACTIVE" | "DISABLED"; isOwner: boolean; roles: string[] };
-type Account = { id: string; username: string; displayName: string; active: boolean; isSelf: boolean; createdAt: string; link: { email: string | null; status: StaffInfo["status"] | null } | null };
+type Account = { id: string; username: string; displayName: string; active: boolean; isSelf: boolean; createdAt: string; link: { email: string | null; status: StaffInfo["status"] | null; roles: string[]; branchIds: string[] } | null };
 type View = { accounts: Account[]; unlinkedStaff: StaffInfo[]; ecosystem: "ok" | "disabled" | "unavailable"; quota: { maxUsers: number | null; activeUsers: number } };
 
 const STAFF_STATUS: Record<string, string> = { INVITED: "Đã mời", ACTIVE: "Hoạt động", DISABLED: "Bị khóa" };
 const required = (label: string) => <span>{label} <span style={{ color: "var(--danger)" }}>*</span></span>;
 
-export function AccountsWorkspace({ initial }: { initial: View }) {
+export function StaffWorkspace({ initial, branchNames }: { initial: View; branchNames: Record<string, string> }) {
   const { message } = App.useApp();
   const readOnly = useSubscriptionReadOnly();
   const [view, setView] = useState(initial);
@@ -72,6 +72,8 @@ export function AccountsWorkspace({ initial }: { initial: View }) {
     { title: "Quản trị hệ thống", key: "link", render: (_value, account) => account.link
       ? <span className="cell-stack"><span>{account.link.email ?? "Đã liên kết"}</span>{account.link.status && <Text type="secondary" style={{ fontSize: 12 }}>{STAFF_STATUS[account.link.status]}</Text>}</span>
       : <Text type="secondary">Chỉ ở TH Clinic</Text> },
+    { title: "Vai trò", key: "roles", render: (_value, account) => account.link && account.link.roles.length > 0 ? <span style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>{account.link.roles.map((role) => <Tag key={role}>{roleLabel(role)}</Tag>)}</span> : <Text type="secondary">—</Text> },
+    { title: "Chi nhánh", key: "branches", render: (_value, account) => account.link && account.link.branchIds.length > 0 ? <span style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>{account.link.branchIds.map((id) => <Tag key={id}>{branchNames[id] ?? "Chi nhánh"}</Tag>)}</span> : <Text type="secondary">—</Text> },
     { title: "Ngày tạo", dataIndex: "createdAt", width: 130, render: (value: string) => formatDateOnlyVi(value.slice(0, 10)) },
     { title: "", key: "actions", width: 110, align: "right", render: (_value, account) => (
       <span className="row-actions">
@@ -88,11 +90,11 @@ export function AccountsWorkspace({ initial }: { initial: View }) {
   const { maxUsers, activeUsers } = view.quota;
   return (
     <div style={{ display: "grid", gap: 12 }}>
-      <Flex align="flex-end" justify="space-between" gap={16} wrap>
-        <PageHeading title="Tài khoản" note="Người được đăng nhập vào phòng khám này. Mật khẩu do TH Clinic quản lý." />
+      <Flex align="center" justify="space-between" gap={16} wrap>
+        <Text type="secondary">Người được đăng nhập vào phòng khám này. Mật khẩu do TH Clinic quản lý; vai trò và chi nhánh lấy từ quản trị hệ thống.</Text>
         <Flex align="center" gap={12}>
           <Text type="secondary">Đang hoạt động <strong style={{ color: "var(--ink)" }}>{activeUsers}</strong>{maxUsers !== null ? ` / ${maxUsers} theo gói` : ""}</Text>
-          <Button type="primary" icon={<PlusOutlined />} onClick={() => openCreate()} disabled={readOnly || (maxUsers !== null && activeUsers >= maxUsers)} title={readOnly ? READ_ONLY_HINT : maxUsers !== null && activeUsers >= maxUsers ? "Đã đủ hạn ngạch của gói. Khóa bớt tài khoản để thêm mới." : undefined}>Thêm tài khoản</Button>
+          <Button type="primary" icon={<PlusOutlined />} onClick={() => openCreate()} disabled={readOnly || (maxUsers !== null && activeUsers >= maxUsers)} title={readOnly ? READ_ONLY_HINT : maxUsers !== null && activeUsers >= maxUsers ? "Đã đủ hạn ngạch của gói. Khóa bớt tài khoản để thêm mới." : undefined}>Thêm nhân viên</Button>
         </Flex>
       </Flex>
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
@@ -107,7 +109,7 @@ export function AccountsWorkspace({ initial }: { initial: View }) {
       )}
       <ClinicTable<Account> className="list-table" rowKey="id" columns={columns} dataSource={view.accounts} pagination={false} />
 
-      <Modal open={createOpen} onCancel={() => setCreateOpen(false)} destroyOnHidden title={<ModalTitle icon={<PlusOutlined />}>Thêm tài khoản</ModalTitle>} okText="Tạo" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitCreate()}>
+      <Modal open={createOpen} onCancel={() => setCreateOpen(false)} destroyOnHidden title={<ModalTitle icon={<PlusOutlined />}>Thêm nhân viên</ModalTitle>} okText="Tạo" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitCreate()}>
         <Form form={createForm} layout="vertical" requiredMark={false}>
           <Form.Item name="displayName" label={required("Họ tên")} rules={[{ required: true, message: "Nhập họ tên." }]}><Input maxLength={200} /></Form.Item>
           <Form.Item name="username" label={required("Tên đăng nhập")} rules={[{ required: true, message: "Nhập tên đăng nhập." }, { pattern: /^[a-z0-9][a-z0-9._@-]{2,99}$/, message: "3–100 ký tự: chữ thường, số và . _ @ -" }]}><Input maxLength={100} autoComplete="off" /></Form.Item>

@@ -26,7 +26,7 @@ const list = async () => (await listRoute()).json() as Promise<Body>;
 const create = async (body: unknown) => { const response = await createRoute(json("POST", body)); return { status: response.status, body: await response.json() as Body }; };
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 const setActive = (id: string, active: unknown) => patchRoute(json("PATCH", { active }), ctx(id));
-const staffMember = (status: EcosystemStaff["status"] = "ACTIVE"): EcosystemStaff => ({ id: randomUUID(), email: `nv-${randomUUID().slice(0, 6)}@x.vn`, status, isOwner: false, roles: ["DOCTOR"] });
+const staffMember = (status: EcosystemStaff["status"] = "ACTIVE"): EcosystemStaff => ({ id: randomUUID(), email: `nv-${randomUUID().slice(0, 6)}@x.vn`, status, isOwner: false, roles: ["DOCTOR"], branchIds: [] });
 const withStaff = (...items: EcosystemStaff[]) => { mocks.staff = { source: "ok", items } satisfies StaffResult; };
 const withQuota = (max: number) => { mocks.entitlement = { source: "live", fetchedAt: new Date(), entitlement: { tenantId: randomUUID(), businessType: "CLINIC", status: "ACTIVE", validUntil: null, flags: {}, quotas: { max_users: max }, issuedAt: "x", ttlSeconds: 300 } } satisfies EntitlementState; };
 
@@ -85,7 +85,7 @@ describe("tài khoản TH Clinic", () => {
     expect((await create({ username: "nv.la", displayName: "NV", password: PASSWORD, externalSubject: randomUUID() })).status).toBe(400);
     const after = await list();
     expect(after.unlinkedStaff).toEqual([]);
-    expect(after.accounts!.find((account) => account.username === "nv.lien.ket")?.link).toEqual({ email: member.email, status: "ACTIVE" });
+    expect(after.accounts!.find((account) => account.username === "nv.lien.ket")?.link).toEqual({ email: member.email, status: "ACTIVE", roles: ["DOCTOR"], branchIds: [] });
     mocks.staff = { source: "unavailable" };
     expect((await create({ username: "nv.loi", displayName: "NV", password: PASSWORD, externalSubject: member.id })).status).toBe(400);
     const degraded = await list();

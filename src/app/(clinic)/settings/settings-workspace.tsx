@@ -4,7 +4,6 @@ import { useState } from "react";
 import { Alert, App, Button, Flex, Input, Switch, Tag, Tooltip, Typography } from "antd";
 import { SaveOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
-import { PageHeading } from "@/app/components/page-heading";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { PRESET_LABELS, STAGE_LABELS, WORKFLOW_PRESETS, WORKFLOW_STAGES, type Stages, type StoredPreset, type WorkflowStage } from "@/shared/workflow";
@@ -53,8 +52,7 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      <Flex align="flex-end" justify="space-between" gap={16} wrap>
-        <PageHeading title="Cấu hình hệ thống" note="Thông tin doanh nghiệp và quy trình khám của phòng khám." />
+      <Flex align="center" justify="flex-end" gap={16} wrap>
         <Button type="primary" icon={<SaveOutlined />} onClick={() => void save()} loading={saving} disabled={!dirty || readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>Lưu</Button>
       </Flex>
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}

@@ -1,0 +1,6 @@
+/** Nhãn tiếng Việt cho vai trò phòng khám của EcosystemClinic (khóa là mã vai trò phía Ecosystem). */
+export const ROLE_LABELS: Record<string, string> = {
+  OWNER: "Chủ phòng khám", MANAGER: "Quản lý", RECEPTIONIST: "Lễ tân", DOCTOR: "Bác sĩ", TECHNICIAN: "Kỹ thuật viên",
+  CASHIER: "Thu ngân", PHARMACIST: "Dược sĩ", STOREKEEPER: "Thủ kho",
+};
+export const roleLabel = (role: string): string => ROLE_LABELS[role] ?? role;
