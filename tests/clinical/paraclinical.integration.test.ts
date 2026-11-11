@@ -352,19 +352,24 @@ describe("phòng chờ và màn kỹ thuật viên (B3)", () => {
     expect((await reorder("IN_PROGRESS", [ticketId])).status).toBe(409);
   });
 
-  it("màn kỹ thuật viên: chỉ định đang mở của phiếu nháp, cũ trước; bỏ chỉ định đã có kết quả, đã hủy, phiếu đã hoàn thành và số đã hủy; cần quyền perform", async () => {
+  it("màn kỹ thuật viên: chỉ định đang mở của phiếu nháp (cũ trước, bỏ số đã hủy) cộng chỉ định có kết quả hoặc đã hủy trong ngày; cần quyền perform", async () => {
     const svc = await service("A", 1);
     const other = await service("B", 2);
     const a = await orderOf(await order(svc.id));
     await orderOf(await order(other.id));
     const done = await orderOf(await order(svc.id));
     await result(done.id);
-    const listed = async () => (await (await technicianQueueRoute()).json()) as { active: boolean; items: Array<{ orderId: string; serviceCode: string; status: string; ticketNumber: number | null }> };
-    expect((await listed()).items.map((item) => [item.serviceCode, item.status, item.ticketNumber])).toEqual([["A", "ORDERED", 1], ["B", "ORDERED", 1]]);
+    const listed = async () => (await (await technicianQueueRoute()).json()) as { active: boolean; items: Array<{ orderId: string; serviceCode: string; status: string; ticketNumber: number | null; cancelReason: string | null }> };
+    expect((await listed()).items.map((item) => [item.serviceCode, item.status, item.ticketNumber])).toEqual([["A", "ORDERED", 1], ["B", "ORDERED", 1], ["A", "RESULTED", 1]]); // kết quả hôm nay cũng có để hiện ở Kanban
     await startRoute(json(), ctx(visitId, a.id));
     expect((await listed()).items[0].status).toBe("IN_PROGRESS");
+    const cancelled = await orderOf(await order(other.id));
+    expect((await cancelOrderRoute(json({ reason: "Nhầm dịch vụ" }), ctx(visitId, cancelled.id))).status).toBe(200);
+    expect((await listed()).items.find((item) => item.status === "CANCELLED")).toMatchObject({ serviceCode: "B", cancelReason: "Nhầm dịch vụ" });
+    await prisma.paraclinicalOrder.update({ where: { id: done.id }, data: { resultedAt: new Date(Date.now() - 3 * 24 * 60 * 60 * 1000) } });
+    expect((await listed()).items.some((item) => item.status === "RESULTED")).toBe(false); // kết quả của ngày trước không hiện
     await prisma.queueTicket.update({ where: { id: ticketId }, data: { status: "CANCELLED" } });
-    expect((await listed()).items).toEqual([]); // số đã hủy
+    expect((await listed()).items.filter((item) => item.status === "ORDERED" || item.status === "IN_PROGRESS")).toEqual([]); // số đã hủy
     await prisma.queueTicket.update({ where: { id: ticketId }, data: { status: "IN_PROGRESS" } });
     process.env.RBAC_MODE = "enforce";
     as(["RECEPTIONIST"]);

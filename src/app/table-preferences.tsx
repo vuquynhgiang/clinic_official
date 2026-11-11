@@ -29,12 +29,12 @@ function readWidths<T extends string>(key: string, defaultOrder: readonly T[], d
   }
 }
 
-function readHidden<T extends string>(key: string, defaultOrder: readonly T[]): T[] {
+function readHidden<T extends string>(key: string, defaultOrder: readonly T[], defaultHidden: readonly T[]): T[] {
   try {
     const parsed = JSON.parse(window.localStorage.getItem(key) ?? "null") as unknown;
     if (Array.isArray(parsed)) return parsed.map(String).filter((column): column is T => defaultOrder.includes(column as T));
-  } catch { /* Preference bị hỏng; hiện tất cả cột. */ }
-  return [];
+  } catch { /* Preference bị hỏng; dùng cột ẩn mặc định. */ }
+  return [...defaultHidden];
 }
 
 function writePreference(key: string, value: unknown) {
@@ -48,10 +48,10 @@ function writePreference(key: string, value: unknown) {
  * Đọc preference sau khi mount (không đọc trong render) để tránh hydration mismatch giữa
  * server và client — xem "Known pitfalls" trong AGENTS.md.
  */
-export function useTableColumns<T extends string>(storageKey: string, defaultOrder: readonly T[], defaultWidths: Readonly<Record<T, number>>) {
+export function useTableColumns<T extends string>(storageKey: string, defaultOrder: readonly T[], defaultWidths: Readonly<Record<T, number>>, defaultHidden: readonly T[] = []) {
   const [order, setOrder] = useState<T[]>(() => [...defaultOrder]);
   const [widths, setWidths] = useState<Record<T, number>>(() => ({ ...defaultWidths }));
-  const [hidden, setHidden] = useState<T[]>([]);
+  const [hidden, setHidden] = useState<T[]>(() => [...defaultHidden]);
   const [draggedColumn, setDraggedColumn] = useState<T | null>(null);
   const [preferencesReady, setPreferencesReady] = useState(false);
   const widthsRef = useRef(widths);
@@ -61,7 +61,7 @@ export function useTableColumns<T extends string>(storageKey: string, defaultOrd
     const timer = window.setTimeout(() => {
       setOrder(readOrder(`${storageKey}.order`, defaultOrder));
       setWidths(readWidths(`${storageKey}.widths`, defaultOrder, defaultWidths));
-      setHidden(readHidden(`${storageKey}.hidden`, defaultOrder));
+      setHidden(readHidden(`${storageKey}.hidden`, defaultOrder, defaultHidden));
       setPreferencesReady(true);
     }, 0);
     return () => window.clearTimeout(timer);

@@ -148,3 +148,9 @@ Cấu hình mặc định thì không lưu gì (`null`), dịch vụ theo mẫu 
 - **Mã QR.** Mỗi mẫu có công tắc "In mã QR theo mã phiếu", in ở góc phải đầu phiếu (mã phiếu khám; phiếu thu là mã phiếu thu), sinh bằng thư viện `qrcode` dạng SVG. Nội dung QR chỉ là chuỗi mã để quét tra cứu tại quầy, chưa có liên kết xác thực công khai.
 - **Tải PDF.** Mọi trang in có nút "Tải PDF": dựng phiếu thành PDF ngay trên trình duyệt (`jspdf` và `html2canvas-pro`, tải khi bấm) theo khổ giấy của mẫu, tên file lấy từ tiêu đề trang. Chữ trong PDF là ảnh chụp nên không chọn hay tìm kiếm được; muốn PDF chữ thật thì dùng "In" rồi chọn lưu PDF.
 
+## Màn Cận lâm sàng: tìm kiếm, lọc, Kanban và danh sách
+
+Màn **Cận lâm sàng** (kỹ thuật viên, quyền `paraclinical.perform`) có hai chế độ chuyển bằng công tắc **Bảng** và **Danh sách**, dùng chung một bộ tìm kiếm và lọc của nút tìm kiếm cạnh chuông: tìm theo bệnh nhân, mã hồ sơ, mã phiếu khám, dịch vụ; lọc theo **trạng thái** (chờ thực hiện, đang thực hiện, có kết quả, đã hủy), **dịch vụ** và **chưa thu tiền**. Dữ liệu từ `GET /api/clinical/paraclinical/queue`: chỉ định đang mở của phiếu khám nháp (cũ trước, bỏ số đã hủy) cộng chỉ định **có kết quả hoặc đã hủy trong ngày hôm nay**, kèm mã phiếu khám, ngày khám, bác sĩ chỉ định, bác sĩ chuyên khoa, giờ cập nhật và kết luận.
+- **Bảng (Kanban):** 4 cột theo trạng thái, mỗi thẻ có các thao tác bắt đầu, ghi hoặc sửa kết quả, mở phiếu khám (chuyển trạng thái bằng thao tác, không kéo thả).
+- **Danh sách:** chọn cột hiển thị bằng biểu tượng ở cột cuối, kéo mép tiêu đề đổi độ rộng; lưu trên trình duyệt (`thclinic.paraclinical-list.*`). Các cột: Số, Bệnh nhân, Mã hồ sơ, Mã phiếu khám, Ngày khám, Dịch vụ, Ghi chú chỉ định, Giờ chỉ định, Đã chờ, Bác sĩ chỉ định, Trạng thái, Bác sĩ chuyên khoa, Cập nhật gần nhất, Kết luận (các cột ít dùng ẩn sẵn).
+
