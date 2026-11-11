@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
   return { title: { absolute: `${order.visit.patient.fullName} - ${order.serviceName}`.replace(/[/\\:*?"<>|]/g, " ").trim() } };
 }
 
-/** Phiếu kết quả của một chỉ định cận lâm sàng: bên trái mô tả tổn thương, bên phải ảnh đính kèm; dưới là kết luận và chữ ký bác sĩ chuyên khoa, bác sĩ điều trị. */
+/** Phiếu kết quả của một chỉ định cận lâm sàng: bên trái mô tả tổn thương, bên phải ảnh đính kèm; dưới là kết luận và chữ ký bác sĩ chuyên khoa (người ghi kết quả). */
 export default async function ResultPrintPage({ params }: { params: Promise<{ id: string; orderId: string }> }) {
   if (!await getCurrentDoctor()) redirect("/login");
   if (!await requirePagePermission("paraclinical.view")) redirect("/login");
@@ -29,12 +29,12 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
     where: { id: orderId, visitId: id, status: "RESULTED" },
     select: {
       serviceName: true, clinicalNote: true, resultDescription: true, resultText: true, resultedAt: true, resultedBy: true,
-      visit: { select: { visitCode: true, createdBy: true, patient: { select: { patientCode: true, fullName: true, gender: true, birthDate: true, birthYear: true, phoneRaw: true } } } },
+      visit: { select: { visitCode: true, patient: { select: { patientCode: true, fullName: true, gender: true, birthDate: true, birthYear: true, phoneRaw: true } } } },
       attachments: { orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, contentType: true } },
     },
   });
   if (!order) notFound();
-  const accounts = await prisma.doctorAccount.findMany({ where: { id: { in: [order.resultedBy, order.visit.createdBy].filter((value): value is string => Boolean(value)) } }, select: { id: true, displayName: true } });
+  const accounts = await prisma.doctorAccount.findMany({ where: { id: { in: order.resultedBy ? [order.resultedBy] : [] } }, select: { id: true, displayName: true } });
   const nameOf = (accountId: string | null) => accounts.find((account) => account.id === accountId)?.displayName ?? "";
   const patient = order.visit.patient;
   const images = order.attachments.filter((file) => file.contentType.startsWith("image/"));
@@ -94,12 +94,7 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
       </section>
 
       <section className="print-footer-grid">
-        <div className="print-footer-right">
-          <div className="print-date">&nbsp;</div>
-          <div className="print-signature-title">BÁC SĨ ĐIỀU TRỊ</div>
-          <div className="print-signature-space" />
-          <div className="print-signature-name">{nameOf(order.visit.createdBy)}</div>
-        </div>
+        <div />
         <div className="print-footer-right">
           <div className="print-date">Bình Sơn, ngày {formatDateOnlyVi(clinicToday(order.resultedAt ?? new Date()))}</div>
           <div className="print-signature-title">BÁC SĨ CHUYÊN KHOA</div>

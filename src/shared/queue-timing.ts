@@ -24,6 +24,13 @@ export function formatDuration(minutes: number): string {
 }
 
 /** Giờ:phút theo giờ phòng khám, không phụ thuộc múi giờ máy. */
+/** Giờ và ngày theo múi giờ phòng khám, vd "13:18 11/11/2026". */
+export function formatClinicDateTime(iso: string): string {
+  const parts = new Intl.DateTimeFormat("vi-VN", { timeZone: CLINIC_TIME_ZONE, hour: "2-digit", minute: "2-digit", day: "2-digit", month: "2-digit", year: "numeric", hour12: false }).formatToParts(new Date(iso));
+  const get = (type: string) => parts.find((part) => part.type === type)?.value ?? "";
+  return `${get("hour")}:${get("minute")} ${get("day")}/${get("month")}/${get("year")}`;
+}
+
 export function formatClinicTime(iso: string): string {
   return new Intl.DateTimeFormat("vi-VN", { timeZone: CLINIC_TIME_ZONE, hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(iso));
 }

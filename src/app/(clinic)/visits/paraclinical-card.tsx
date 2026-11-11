@@ -11,7 +11,7 @@ import { ParaclinicalResultModal, type ResultTarget } from "@/app/components/par
 import { CollectPaymentModal, type PayTarget } from "@/app/components/payment-dialogs";
 import { useCan } from "@/app/components/permissions";
 import { useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
-import { formatClinicTime } from "@/shared/queue-timing";
+import { formatClinicDateTime } from "@/shared/queue-timing";
 
 type OrderStatus = "ORDERED" | "IN_PROGRESS" | "RESULTED" | "CANCELLED";
 type Order = { id: string; prepayRequired: boolean; serviceName: string; serviceDescription: string | null; resultDescription: string | null; price: number | null; status: OrderStatus; orderedByName: string | null; resultText: string | null; clinicalNote: string | null; resultedAt: string | null; resultedByName: string | null; cancelReason: string | null };
@@ -107,10 +107,13 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
       title: "Kết quả", key: "result", render: (_value, order) => order.status === "CANCELLED"
         ? <span style={{ color: "var(--muted)" }}>Hủy: {order.cancelReason}</span>
         : order.resultText
-          ? <div>{order.resultDescription && <div style={{ whiteSpace: "pre-wrap", marginBottom: 6 }}><span style={{ color: "var(--muted)", fontSize: 12 }}>Mô tả tổn thương</span><br />{order.resultDescription}</div>}<div style={{ whiteSpace: "pre-wrap" }}><span style={{ color: "var(--muted)", fontSize: 12 }}>Kết luận</span><br />{order.resultText}</div><div style={{ color: "var(--muted)", fontSize: 12 }}>{order.resultedByName ?? ""}{order.resultedAt ? ` · ${formatClinicTime(order.resultedAt)}` : ""}</div>
+          ? <div>{order.resultDescription && <div style={{ whiteSpace: "pre-wrap", marginBottom: 6 }}><span style={{ color: "var(--muted)", fontSize: 12 }}>Mô tả tổn thương</span><br />{order.resultDescription}</div>}<div style={{ whiteSpace: "pre-wrap" }}><span style={{ color: "var(--muted)", fontSize: 12 }}>Kết luận</span><br />{order.resultText}</div>
             {filesOf(order).map((file) => <div key={file.id}><a href={file.url} target="_blank" rel="noopener noreferrer">{file.contentType === "application/pdf" ? <FilePdfOutlined /> : null} {file.fileName}</a></div>)}</div>
           : <span style={{ color: "var(--muted)" }}>—</span>,
     },
+    { title: "Bác sĩ chuyên khoa", key: "specialist", width: 150, render: (_value, order) => order.status === "RESULTED" && order.resultedByName ? order.resultedByName : <span style={{ color: "var(--muted)" }}>—</span> },
+    // Người và thời điểm của lần ghi hoặc sửa kết quả gần nhất (mỗi lần lưu ghi đè hai trường này).
+    { title: "Cập nhật gần nhất", key: "updated", width: 150, render: (_value, order) => order.status === "RESULTED" && order.resultedAt ? formatClinicDateTime(order.resultedAt) : <span style={{ color: "var(--muted)" }}>—</span> },
     ...(showPrices ? [{ title: "Giá", dataIndex: "price", width: 110, align: "right" as const, render: (value: number | null, order: Order) => <span style={order.status === "CANCELLED" ? { textDecoration: "line-through", color: "var(--muted)" } : undefined}>{money(value ?? 0)}</span> }] : []),
     {
       title: "", key: "actions", width: 120, align: "right",
