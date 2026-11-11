@@ -1,0 +1,59 @@
+import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { guardRoute } from "@/server/authz/guards";
+import { getPrismaClient } from "@/server/db/prisma";
+import { internalErrorResponse } from "@/server/shared/domain-error";
+import { getFileStorage } from "@/server/storage";
+
+export const runtime = "nodejs";
+
+const MAX_LOGO_SIZE = 2 * 1024 * 1024;
+const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp"]);
+const EXTENSION: Record<string, string> = { "image/jpeg": "jpg", "image/png": "png", "image/webp": "webp" };
+const unauthorized = () => Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
+
+/** Mọi nhân viên đăng nhập đều tải được logo vì trang in nào cũng cần hiển thị nó. */
+export async function GET(): Promise<Response> {
+  try {
+    if (!await getCurrentDoctor()) return unauthorized();
+    const row = await getPrismaClient().printIdentity.findUnique({ where: { id: 1 }, select: { logoKey: true, logoContentType: true } });
+    const body = row?.logoKey ? await getFileStorage().get(row.logoKey) : null;
+    if (!row?.logoKey || !body) return Response.json({ error: { code: "NOT_FOUND", message: "Chưa có logo." } }, { status: 404 });
+    return new Response(new Uint8Array(body), { headers: { "content-type": row.logoContentType ?? "application/octet-stream", "cache-control": "private, max-age=3600" } });
+  } catch (error) { return internalErrorResponse("print_logo_get_unhandled_error", error, "Không thể tải logo."); }
+}
+
+async function postHandler(request: Request): Promise<Response> {
+  const doctor = await getCurrentDoctor();
+  if (!doctor) return unauthorized();
+  try {
+    const file = (await request.formData()).get("logo");
+    if (!(file instanceof File)) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Vui lòng chọn ảnh logo." } }, { status: 400 });
+    if (!ALLOWED_TYPES.has(file.type)) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Logo chỉ hỗ trợ ảnh JPG, PNG hoặc WebP." } }, { status: 400 });
+    if (file.size > MAX_LOGO_SIZE) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Logo tối đa 2 MB." } }, { status: 400 });
+    const prisma = getPrismaClient();
+    const storage = getFileStorage();
+    const key = `print/logo-${Date.now()}.${EXTENSION[file.type]}`;
+    await storage.put({ key, body: Buffer.from(await file.arrayBuffer()), contentType: file.type });
+    const previous = await prisma.printIdentity.findUnique({ where: { id: 1 }, select: { logoKey: true } });
+    await prisma.printIdentity.upsert({ where: { id: 1 }, create: { id: 1, logoKey: key, logoContentType: file.type, updatedBy: doctor.id }, update: { logoKey: key, logoContentType: file.type, updatedBy: doctor.id } });
+    if (previous?.logoKey) await storage.delete(previous.logoKey);
+    await prisma.auditEvent.create({ data: { actorId: doctor.id, action: "PRINT_LOGO_UPDATED", objectType: "PrintIdentity", objectId: "1", metadata: { contentType: file.type, size: file.size } } });
+    return Response.json({ ok: true });
+  } catch (error) { return internalErrorResponse("print_logo_post_unhandled_error", error, "Không thể lưu logo."); }
+}
+
+async function deleteHandler(): Promise<Response> {
+  const doctor = await getCurrentDoctor();
+  if (!doctor) return unauthorized();
+  try {
+    const prisma = getPrismaClient();
+    const row = await prisma.printIdentity.findUnique({ where: { id: 1 }, select: { logoKey: true } });
+    if (row?.logoKey) await getFileStorage().delete(row.logoKey);
+    await prisma.printIdentity.updateMany({ where: { id: 1 }, data: { logoKey: null, logoContentType: null, updatedBy: doctor.id } });
+    await prisma.auditEvent.create({ data: { actorId: doctor.id, action: "PRINT_LOGO_REMOVED", objectType: "PrintIdentity", objectId: "1", metadata: {} } });
+    return Response.json({ ok: true });
+  } catch (error) { return internalErrorResponse("print_logo_delete_unhandled_error", error, "Không thể xóa logo."); }
+}
+
+export const POST = guardRoute("print.manage", postHandler);
+export const DELETE = guardRoute("print.manage", deleteHandler);

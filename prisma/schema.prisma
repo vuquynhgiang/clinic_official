@@ -1022,11 +1022,25 @@ model PrintIdentity {
   address      String?  @db.VarChar(300)
   contact      String?  @db.VarChar(300)
   signPlace    String?  @map("sign_place") @db.VarChar(100)
+  /// Logo in ở đầu phiếu (khóa trong kho tệp).
+  logoKey         String? @map("logo_key") @db.VarChar(500)
+  logoContentType String? @map("logo_content_type") @db.VarChar(100)
   updatedBy    String?  @map("updated_by") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("print_identity")
+}
+
+/// Mẫu in theo loại phiếu (trường thông tin, người ký, khổ giấy, cỡ chữ). Chưa có dòng nghĩa là dùng mặc định trong `shared/print-templates.ts`.
+model PrintTemplate {
+  docType   String   @id @map("doc_type") @db.VarChar(30)
+  config    Json
+  updatedBy String?  @map("updated_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("print_templates")
 }
 
 /// Quyền do chủ phòng khám chỉnh cho một vai trò, đè lên ma trận mặc định trong code (`role-matrix.ts`). Chưa có dòng nghĩa là dùng mặc định.

@@ -10,6 +10,9 @@ import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patie
 import { formatDateOnlyVi, clinicToday } from "@/shared/clinic-date";
 import { PrintTrigger } from "./print-trigger";
 import { ClinicLetterhead, signDateLine } from "../../print-header";
+import { PrintPatientBlock, PrintSheet, PrintSignatures } from "../../print-blocks";
+import { buildPrintValues, loadSignerNames } from "@/server/clinical/application/print-data";
+import { getPrintTemplate } from "@/server/settings/application/print-templates";
 import { getPrintIdentity } from "@/server/settings/application/print-identity";
 
 
@@ -42,16 +45,16 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
   if (!visit) notFound();
   const patient = await getPatient(visit.patientId, patientRepository).catch(() => null);
 
-  const addressParts = [patient?.address, patient?.ward?.name, patient?.province?.name].filter(Boolean);
 
-  const identity = await getPrintIdentity(db);
+  const [identity, template] = await Promise.all([getPrintIdentity(db), getPrintTemplate(db, "VISIT")]);
+  const signerNames = await loadSignerNames(db, { visitId: id, patientName: patient?.fullName ?? "", printerName: doctor.displayName });
   const [revisitCount, attachment] = await Promise.all([
     db.visit.count({ where: { patientId: visit.patientId, visitDate: { lte: visit.visitDate } } }),
     db.visitAttachment.findFirst({ where: { visitId: id }, orderBy: { createdAt: "asc" }, select: { id: true } }),
   ]);
 
   return (
-    <div className="print-sheet print-sheet-ultrasound">
+    <PrintSheet template={template} className="print-sheet-ultrasound">
       <PrintTrigger />
       <div className="print-top-row">
         <div className="print-visit-code">{visit.visitCode ?? ""}</div>
@@ -62,14 +65,7 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
 
       <section className="print-section">
         <h2 className="print-section-title print-roman">I. THÔNG TIN CHUNG</h2>
-        <div className="print-info-grid">
-          <div className="print-info-span2"><strong>Họ tên bệnh nhân:</strong> {patient?.fullName ?? "—"}</div>
-          <div><strong>Giới tính:</strong> {patient?.gender ?? "—"}</div>
-          <div><strong>Năm sinh:</strong> {patient?.birthDate ? patient.birthDate.getUTCFullYear() : patient?.birthYear ? patient.birthYear : "—"}</div>
-          <div><strong>Địa chỉ:</strong> {addressParts.length ? addressParts.join(", ") : "—"}</div>
-          <div><strong>Số điện thoại:</strong> {patient?.phoneRaw || "—"}</div>
-          <div className="print-info-span2"><strong>Chẩn đoán:</strong> {visit.diagnosis || "—"}</div>
-        </div>
+        <PrintPatientBlock fields={template.patientFields} values={buildPrintValues(patient, visit)} />
       </section>
 
       <section className="print-section">
@@ -94,18 +90,14 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
         <div className="print-conclusion">{visit.conclusion || ""}</div>
       </section>
 
-      <section className="print-footer-grid">
-        <div className="print-footer-left">
+      {visit.recommendation && (
+        <section className="print-section print-section-tight">
           <div className="print-footer-label">Lời dặn của BS:</div>
-          <div className="print-recommendation">{visit.recommendation || ""}</div>
-        </div>
-        <div className="print-footer-right">
-          <div className="print-date">{signDateLine(identity, formatDateOnlyVi(clinicToday()))}</div>
-          <div className="print-signature-title">BÁC SĨ SIÊU ÂM</div>
-          <div className="print-signature-space" />
-          <div className="print-signature-name">{doctor.displayName}</div>
-        </div>
-      </section>
-    </div>
+          <div className="print-recommendation">{visit.recommendation}</div>
+        </section>
+      )}
+
+      <PrintSignatures signers={template.signers} names={signerNames} dateLine={signDateLine(identity, formatDateOnlyVi(clinicToday()))} />
+    </PrintSheet>
   );
 }

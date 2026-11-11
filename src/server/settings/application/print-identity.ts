@@ -12,9 +12,9 @@ const UpdateSchema = z.object({
 
 export type PrintIdentityInput = z.infer<typeof UpdateSchema>;
 /** Giá trị đã lưu (chuỗi trống nghĩa là chưa nhập). */
-export type PrintIdentityView = { displayName: string; tagline: string; workingHours: string; address: string; contact: string; signPlace: string; updatedAt: string | null };
+export type PrintIdentityView = { displayName: string; tagline: string; workingHours: string; address: string; contact: string; signPlace: string; hasLogo: boolean; updatedAt: string | null };
 /** Giá trị dùng khi in: tên in luôn có (rơi về tên doanh nghiệp rồi "TH CLINIC"); các dòng khác trống thì bỏ qua. */
-export type PrintIdentity = { name: string; tagline: string; workingHours: string; address: string; contact: string; signPlace: string };
+export type PrintIdentity = { name: string; tagline: string; workingHours: string; address: string; contact: string; signPlace: string; logoUrl: string | null };
 
 const FALLBACK_NAME = "TH CLINIC";
 const clean = (value: string | null | undefined) => value?.trim() ?? "";
@@ -23,7 +23,7 @@ export async function getPrintIdentityView(prisma: PrismaClient): Promise<PrintI
   const row = await prisma.printIdentity.findUnique({ where: { id: 1 } });
   return {
     displayName: clean(row?.displayName), tagline: clean(row?.tagline), workingHours: clean(row?.workingHours), address: clean(row?.address),
-    contact: clean(row?.contact), signPlace: clean(row?.signPlace), updatedAt: row?.updatedAt.toISOString() ?? null,
+    contact: clean(row?.contact), signPlace: clean(row?.signPlace), hasLogo: Boolean(row?.logoKey), updatedAt: row?.updatedAt.toISOString() ?? null,
   };
 }
 
@@ -36,6 +36,7 @@ export async function getPrintIdentity(prisma: PrismaClient): Promise<PrintIdent
   return {
     name: clean(row?.displayName) || clean(settings?.businessName) || FALLBACK_NAME,
     tagline: clean(row?.tagline), workingHours: clean(row?.workingHours), address: clean(row?.address), contact: clean(row?.contact), signPlace: clean(row?.signPlace),
+    logoUrl: row?.logoKey ? `/api/settings/print/logo?v=${row.updatedAt.getTime()}` : null,
   };
 }
 

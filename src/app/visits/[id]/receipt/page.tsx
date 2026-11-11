@@ -8,6 +8,11 @@ import { formatDateOnlyVi, CLINIC_TIME_ZONE } from "@/shared/clinic-date";
 import { visitAmountDue } from "@/shared/visit-amount";
 import { formatClinicTime } from "@/shared/queue-timing";
 import { PrintTrigger } from "../print/print-trigger";
+import { PrintPatientBlock, PrintSheet, PrintSignatures } from "../../print-blocks";
+import { buildPrintValues, loadSignerNames } from "@/server/clinical/application/print-data";
+import { getPrintTemplate } from "@/server/settings/application/print-templates";
+import { getPatient } from "@/server/clinical/application/patient-service";
+import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
 
 const METHOD_LABEL = { CASH: "Tiền mặt", TRANSFER: "Chuyển khoản", CARD: "Thẻ" } as const;
 const money = (value: number) => `${value.toLocaleString("vi-VN")} đ`;
@@ -15,7 +20,8 @@ const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]
 
 /** Phiếu thu của khoản thu đang hiệu lực. Chỉ in tiền đã thu: dòng thuốc mua ngoài không có trên phiếu. */
 export default async function ReceiptPrintPage({ params, searchParams }: { params: Promise<{ id: string }>; searchParams: Promise<{ payment?: string }> }) {
-  if (!await getCurrentDoctor()) redirect("/login");
+  const doctor = await getCurrentDoctor();
+  if (!doctor) redirect("/login");
   if (!await requirePagePermission("billing.view")) redirect("/login");
   const { id } = await params;
   if (!isUuid(id)) notFound();
@@ -25,12 +31,13 @@ export default async function ReceiptPrintPage({ params, searchParams }: { param
   const actives = await prisma.visitPayment.findMany({ where: { visitId: id, status: "PAID", amount: { gt: 0 } }, orderBy: [{ paidAt: "asc" }, { id: "asc" }] });
   const payment = requested ? actives.find((item) => item.id === requested) : actives[actives.length - 1];
   if (!payment) notFound();
-  const [visit, lines, identity, cashier] = await Promise.all([
+  const [visit, lines, identity] = await Promise.all([
     prisma.visit.findUniqueOrThrow({ where: { id }, include: { patient: { select: { patientCode: true, fullName: true } } } }),
     prisma.prescriptionLine.findMany({ where: { prescription: { visitId: id }, externalPurchase: false }, include: { medicine: { select: { name: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
     getPrintIdentity(prisma),
-    prisma.doctorAccount.findUnique({ where: { id: payment.receivedBy }, select: { displayName: true } }),
   ]);
+  const patient = await getPatient(visit.patientId, new PrismaPatientRepository(prisma)).catch(() => null);
+  const [template, signerNames] = await Promise.all([getPrintTemplate(prisma, "RECEIPT"), loadSignerNames(prisma, { visitId: id, patientName: patient?.fullName ?? "", printerName: doctor.displayName, cashierId: payment.receivedBy })]);
   const paidUntilNow = actives.filter((item) => item.paidAt <= payment.paidAt && (item.paidAt < payment.paidAt || item.id <= payment.id)).reduce((total, item) => total + item.amount, 0);
   const prescription = await prisma.prescription.findUnique({ where: { visitId: id }, select: { totalAmount: true } });
   const paraclinical = await prisma.paraclinicalOrder.findMany({ where: { visitId: id, status: { not: "CANCELLED" } }, orderBy: [{ orderedAt: "asc" }, { id: "asc" }], select: { id: true, serviceName: true, price: true, prepayRequired: true } });
@@ -39,7 +46,7 @@ export default async function ReceiptPrintPage({ params, searchParams }: { param
   const paidDate = new Intl.DateTimeFormat("en-CA", { timeZone: CLINIC_TIME_ZONE }).format(payment.paidAt);
 
   return (
-    <div className="print-sheet">
+    <PrintSheet template={template}>
       <PrintTrigger label="In phiếu thu" />
       <header className="print-header">
         <PrintBrand identity={identity} subtitle={prepay ? "Phiếu thu (cận lâm sàng thu trước)" : "Phiếu thu"} />
@@ -50,12 +57,8 @@ export default async function ReceiptPrintPage({ params, searchParams }: { param
       </header>
 
       <section className="print-section">
-        <div className="print-grid">
-          <div><strong>Họ tên:</strong> {visit.patient.fullName}</div>
-          <div><strong>Mã hồ sơ:</strong> {visit.patient.patientCode}</div>
-          <div><strong>Phiếu khám:</strong> {visit.visitCode ?? "—"}</div>
-          <div><strong>Hình thức:</strong> {payment.method ? METHOD_LABEL[payment.method] : "—"}</div>
-        </div>
+        <PrintPatientBlock className="print-grid" fields={template.patientFields} values={buildPrintValues(patient, visit)} />
+        <div className="print-grid" style={{ marginTop: 8 }}><div><strong>Hình thức:</strong> {payment.method ? METHOD_LABEL[payment.method] : "—"}</div></div>
       </section>
 
       <section className="print-section">
@@ -79,10 +82,7 @@ export default async function ReceiptPrintPage({ params, searchParams }: { param
         </table>
       </section>
 
-      <footer className="print-signature">
-        <div>Người thu tiền: {cashier?.displayName ?? "—"}</div>
-        <div className="print-signature-hint">(Ký, ghi rõ họ tên)</div>
-      </footer>
-    </div>
+      <PrintSignatures signers={template.signers} names={signerNames} />
+    </PrintSheet>
   );
 }

@@ -12,8 +12,9 @@ import { PrismaPrescriptionRepository } from "@/server/clinical/adapters/prisma-
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
 import { formatDateOnlyVi, clinicToday } from "@/shared/clinic-date";
 import { PrintTrigger } from "../print/print-trigger";
-
-function dateOnly(value: Date) { return value.toISOString().slice(0, 10); }
+import { PrintPatientBlock, PrintSheet, PrintSignatures } from "../../print-blocks";
+import { buildPrintValues, loadSignerNames } from "@/server/clinical/application/print-data";
+import { getPrintTemplate } from "@/server/settings/application/print-templates";
 
 export default async function PrescriptionPrintPage({ params }: { params: Promise<{ id: string }> }) {
   const doctor = await getCurrentDoctor();
@@ -28,16 +29,16 @@ export default async function PrescriptionPrintPage({ params }: { params: Promis
 
   const visit = await getVisit(id, visitRepository).catch(() => null);
   if (!visit) notFound();
-  const identity = await getPrintIdentity(db);
+  const [identity, template] = await Promise.all([getPrintIdentity(db), getPrintTemplate(db, "PRESCRIPTION")]);
   const [prescription, patient] = await Promise.all([
     getPrescription(id, prescriptionRepository).catch(() => null),
     getPatient(visit.patientId, patientRepository).catch(() => null),
   ]);
 
-  const addressParts = [patient?.address, patient?.ward?.name, patient?.province?.name].filter(Boolean);
+  const signerNames = await loadSignerNames(db, { visitId: id, patientName: patient?.fullName ?? "", printerName: doctor.displayName });
 
   return (
-    <div className="print-sheet">
+    <PrintSheet template={template}>
       <PrintTrigger label="In toa" />
       <header className="print-header">
         <PrintBrand identity={identity} subtitle="Đơn thuốc" />
@@ -45,19 +46,7 @@ export default async function PrescriptionPrintPage({ params }: { params: Promis
       </header>
 
       <section className="print-section">
-        <div className="print-grid">
-          <div><strong>Mã hồ sơ:</strong> {visit.patient.patientCode}</div>
-          <div><strong>Ngày khám:</strong> {formatDateOnlyVi(dateOnly(visit.visitDate))}</div>
-          <div><strong>Họ tên:</strong> {visit.patient.fullName}</div>
-          <div><strong>Giới tính:</strong> {visit.patient.gender}</div>
-          <div><strong>Ngày sinh:</strong> {visit.patient.birthDate ? formatDateOnlyVi(dateOnly(visit.patient.birthDate)) : "—"}</div>
-          <div><strong>Điện thoại:</strong> {visit.patient.phoneRaw || "—"}</div>
-          <div className="print-grid-full"><strong>Địa chỉ:</strong> {addressParts.length ? addressParts.join(", ") : "—"}</div>
-        </div>
-      </section>
-
-      <section className="print-section">
-        <div className="print-field"><strong>Chẩn đoán:</strong> {visit.diagnosis || "—"}</div>
+        <PrintPatientBlock className="print-grid" fields={template.patientFields} values={buildPrintValues(patient, visit)} />
       </section>
 
       <section className="print-section">
@@ -86,10 +75,7 @@ export default async function PrescriptionPrintPage({ params }: { params: Promis
         </table>
       </section>
 
-      <footer className="print-signature">
-        <div>Bác sĩ khám</div>
-        <div className="print-signature-hint">(Ký, ghi rõ họ tên)</div>
-      </footer>
-    </div>
+      <PrintSignatures signers={template.signers} names={signerNames} />
+    </PrintSheet>
   );
 }

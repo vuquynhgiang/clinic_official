@@ -7,9 +7,13 @@ import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
 import { PrintTrigger } from "../../print/print-trigger";
 import { ClinicLetterhead, signDateLine } from "../../../print-header";
 import { getPrintIdentity } from "@/server/settings/application/print-identity";
+import { getPrintTemplate } from "@/server/settings/application/print-templates";
+import { buildPrintValues, loadSignerNames } from "@/server/clinical/application/print-data";
+import { getPatient } from "@/server/clinical/application/patient-service";
+import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
+import { PrintPatientBlock, PrintSheet, PrintSignatures } from "../../../print-blocks";
 
 
-const GENDER_LABEL: Record<string, string> = { MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác", UNKNOWN: "Chưa xác định" };
 const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
 // Tên gợi ý khi lưu PDF lấy từ document.title: tên bệnh nhân + dịch vụ.
@@ -23,7 +27,8 @@ export async function generateMetadata({ params }: { params: Promise<{ id: strin
 
 /** Phiếu kết quả của một chỉ định cận lâm sàng: bên trái mô tả tổn thương, bên phải ảnh đính kèm; dưới là kết luận và chữ ký bác sĩ chuyên khoa (người ghi kết quả). */
 export default async function ResultPrintPage({ params }: { params: Promise<{ id: string; orderId: string }> }) {
-  if (!await getCurrentDoctor()) redirect("/login");
+  const doctor = await getCurrentDoctor();
+  if (!doctor) redirect("/login");
   if (!await requirePagePermission("paraclinical.view")) redirect("/login");
   const { id, orderId } = await params;
   if (!isUuid(id) || !isUuid(orderId)) notFound();
@@ -32,20 +37,21 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
     where: { id: orderId, visitId: id, status: "RESULTED" },
     select: {
       serviceName: true, clinicalNote: true, resultDescription: true, resultText: true, resultedAt: true, resultedBy: true,
-      visit: { select: { visitCode: true, patient: { select: { patientCode: true, fullName: true, gender: true, birthDate: true, birthYear: true, phoneRaw: true } } } },
+      visit: { select: { visitCode: true, visitDate: true, patientId: true } },
       attachments: { orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, contentType: true } },
     },
   });
   if (!order) notFound();
-  const identity = await getPrintIdentity(prisma);
-  const accounts = await prisma.doctorAccount.findMany({ where: { id: { in: order.resultedBy ? [order.resultedBy] : [] } }, select: { id: true, displayName: true } });
-  const nameOf = (accountId: string | null) => accounts.find((account) => account.id === accountId)?.displayName ?? "";
-  const patient = order.visit.patient;
+  const patient = await getPatient(order.visit.patientId, new PrismaPatientRepository(prisma)).catch(() => null);
+  const [identity, template, signerNames] = await Promise.all([
+    getPrintIdentity(prisma), getPrintTemplate(prisma, "CLS_RESULT"),
+    loadSignerNames(prisma, { visitId: id, patientName: patient?.fullName ?? "", printerName: doctor.displayName, specialistId: order.resultedBy }),
+  ]);
   const images = order.attachments.filter((file) => file.contentType.startsWith("image/"));
   const others = order.attachments.filter((file) => !file.contentType.startsWith("image/"));
 
   return (
-    <div className="print-sheet print-sheet-ultrasound">
+    <PrintSheet template={template} className="print-sheet-ultrasound">
       <PrintTrigger label="In kết quả" />
       <div className="print-top-row">
         <div className="print-visit-code">{order.visit.visitCode ?? ""}</div>
@@ -55,12 +61,8 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
 
       <section className="print-section">
         <h2 className="print-section-title print-roman">I. THÔNG TIN CHUNG</h2>
-        <div className="print-info-grid">
-          <div className="print-info-span2"><strong>Họ tên bệnh nhân:</strong> {patient.fullName}</div>
-          <div><strong>Giới tính:</strong> {GENDER_LABEL[patient.gender] ?? "—"}</div>
-          <div><strong>Năm sinh:</strong> {patient.birthDate ? patient.birthDate.getUTCFullYear() : patient.birthYear ?? "—"}</div>
-          <div><strong>Mã hồ sơ:</strong> {patient.patientCode}</div>
-          <div><strong>Số điện thoại:</strong> {patient.phoneRaw || "—"}</div>
+        <PrintPatientBlock fields={template.patientFields} values={buildPrintValues(patient, order.visit)} />
+        <div className="print-info-grid" style={{ marginTop: 8 }}>
           <div className="print-info-span2"><strong>Dịch vụ:</strong> {order.serviceName}</div>
           {order.clinicalNote && <div className="print-info-span2"><strong>Ghi chú:</strong> {order.clinicalNote}</div>}
         </div>
@@ -91,15 +93,7 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
         <div className="print-conclusion">{order.resultText || ""}</div>
       </section>
 
-      <section className="print-footer-grid">
-        <div />
-        <div className="print-footer-right">
-          <div className="print-date">{signDateLine(identity, formatDateOnlyVi(clinicToday(order.resultedAt ?? new Date())))}</div>
-          <div className="print-signature-title">BÁC SĨ CHUYÊN KHOA</div>
-          <div className="print-signature-space" />
-          <div className="print-signature-name">{nameOf(order.resultedBy)}</div>
-        </div>
-      </section>
-    </div>
+      <PrintSignatures signers={template.signers} names={signerNames} dateLine={signDateLine(identity, formatDateOnlyVi(clinicToday(order.resultedAt ?? new Date())))} />
+    </PrintSheet>
   );
 }
