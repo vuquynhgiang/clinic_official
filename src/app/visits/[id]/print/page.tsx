@@ -8,10 +8,11 @@ import { getPatient } from "@/server/clinical/application/patient-service";
 import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-repository";
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
 import { formatDateOnlyVi, clinicToday } from "@/shared/clinic-date";
+import { PrintQr } from "../../print-qr";
 import { PrintTrigger } from "./print-trigger";
 import { ClinicLetterhead, signDateLine } from "../../print-header";
 import { PrintPatientBlock, PrintSheet, PrintSignatures } from "../../print-blocks";
-import { buildPrintValues, loadSignerNames } from "@/server/clinical/application/print-data";
+import { buildPrintValues, loadSignerNames, visitIssuedAt } from "@/server/clinical/application/print-data";
 import { getPrintTemplate } from "@/server/settings/application/print-templates";
 import { getPrintIdentity } from "@/server/settings/application/print-identity";
 
@@ -46,7 +47,8 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
   const patient = await getPatient(visit.patientId, patientRepository).catch(() => null);
 
 
-  const [identity, template] = await Promise.all([getPrintIdentity(db), getPrintTemplate(db, "VISIT")]);
+  const issuedAt = await visitIssuedAt(db, id);
+  const [identity, template] = await Promise.all([getPrintIdentity(db, issuedAt), getPrintTemplate(db, "VISIT", issuedAt)]);
   const signerNames = await loadSignerNames(db, { visitId: id, patientName: patient?.fullName ?? "", printerName: doctor.displayName });
   const [revisitCount, attachment] = await Promise.all([
     db.visit.count({ where: { patientId: visit.patientId, visitDate: { lte: visit.visitDate } } }),
@@ -56,6 +58,7 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
   return (
     <PrintSheet template={template} className="print-sheet-ultrasound">
       <PrintTrigger />
+      {template.showQr && <PrintQr value={visit.visitCode ?? ""} />}
       <div className="print-top-row">
         <div className="print-visit-code">{visit.visitCode ?? ""}</div>
         <div className="print-revisit">Tái khám lần {revisitCount}</div>

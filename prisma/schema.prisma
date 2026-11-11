@@ -1043,6 +1043,39 @@ model PrintTemplate {
   @@map("print_templates")
 }
 
+/// Lịch sử phiên bản mẫu in (chỉ thêm). `config` rỗng là quay về mặc định. Phiếu đã phát hành dùng phiên bản mới nhất có `createdAt` không muộn hơn lúc phát hành.
+model PrintTemplateVersion {
+  id        String   @id @default(uuid()) @db.Uuid
+  docType   String   @map("doc_type") @db.VarChar(30)
+  version   Int
+  config    Json?
+  createdBy String?  @map("created_by") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@unique([docType, version], map: "print_template_versions_doc_version_key")
+  @@index([docType, createdAt], map: "print_template_versions_doc_created_idx")
+  @@map("print_template_versions")
+}
+
+/// Lịch sử nhận diện phòng khám trên phiếu in (chỉ thêm), kèm khóa logo; tệp logo cũ được giữ để phiếu cũ in lại đúng.
+model PrintIdentityVersion {
+  id              String   @id @default(uuid()) @db.Uuid
+  version         Int      @unique(map: "print_identity_versions_version_key")
+  displayName     String?  @map("display_name") @db.VarChar(200)
+  tagline         String?  @db.VarChar(300)
+  workingHours    String?  @map("working_hours") @db.VarChar(300)
+  address         String?  @db.VarChar(300)
+  contact         String?  @db.VarChar(300)
+  signPlace       String?  @map("sign_place") @db.VarChar(100)
+  logoKey         String?  @map("logo_key") @db.VarChar(500)
+  logoContentType String?  @map("logo_content_type") @db.VarChar(100)
+  createdBy       String?  @map("created_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@index([createdAt], map: "print_identity_versions_created_idx")
+  @@map("print_identity_versions")
+}
+
 /// Quyền do chủ phòng khám chỉnh cho một vai trò, đè lên ma trận mặc định trong code (`role-matrix.ts`). Chưa có dòng nghĩa là dùng mặc định.
 /// `permissions` là toàn bộ quyền của vai trò (không gồm quyền cơ bản); xóa dòng để khôi phục mặc định.
 model RolePermissionOverride {

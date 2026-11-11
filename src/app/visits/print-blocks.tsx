@@ -2,10 +2,11 @@ import type { ReactNode } from "react";
 import { PATIENT_FIELDS, type PatientFieldKey, type PrintSigner, type PrintTemplate } from "@/shared/print-templates";
 
 /** Vỏ của một phiếu in: áp khổ giấy và cỡ chữ của mẫu. */
-export function PrintSheet({ template, className = "", pageStyle = true, children }: { template: PrintTemplate; className?: string; pageStyle?: boolean; children: ReactNode }) {
+export function PrintSheet({ template, className = "", pageStyle = true, qrSample = false, children }: { template: PrintTemplate; className?: string; pageStyle?: boolean; qrSample?: boolean; children: ReactNode }) {
   return (
-    <div className={`print-sheet print-paper-${template.paper.toLowerCase()} print-font-${template.fontSize.toLowerCase()} ${className}`.trim()}>
+    <div data-paper={template.paper} className={`print-sheet print-paper-${template.paper.toLowerCase()} print-font-${template.fontSize.toLowerCase()} ${className}`.trim()}>
       {pageStyle && <style>{`@page { size: ${template.paper}; margin: 12mm; }`}</style>}
+      {qrSample && template.showQr && <div className="print-qr print-qr-sample" aria-hidden>QR</div>}
       {children}
     </div>
   );

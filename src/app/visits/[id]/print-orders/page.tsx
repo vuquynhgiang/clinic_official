@@ -3,9 +3,10 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
+import { PrintQr } from "../../print-qr";
 import { PrintTrigger } from "../print/print-trigger";
 import { PrintPatientBlock, PrintSheet, PrintSignatures } from "../../print-blocks";
-import { buildPrintValues, loadSignerNames } from "@/server/clinical/application/print-data";
+import { buildPrintValues, loadSignerNames, visitIssuedAt } from "@/server/clinical/application/print-data";
 import { getPrintTemplate } from "@/server/settings/application/print-templates";
 import { getPatient } from "@/server/clinical/application/patient-service";
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
@@ -23,17 +24,19 @@ export default async function OrdersPrintPage({ params }: { params: Promise<{ id
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const prisma = getPrismaClient();
+  const issuedAt = await visitIssuedAt(prisma, id);
   const [visit, orders, identity] = await Promise.all([
     prisma.visit.findUnique({ where: { id }, select: { visitCode: true, visitDate: true, diagnosis: true, patientId: true } }),
     prisma.paraclinicalOrder.findMany({ where: { visitId: id, status: { not: "CANCELLED" } }, orderBy: [{ orderedAt: "asc" }, { id: "asc" }], select: { id: true, serviceCode: true, serviceName: true, clinicalNote: true } }),
-    getPrintIdentity(prisma),
+    getPrintIdentity(prisma, issuedAt),
   ]);
   if (!visit || orders.length === 0) notFound();
   const patient = await getPatient(visit.patientId, new PrismaPatientRepository(prisma)).catch(() => null);
-  const [template, signerNames] = await Promise.all([getPrintTemplate(prisma, "CLS_ORDER"), loadSignerNames(prisma, { visitId: id, patientName: patient?.fullName ?? "", printerName: doctor.displayName })]);
+  const [template, signerNames] = await Promise.all([getPrintTemplate(prisma, "CLS_ORDER", issuedAt), loadSignerNames(prisma, { visitId: id, patientName: patient?.fullName ?? "", printerName: doctor.displayName })]);
   return (
     <PrintSheet template={template}>
       <PrintTrigger label="In phiếu chỉ định" />
+      {template.showQr && <PrintQr value={visit.visitCode ?? ""} />}
       <header className="print-header">
         <PrintBrand identity={identity} subtitle="Phiếu chỉ định cận lâm sàng" />
         <div className="print-meta">Ngày in: {formatDateOnlyVi(clinicToday())}</div>

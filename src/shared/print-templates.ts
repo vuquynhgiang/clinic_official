@@ -38,7 +38,7 @@ export const FONT_SIZES = ["SMALL", "NORMAL", "LARGE"] as const;
 export const FONT_SIZE_LABEL = { SMALL: "Nhỏ", NORMAL: "Vừa", LARGE: "Lớn" } as const;
 
 export type PrintSigner = { key: SignerKey; label: string };
-export type PrintTemplate = { paper: (typeof PAPER_SIZES)[number]; fontSize: (typeof FONT_SIZES)[number]; patientFields: PatientFieldKey[]; signers: PrintSigner[] };
+export type PrintTemplate = { paper: (typeof PAPER_SIZES)[number]; fontSize: (typeof FONT_SIZES)[number]; showQr: boolean; patientFields: PatientFieldKey[]; signers: PrintSigner[] };
 
 type DocDefinition = { fields: readonly PatientFieldKey[]; signers: readonly SignerKey[]; default: PrintTemplate };
 const ALL_FIELDS = PATIENT_FIELD_KEYS;
@@ -48,24 +48,24 @@ const WITHOUT_DIAGNOSIS = PATIENT_FIELD_KEYS.filter((key) => key !== "diagnosis"
 export const PRINT_DOCS: Record<PrintDocType, DocDefinition> = {
   VISIT: {
     fields: ALL_FIELDS, signers: ["TREATING_DOCTOR", "PRINTER", "PATIENT"],
-    default: { paper: "A4", fontSize: "NORMAL", patientFields: ["fullName", "gender", "birthYear", "address", "phone", "diagnosis"], signers: [{ key: "PRINTER", label: "BÁC SĨ SIÊU ÂM" }] },
+    default: { paper: "A4", fontSize: "NORMAL", showQr: false, patientFields: ["fullName", "gender", "birthYear", "address", "phone", "diagnosis"], signers: [{ key: "PRINTER", label: "BÁC SĨ SIÊU ÂM" }] },
   },
   // Người ký kết quả có thể không có quyền xem chẩn đoán nên phiếu kết quả không cho in chẩn đoán.
   CLS_RESULT: {
     fields: WITHOUT_DIAGNOSIS, signers: ["SPECIALIST", "TREATING_DOCTOR", "PATIENT"],
-    default: { paper: "A4", fontSize: "NORMAL", patientFields: ["fullName", "gender", "birthYear", "patientCode", "phone"], signers: [{ key: "SPECIALIST", label: "BÁC SĨ CHUYÊN KHOA" }] },
+    default: { paper: "A4", fontSize: "NORMAL", showQr: false, patientFields: ["fullName", "gender", "birthYear", "patientCode", "phone"], signers: [{ key: "SPECIALIST", label: "BÁC SĨ CHUYÊN KHOA" }] },
   },
   CLS_ORDER: {
     fields: ALL_FIELDS, signers: ["TREATING_DOCTOR", "PRINTER", "PATIENT"],
-    default: { paper: "A4", fontSize: "NORMAL", patientFields: ["fullName", "patientCode", "visitCode", "diagnosis"], signers: [{ key: "TREATING_DOCTOR", label: "Bác sĩ chỉ định" }] },
+    default: { paper: "A4", fontSize: "NORMAL", showQr: false, patientFields: ["fullName", "patientCode", "visitCode", "diagnosis"], signers: [{ key: "TREATING_DOCTOR", label: "Bác sĩ chỉ định" }] },
   },
   PRESCRIPTION: {
     fields: ALL_FIELDS, signers: ["TREATING_DOCTOR", "PRINTER", "PATIENT"],
-    default: { paper: "A4", fontSize: "NORMAL", patientFields: ["patientCode", "visitDate", "fullName", "gender", "birthDate", "phone", "address", "diagnosis"], signers: [{ key: "TREATING_DOCTOR", label: "Bác sĩ khám" }] },
+    default: { paper: "A4", fontSize: "NORMAL", showQr: false, patientFields: ["patientCode", "visitDate", "fullName", "gender", "birthDate", "phone", "address", "diagnosis"], signers: [{ key: "TREATING_DOCTOR", label: "Bác sĩ khám" }] },
   },
   RECEIPT: {
     fields: WITHOUT_DIAGNOSIS, signers: ["CASHIER", "PATIENT", "PRINTER"],
-    default: { paper: "A4", fontSize: "NORMAL", patientFields: ["fullName", "patientCode", "visitCode"], signers: [{ key: "CASHIER", label: "Người thu tiền" }] },
+    default: { paper: "A4", fontSize: "NORMAL", showQr: false, patientFields: ["fullName", "patientCode", "visitCode"], signers: [{ key: "CASHIER", label: "Người thu tiền" }] },
   },
 };
 
@@ -92,6 +92,8 @@ export function printTemplateSchema(docType: PrintDocType) {
   return z.object({
     paper: z.enum(PAPER_SIZES, { message: "Khổ giấy không hợp lệ." }),
     fontSize: z.enum(FONT_SIZES, { message: "Cỡ chữ không hợp lệ." }),
+    // In mã QR theo mã phiếu ở góc phải đầu phiếu; cấu hình lưu trước khi có tùy chọn này coi như tắt.
+    showQr: z.boolean().default(false),
     patientFields: z.array(z.enum(PATIENT_FIELD_KEYS as [PatientFieldKey, ...PatientFieldKey[]], { message: "Trường thông tin không hợp lệ." })).max(PATIENT_FIELD_KEYS.length, "Quá nhiều trường."),
     signers: signersSchema(docType),
   }).strict().superRefine((value, context) => {

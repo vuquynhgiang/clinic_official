@@ -31,3 +31,14 @@ export async function loadSignerNames(
   const nameOf = (id: string | null | undefined) => accounts.find((account) => account.id === id)?.displayName ?? "";
   return { TREATING_DOCTOR: nameOf(visit?.createdBy), SPECIALIST: nameOf(input.specialistId), CASHIER: nameOf(input.cashierId), PATIENT: input.patientName, PRINTER: input.printerName };
 }
+
+/**
+ * Thời điểm phát hành của phiếu thuộc một lượt khám: phiếu đã hoàn thành thì là lần hoàn thành gần nhất (mở lại rồi hoàn thành lại thì tính lần sau), phiếu còn nháp
+ * thì chưa phát hành (null: in theo mẫu hiện hành). Phiếu in lại luôn theo phiên bản mẫu có hiệu lực lúc đó.
+ */
+export async function visitIssuedAt(prisma: import("@/generated/prisma/client").PrismaClient, visitId: string): Promise<Date | null> {
+  const visit = await prisma.visit.findUnique({ where: { id: visitId }, select: { status: true } });
+  if (visit?.status !== "CONFIRMED") return null;
+  const event = await prisma.auditEvent.findFirst({ where: { action: "VISIT_COMPLETED", objectType: "Visit", objectId: visitId }, orderBy: { createdAt: "desc" }, select: { createdAt: true } });
+  return event?.createdAt ?? null;
+}

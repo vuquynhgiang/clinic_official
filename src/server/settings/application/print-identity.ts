@@ -1,5 +1,5 @@
 import { z } from "zod";
-import type { PrismaClient } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 export class PrintIdentityError extends createDomainErrorClass<"VALIDATION_ERROR">("PrintIdentityError") {}
@@ -27,17 +27,39 @@ export async function getPrintIdentityView(prisma: PrismaClient): Promise<PrintI
   };
 }
 
-/** Nhận diện phòng khám cho các trang in. */
-export async function getPrintIdentity(prisma: PrismaClient): Promise<PrintIdentity> {
-  const [row, settings] = await Promise.all([
-    prisma.printIdentity.findUnique({ where: { id: 1 } }),
-    prisma.tenantSettings.findUnique({ where: { id: 1 }, select: { businessName: true } }),
-  ]);
+/**
+ * Nhận diện phòng khám cho các trang in. `at` là thời điểm phát hành của phiếu: có thì dùng phiên bản có hiệu lực lúc đó (đổi cấu hình sau đó không làm phiếu cũ
+ * in khác), không có thì dùng cấu hình hiện hành. Chưa có phiên bản nào lúc đó nghĩa là phòng khám chưa cấu hình: chỉ còn tên doanh nghiệp.
+ */
+export async function getPrintIdentity(prisma: PrismaClient, at: Date | null = null): Promise<PrintIdentity> {
+  const settings = await prisma.tenantSettings.findUnique({ where: { id: 1 }, select: { businessName: true } });
+  if (at) {
+    const version = await prisma.printIdentityVersion.findFirst({ where: { createdAt: { lte: at } }, orderBy: { version: "desc" } });
+    return {
+      name: clean(version?.displayName) || clean(settings?.businessName) || FALLBACK_NAME,
+      tagline: clean(version?.tagline), workingHours: clean(version?.workingHours), address: clean(version?.address), contact: clean(version?.contact), signPlace: clean(version?.signPlace),
+      logoUrl: version?.logoKey ? `/api/settings/print/logo?ver=${version.id}` : null,
+    };
+  }
+  const row = await prisma.printIdentity.findUnique({ where: { id: 1 } });
   return {
     name: clean(row?.displayName) || clean(settings?.businessName) || FALLBACK_NAME,
     tagline: clean(row?.tagline), workingHours: clean(row?.workingHours), address: clean(row?.address), contact: clean(row?.contact), signPlace: clean(row?.signPlace),
     logoUrl: row?.logoKey ? `/api/settings/print/logo?v=${row.updatedAt.getTime()}` : null,
   };
+}
+
+/** Ghi một phiên bản mới của nhận diện từ cấu hình hiện hành (gọi trong cùng giao dịch với thay đổi). */
+export async function recordIdentityVersion(transaction: Prisma.TransactionClient, actorId: string): Promise<void> {
+  const row = await transaction.printIdentity.findUnique({ where: { id: 1 } });
+  if (!row) return;
+  const last = await transaction.printIdentityVersion.findFirst({ orderBy: { version: "desc" }, select: { version: true } });
+  await transaction.printIdentityVersion.create({
+    data: {
+      version: (last?.version ?? 0) + 1, displayName: row.displayName, tagline: row.tagline, workingHours: row.workingHours, address: row.address, contact: row.contact,
+      signPlace: row.signPlace, logoKey: row.logoKey, logoContentType: row.logoContentType, createdBy: actorId,
+    },
+  });
 }
 
 export async function savePrintIdentity(prisma: PrismaClient, input: unknown, actorId: string): Promise<PrintIdentityView> {
@@ -46,6 +68,7 @@ export async function savePrintIdentity(prisma: PrismaClient, input: unknown, ac
   const data = Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== undefined).map(([key, value]) => [key, clean(value) || null]));
   await prisma.$transaction(async (transaction) => {
     await transaction.printIdentity.upsert({ where: { id: 1 }, create: { id: 1, ...data, updatedBy: actorId }, update: { ...data, updatedBy: actorId } });
+    await recordIdentityVersion(transaction, actorId);
     await transaction.auditEvent.create({ data: { actorId, action: "PRINT_IDENTITY_UPDATED", objectType: "PrintIdentity", objectId: "1", metadata: { fields: Object.keys(data) } } });
   });
   return getPrintIdentityView(prisma);

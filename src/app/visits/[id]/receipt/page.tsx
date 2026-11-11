@@ -7,6 +7,7 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { formatDateOnlyVi, CLINIC_TIME_ZONE } from "@/shared/clinic-date";
 import { visitAmountDue } from "@/shared/visit-amount";
 import { formatClinicTime } from "@/shared/queue-timing";
+import { PrintQr } from "../../print-qr";
 import { PrintTrigger } from "../print/print-trigger";
 import { PrintPatientBlock, PrintSheet, PrintSignatures } from "../../print-blocks";
 import { buildPrintValues, loadSignerNames } from "@/server/clinical/application/print-data";
@@ -34,10 +35,10 @@ export default async function ReceiptPrintPage({ params, searchParams }: { param
   const [visit, lines, identity] = await Promise.all([
     prisma.visit.findUniqueOrThrow({ where: { id }, include: { patient: { select: { patientCode: true, fullName: true } } } }),
     prisma.prescriptionLine.findMany({ where: { prescription: { visitId: id }, externalPurchase: false }, include: { medicine: { select: { name: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
-    getPrintIdentity(prisma),
+    getPrintIdentity(prisma, payment.paidAt),
   ]);
   const patient = await getPatient(visit.patientId, new PrismaPatientRepository(prisma)).catch(() => null);
-  const [template, signerNames] = await Promise.all([getPrintTemplate(prisma, "RECEIPT"), loadSignerNames(prisma, { visitId: id, patientName: patient?.fullName ?? "", printerName: doctor.displayName, cashierId: payment.receivedBy })]);
+  const [template, signerNames] = await Promise.all([getPrintTemplate(prisma, "RECEIPT", payment.paidAt), loadSignerNames(prisma, { visitId: id, patientName: patient?.fullName ?? "", printerName: doctor.displayName, cashierId: payment.receivedBy })]);
   const paidUntilNow = actives.filter((item) => item.paidAt <= payment.paidAt && (item.paidAt < payment.paidAt || item.id <= payment.id)).reduce((total, item) => total + item.amount, 0);
   const prescription = await prisma.prescription.findUnique({ where: { visitId: id }, select: { totalAmount: true } });
   const paraclinical = await prisma.paraclinicalOrder.findMany({ where: { visitId: id, status: { not: "CANCELLED" } }, orderBy: [{ orderedAt: "asc" }, { id: "asc" }], select: { id: true, serviceName: true, price: true, prepayRequired: true } });
@@ -48,6 +49,7 @@ export default async function ReceiptPrintPage({ params, searchParams }: { param
   return (
     <PrintSheet template={template}>
       <PrintTrigger label="In phiếu thu" />
+      {template.showQr && <PrintQr value={payment.receiptCode ?? visit.visitCode ?? ""} />}
       <header className="print-header">
         <PrintBrand identity={identity} subtitle={prepay ? "Phiếu thu (cận lâm sàng thu trước)" : "Phiếu thu"} />
         <div className="print-meta">

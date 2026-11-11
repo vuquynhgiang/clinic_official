@@ -1,6 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { DELETE as deleteTemplate, GET as listTemplates, PUT as putTemplate } from "@/app/api/settings/print/templates/route";
+import { PUT as putIdentity } from "@/app/api/settings/print/route";
+import { visitIssuedAt } from "@/server/clinical/application/print-data";
 import { DELETE as deleteLogo, GET as getLogo, POST as postLogo } from "@/app/api/settings/print/logo/route";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient, disconnectPrisma } from "@/server/db/prisma";
@@ -52,7 +54,7 @@ describe("mẫu in theo loại phiếu", () => {
 
   it("lưu mẫu một loại phiếu, các loại khác giữ mặc định; khôi phục thì xóa mẫu riêng; có ghi nhật ký", async () => {
     as(["MANAGER"]);
-    const config = { paper: "A5", fontSize: "LARGE", patientFields: ["fullName", "patientCode"], signers: [{ key: "SPECIALIST", label: "BS chuyên khoa" }, { key: "PATIENT", label: "Người bệnh" }] };
+    const config = { paper: "A5", fontSize: "LARGE", showQr: true, patientFields: ["fullName", "patientCode"], signers: [{ key: "SPECIALIST", label: "BS chuyên khoa" }, { key: "PATIENT", label: "Người bệnh" }] };
     expect((await put("CLS_RESULT", config)).status).toBe(200);
     expect(await getPrintTemplate(prisma, "CLS_RESULT")).toEqual(config);
     expect(await getPrintTemplate(prisma, "VISIT")).toEqual(defaultPrintTemplate("VISIT"));
@@ -94,7 +96,7 @@ describe("mẫu in theo loại phiếu", () => {
 });
 
 describe("logo phòng khám", () => {
-  it("tải lên, mọi nhân viên đăng nhập xem được, thay logo xóa tệp cũ, xóa logo; kiểm tra loại và dung lượng", async () => {
+  it("tải lên, mọi nhân viên đăng nhập xem được, thay logo giữ tệp cũ cho phiếu đã phát hành, xóa logo; kiểm tra loại và dung lượng", async () => {
     as(["MANAGER"]);
     expect((await postLogo(logoRequest("image/gif"))).status).toBe(400);
     expect((await postLogo(logoRequest("image/png", 3 * 1024 * 1024))).status).toBe(400);
@@ -102,21 +104,78 @@ describe("logo phòng khám", () => {
     expect(files.size).toBe(1);
     expect((await getPrintIdentity(prisma)).logoUrl).toMatch(/^\/api\/settings\/print\/logo\?v=\d+$/);
     as(["TECHNICIAN"]);
-    const viewed = await getLogo();
+    const viewed = await getLogo(new Request("http://localhost/api/settings/print/logo"));
     expect(viewed.status).toBe(200);
     expect(viewed.headers.get("content-type")).toBe("image/png");
     as(["MANAGER"]);
     expect((await postLogo(logoRequest("image/jpeg"))).status).toBe(200);
-    expect(files.size).toBe(1); // tệp cũ đã xóa
+    expect(files.size).toBe(2); // tệp cũ được giữ vì phiên bản nhận diện trước còn tham chiếu
     expect((await deleteLogo()).status).toBe(200);
-    expect(files.size).toBe(0);
+    expect(files.size).toBe(2);
     expect((await getPrintIdentity(prisma)).logoUrl).toBeNull();
-    expect((await getLogo()).status).toBe(404);
+    expect((await getLogo(new Request("http://localhost/api/settings/print/logo"))).status).toBe(404);
   });
 
   it("chỉ người có print.manage mới đổi hoặc xóa logo", async () => {
     as(["DOCTOR"]);
     expect((await postLogo(logoRequest("image/png"))).status).toBe(403);
     expect((await deleteLogo()).status).toBe(403);
+  });
+});
+
+describe("phiên bản mẫu in theo thời điểm phát hành", () => {
+  const DAY = 24 * 60 * 60 * 1000;
+  const at = (days: number) => new Date(Date.UTC(2026, 0, 1) + days * DAY);
+
+  it("mẫu: phiếu phát hành trước mọi phiên bản dùng mặc định, sau phiên bản nào thì dùng phiên bản đó, hiện hành là bản mới nhất, khôi phục tính là phiên bản mới", async () => {
+    as(["MANAGER"]);
+    const a = { ...defaultPrintTemplate("RECEIPT"), paper: "A5" as const };
+    const b = { ...defaultPrintTemplate("RECEIPT"), fontSize: "LARGE" as const, patientFields: ["fullName" as const] };
+    expect((await put("RECEIPT", a)).status).toBe(200);
+    expect((await put("RECEIPT", b)).status).toBe(200);
+    const versions = await prisma.printTemplateVersion.findMany({ where: { docType: "RECEIPT" }, orderBy: { version: "asc" } });
+    expect(versions.map((item) => item.version)).toEqual([1, 2]);
+    await prisma.printTemplateVersion.update({ where: { id: versions[0].id }, data: { createdAt: at(10) } });
+    await prisma.printTemplateVersion.update({ where: { id: versions[1].id }, data: { createdAt: at(20) } });
+    expect(await getPrintTemplate(prisma, "RECEIPT", at(5))).toEqual(defaultPrintTemplate("RECEIPT")); // trước mọi phiên bản
+    expect(await getPrintTemplate(prisma, "RECEIPT", at(15))).toEqual(a);
+    expect(await getPrintTemplate(prisma, "RECEIPT", at(25))).toEqual(b);
+    expect(await getPrintTemplate(prisma, "RECEIPT")).toEqual(b); // hiện hành
+    expect((await del("RECEIPT")).status).toBe(200);
+    expect(await prisma.printTemplateVersion.count({ where: { docType: "RECEIPT" } })).toBe(3);
+    expect(await getPrintTemplate(prisma, "RECEIPT", at(25))).toEqual(b); // phiếu đã phát hành không bị đổi theo
+    expect(await getPrintTemplate(prisma, "RECEIPT", new Date(Date.now() + DAY))).toEqual(defaultPrintTemplate("RECEIPT"));
+  });
+
+  it("nhận diện: mỗi lần lưu hoặc đổi logo là một phiên bản; phiếu cũ in đúng địa chỉ và logo lúc đó", async () => {
+    as(["MANAGER"]);
+    const save = (body: unknown) => putIdentity(new Request("http://localhost/api/settings/print", { method: "PUT", body: JSON.stringify(body) }));
+    expect((await save({ displayName: "PK Một", address: "Địa chỉ cũ" })).status).toBe(200);
+    expect((await postLogo(logoRequest("image/png"))).status).toBe(200);
+    expect((await save({ address: "Địa chỉ mới" })).status).toBe(200);
+    const versions = await prisma.printIdentityVersion.findMany({ orderBy: { version: "asc" } });
+    expect(versions.map((item) => item.version)).toEqual([1, 2, 3]);
+    await Promise.all(versions.map((item, index) => prisma.printIdentityVersion.update({ where: { id: item.id }, data: { createdAt: at(10 * (index + 1)) } })));
+    expect(await getPrintIdentity(prisma, at(5))).toMatchObject({ name: "TH CLINIC", address: "", logoUrl: null }); // chưa cấu hình lúc đó
+    expect(await getPrintIdentity(prisma, at(15))).toMatchObject({ name: "PK Một", address: "Địa chỉ cũ", logoUrl: null });
+    const withLogo = await getPrintIdentity(prisma, at(25));
+    expect(withLogo).toMatchObject({ address: "Địa chỉ cũ" });
+    expect(withLogo.logoUrl).toContain(`?ver=${versions[1].id}`);
+    expect(await getPrintIdentity(prisma, at(35))).toMatchObject({ address: "Địa chỉ mới" });
+    expect(await getPrintIdentity(prisma)).toMatchObject({ address: "Địa chỉ mới" });
+    // logo của phiên bản cũ vẫn tải được theo mã phiên bản
+    expect((await getLogo(new Request(`http://localhost/api/settings/print/logo?ver=${versions[1].id}`))).status).toBe(200);
+    expect((await getLogo(new Request(`http://localhost/api/settings/print/logo?ver=${versions[0].id}`))).status).toBe(404);
+  });
+
+  it("thời điểm phát hành của phiếu: nháp thì chưa phát hành, đã hoàn thành thì lấy lần hoàn thành gần nhất", async () => {
+    const patient = await prisma.patient.create({ data: { patientCode: "BN-PV", fullName: "BN PV" } });
+    const visit = await prisma.visit.create({ data: { patientId: patient.id, visitDate: new Date(Date.UTC(2026, 0, 1)), createdBy: doctorId, status: "DRAFT" } });
+    expect(await visitIssuedAt(prisma, visit.id)).toBeNull();
+    await prisma.visit.update({ where: { id: visit.id }, data: { status: "CONFIRMED" } });
+    expect(await visitIssuedAt(prisma, visit.id)).toBeNull(); // chưa có sự kiện hoàn thành thì coi như chưa phát hành
+    await prisma.auditEvent.create({ data: { actorId: doctorId, action: "VISIT_COMPLETED", objectType: "Visit", objectId: visit.id, createdAt: at(3) } });
+    await prisma.auditEvent.create({ data: { actorId: doctorId, action: "VISIT_COMPLETED", objectType: "Visit", objectId: visit.id, createdAt: at(8) } });
+    expect(await visitIssuedAt(prisma, visit.id)).toEqual(at(8));
   });
 });

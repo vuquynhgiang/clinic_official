@@ -11,9 +11,10 @@ import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-r
 import { PrismaPrescriptionRepository } from "@/server/clinical/adapters/prisma-prescription-repository";
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
 import { formatDateOnlyVi, clinicToday } from "@/shared/clinic-date";
+import { PrintQr } from "../../print-qr";
 import { PrintTrigger } from "../print/print-trigger";
 import { PrintPatientBlock, PrintSheet, PrintSignatures } from "../../print-blocks";
-import { buildPrintValues, loadSignerNames } from "@/server/clinical/application/print-data";
+import { buildPrintValues, loadSignerNames, visitIssuedAt } from "@/server/clinical/application/print-data";
 import { getPrintTemplate } from "@/server/settings/application/print-templates";
 
 export default async function PrescriptionPrintPage({ params }: { params: Promise<{ id: string }> }) {
@@ -29,7 +30,8 @@ export default async function PrescriptionPrintPage({ params }: { params: Promis
 
   const visit = await getVisit(id, visitRepository).catch(() => null);
   if (!visit) notFound();
-  const [identity, template] = await Promise.all([getPrintIdentity(db), getPrintTemplate(db, "PRESCRIPTION")]);
+  const issuedAt = await visitIssuedAt(db, id);
+  const [identity, template] = await Promise.all([getPrintIdentity(db, issuedAt), getPrintTemplate(db, "PRESCRIPTION", issuedAt)]);
   const [prescription, patient] = await Promise.all([
     getPrescription(id, prescriptionRepository).catch(() => null),
     getPatient(visit.patientId, patientRepository).catch(() => null),
@@ -40,6 +42,7 @@ export default async function PrescriptionPrintPage({ params }: { params: Promis
   return (
     <PrintSheet template={template}>
       <PrintTrigger label="In toa" />
+      {template.showQr && <PrintQr value={visit.visitCode ?? ""} />}
       <header className="print-header">
         <PrintBrand identity={identity} subtitle="Đơn thuốc" />
         <div className="print-meta">Ngày in: {formatDateOnlyVi(clinicToday())}</div>

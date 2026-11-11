@@ -1,7 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Alert, App, Button, Popconfirm, Segmented, Space, Tag } from "antd";
+import { Alert, App, Button, Popconfirm, Segmented, Space, Switch, Tag } from "antd";
 import { ArrowDownOutlined, ArrowUpOutlined, CloseOutlined, PlusOutlined, SaveOutlined, UndoOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { SignersEditor } from "./signers-editor";
@@ -83,6 +83,10 @@ export function PrintTemplateEditor({ initial, locked }: { initial: TemplateItem
               <Segmented value={draft.fontSize} disabled={locked} onChange={(fontSize) => setDraft((previous) => ({ ...previous, fontSize }))} options={FONT_SIZES.map((size) => ({ value: size, label: FONT_SIZE_LABEL[size] }))} /></label>
           </div>
 
+          <label style={{ display: "flex", alignItems: "center", gap: 8 }}>
+            <Switch checked={draft.showQr} disabled={locked} onChange={(showQr) => setDraft((previous) => ({ ...previous, showQr }))} />In mã QR theo mã phiếu <span style={{ color: "var(--muted)", fontSize: 12 }}>(góc phải đầu phiếu)</span>
+          </label>
+
           <div>
             <div style={{ fontWeight: 600, marginBottom: 6 }}>Thông tin bệnh nhân và phiếu</div>
             {draft.patientFields.length === 0 && <div style={{ color: "var(--muted)", fontSize: 13 }}>Chưa chọn trường nào: phiếu không in khối thông tin này.</div>}
@@ -121,7 +125,7 @@ export function PrintTemplateEditor({ initial, locked }: { initial: TemplateItem
 
         <div>
           <div style={{ marginBottom: 8, color: "var(--muted)", fontSize: 12 }}>Xem trước (dữ liệu mẫu)</div>
-          <PrintSheet template={draft} className="print-preview-sheet" pageStyle={false}>
+          <PrintSheet template={draft} className="print-preview-sheet" pageStyle={false} qrSample>
             <PrintPatientBlock fields={draft.patientFields} values={SAMPLE_VALUES} />
             <PrintSignatures signers={draft.signers} names={SAMPLE_NAMES} dateLine="Ngày 17/11/2026" />
           </PrintSheet>

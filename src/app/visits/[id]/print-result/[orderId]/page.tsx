@@ -4,11 +4,12 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
+import { PrintQr } from "../../../print-qr";
 import { PrintTrigger } from "../../print/print-trigger";
 import { ClinicLetterhead, signDateLine } from "../../../print-header";
 import { getPrintIdentity } from "@/server/settings/application/print-identity";
 import { getPrintTemplate } from "@/server/settings/application/print-templates";
-import { buildPrintValues, loadSignerNames } from "@/server/clinical/application/print-data";
+import { buildPrintValues, loadSignerNames, visitIssuedAt } from "@/server/clinical/application/print-data";
 import { resolveServicePrint } from "@/shared/paraclinical-print";
 import { getPatient } from "@/server/clinical/application/patient-service";
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
@@ -44,8 +45,9 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
   });
   if (!order) notFound();
   const patient = await getPatient(order.visit.patientId, new PrismaPatientRepository(prisma)).catch(() => null);
+  const issuedAt = await visitIssuedAt(prisma, id);
   const [identity, template, signerNames] = await Promise.all([
-    getPrintIdentity(prisma), getPrintTemplate(prisma, "CLS_RESULT"),
+    getPrintIdentity(prisma, issuedAt), getPrintTemplate(prisma, "CLS_RESULT", issuedAt),
     loadSignerNames(prisma, { visitId: id, patientName: patient?.fullName ?? "", printerName: doctor.displayName, specialistId: order.resultedBy }),
   ]);
   const service = await prisma.paraclinicalService.findUnique({ where: { id: order.serviceId }, select: { printConfig: true } });
@@ -68,6 +70,7 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
   return (
     <PrintSheet template={template} className="print-sheet-ultrasound">
       <PrintTrigger label="In kết quả" />
+      {template.showQr && <PrintQr value={order.visit.visitCode ?? ""} />}
       <div className="print-top-row">
         <div className="print-visit-code">{order.visit.visitCode ?? ""}</div>
       </div>
