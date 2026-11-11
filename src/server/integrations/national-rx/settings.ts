@@ -49,10 +49,17 @@ export async function saveNationalRxSettings(prisma: PrismaClient, input: unknow
   return getNationalRxSettings(prisma);
 }
 
+export type NationalRxSection = NationalRxSettingsView & { doctors: DoctorReadiness[] };
+
+/** Phần cấu hình đơn thuốc quốc gia hiển thị trong Thông tin doanh nghiệp, kèm danh sách bác sĩ đã đủ hồ sơ hành nghề hay chưa. */
+export async function getNationalRxSection(prisma: PrismaClient): Promise<NationalRxSection> {
+  return { ...(await getNationalRxSettings(prisma)), doctors: await listDoctorReadiness(prisma) };
+}
+
 export type DoctorReadiness = { id: string; displayName: string; practiceLicenseNo: string; nationalRxCode: string; ready: boolean };
 
-/** Bác sĩ đang hoạt động và hồ sơ hành nghề: ai đã đủ số chứng chỉ hành nghề và mã liên thông để kê đơn quốc gia. */
+/** Tài khoản có vai trò Bác sĩ đang hoạt động và hồ sơ hành nghề: ai đã đủ số chứng chỉ hành nghề và mã liên thông để kê đơn quốc gia. */
 export async function listDoctorReadiness(prisma: PrismaClient): Promise<DoctorReadiness[]> {
-  const rows = await prisma.doctorAccount.findMany({ where: { active: true, OR: [{ roles: { has: "DOCTOR" } }, { isOwner: true }] }, orderBy: [{ displayName: "asc" }, { id: "asc" }], select: { id: true, displayName: true, practiceLicenseNo: true, nationalRxCode: true } });
+  const rows = await prisma.doctorAccount.findMany({ where: { active: true, roles: { has: "DOCTOR" } }, orderBy: [{ displayName: "asc" }, { id: "asc" }], select: { id: true, displayName: true, practiceLicenseNo: true, nationalRxCode: true } });
   return rows.map((row) => ({ id: row.id, displayName: row.displayName, practiceLicenseNo: clean(row.practiceLicenseNo), nationalRxCode: clean(row.nationalRxCode), ready: Boolean(clean(row.practiceLicenseNo) && clean(row.nationalRxCode)) }));
 }

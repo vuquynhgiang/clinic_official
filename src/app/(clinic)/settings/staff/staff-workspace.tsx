@@ -97,8 +97,10 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
     { title: "Tài khoản", key: "name", render: (_value, account) => <span className="cell-stack"><strong>{account.displayName}{account.isSelf ? " (bạn)" : ""}</strong><Text type="secondary" style={{ fontSize: 12 }}>{account.username}</Text></span> },
     { title: "Trạng thái", key: "active", width: 130, render: (_value, account) => <Tag color={account.active ? "success" : "default"}>{account.active ? "Hoạt động" : "Đã khóa"}</Tag> },
     { title: "Hành nghề", key: "profile", render: (_value, account) => {
+      // Hồ sơ hành nghề chỉ dành cho tài khoản có vai trò Bác sĩ.
+      if (!account.roles.includes("DOCTOR")) return <Text type="secondary">—</Text>;
       const { practiceLicenseNo, nationalRxCode, specialty } = account.profile;
-      if (!practiceLicenseNo && !nationalRxCode && !specialty) return <Text type="secondary">—</Text>;
+      if (!practiceLicenseNo && !nationalRxCode && !specialty) return <Text type="warning" style={{ fontSize: 12 }}>Chưa nhập</Text>;
       return <span className="cell-stack"><strong>{specialty || "—"}</strong><Text type="secondary" style={{ fontSize: 12 }}>CCHN: {practiceLicenseNo || "—"} · Mã liên thông: {nationalRxCode || "—"}</Text></span>;
     } },
     { title: "Quản trị hệ thống", key: "link", render: (_value, account) => account.link
@@ -112,7 +114,7 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
     { title: "", key: "actions", width: 190, align: "right", render: (_value, account) => (
       <span className="row-actions">
         {!account.link && <Tooltip title={readOnly ? READ_ONLY_HINT : "Sửa vai trò"}><Button type="text" icon={<SafetyCertificateOutlined />} disabled={readOnly} aria-label={`Sửa vai trò của ${account.username}`} onClick={() => { rolesForm.setFieldsValue({ roles: account.roles, isOwner: account.isOwner }); setError(""); setRolesTarget(account); }} /></Tooltip>}
-        <Tooltip title={readOnly ? READ_ONLY_HINT : "Hồ sơ hành nghề"}><Button type="text" icon={<IdcardOutlined />} disabled={readOnly} aria-label={`Hồ sơ hành nghề của ${account.username}`} onClick={() => { profileForm.setFieldsValue(account.profile); setError(""); setProfileTarget(account); }} /></Tooltip>
+        {account.roles.includes("DOCTOR") && <Tooltip title={readOnly ? READ_ONLY_HINT : "Hồ sơ hành nghề"}><Button type="text" icon={<IdcardOutlined />} disabled={readOnly} aria-label={`Hồ sơ hành nghề của ${account.username}`} onClick={() => { profileForm.setFieldsValue(account.profile); setError(""); setProfileTarget(account); }} /></Tooltip>}
         <Tooltip title={readOnly ? READ_ONLY_HINT : "Đặt lại mật khẩu"}><Button type="text" icon={<KeyOutlined />} disabled={readOnly} aria-label={`Đặt lại mật khẩu của ${account.username}`} onClick={() => { resetForm.resetFields(); setError(""); setResetTarget(account); }} /></Tooltip>
         <Popconfirm title={account.active ? `Khóa tài khoản ${account.username}?` : `Mở khóa tài khoản ${account.username}?`} description={account.active ? "Người này bị đăng xuất ngay và không đăng nhập được." : undefined} okText={account.active ? "Khóa" : "Mở khóa"} cancelText="Đóng" okButtonProps={{ danger: account.active }} onConfirm={() => toggleActive(account)}>
           <Tooltip title={readOnly ? READ_ONLY_HINT : account.isSelf ? "Không thể tự khóa chính bạn" : account.active ? "Khóa tài khoản" : "Mở khóa"}>

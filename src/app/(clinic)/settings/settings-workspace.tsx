@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { Alert, App, Button, Flex, Input, Switch, Tag, Tooltip, Typography, Select } from "antd";
 import { SaveOutlined } from "@ant-design/icons";
@@ -12,7 +13,8 @@ import { PRESET_LABELS, STAGE_LABELS, WORKFLOW_PRESETS, WORKFLOW_STAGES, type St
 const { Text } = Typography;
 
 type Workflow = { preset: StoredPreset; express: boolean; stages: Stages; effectiveStages: Stages; presets: Record<string, { stages: Stages; express: boolean }>; rules: { required: string[]; forbidden: string[] } };
-type Settings = { businessName: string | null; businessType: "CLINIC" | "PHARMACY"; subscription: { status: string | null; validUntil: string | null } | null; paraclinicalAvailable: boolean; paraclinicalPayTiming: "AT_END" | "BEFORE_PERFORMING"; workflow: Workflow | null; updatedAt: string | null };
+type NationalRx = { enabled: boolean; facilityInsuranceCode: string; facilityLinkCode: string; ready: boolean; doctors: Array<{ id: string; displayName: string; ready: boolean }> };
+type Settings = { nationalRx: NationalRx; businessName: string | null; businessType: "CLINIC" | "PHARMACY"; subscription: { status: string | null; validUntil: string | null } | null; paraclinicalAvailable: boolean; paraclinicalPayTiming: "AT_END" | "BEFORE_PERFORMING"; workflow: Workflow | null; updatedAt: string | null };
 
 const TYPE_LABEL = { CLINIC: "Phòng khám", PHARMACY: "Nhà thuốc" } as const;
 const STATUS_LABEL: Record<string, string> = { TRIAL: "Dùng thử", ACTIVE: "Đang hoạt động", GRACE_PERIOD: "Trong thời gian gia hạn", SUSPENDED: "Tạm ngưng (chỉ xem)", ARCHIVED: "Đã lưu trữ (chỉ xem)" };
@@ -33,11 +35,15 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
   const [stages, setStages] = useState<Stages | null>(initial.workflow?.stages ?? null);
   const [express, setExpress] = useState(initial.workflow?.express ?? true);
   const [payTiming, setPayTiming] = useState(initial.paraclinicalPayTiming);
+  const [insuranceCode, setInsuranceCode] = useState(initial.nationalRx.facilityInsuranceCode);
+  const [linkCode, setLinkCode] = useState(initial.nationalRx.facilityLinkCode);
+  const [nationalEnabled, setNationalEnabled] = useState(initial.nationalRx.enabled);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
   const workflow = settings.workflow;
-  const dirty = name.trim() !== (settings.businessName ?? "") || payTiming !== settings.paraclinicalPayTiming || (workflow !== null && (preset !== workflow.preset || express !== workflow.express || WORKFLOW_STAGES.some((stage) => stages?.[stage] !== workflow.stages[stage])));
+  const nationalDirty = insuranceCode.trim() !== settings.nationalRx.facilityInsuranceCode || linkCode.trim() !== settings.nationalRx.facilityLinkCode || nationalEnabled !== settings.nationalRx.enabled;
+  const dirty = nationalDirty || name.trim() !== (settings.businessName ?? "") || payTiming !== settings.paraclinicalPayTiming || (workflow !== null && (preset !== workflow.preset || express !== workflow.express || WORKFLOW_STAGES.some((stage) => stages?.[stage] !== workflow.stages[stage])));
 
   function choosePreset(next: StoredPreset) {
     if (!workflow || next === "CUSTOM") return;
@@ -47,11 +53,12 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
 
   async function save() {
     setSaving(true); setError("");
-    const body = { businessName: name.trim() || null, ...(payTiming !== settings.paraclinicalPayTiming ? { paraclinicalPayTiming: payTiming } : {}), ...(workflow && stages ? { workflow: preset === "CUSTOM" ? { stages, express } : { preset } } : {}) };
+    const body = { businessName: name.trim() || null, ...(nationalDirty ? { nationalRx: { enabled: nationalEnabled, facilityInsuranceCode: insuranceCode.trim(), facilityLinkCode: linkCode.trim() } } : {}), ...(payTiming !== settings.paraclinicalPayTiming ? { paraclinicalPayTiming: payTiming } : {}), ...(workflow && stages ? { workflow: preset === "CUSTOM" ? { stages, express } : { preset } } : {}) };
     const response = await apiFetch<Settings>("/api/settings", { method: "PUT", body });
     setSaving(false);
     if (!response.ok) { setError(apiErrorMessage(response, "Không thể lưu cấu hình.")); return; }
     setSettings(response.data); setName(response.data.businessName ?? ""); setPayTiming(response.data.paraclinicalPayTiming);
+    setInsuranceCode(response.data.nationalRx.facilityInsuranceCode); setLinkCode(response.data.nationalRx.facilityLinkCode); setNationalEnabled(response.data.nationalRx.enabled);
     if (response.data.workflow) { setPreset(response.data.workflow.preset); setStages(response.data.workflow.stages); setExpress(response.data.workflow.express); }
     message.success("Đã lưu cấu hình.");
   }
@@ -69,6 +76,36 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
           <label htmlFor="settings-name">Tên</label>
           <Input id="settings-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} placeholder="Tên phòng khám" disabled={nameLocked} style={{ maxWidth: 420 }} />
         </div>
+        {settings.businessType === "CLINIC" && (
+          <>
+            <div style={row}>
+              <label htmlFor="settings-insurance-code">Mã bảo hiểm cơ sở KCB</label>
+              <span>
+                <Input id="settings-insurance-code" value={insuranceCode} onChange={(event) => setInsuranceCode(event.target.value)} maxLength={5} disabled={nameLocked} style={{ width: 140 }} />
+                <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>Đúng 5 ký tự; là 5 ký tự đầu của mã đơn thuốc quốc gia.</Text>
+              </span>
+            </div>
+            <div style={row}>
+              <label htmlFor="settings-link-code">Mã liên thông cơ sở</label>
+              <span>
+                <Input id="settings-link-code" value={linkCode} onChange={(event) => setLinkCode(event.target.value)} maxLength={50} disabled={nameLocked} style={{ maxWidth: 280 }} />
+                <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>Do Hệ thống đơn thuốc quốc gia cấp.</Text>
+              </span>
+            </div>
+            <div style={row}>
+              <span>Đơn thuốc quốc gia</span>
+              <span>
+                <Switch checked={nationalEnabled} disabled={nameLocked || (!nationalEnabled && !(insuranceCode.trim() && linkCode.trim()))} onChange={setNationalEnabled} />
+                <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>
+                  {nationalEnabled ? "Đang bật. " : insuranceCode.trim() && linkCode.trim() ? "Đang tắt: hệ thống chạy như cũ. " : "Nhập đủ hai mã trước khi bật. "}
+                  Bác sĩ đủ hồ sơ hành nghề: {settings.nationalRx.doctors.filter((doctor) => doctor.ready).length}/{settings.nationalRx.doctors.length}
+                  {settings.nationalRx.doctors.some((doctor) => !doctor.ready) && <> (thiếu: {settings.nationalRx.doctors.filter((doctor) => !doctor.ready).map((doctor) => doctor.displayName).join(", ")})</>}
+                  . Nhập số chứng chỉ và mã liên thông ở <Link href="/settings/staff">Nhân viên</Link>.
+                </Text>
+              </span>
+            </div>
+          </>
+        )}
         <div style={row}>
           <span>Loại hình</span>
           <span><Tag>{TYPE_LABEL[settings.businessType]}</Tag><Text type="secondary" style={{ fontSize: 12 }}>Do quản trị hệ thống thiết lập, không đổi được.</Text></span>

@@ -14,7 +14,7 @@ const PASSWORD_MAX = 128;
 const NAME_MAX = 200;
 const QUOTA_KEY = "max_users";
 
-/** Hồ sơ hành nghề của bác sĩ (chuỗi rỗng là chưa nhập). */
+/** Hồ sơ hành nghề của tài khoản có vai trò Bác sĩ (chuỗi rỗng là chưa nhập). */
 export type DoctorProfile = { practiceLicenseNo: string; nationalRxCode: string; specialty: string };
 export type AccountView = { id: string; username: string; displayName: string; active: boolean; isSelf: boolean; createdAt: string; roles: string[]; isOwner: boolean; profile: DoctorProfile; link: { email: string | null; status: EcosystemStaff["status"] | null; roles: string[]; branchIds: string[] } | null };
 export type AccountsView = {
@@ -159,12 +159,13 @@ const profileText = (value: unknown, label: string, max: number): string | null 
 };
 
 /**
- * Hồ sơ hành nghề của bác sĩ: số chứng chỉ hành nghề, mã liên thông trên Hệ thống đơn thuốc quốc gia (mỗi mã chỉ gán cho một tài khoản) và chuyên khoa.
+ * Hồ sơ hành nghề của tài khoản có vai trò Bác sĩ: số chứng chỉ hành nghề, mã liên thông trên Hệ thống đơn thuốc quốc gia (mỗi mã chỉ gán cho một tài khoản) và chuyên khoa.
  * Trường thiếu thì giữ nguyên, chuỗi trống thì xóa. Chỉ lưu tại TH Clinic, không phụ thuộc việc tài khoản có liên kết quản trị hệ thống hay không.
  */
 export async function updateDoctorProfile(prisma: PrismaClient, actorId: string, id: string, body: Record<string, unknown>): Promise<void> {
   const account = /^[0-9a-f-]{36}$/i.test(id) ? await prisma.doctorAccount.findUnique({ where: { id } }) : null;
   if (!account) throw new AccountDomainError("NOT_FOUND", "Không tìm thấy tài khoản.");
+  if (!account.roles.includes("DOCTOR")) throw invalid("Chỉ nhập hồ sơ hành nghề cho tài khoản có vai trò Bác sĩ.");
   const known = new Set(["practiceLicenseNo", "nationalRxCode", "specialty"]);
   if (Object.keys(body).some((key) => !known.has(key))) throw invalid("Hồ sơ hành nghề có trường không hợp lệ.");
   const data = {
