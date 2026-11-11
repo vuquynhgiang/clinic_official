@@ -1081,6 +1081,8 @@ model ParaclinicalOrder {
   orderedAt      DateTime                @default(now()) @map("ordered_at") @db.Timestamptz(6)
   startedBy      String?                 @map("started_by") @db.Uuid
   startedAt      DateTime?               @map("started_at") @db.Timestamptz(6)
+  /// Ghi chú / lý do chỉ định của bác sĩ; kỹ thuật viên chỉ thấy phần lâm sàng này.
+  clinicalNote   String?                 @map("clinical_note") @db.VarChar(500)
   resultText     String?                 @map("result_text") @db.Text
   resultedBy     String?                 @map("resulted_by") @db.Uuid
   resultedAt     DateTime?               @map("resulted_at") @db.Timestamptz(6)

@@ -18,7 +18,10 @@ const ServiceUpdateSchema = z.object({
   price: price.optional(),
   active: z.boolean().optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, "Không có gì để cập nhật.");
-const OrderSchema = z.object({ serviceId: IdSchema }).strict();
+const OrderSchema = z.object({
+  serviceId: IdSchema,
+  clinicalNote: z.preprocess((value) => (value === null || value === undefined ? "" : value), z.string().trim().max(500, "Ghi chú tối đa 500 ký tự.")).default(""),
+}).strict();
 const ResultSchema = z.object({ resultText: z.string().trim().min(1, "Nhập kết quả.").max(5000, "Kết quả tối đa 5000 ký tự.") }).strict();
 const CancelSchema = z.object({ reason: z.string().trim().min(1, "Nhập lý do hủy chỉ định.").max(500, "Lý do tối đa 500 ký tự.") }).strict();
 

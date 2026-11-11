@@ -114,3 +114,5 @@ Mỗi nhóm có quyền xem riêng, **server chỉ trả đúng nhóm được x
 
 **Vòng đời phiếu ngay trên trang (V3).** Phiếu nháp có nút **Hoàn thành** (quyền `visit.complete`): hộp thoại xem trước và chỉnh lô xuất kho FEFO rồi chốt và trừ kho trong một lệnh. Phiếu đã hoàn thành có trong menu "⋮" hai thao tác cho người có quyền `visit.reopen`: **Mở lại để chỉnh sửa** (hoàn kho, phiếu về Nháp, trang tự vào chế độ sửa) và **Hủy phiếu** (hoàn kho, phiếu thành Đã hủy, không khôi phục). Cả hai bắt buộc nhập lý do. Logic dùng chung với danh sách phiếu khám qua `useVisitLifecycle` (`visit-lifecycle.tsx`).
 
+**Ghi chú / lý do chỉ định (V4).** Hộp thoại chỉ định cận lâm sàng có ô tùy chọn "Ghi chú / lý do chỉ định" (tối đa 500 ký tự, cột `paraclinical_orders.clinical_note`, gửi kèm `clinicalNote` ở `POST /api/clinical/visits/:id/paraclinical-orders`). Đây là phần lâm sàng duy nhất kỹ thuật viên thấy (không có quyền xem chẩn đoán): hiện dưới tên dịch vụ ở thẻ Cận lâm sàng của phiếu, ở màn hình Cận lâm sàng và trên phiếu chỉ định in. Ghi chú đặt lúc chỉ định, muốn đổi thì hủy chỉ định và chỉ định lại.
+

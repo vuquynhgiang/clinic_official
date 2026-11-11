@@ -11,7 +11,7 @@ import { useCan, useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { formatDuration, minutesBetween, waitTone } from "@/shared/queue-timing";
 
-type Item = { orderId: string; visitId: string; visitCode: string | null; ticketNumber: number | null; patientCode: string; patientName: string; serviceCode: string; serviceName: string; status: "ORDERED" | "IN_PROGRESS"; orderedAt: string; startedAt: string | null; resultText: string | null; prepayOutstanding: number };
+type Item = { orderId: string; visitId: string; visitCode: string | null; ticketNumber: number | null; patientCode: string; patientName: string; serviceCode: string; serviceName: string; status: "ORDERED" | "IN_PROGRESS"; orderedAt: string; startedAt: string | null; resultText: string | null; clinicalNote: string | null; prepayOutstanding: number };
 const POLL_MS = 15_000;
 const CLOCK_MS = 30_000;
 const TONE_COLOR = { normal: "var(--muted)", warn: "var(--warning)", danger: "var(--danger)" } as const;
@@ -65,7 +65,7 @@ export function ParaclinicalWorkspace() {
   const columns: TableColumnsType<Item> = [
     { title: "Số", dataIndex: "ticketNumber", width: 70, render: (value: number | null) => value === null ? "—" : <strong style={{ fontSize: 18, color: "var(--primary-dark)" }}>{value}</strong> },
     { title: "Bệnh nhân", key: "patient", render: (_value, item) => <span><strong>{item.patientName}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{item.patientCode}</span></span> },
-    { title: "Dịch vụ", key: "service", render: (_value, item) => <span>{item.serviceName}<br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{item.serviceCode}</span></span> },
+    { title: "Dịch vụ", key: "service", render: (_value, item) => <span>{item.serviceName}<br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{item.serviceCode}</span>{item.clinicalNote && <><br /><span style={{ fontSize: 12 }}>Lý do: {item.clinicalNote}</span></>}</span> },
     {
       title: "Đã chờ", key: "wait", width: 130,
       render: (_value, item) => { if (!now) return ""; const minutes = minutesBetween(item.orderedAt, now); return <span style={{ color: TONE_COLOR[waitTone(minutes)] }}>{formatDuration(minutes)}</span>; },

@@ -39,9 +39,9 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
     if (denied) return denied;
     const visitId = parseParaclinicalId((await context.params).id);
     const key = parseParaclinicalKey(request.headers.get("idempotency-key"));
-    const { serviceId } = parseOrderInput(await request.json().catch(() => null));
+    const { serviceId, clinicalNote } = parseOrderInput(await request.json().catch(() => null));
     const prisma = getPrismaClient();
-    const result = await new PrismaParaclinicalRepository(prisma).createOrder(visitId, serviceId, doctor.id, key, { prepayActive: await isPrepayActive(prisma, await getEntitlementState()) });
+    const result = await new PrismaParaclinicalRepository(prisma).createOrder(visitId, serviceId, doctor.id, key, { prepayActive: await isPrepayActive(prisma, await getEntitlementState()), clinicalNote });
     return Response.json({ item: serializeOrder(result.order) }, { status: result.replayed ? 200 : 201 });
   } catch (error) {
     if (error instanceof ParaclinicalDomainError) return domainErrorResponse(error);

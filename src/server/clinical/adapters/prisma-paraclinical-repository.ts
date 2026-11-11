@@ -6,7 +6,7 @@ import { prepaySituation } from "./prisma-payment-repository";
 export type ServiceRecord = { id: string; code: string; name: string; price: number; active: boolean };
 export type OrderStatus = "ORDERED" | "IN_PROGRESS" | "RESULTED" | "CANCELLED";
 export type OrderRecord = {
-  id: string; visitId: string; serviceId: string; serviceCode: string; serviceName: string; price: number; status: OrderStatus; prepayRequired: boolean;
+  id: string; visitId: string; serviceId: string; serviceCode: string; serviceName: string; price: number; status: OrderStatus; prepayRequired: boolean; clinicalNote: string | null;
   orderedAt: Date; orderedByName: string | null; startedAt: Date | null; resultText: string | null; resultedAt: Date | null; resultedByName: string | null; cancelReason: string | null; cancelledAt: Date | null;
 };
 
@@ -18,7 +18,7 @@ async function toOrders(prisma: PrismaClient | Prisma.TransactionClient, rows: O
   const ids = [...new Set(rows.flatMap((row) => [row.orderedBy, row.resultedBy].filter((id): id is string => Boolean(id))))];
   const names = new Map((ids.length ? await prisma.doctorAccount.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } }) : []).map((account) => [account.id, account.displayName]));
   return rows.map((row) => ({
-    id: row.id, visitId: row.visitId, serviceId: row.serviceId, serviceCode: row.serviceCode, serviceName: row.serviceName, price: row.price, status: row.status, prepayRequired: row.prepayRequired,
+    id: row.id, visitId: row.visitId, serviceId: row.serviceId, serviceCode: row.serviceCode, serviceName: row.serviceName, price: row.price, status: row.status, prepayRequired: row.prepayRequired, clinicalNote: row.clinicalNote,
     orderedAt: row.orderedAt, orderedByName: names.get(row.orderedBy) ?? null, startedAt: row.startedAt, resultText: row.resultText, resultedAt: row.resultedAt,
     resultedByName: row.resultedBy ? names.get(row.resultedBy) ?? null : null, cancelReason: row.cancelReason, cancelledAt: row.cancelledAt,
   }));
@@ -73,7 +73,7 @@ export class PrismaParaclinicalRepository {
   }
 
   /** Chỉ định một dịch vụ (tên và giá chụp lại). Gọi lại cùng khóa trả đúng chỉ định cũ. Chỉ phiếu nháp. */
-  async createOrder(visitId: string, serviceId: string, actorId: string, idempotencyKey: string, options: { prepayActive: boolean } = { prepayActive: false }): Promise<{ order: OrderRecord; replayed: boolean }> {
+  async createOrder(visitId: string, serviceId: string, actorId: string, idempotencyKey: string, options: { prepayActive: boolean; clinicalNote?: string } = { prepayActive: false }): Promise<{ order: OrderRecord; replayed: boolean }> {
     try {
       return await this.prisma.$transaction(async (transaction) => {
         const visit = await lockVisit(transaction, visitId);
@@ -86,7 +86,7 @@ export class PrismaParaclinicalRepository {
         const service = await transaction.paraclinicalService.findUnique({ where: { id: serviceId }, select: serviceSelect });
         if (!service) throw new ParaclinicalDomainError("NOT_FOUND", "Không tìm thấy dịch vụ.");
         if (!service.active) throw new ParaclinicalDomainError("CONFLICT", "Dịch vụ này đã ngừng sử dụng.");
-        const created = await transaction.paraclinicalOrder.create({ data: { visitId, serviceId, serviceCode: service.code, serviceName: service.name, price: service.price, orderedBy: actorId, idempotencyKey, prepayRequired: options.prepayActive } });
+        const created = await transaction.paraclinicalOrder.create({ data: { visitId, serviceId, serviceCode: service.code, serviceName: service.name, price: service.price, orderedBy: actorId, idempotencyKey, prepayRequired: options.prepayActive, clinicalNote: options.clinicalNote?.trim() || null } });
         await transaction.auditEvent.create({ data: { actorId, action: "PARACLINICAL_ORDERED", objectType: "Visit", objectId: visitId, metadata: { visitCode: visit.visitCode, orderId: created.id, serviceCode: service.code, price: service.price, prepayRequired: options.prepayActive } } });
         return { order: (await toOrders(transaction, [created]))[0], replayed: false };
       });

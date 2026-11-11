@@ -13,7 +13,7 @@ import { useSubscriptionReadOnly } from "@/app/components/subscription-read-only
 import { formatClinicTime } from "@/shared/queue-timing";
 
 type OrderStatus = "ORDERED" | "IN_PROGRESS" | "RESULTED" | "CANCELLED";
-type Order = { id: string; prepayRequired: boolean; serviceCode: string; serviceName: string; price: number | null; status: OrderStatus; orderedByName: string | null; resultText: string | null; resultedAt: string | null; resultedByName: string | null; cancelReason: string | null };
+type Order = { id: string; prepayRequired: boolean; serviceCode: string; serviceName: string; price: number | null; status: OrderStatus; orderedByName: string | null; resultText: string | null; clinicalNote: string | null; resultedAt: string | null; resultedByName: string | null; cancelReason: string | null };
 type Service = { id: string; code: string; name: string; price: number };
 type OrderFile = { id: string; orderId: string | null; fileName: string; contentType: string; url: string; thumbnailUrl: string };
 
@@ -49,6 +49,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
   const [pickerOpen, setPickerOpen] = useState(false);
   const [services, setServices] = useState<Service[]>([]);
   const [serviceId, setServiceId] = useState<string | undefined>();
+  const [clinicalNote, setClinicalNote] = useState("");
   const [resultTarget, setResultTarget] = useState<ResultTarget | null>(null);
   const [cancelTarget, setCancelTarget] = useState<Order | null>(null);
   const [cancelReason, setCancelReason] = useState("");
@@ -84,7 +85,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
   }
 
   async function openPicker() {
-    orderKey.current = crypto.randomUUID(); setServiceId(undefined); setModalError(""); setPickerOpen(true);
+    orderKey.current = crypto.randomUUID(); setServiceId(undefined); setClinicalNote(""); setModalError(""); setPickerOpen(true);
     const response = await fetchWithRefresh("/api/clinical/paraclinical/services");
     if (response.ok) setServices((await response.json()).items as Service[]);
   }
@@ -99,7 +100,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
   const filesOf = (order: Order) => files.filter((file) => file.orderId === order.id);
 
   const columns: TableColumnsType<Order> = [
-    { title: "Dịch vụ", key: "service", render: (_value, order) => <span><strong>{order.serviceName}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{order.serviceCode}</span></span> },
+    { title: "Dịch vụ", key: "service", render: (_value, order) => <span><strong>{order.serviceName}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{order.serviceCode}</span>{order.clinicalNote && <><br /><span style={{ fontSize: 12 }}>Lý do: {order.clinicalNote}</span></>}</span> },
     { title: "Trạng thái", key: "status", width: 150, render: (_value, order) => <Space size={4} wrap><Tag color={STATUS_COLOR[order.status]} style={{ marginInlineEnd: 0 }}>{STATUS_LABEL[order.status]}</Tag>{unpaid(order) && <Tag color="warning" style={{ marginInlineEnd: 0 }}>Chưa thu tiền</Tag>}</Space> },
     {
       title: "Kết quả", key: "result", render: (_value, order) => order.status === "CANCELLED"
@@ -141,7 +142,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
         open={pickerOpen} onCancel={() => setPickerOpen(false)} destroyOnHidden width={460}
         title={<ModalTitle icon={<PlusOutlined />}>Chỉ định cận lâm sàng</ModalTitle>}
         okText="Chỉ định" cancelText="Đóng" okButtonProps={{ loading: busy, disabled: !serviceId }}
-        onOk={async () => { if (serviceId && await call("", { serviceId }, "Không thể chỉ định.", { "idempotency-key": orderKey.current })) setPickerOpen(false); }}
+        onOk={async () => { if (serviceId && await call("", { serviceId, clinicalNote }, "Không thể chỉ định.", { "idempotency-key": orderKey.current })) setPickerOpen(false); }}
       >
         {modalError && <Alert type="error" showIcon title={modalError} style={{ marginBottom: 12 }} />}
         <Form layout="vertical" requiredMark={false}>
@@ -150,6 +151,9 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
               showSearch value={serviceId} onChange={setServiceId} placeholder="Gõ tên hoặc mã dịch vụ" notFoundContent="Chưa có dịch vụ nào trong danh mục."
               optionFilterProp="label" options={services.map((service) => ({ value: service.id, label: `${service.name} (${service.code}) · ${money(service.price)}` }))}
             />
+          </Form.Item>
+          <Form.Item label="Ghi chú / lý do chỉ định (kỹ thuật viên sẽ thấy)" style={{ margin: "12px 0 0" }}>
+            <Input.TextArea value={clinicalNote} onChange={(event) => setClinicalNote(event.target.value)} maxLength={500} showCount autoSize={{ minRows: 2, maxRows: 5 }} placeholder="Ví dụ: đau gối phải 2 tuần, nghi tổn thương sụn chêm" />
           </Form.Item>
         </Form>
       </Modal>

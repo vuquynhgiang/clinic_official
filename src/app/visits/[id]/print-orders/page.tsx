@@ -16,7 +16,7 @@ export default async function OrdersPrintPage({ params }: { params: Promise<{ id
   const prisma = getPrismaClient();
   const [visit, orders, settings] = await Promise.all([
     prisma.visit.findUnique({ where: { id }, select: { visitCode: true, diagnosis: true, patient: { select: { patientCode: true, fullName: true } } } }),
-    prisma.paraclinicalOrder.findMany({ where: { visitId: id, status: { not: "CANCELLED" } }, orderBy: [{ orderedAt: "asc" }, { id: "asc" }], select: { id: true, serviceCode: true, serviceName: true } }),
+    prisma.paraclinicalOrder.findMany({ where: { visitId: id, status: { not: "CANCELLED" } }, orderBy: [{ orderedAt: "asc" }, { id: "asc" }], select: { id: true, serviceCode: true, serviceName: true, clinicalNote: true } }),
     prisma.tenantSettings.findUnique({ where: { id: 1 }, select: { businessName: true } }),
   ]);
   if (!visit || orders.length === 0) notFound();
@@ -41,7 +41,7 @@ export default async function OrdersPrintPage({ params }: { params: Promise<{ id
       <section className="print-section">
         <table className="print-table">
           <thead><tr><th style={{ width: 32 }}>#</th><th style={{ width: 140 }}>Mã</th><th>Dịch vụ</th></tr></thead>
-          <tbody>{orders.map((order, index) => <tr key={order.id}><td>{index + 1}</td><td>{order.serviceCode}</td><td>{order.serviceName}</td></tr>)}</tbody>
+          <tbody>{orders.map((order, index) => <tr key={order.id}><td>{index + 1}</td><td>{order.serviceCode}</td><td>{order.serviceName}{order.clinicalNote ? <div style={{ fontSize: 12 }}>Lý do: {order.clinicalNote}</div> : null}</td></tr>)}</tbody>
         </table>
       </section>
       <footer className="print-signature">

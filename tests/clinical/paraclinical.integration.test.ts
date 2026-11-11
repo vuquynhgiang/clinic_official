@@ -52,7 +52,7 @@ async function service(code = "XN-MAU", price = 120_000) {
   return (await response.json()).item as { id: string; code: string; price: number };
 }
 const order = (serviceId: string, key: string = randomUUID(), id = visitId) => createOrderRoute(json({ serviceId }, key), ctx(id));
-const orderOf = async (response: Response) => (await response.json()).item as { id: string; status: string; price: number; serviceName: string };
+const orderOf = async (response: Response) => (await response.json()).item as { id: string; status: string; price: number; serviceName: string; clinicalNote: string | null };
 const result = (orderId: string, resultText: unknown = "Bình thường") => resultRoute(json({ resultText }), ctx(visitId, orderId));
 const pngBytes = () => sharp({ create: { width: 4, height: 4, channels: 3, background: "#fff" } }).png().toBuffer();
 const upload = async (orderId?: string) => {
@@ -138,6 +138,18 @@ describe("chỉ định, thực hiện, kết quả", () => {
     const other = await service("XQ", 1);
     expect((await order(other.id, key)).status).toBe(409); // khóa dùng cho dịch vụ khác
   });
+  it("ghi chú lý do chỉ định: lưu cắt khoảng trắng, trả về trong danh sách, để trống thì null, quá 500 ký tự bị 400", async () => {
+    const svc = await service("GC", 100_000);
+    const withNote = await createOrderRoute(json({ serviceId: svc.id, clinicalNote: "  Đau gối phải 2 tuần  " }, randomUUID()), ctx(visitId));
+    expect(withNote.status).toBe(201);
+    expect((await orderOf(withNote)).clinicalNote).toBe("Đau gối phải 2 tuần");
+    const noNote = await order(svc.id);
+    expect((await orderOf(noNote)).clinicalNote).toBeNull();
+    expect((await createOrderRoute(json({ serviceId: svc.id, clinicalNote: "x".repeat(501) }, randomUUID()), ctx(visitId))).status).toBe(400);
+    const listed = (await (await listOrdersRoute(new Request("http://localhost/x"), ctx(visitId))).json()) as { orders: Array<{ clinicalNote: string | null }> };
+    expect(listed.orders.map((o) => o.clinicalNote)).toEqual(expect.arrayContaining(["Đau gối phải 2 tuần", null]));
+  });
+
   it("dịch vụ ngừng dùng hoặc không tồn tại không chỉ định được", async () => {
     const svc = await service();
     await patchServiceRoute(json({ active: false }, undefined, "PATCH"), ctx(svc.id));
