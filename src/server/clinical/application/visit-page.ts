@@ -5,6 +5,7 @@ import type { AuthenticatedDoctor } from "@/server/auth/application/auth-service
 import { redactVisit, visitAccessFor, type VisitGroup } from "@/server/authz/visit-access";
 import { PrismaPrescriptionRepository } from "../adapters/prisma-prescription-repository";
 import { PrismaVisitRepository } from "../adapters/prisma-visit-repository";
+import { isNationalRxEnabled } from "@/server/integrations/national-rx/settings";
 import { getPrescription } from "./prescription-service";
 import { getVisitPaymentInfo, type VisitPaymentInfo } from "./payment-info";
 import { getVisit } from "./visit-service";
@@ -27,7 +28,11 @@ export type VisitPageData = {
     prescription: { id: string; status: string; totalAmount: number };
   };
   /** Chỉ có khi được xem nhóm Toa thuốc. */
-  prescriptionLines: Array<{ id: string; medicineId: string; medicineName: string; quantityBase: number; unit: string; conversion: number; unitPrice: number | null; amount: number | null; externalPurchase: boolean; notes: string }> | null;
+  prescriptionLines: Array<{ id: string; medicineId: string; medicineName: string; quantityBase: number; unit: string; conversion: number; unitPrice: number | null; amount: number | null; externalPurchase: boolean; dosePerTime: number | null; timesPerDay: number | null; days: number | null; notes: string }> | null;
+  /** Cờ đơn thuốc quốc gia (đã bật và đủ cấu hình): bật thì form toa có nhập liều có cấu trúc. */
+  nationalRxEnabled: boolean;
+  /** Mã đơn thuốc quốc gia còn hiệu lực của phiếu (có sau khi hoàn thành). Chỉ có khi được xem nhóm Toa thuốc. */
+  nationalCodes: Array<{ code: string; group: string }>;
   /** Chỉ có khi được xem nhóm Chi phí: các dòng tính tiền (phí khám, dịch vụ cận lâm sàng, thuốc bán tại phòng khám) và tình hình thu. */
   billing: { lines: Array<{ label: string; quantity: number; unitPrice: number; amount: number }>; payment: VisitPaymentInfo } | null;
 };
@@ -67,8 +72,10 @@ export async function buildVisitPage(prisma: PrismaClient, doctor: Authenticated
     prescriptionLines: access.prescription && prescription ? lines.map((line) => ({
       id: line.id, medicineId: line.medicineId, medicineName: line.medicine.name, quantityBase: line.quantityBase, unit: line.unitBaseSnapshot, conversion: line.conversionUnitSnapshot,
       // Giá và thành tiền của dòng chỉ cho người xem Chi phí; người xem toa (vd. dược sĩ) thấy thuốc và số lượng.
-      unitPrice: access.billing ? line.unitPriceSnapshot : null, amount: access.billing ? line.lineAmount : null, externalPurchase: line.externalPurchase, notes: line.notes,
+      unitPrice: access.billing ? line.unitPriceSnapshot : null, amount: access.billing ? line.lineAmount : null, externalPurchase: line.externalPurchase, dosePerTime: line.dosePerTime, timesPerDay: line.timesPerDay, days: line.days, notes: line.notes,
     })) : null,
+    nationalRxEnabled: await isNationalRxEnabled(prisma),
+    nationalCodes: access.prescription ? (await prisma.nationalPrescription.findMany({ where: { prescriptionId: safe.prescription.id, status: "ACTIVE" }, orderBy: { groupCode: "asc" }, select: { code: true, groupCode: true } })).map((row) => ({ code: row.code, group: row.groupCode })) : [],
     billing: billingLines ? { lines: billingLines, payment: await getVisitPaymentInfo(prisma, id) } : null,
   };
 }
@@ -85,6 +92,8 @@ export function blankVisitPage(today: string): VisitPageData {
       serviceFee: 0, paraclinicalAmount: 0, totalAmount: 0, paraclinicalOpenOrders: 0, paraclinicalResultedOrders: 0, prescription: { id: "", status: "DRAFT", totalAmount: 0 },
     },
     prescriptionLines: [],
+    nationalRxEnabled: false,
+    nationalCodes: [],
     billing: null,
   };
 }

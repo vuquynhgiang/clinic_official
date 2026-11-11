@@ -1,6 +1,6 @@
 ---
 title: 'Giai đoạn 1: chuẩn hóa dữ liệu và danh mục cho đơn thuốc quốc gia'
-status: 'S1, S2, S3 (trừ đơn vị tính, đường dùng dạng bảng) và S4 (nhập tay SĐK, nhập CSV) đã làm; S5, S6 chờ các quyết định còn lại ở mục 8'
+status: 'S1, S2, S3 (trừ đơn vị tính, đường dùng dạng bảng) S4 (nhập tay SĐK, nhập CSV) và S5 (liều có cấu trúc, mã đơn 14 ký tự) đã làm; S6 chờ các quyết định còn lại ở mục 8'
 source: 'tai_lieu_tich_hop_don_thuoc_quoc_gia.md (API api.donthuocquocgia.vn: đăng nhập cơ sở, thêm/xóa bác sĩ, đăng nhập bác sĩ, gửi đơn thuốc)'
 ---
 

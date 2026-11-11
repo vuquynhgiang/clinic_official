@@ -287,7 +287,7 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
 
         {tab === "prescription" && (hidden("prescription") ? <HiddenGroup id="toa-thuoc" title="Toa thuốc" icon={<MedicineBoxOutlined />} /> : (
           <Group id="toa-thuoc" title="Toa thuốc" icon={<MedicineBoxOutlined />} extra={visit.status === "CONFIRMED" ? <Tag color="green" style={{ marginInlineEnd: 0 }}>Đã trừ tồn kho</Tag> : undefined}>
-            {creating ? area("Lưu phiếu rồi kê toa ở bước sau.") : <PrescriptionSection visitId={visit.id} lines={lines} onLinesChange={setLines} editing={editing} showPrice={!hidden("billing")} blockers={data.prescribingBlockers} patientId={visit.patient.id} />}
+            {creating ? area("Lưu phiếu rồi kê toa ở bước sau.") : <PrescriptionSection visitId={visit.id} lines={lines} onLinesChange={setLines} editing={editing} showPrice={!hidden("billing")} blockers={data.prescribingBlockers} patientId={visit.patient.id} nationalRxEnabled={data.nationalRxEnabled} nationalCodes={data.nationalCodes} />}
           </Group>
         ))}
 

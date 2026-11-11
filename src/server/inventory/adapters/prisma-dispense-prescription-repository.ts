@@ -4,9 +4,10 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import type { CancelVisitResult, DispensePrescriptionRepository, DispenseResult, FefoAllocator, StockDeduction, VisitStockRepository } from "../application/dispense-prescription-service";
 import type { FefoPreviewPrescription, FefoStockCandidate, FefoPreviewResult } from "../application/fefo-preview-service";
 import { postLedgerEntryInTransaction } from "./prisma-inventory-repository";
+import { issueNationalPrescriptionCodes, voidNationalPrescriptionCodes } from "@/server/integrations/national-rx/prescription-codes";
 import { DispensePrescriptionDomainError } from "../domain/dispense-prescription-command";
 
-const prescriptionInclude = { visit: { select: { status: true } }, lines: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { medicine: { select: { id: true, name: true, active: true } } } } } satisfies Prisma.PrescriptionInclude;
+const prescriptionInclude = { visit: { select: { status: true } }, lines: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { medicine: { select: { id: true, name: true, active: true, prescriptionGroup: true } } } } } satisfies Prisma.PrescriptionInclude;
 
 type PrescriptionWithRelations = Prisma.PrescriptionGetPayload<{ include: typeof prescriptionInclude }>;
 
@@ -101,6 +102,8 @@ export class PrismaDispensePrescriptionRepository implements DispensePrescriptio
       const completed = await transaction.visit.updateMany({ where: { id: visitId, status: "DRAFT" }, data: { status: "CONFIRMED" } });
       if (completed.count !== 1) throw new DispensePrescriptionDomainError("CONFLICT", "Lượt khám không còn ở trạng thái nháp để hoàn thành.");
       await transaction.prescriptionDispenseRequest.create({ data: { idempotencyKey, visitId, prescriptionId: prescription.id, clinicDate, result: preview as unknown as Prisma.InputJsonValue } });
+      const nationalCodes = await issueNationalPrescriptionCodes(transaction, prescription.id, prescription.lines);
+      if (nationalCodes.length > 0) await transaction.auditEvent.create({ data: { actorId, action: "NATIONAL_PRESCRIPTION_CODES_ISSUED", objectType: "Prescription", objectId: prescription.id, metadata: { visitId, prescriptionId: prescription.id, codes: nationalCodes } } });
       await transaction.auditEvent.create({ data: { actorId, action: "VISIT_COMPLETED", objectType: "Visit", objectId: visitId, metadata: { visitId, prescriptionId: prescription.id, totalAllocatedBase: preview.totalAllocatedBase, stockLineCount: stockLines.length, externalLineCount: prescription.lines.length - stockLines.length, stockAlreadyDeducted: alreadyDispensed } } });
       if (preview.totalAllocatedBase > 0) {
         await transaction.auditEvent.create({ data: { actorId, action: "PRESCRIPTION_DISPENSED", objectType: "Prescription", objectId: prescription.id, metadata: { visitId, prescriptionId: prescription.id, totalAllocatedBase: preview.totalAllocatedBase } } });
@@ -190,6 +193,9 @@ export class PrismaDispensePrescriptionRepository implements DispensePrescriptio
         : await transaction.visit.updateMany({ where: { id: visitId, status: "CONFIRMED" }, data: { status: "DRAFT", reopenReason: reason, reopenedAt: now } });
       if (changed.count !== 1) throw new DispensePrescriptionDomainError("CONFLICT", "Lượt khám không còn ở trạng thái hoàn thành.");
       await transaction.prescription.update({ where: { id: prescription.id }, data: { status: mode === "CANCEL" ? "CANCELLED" : "DRAFT" } });
+
+      const voidedCodes = await voidNationalPrescriptionCodes(transaction, prescription.id);
+      if (voidedCodes.length > 0) await transaction.auditEvent.create({ data: { actorId, action: "NATIONAL_PRESCRIPTION_CODES_VOIDED", objectType: "Prescription", objectId: prescription.id, metadata: { visitId, prescriptionId: prescription.id, codes: voidedCodes, mode } } });
 
       const totalRestoredBase = restored.reduce((total, item) => total + item.quantityBase, 0);
       const result: CancelVisitResult = { visitId, prescriptionId: prescription.id, reason, totalRestoredBase, restored };

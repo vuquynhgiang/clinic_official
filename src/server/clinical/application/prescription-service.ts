@@ -12,6 +12,9 @@ export type PrescriptionLineRecord = {
   /** Thành tiền của dòng; bằng 0 với dòng mua ngoài vì phòng khám không thu tiền dòng đó. */
   lineAmount: number;
   externalPurchase: boolean;
+  dosePerTime: number | null;
+  timesPerDay: number | null;
+  days: number | null;
   notes: string;
   createdAt: Date;
   medicine: { id: string; name: string; active: boolean };

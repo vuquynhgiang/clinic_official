@@ -6,13 +6,14 @@ import { DeleteOutlined, PlusOutlined } from "@ant-design/icons";
 import { fetchWithRefresh } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import type { VisitPageData } from "@/server/clinical/application/visit-page";
+import { suggestQuantityBase } from "@/shared/national-prescription";
 import { MedicinePickerModal, type MedicineOption } from "./medicine-picker-modal";
 
 const { Text } = Typography;
 const money = (value: number) => `${value.toLocaleString("vi-VN")} đ`;
 
 export type PageLine = NonNullable<VisitPageData["prescriptionLines"]>[number];
-type ApiLine = { id: string; medicineId: string; medicine: { name: string }; quantityBase: number; unitBaseSnapshot: string; conversionUnitSnapshot: number; unitPriceSnapshot: number; lineAmount: number; externalPurchase: boolean; notes: string };
+type ApiLine = { id: string; medicineId: string; medicine: { name: string }; quantityBase: number; unitBaseSnapshot: string; conversionUnitSnapshot: number; unitPriceSnapshot: number; lineAmount: number; externalPurchase: boolean; dosePerTime: number | null; timesPerDay: number | null; days: number | null; notes: string };
 
 async function readError(response: Response, fallback: string): Promise<string> {
   const body = await response.json().catch(() => null);
@@ -23,7 +24,7 @@ async function readError(response: Response, fallback: string): Promise<string> 
  * Toa thuốc trong trang phiếu khám. Chế độ xem chỉ hiển thị; chế độ sửa thì mỗi thao tác (thêm thuốc, đổi số lượng, ghi chú, mua ngoài, xóa) lưu ngay
  * lên server qua API dòng toa, nên không cần bước "đồng bộ" khi lưu phiếu. Giá và thành tiền chỉ hiện khi người dùng được xem nhóm Chi phí.
  */
-export function PrescriptionSection({ visitId, lines, onLinesChange, editing, showPrice, blockers = [], patientId }: { patientId?: string; visitId: string; lines: PageLine[]; onLinesChange: (lines: PageLine[]) => void; editing: boolean; showPrice: boolean; blockers?: string[] }) {
+export function PrescriptionSection({ visitId, lines, onLinesChange, editing, showPrice, blockers = [], patientId, nationalRxEnabled = false, nationalCodes = [] }: { nationalRxEnabled?: boolean; nationalCodes?: Array<{ code: string; group: string }>; patientId?: string; visitId: string; lines: PageLine[]; onLinesChange: (lines: PageLine[]) => void; editing: boolean; showPrice: boolean; blockers?: string[] }) {
   const { message } = App.useApp();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState("");
@@ -31,7 +32,7 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
 
   const fromApi = (items: ApiLine[]): PageLine[] => items.map((line) => ({
     id: line.id, medicineId: line.medicineId, medicineName: line.medicine.name, quantityBase: line.quantityBase, unit: line.unitBaseSnapshot, conversion: line.conversionUnitSnapshot,
-    unitPrice: showPrice ? line.unitPriceSnapshot : null, amount: showPrice ? line.lineAmount : null, externalPurchase: line.externalPurchase, notes: line.notes,
+    unitPrice: showPrice ? line.unitPriceSnapshot : null, amount: showPrice ? line.lineAmount : null, externalPurchase: line.externalPurchase, dosePerTime: line.dosePerTime, timesPerDay: line.timesPerDay, days: line.days, notes: line.notes,
   }));
 
   async function call(path: string, method: "POST" | "PUT" | "DELETE", body: unknown, fallback: string, id: string | null): Promise<boolean> {
@@ -45,9 +46,9 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
     finally { setBusyId(null); }
   }
 
-  const update = (line: PageLine, patch: Partial<Pick<PageLine, "quantityBase" | "notes" | "externalPurchase" | "unitPrice">>) => {
+  const update = (line: PageLine, patch: Partial<Pick<PageLine, "quantityBase" | "notes" | "externalPurchase" | "unitPrice" | "dosePerTime" | "timesPerDay" | "days">>) => {
     const next = { ...line, ...patch };
-    return call(`/lines/${line.id}`, "PUT", { medicineId: line.medicineId, quantityBase: next.quantityBase, notes: next.notes, externalPurchase: next.externalPurchase, ...(next.unitPrice !== null ? { unitPrice: next.unitPrice } : {}) }, "Không thể sửa dòng toa.", line.id);
+    return call(`/lines/${line.id}`, "PUT", { medicineId: line.medicineId, quantityBase: next.quantityBase, notes: next.notes, externalPurchase: next.externalPurchase, dosePerTime: next.dosePerTime, timesPerDay: next.timesPerDay, days: next.days, ...(next.unitPrice !== null ? { unitPrice: next.unitPrice } : {}) }, "Không thể sửa dòng toa.", line.id);
   };
 
   async function addMedicines(medicines: MedicineOption[]) {
@@ -65,14 +66,27 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
   return (
     <div style={{ display: "grid", gap: 10 }}>
       {blockers.length > 0 && <Alert type="warning" showIcon title="Chưa kê được đơn thuốc quốc gia" description={<div>{blockers.map((text) => <div key={text}>{text}</div>)}<a href={patientId ? `/patients?patientId=${patientId}` : "/patients"}>Mở hồ sơ bệnh nhân để cập nhật</a></div>} />}
+      {nationalCodes.length > 0 && <Alert type="info" showIcon title="Mã đơn thuốc quốc gia" description={<Space size={[16, 4]} wrap>{nationalCodes.map((item) => <span key={item.code}>Đơn loại {item.group}: <Text copyable strong>{item.code}</Text></span>)}</Space>} />}
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
       <ClinicTable<PageLine>
-        dataSource={lines} rowKey="id" pagination={false} size="small" scroll={{ x: 640 }} locale={{ emptyText: "Chưa kê thuốc." }}
+        dataSource={lines} rowKey="id" pagination={false} size="small" scroll={{ x: nationalRxEnabled ? 900 : 640 }} locale={{ emptyText: "Chưa kê thuốc." }}
         columns={[
           { title: "Thuốc", render: (_value, line) => <Space size={6} wrap>{line.medicineName}{line.externalPurchase && <Tag style={{ marginInlineEnd: 0 }}>Mua ngoài</Tag>}</Space> },
           { title: "Số lượng", width: 150, render: (_value, line) => editing
             ? <Space size={4}><InputNumber variant="underlined" min={1} precision={0} defaultValue={line.quantityBase} disabled={busyId === line.id} style={{ width: 64 }} onBlur={(event) => { const value = Number(event.target.value.replace(/\D/g, "")); if (value >= 1 && value !== line.quantityBase) void update(line, { quantityBase: value }); }} /><Text type="secondary">{line.unit}</Text></Space>
             : `${line.quantityBase} ${line.unit}` },
+          ...(nationalRxEnabled ? [{ title: "Liều dùng", width: 250, render: (_value: unknown, line: PageLine) => {
+            const suggestion = suggestQuantityBase(line.dosePerTime, line.timesPerDay, line.days, line.conversion);
+            if (!editing) return line.dosePerTime && line.timesPerDay && line.days ? `${line.dosePerTime} × ${line.timesPerDay} lần/ngày × ${line.days} ngày` : "—";
+            const field = (key: "dosePerTime" | "timesPerDay" | "days", placeholder: string, precision: number) => (
+              <InputNumber key={`${line.id}-${key}-${line[key] ?? ""}`} variant="underlined" min={precision ? 0.01 : 1} precision={precision} placeholder={placeholder} defaultValue={line[key] ?? undefined} disabled={busyId === line.id} style={{ width: 62 }} aria-label={`${placeholder} ${line.medicineName}`}
+                onBlur={(event) => { const raw = event.target.value.trim().replace(",", "."); const value = raw === "" ? null : Number(raw); if (value !== line[key] && (value === null || value > 0)) void update(line, { [key]: value }); }} />);
+            return (
+              <div style={{ display: "grid", gap: 2 }}>
+                <Space size={4}>{field("dosePerTime", "Liều", 2)}<Text type="secondary">×</Text>{field("timesPerDay", "Lần", 0)}<Text type="secondary">×</Text>{field("days", "Ngày", 0)}</Space>
+                {suggestion !== null && suggestion !== line.quantityBase && <Button type="link" size="small" style={{ padding: 0, height: "auto", justifyContent: "flex-start" }} onClick={() => void update(line, { quantityBase: suggestion })}>Gợi ý {suggestion} {line.unit}: áp dụng</Button>}
+              </div>);
+          } }] : []),
           ...(showPrice ? [
             { title: "Đơn giá", width: 120, align: "right" as const, render: (_value: unknown, line: PageLine) => line.unitPrice === null ? "—" : money(line.unitPrice) },
             { title: "Thành tiền", width: 130, align: "right" as const, render: (_value: unknown, line: PageLine) => line.externalPurchase ? <Text type="secondary">—</Text> : line.amount === null ? "—" : money(line.amount) },

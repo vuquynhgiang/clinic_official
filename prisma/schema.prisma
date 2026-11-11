@@ -396,6 +396,7 @@ model Prescription {
   visit          Visit              @relation(fields: [visitId], references: [id], onDelete: Cascade)
   lines          PrescriptionLine[]
   dispenseRequests PrescriptionDispenseRequest[]
+  nationalCodes  NationalPrescription[]
 
   @@map("prescriptions")
 }
@@ -424,6 +425,10 @@ model PrescriptionLine {
   unitPriceSnapshot     Int              @map("unit_price_snapshot")
   /// Bệnh nhân mua thuốc ngoài hiệu thuốc: vẫn nằm trong toa nhưng không trừ kho và không tính vào tiền toa.
   externalPurchase      Boolean          @default(false) @map("external_purchase")
+  /// Liều có cấu trúc cho đơn thuốc quốc gia (theo đơn vị kê đơn của thuốc). Chỉ để nhập liệu và gợi ý số lượng; `quantityBase` vẫn là nguồn để trừ kho và tính tiền.
+  dosePerTime           Decimal?         @map("dose_per_time") @db.Decimal(8, 2)
+  timesPerDay           Int?             @map("times_per_day")
+  days                  Int?
   notes                 String           @default("") @db.Text
   createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1260,4 +1265,21 @@ model ParaclinicalOrder {
   @@index([visitId, orderedAt], map: "paraclinical_orders_visit_idx")
   @@index([status, orderedAt], map: "paraclinical_orders_status_idx")
   @@map("paraclinical_orders")
+}
+
+/// Mã đơn thuốc quốc gia 14 ký tự cấp khi hoàn thành phiếu khám, mỗi nhóm kê đơn (c/h/n/y) một mã. Dòng toa là nguồn sự thật cho nội dung đơn; bảng này chỉ chốt mã.
+/// Mở lại hoặc hủy phiếu thì mã chuyển VOID (giữ lại để truy vết, không dùng lại).
+model NationalPrescription {
+  id             String   @id @default(uuid()) @db.Uuid
+  prescriptionId String   @map("prescription_id") @db.Uuid
+  groupCode      String   @map("group_code") @db.VarChar(1)
+  code           String   @unique @db.VarChar(14)
+  status         String   @default("ACTIVE") @db.VarChar(10)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  voidedAt       DateTime? @map("voided_at") @db.Timestamptz(6)
+
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
+
+  @@index([prescriptionId, status], map: "national_prescriptions_prescription_idx")
+  @@map("national_prescriptions")
 }

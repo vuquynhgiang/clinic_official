@@ -183,3 +183,11 @@ Màn **Cận lâm sàng** (kỹ thuật viên, quyền `paraclinical.perform`) c
 - Sửa thuốc theo mẫu partial: thiếu key = giữ nguyên, `null`/`""` = xóa, để client cũ không xóa nhầm.
 - Nhập CSV hàng loạt: `POST /api/medicines/national-data/import` (quyền `catalog.manage`, tối đa 2MB). Khớp thuốc theo tên, báo cáo cập nhật/không đổi/không tìm thấy/lỗi. Tên cột nhận cả có dấu lẫn không dấu.
 - Chưa xác minh: `ma_thuoc` của đặc tả quốc gia có đúng là SĐK hay không; chưa có nguồn nạp danh mục dược quốc gia.
+
+## Đơn thuốc quốc gia: S5 (liều có cấu trúc và mã đơn)
+
+- Dòng toa có thêm `dosePerTime` (liều mỗi lần, tối đa 2 chữ số thập phân, cho phép liều lẻ như 0.5), `timesPerDay` (1 đến 24), `days` (1 đến 365). Cả ba nullable và theo quy ước partial: thiếu key = giữ nguyên, `null` hoặc `""` = xóa. Cách dùng bằng chữ vẫn là `notes`.
+- `quantityBase` vẫn là nguồn duy nhất để trừ kho và tính tiền; liều chỉ để nhập liệu. Form toa (chỉ khi cờ quốc gia bật) có cột "Liều dùng" và gợi ý số lượng làm tròn lên theo `conversionUnit` (`src/shared/national-prescription.ts`), bác sĩ bấm "áp dụng" mới đổi số lượng.
+- Mã đơn 14 ký tự `xxxxxyyyyyyy-z` = mã bảo hiểm cơ sở (5) + 7 chữ số ngẫu nhiên + nhóm kê đơn (c/h/n/y của thuốc). Cấp trong transaction hoàn thành phiếu (`issueNationalPrescriptionCodes`), mỗi nhóm có thuốc một mã, gồm cả dòng "mua ngoài", bảng `national_prescriptions`. Cờ tắt hoặc thiếu mã cơ sở thì không cấp.
+- Mở lại hoặc hủy phiếu: mã còn hiệu lực chuyển `VOID` (giữ để truy vết, không cấp lại); hoàn thành lại cấp mã mới. Có audit `NATIONAL_PRESCRIPTION_CODES_ISSUED`/`_VOIDED`.
+- Giả định chưa xác minh với Cục: 7 ký tự ngẫu nhiên là chữ số; chưa biết API sửa/hủy đơn đã gửi nên mở lại = hủy mã cũ + cấp mã mới.
