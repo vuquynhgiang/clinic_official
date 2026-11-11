@@ -35,7 +35,7 @@ export type BoardCallbacks = {
   reorder: (status: DisplayStatus, ids: string[]) => void;
 };
 export type BoardPermissions = { manage: boolean; collect: boolean; void: boolean; openVisit: boolean };
-type Timing = { text: string; tone: WaitTone };
+type Timing = { text: string; tone: WaitTone; note?: string };
 
 /** Cột nào đang thu gọn (nhớ trên máy này). Đọc sau khi mount, không đọc trong render, để HTML server và client không lệch nhau. */
 function useCollapsedColumns() {
@@ -64,6 +64,8 @@ function CardContent({ ticket, timing, paraclinicalEnabled, menu }: { ticket: Ti
   if (ticket.status === "IN_PARACLINICAL") flags.push({ key: "open", icon: <ExperimentOutlined />, text: `${ticket.openOrders} chỉ định`, color: "var(--primary-dark)" });
   if (paraclinicalEnabled && ticket.prepayOutstanding > 0) flags.push({ key: "prepay", icon: <DollarOutlined />, text: `Chưa thu trước ${money(ticket.prepayOutstanding)}`, color: "var(--warning)" });
   if (paraclinicalEnabled && ticket.status === "IN_PROGRESS" && ticket.resultedOrders > 0) flags.push({ key: "result", icon: <ExperimentOutlined />, text: "Có kết quả", color: "var(--accent)" });
+  // Đã xong thì nguồn (lịch hẹn hay vãng lai) không còn quan trọng bằng thời gian và tiền thu.
+  const subline = [ticket.status === "DONE" ? "" : ticket.appointmentCode ? "Lịch hẹn" : "Vãng lai", timing.text].filter(Boolean).join(" · ");
   return (
     <>
       <div className="queue-card-top">
@@ -71,11 +73,13 @@ function CardContent({ ticket, timing, paraclinicalEnabled, menu }: { ticket: Ti
         <strong className="queue-card-name" title={`${ticket.patient.fullName} · ${ticket.patient.patientCode}`}><span className="queue-card-number">#{ticket.number}</span> {ticket.patient.fullName}</strong>
         {menu}
       </div>
-      <div className="queue-card-meta">
-        <span className="queue-chip" title={ticket.appointmentCode ?? undefined}><CalendarOutlined />{ticket.appointmentCode ? "Lịch hẹn" : "Vãng lai"}</span>
-        {timing.text && <span className="queue-chip" style={timing.tone === "normal" ? undefined : { color: TONE_COLOR[timing.tone], borderColor: TONE_COLOR[timing.tone] }}><ClockCircleOutlined />{timing.text}</span>}
-        {flags.map((flag) => <span key={flag.key} className="queue-chip" style={{ color: flag.color, borderColor: flag.color }}>{flag.icon}{flag.text}</span>)}
-      </div>
+      <div className="queue-card-sub" title={subline} style={timing.tone === "normal" ? undefined : { color: TONE_COLOR[timing.tone], fontWeight: 600 }}>{subline}</div>
+      {(timing.note || flags.length > 0) && (
+        <div className="queue-card-meta">
+          {timing.note && <span className="queue-card-note">{timing.note}</span>}
+          {flags.map((flag) => <span key={flag.key} className="queue-chip" style={{ color: flag.color, borderColor: flag.color }}>{flag.icon}{flag.text}</span>)}
+        </div>
+      )}
     </>
   );
 }

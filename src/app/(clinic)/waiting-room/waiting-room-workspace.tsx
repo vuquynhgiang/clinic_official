@@ -121,14 +121,14 @@ export function WaitingRoomWorkspace() {
   }
 
   const count = (status: DisplayStatus) => items.filter((item) => item.status === status).length;
-  const timingOf = (ticket: Ticket): { text: string; tone: WaitTone } => {
+  const timingOf = (ticket: Ticket): { text: string; tone: WaitTone; note?: string } => {
     if (ticket.status === "DONE" && ticket.completedAt) {
       const examined = ticket.calledAt ? ` · khám ${formatDuration(minutesBetween(ticket.calledAt, ticket.completedAt))}` : "";
-      const paid = moneyHidden ? "" : ticket.paid > 0 ? ` · Đã thu ${money(ticket.paid)}` : ticket.paymentCount > 0 ? " · Ghi nợ toàn bộ" : "";
-      return { text: `Xong ${formatClinicTime(ticket.completedAt)}${examined}${paid}`, tone: "normal" };
+      const paid = moneyHidden ? "" : ticket.paid > 0 ? `Đã thu ${money(ticket.paid)}` : ticket.paymentCount > 0 ? "Ghi nợ toàn bộ" : "";
+      return { text: `Xong ${formatClinicTime(ticket.completedAt)}${examined}`, tone: "normal", note: paid || undefined };
     }
     if (!now) return { text: "", tone: "normal" };
-    if (ticket.status === "AWAITING_PAYMENT" && ticket.completedAt) { const minutes = minutesBetween(ticket.completedAt, now); return { text: moneyHidden ? `Chờ thu ${formatDuration(minutes)}` : `Chờ thu ${formatDuration(minutes)} · ${money(ticket.amountDue)}`, tone: waitTone(minutes) }; }
+    if (ticket.status === "AWAITING_PAYMENT" && ticket.completedAt) { const minutes = minutesBetween(ticket.completedAt, now); return { text: `Chờ thu ${formatDuration(minutes)}`, tone: waitTone(minutes), note: moneyHidden ? undefined : money(ticket.amountDue) }; }
     if (ticket.status === "WAITING") { const minutes = minutesBetween(ticket.createdAt, now); return { text: `Chờ ${formatDuration(minutes)}`, tone: waitTone(minutes) }; }
     if (ticket.status === "IN_PARACLINICAL" && ticket.paraclinicalSince) { const minutes = minutesBetween(ticket.paraclinicalSince, now); return { text: `Cận lâm sàng ${formatDuration(minutes)}`, tone: waitTone(minutes) }; }
     if (ticket.status === "IN_PROGRESS" && ticket.calledAt) return { text: `Khám ${formatDuration(minutesBetween(ticket.calledAt, now))}`, tone: "normal" };
@@ -139,7 +139,7 @@ export function WaitingRoomWorkspace() {
     { title: "Bệnh nhân", dataIndex: "patient", render: (patient: PatientOption) => <span><strong>{patient.fullName}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{patient.patientCode}{patient.phoneRaw ? ` · ${patient.phoneRaw}` : ""}</span></span> },
     { title: "Nguồn", dataIndex: "appointmentCode", width: 160, render: (code: string | null) => code ?? <span style={{ color: "var(--muted)" }}>Vãng lai</span> },
     { title: "Trạng thái", dataIndex: "status", width: 130, render: (status: DisplayStatus) => <Tag style={{ color: STATUS_COLOR[status], borderColor: STATUS_COLOR[status], background: "transparent" }}>{STATUS_LABEL[status]}</Tag> },
-    { title: "Thời gian", key: "timing", width: 210, render: (_value: unknown, ticket: Ticket) => { const timing = timingOf(ticket); return <span style={{ color: TONE_COLOR[timing.tone] }}>{timing.text}</span>; } },
+    { title: "Thời gian", key: "timing", width: 210, render: (_value: unknown, ticket: Ticket) => { const timing = timingOf(ticket); return <span style={{ color: TONE_COLOR[timing.tone] }}>{[timing.text, timing.note].filter(Boolean).join(" · ")}</span>; } },
     {
       title: "", key: "actions", width: 140, align: "right",
       render: (_value, ticket) => {
