@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_PARACLINICAL_CONCLUSION } from "@/shared/paraclinical";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Tag, Tooltip, type TableColumnsType } from "antd";
 import { CloseCircleOutlined, DollarOutlined, EditOutlined, ExperimentOutlined, FilePdfOutlined, PlayCircleOutlined, PlusOutlined, PrinterOutlined } from "@ant-design/icons";
@@ -116,7 +117,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
       render: (_value, order) => (
         <span className="row-actions">
           {canPerform && order.status === "ORDERED" && <Tooltip title={unpaid(order) ? "Chưa thu tiền cận lâm sàng" : "Bắt đầu thực hiện"}><Button type="text" disabled={unpaid(order)} icon={<PlayCircleOutlined />} aria-label={`Bắt đầu ${order.serviceName}`} onClick={() => void call(`/${order.id}/start`, {}, "Không thể bắt đầu.")} /></Tooltip>}
-          {canPerform && order.status !== "CANCELLED" && <Tooltip title={unpaid(order) ? "Chưa thu tiền cận lâm sàng" : order.status === "RESULTED" ? "Sửa kết quả" : "Ghi kết quả"}><Button type="text" disabled={unpaid(order)} icon={<EditOutlined />} aria-label={`Ghi kết quả ${order.serviceName}`} onClick={() => setResultTarget({ visitId, orderId: order.id, title: order.serviceName, initialDescription: order.status === "RESULTED" ? order.resultDescription ?? "" : order.serviceDescription ?? "", initialText: order.resultText ?? "" })} /></Tooltip>}
+          {canPerform && order.status !== "CANCELLED" && <Tooltip title={unpaid(order) ? "Chưa thu tiền cận lâm sàng" : order.status === "RESULTED" ? "Sửa kết quả" : "Ghi kết quả"}><Button type="text" disabled={unpaid(order)} icon={<EditOutlined />} aria-label={`Ghi kết quả ${order.serviceName}`} onClick={() => setResultTarget({ visitId, orderId: order.id, title: order.serviceName, initialDescription: order.status === "RESULTED" ? order.resultDescription ?? "" : order.serviceDescription ?? "", initialText: order.status === "RESULTED" ? order.resultText ?? "" : DEFAULT_PARACLINICAL_CONCLUSION })} /></Tooltip>}
           {canOrder && (order.status === "ORDERED" || order.status === "IN_PROGRESS") && <Tooltip title="Hủy chỉ định"><Button type="text" danger icon={<CloseCircleOutlined />} aria-label={`Hủy ${order.serviceName}`} onClick={() => { setCancelReason(""); setModalError(""); setCancelTarget(order); }} /></Tooltip>}
         </span>
       ),

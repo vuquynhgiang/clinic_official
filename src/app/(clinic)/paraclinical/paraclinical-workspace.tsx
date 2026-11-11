@@ -1,5 +1,6 @@
 "use client";
 
+import { DEFAULT_PARACLINICAL_CONCLUSION } from "@/shared/paraclinical";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Input, Tag, Tooltip, type TableColumnsType } from "antd";
@@ -76,7 +77,7 @@ export function ParaclinicalWorkspace() {
       render: (_value, item) => (
         <span className="row-actions">
           {item.status === "ORDERED" && <Tooltip title={locked ? READ_ONLY_HINT : item.prepayOutstanding > 0 ? "Chưa thu tiền cận lâm sàng" : "Bắt đầu thực hiện"}><Button type="text" icon={<PlayCircleOutlined />} disabled={locked || item.prepayOutstanding > 0} aria-label={`Bắt đầu ${item.serviceName} của ${item.patientName}`} onClick={() => void start(item)} /></Tooltip>}
-          <Tooltip title={locked ? READ_ONLY_HINT : item.prepayOutstanding > 0 ? "Chưa thu tiền cận lâm sàng" : "Ghi kết quả"}><Button type="text" icon={<EditOutlined />} disabled={locked || item.prepayOutstanding > 0} aria-label={`Ghi kết quả ${item.serviceName} của ${item.patientName}`} onClick={() => setResultTarget({ visitId: item.visitId, orderId: item.orderId, title: `${item.serviceName} · ${item.patientName}`, initialDescription: item.resultDescription ?? item.serviceDescription ?? "", initialText: item.resultText ?? "" })} /></Tooltip>
+          <Tooltip title={locked ? READ_ONLY_HINT : item.prepayOutstanding > 0 ? "Chưa thu tiền cận lâm sàng" : "Ghi kết quả"}><Button type="text" icon={<EditOutlined />} disabled={locked || item.prepayOutstanding > 0} aria-label={`Ghi kết quả ${item.serviceName} của ${item.patientName}`} onClick={() => setResultTarget({ visitId: item.visitId, orderId: item.orderId, title: `${item.serviceName} · ${item.patientName}`, initialDescription: item.resultDescription ?? item.serviceDescription ?? "", initialText: item.resultText ?? DEFAULT_PARACLINICAL_CONCLUSION })} /></Tooltip>
           {canOpenVisit && <Tooltip title="Mở phiếu khám"><Link href={`/visits/${item.visitId}`} aria-label={`Mở phiếu khám của ${item.patientName}`}><Button type="text" icon={<FileTextOutlined />} /></Link></Tooltip>}
         </span>
       ),
