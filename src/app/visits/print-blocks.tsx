@@ -24,13 +24,13 @@ export function PrintPatientBlock({ fields, values, className = "print-info-grid
   );
 }
 
-/** Khối chữ ký cuối phiếu: mỗi người ký một cột (chức danh, chỗ ký, họ tên), căn đều; có dòng ngày tháng phía trên khi truyền vào. */
+/** Khối chữ ký cuối phiếu căn lề phải: mỗi người ký một cột (chức danh, chỗ ký, họ tên), người đầu tiên ở bên trái nhóm; có dòng ngày tháng phía trên khi truyền vào. */
 export function PrintSignatures({ signers, names, dateLine }: { signers: readonly PrintSigner[]; names: Partial<Record<PrintSigner["key"], string>>; dateLine?: string }) {
   if (signers.length === 0) return null;
   return (
     <section className="print-signers">
       {dateLine && <div className="print-date print-signers-date">{dateLine}</div>}
-      <div className="print-signers-row" style={{ gridTemplateColumns: `repeat(${signers.length}, minmax(0, 1fr))` }}>
+      <div className="print-signers-row">
         {signers.map((signer) => (
           <div key={signer.key} className="print-signer">
             <div className="print-signature-title">{signer.label}</div>

@@ -804,8 +804,8 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 .print-font-large { zoom: 1.12; }
 .print-signers { margin-top: 24px; break-inside: avoid; }
 .print-signers-date { margin-bottom: 8px; }
-.print-signers-row { display: grid; gap: 16px; }
-.print-signer { text-align: center; font-size: 14px; }
+.print-signers-row { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 16px 32px; }
+.print-signer { flex: 0 1 200px; min-width: 150px; text-align: center; font-size: 14px; }
 .print-signer .print-signature-hint { color: var(--muted); font-size: 12px; font-weight: 400; }
 .print-logo { display: block; max-height: 64px; max-width: 160px; object-fit: contain; }
 .print-logo-center { margin: 0 auto 8px; }
