@@ -1058,6 +1058,8 @@ model ParaclinicalService {
   code      String   @unique @db.VarChar(30)
   name      String   @db.VarChar(200)
   price     Int
+  /// Mô tả mẫu (các cơ quan và nhận định bình thường); mặc định của "Mô tả tổn thương" khi ghi kết quả, kỹ thuật viên chỉnh được.
+  description String?  @db.Text
   active    Boolean  @default(true)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1083,6 +1085,8 @@ model ParaclinicalOrder {
   startedAt      DateTime?               @map("started_at") @db.Timestamptz(6)
   /// Ghi chú / lý do chỉ định của bác sĩ; kỹ thuật viên chỉ thấy phần lâm sàng này.
   clinicalNote   String?                 @map("clinical_note") @db.VarChar(500)
+  /// Mô tả tổn thương do kỹ thuật viên ghi (mặc định lấy từ mô tả của dịch vụ). `resultText` là phần kết luận.
+  resultDescription String?              @map("result_description") @db.Text
   resultText     String?                 @map("result_text") @db.Text
   resultedBy     String?                 @map("resulted_by") @db.Uuid
   resultedAt     DateTime?               @map("resulted_at") @db.Timestamptz(6)

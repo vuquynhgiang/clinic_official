@@ -11,7 +11,7 @@ import { useCan, useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { formatDuration, minutesBetween, waitTone } from "@/shared/queue-timing";
 
-type Item = { orderId: string; visitId: string; visitCode: string | null; ticketNumber: number | null; patientCode: string; patientName: string; serviceCode: string; serviceName: string; status: "ORDERED" | "IN_PROGRESS"; orderedAt: string; startedAt: string | null; resultText: string | null; clinicalNote: string | null; prepayOutstanding: number };
+type Item = { orderId: string; visitId: string; visitCode: string | null; ticketNumber: number | null; patientCode: string; patientName: string; serviceName: string; serviceDescription: string | null; resultDescription: string | null; status: "ORDERED" | "IN_PROGRESS"; orderedAt: string; startedAt: string | null; resultText: string | null; clinicalNote: string | null; prepayOutstanding: number };
 const POLL_MS = 15_000;
 const CLOCK_MS = 30_000;
 const TONE_COLOR = { normal: "var(--muted)", warn: "var(--warning)", danger: "var(--danger)" } as const;
@@ -60,12 +60,12 @@ export function ParaclinicalWorkspace() {
   }
 
   const keyword = search.trim().toLowerCase();
-  const shown = keyword ? items.filter((item) => [item.patientName, item.patientCode, item.serviceName, item.serviceCode, item.visitCode ?? ""].some((value) => value.toLowerCase().includes(keyword))) : items;
+  const shown = keyword ? items.filter((item) => [item.patientName, item.patientCode, item.serviceName, item.visitCode ?? ""].some((value) => value.toLowerCase().includes(keyword))) : items;
 
   const columns: TableColumnsType<Item> = [
     { title: "Số", dataIndex: "ticketNumber", width: 70, render: (value: number | null) => value === null ? "—" : <strong style={{ fontSize: 18, color: "var(--primary-dark)" }}>{value}</strong> },
     { title: "Bệnh nhân", key: "patient", render: (_value, item) => <span><strong>{item.patientName}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{item.patientCode}</span></span> },
-    { title: "Dịch vụ", key: "service", render: (_value, item) => <span>{item.serviceName}<br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{item.serviceCode}</span>{item.clinicalNote && <><br /><span style={{ fontSize: 12 }}>Lý do: {item.clinicalNote}</span></>}</span> },
+    { title: "Dịch vụ", key: "service", render: (_value, item) => <span><strong>{item.serviceName}</strong>{item.clinicalNote && <><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>Ghi chú: {item.clinicalNote}</span></>}</span> },
     {
       title: "Đã chờ", key: "wait", width: 130,
       render: (_value, item) => { if (!now) return ""; const minutes = minutesBetween(item.orderedAt, now); return <span style={{ color: TONE_COLOR[waitTone(minutes)] }}>{formatDuration(minutes)}</span>; },
@@ -76,7 +76,7 @@ export function ParaclinicalWorkspace() {
       render: (_value, item) => (
         <span className="row-actions">
           {item.status === "ORDERED" && <Tooltip title={locked ? READ_ONLY_HINT : item.prepayOutstanding > 0 ? "Chưa thu tiền cận lâm sàng" : "Bắt đầu thực hiện"}><Button type="text" icon={<PlayCircleOutlined />} disabled={locked || item.prepayOutstanding > 0} aria-label={`Bắt đầu ${item.serviceName} của ${item.patientName}`} onClick={() => void start(item)} /></Tooltip>}
-          <Tooltip title={locked ? READ_ONLY_HINT : item.prepayOutstanding > 0 ? "Chưa thu tiền cận lâm sàng" : "Ghi kết quả"}><Button type="text" icon={<EditOutlined />} disabled={locked || item.prepayOutstanding > 0} aria-label={`Ghi kết quả ${item.serviceName} của ${item.patientName}`} onClick={() => setResultTarget({ visitId: item.visitId, orderId: item.orderId, title: `${item.serviceName} · ${item.patientName}`, initialText: item.resultText ?? "" })} /></Tooltip>
+          <Tooltip title={locked ? READ_ONLY_HINT : item.prepayOutstanding > 0 ? "Chưa thu tiền cận lâm sàng" : "Ghi kết quả"}><Button type="text" icon={<EditOutlined />} disabled={locked || item.prepayOutstanding > 0} aria-label={`Ghi kết quả ${item.serviceName} của ${item.patientName}`} onClick={() => setResultTarget({ visitId: item.visitId, orderId: item.orderId, title: `${item.serviceName} · ${item.patientName}`, initialDescription: item.resultDescription ?? item.serviceDescription ?? "", initialText: item.resultText ?? "" })} /></Tooltip>
           {canOpenVisit && <Tooltip title="Mở phiếu khám"><Link href={`/visits/${item.visitId}`} aria-label={`Mở phiếu khám của ${item.patientName}`}><Button type="text" icon={<FileTextOutlined />} /></Link></Tooltip>}
         </span>
       ),

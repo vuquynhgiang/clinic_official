@@ -13,7 +13,7 @@ import { useSubscriptionReadOnly } from "@/app/components/subscription-read-only
 import { formatClinicTime } from "@/shared/queue-timing";
 
 type OrderStatus = "ORDERED" | "IN_PROGRESS" | "RESULTED" | "CANCELLED";
-type Order = { id: string; prepayRequired: boolean; serviceCode: string; serviceName: string; price: number | null; status: OrderStatus; orderedByName: string | null; resultText: string | null; clinicalNote: string | null; resultedAt: string | null; resultedByName: string | null; cancelReason: string | null };
+type Order = { id: string; prepayRequired: boolean; serviceName: string; serviceDescription: string | null; resultDescription: string | null; price: number | null; status: OrderStatus; orderedByName: string | null; resultText: string | null; clinicalNote: string | null; resultedAt: string | null; resultedByName: string | null; cancelReason: string | null };
 type Service = { id: string; code: string; name: string; price: number };
 type OrderFile = { id: string; orderId: string | null; fileName: string; contentType: string; url: string; thumbnailUrl: string };
 
@@ -100,13 +100,13 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
   const filesOf = (order: Order) => files.filter((file) => file.orderId === order.id);
 
   const columns: TableColumnsType<Order> = [
-    { title: "Dịch vụ", key: "service", render: (_value, order) => <span><strong>{order.serviceName}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{order.serviceCode}</span>{order.clinicalNote && <><br /><span style={{ fontSize: 12 }}>Lý do: {order.clinicalNote}</span></>}</span> },
+    { title: "Dịch vụ", key: "service", render: (_value, order) => <span><strong>{order.serviceName}</strong>{order.clinicalNote && <><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>Ghi chú: {order.clinicalNote}</span></>}</span> },
     { title: "Trạng thái", key: "status", width: 150, render: (_value, order) => <Space size={4} wrap><Tag color={STATUS_COLOR[order.status]} style={{ marginInlineEnd: 0 }}>{STATUS_LABEL[order.status]}</Tag>{unpaid(order) && <Tag color="warning" style={{ marginInlineEnd: 0 }}>Chưa thu tiền</Tag>}</Space> },
     {
       title: "Kết quả", key: "result", render: (_value, order) => order.status === "CANCELLED"
         ? <span style={{ color: "var(--muted)" }}>Hủy: {order.cancelReason}</span>
         : order.resultText
-          ? <div><div style={{ whiteSpace: "pre-wrap" }}>{order.resultText}</div><div style={{ color: "var(--muted)", fontSize: 12 }}>{order.resultedByName ?? ""}{order.resultedAt ? ` · ${formatClinicTime(order.resultedAt)}` : ""}</div>
+          ? <div>{order.resultDescription && <div style={{ whiteSpace: "pre-wrap", marginBottom: 6 }}><span style={{ color: "var(--muted)", fontSize: 12 }}>Mô tả tổn thương</span><br />{order.resultDescription}</div>}<div style={{ whiteSpace: "pre-wrap" }}><span style={{ color: "var(--muted)", fontSize: 12 }}>Kết luận</span><br />{order.resultText}</div><div style={{ color: "var(--muted)", fontSize: 12 }}>{order.resultedByName ?? ""}{order.resultedAt ? ` · ${formatClinicTime(order.resultedAt)}` : ""}</div>
             {filesOf(order).map((file) => <div key={file.id}><a href={file.url} target="_blank" rel="noopener noreferrer">{file.contentType === "application/pdf" ? <FilePdfOutlined /> : null} {file.fileName}</a></div>)}</div>
           : <span style={{ color: "var(--muted)" }}>—</span>,
     },
@@ -116,7 +116,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
       render: (_value, order) => (
         <span className="row-actions">
           {canPerform && order.status === "ORDERED" && <Tooltip title={unpaid(order) ? "Chưa thu tiền cận lâm sàng" : "Bắt đầu thực hiện"}><Button type="text" disabled={unpaid(order)} icon={<PlayCircleOutlined />} aria-label={`Bắt đầu ${order.serviceName}`} onClick={() => void call(`/${order.id}/start`, {}, "Không thể bắt đầu.")} /></Tooltip>}
-          {canPerform && order.status !== "CANCELLED" && <Tooltip title={unpaid(order) ? "Chưa thu tiền cận lâm sàng" : order.status === "RESULTED" ? "Sửa kết quả" : "Ghi kết quả"}><Button type="text" disabled={unpaid(order)} icon={<EditOutlined />} aria-label={`Ghi kết quả ${order.serviceName}`} onClick={() => setResultTarget({ visitId, orderId: order.id, title: order.serviceName, initialText: order.resultText ?? "" })} /></Tooltip>}
+          {canPerform && order.status !== "CANCELLED" && <Tooltip title={unpaid(order) ? "Chưa thu tiền cận lâm sàng" : order.status === "RESULTED" ? "Sửa kết quả" : "Ghi kết quả"}><Button type="text" disabled={unpaid(order)} icon={<EditOutlined />} aria-label={`Ghi kết quả ${order.serviceName}`} onClick={() => setResultTarget({ visitId, orderId: order.id, title: order.serviceName, initialDescription: order.status === "RESULTED" ? order.resultDescription ?? "" : order.serviceDescription ?? "", initialText: order.resultText ?? "" })} /></Tooltip>}
           {canOrder && (order.status === "ORDERED" || order.status === "IN_PROGRESS") && <Tooltip title="Hủy chỉ định"><Button type="text" danger icon={<CloseCircleOutlined />} aria-label={`Hủy ${order.serviceName}`} onClick={() => { setCancelReason(""); setModalError(""); setCancelTarget(order); }} /></Tooltip>}
         </span>
       ),
@@ -149,10 +149,10 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
           <Form.Item label={label("Dịch vụ")} style={{ marginBottom: 0 }}>
             <Select
               showSearch value={serviceId} onChange={setServiceId} placeholder="Gõ tên hoặc mã dịch vụ" notFoundContent="Chưa có dịch vụ nào trong danh mục."
-              optionFilterProp="label" options={services.map((service) => ({ value: service.id, label: `${service.name} (${service.code}) · ${money(service.price)}` }))}
+              optionFilterProp="label" options={services.map((service) => ({ value: service.id, label: `${service.name} · ${money(service.price)}` }))}
             />
           </Form.Item>
-          <Form.Item label="Ghi chú / lý do chỉ định (kỹ thuật viên sẽ thấy)" style={{ margin: "12px 0 0" }}>
+          <Form.Item label="Ghi chú (kỹ thuật viên sẽ thấy)" style={{ margin: "12px 0 0" }}>
             <Input.TextArea value={clinicalNote} onChange={(event) => setClinicalNote(event.target.value)} maxLength={500} showCount autoSize={{ minRows: 2, maxRows: 5 }} placeholder="Ví dụ: đau gối phải 2 tuần, nghi tổn thương sụn chêm" />
           </Form.Item>
         </Form>

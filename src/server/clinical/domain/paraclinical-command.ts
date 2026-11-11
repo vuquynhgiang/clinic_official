@@ -11,18 +11,24 @@ const ServiceCreateSchema = z.object({
   code: z.string().trim().min(1, "Nhập mã dịch vụ.").max(30, "Mã tối đa 30 ký tự.").regex(/^[A-Za-z0-9._-]+$/, "Mã chỉ gồm chữ không dấu, số, dấu chấm, gạch ngang và gạch dưới.").transform((value) => value.toUpperCase()),
   name: z.string().trim().min(1, "Nhập tên dịch vụ.").max(200, "Tên tối đa 200 ký tự."),
   price,
+  description: z.string().trim().max(5000, "Mô tả tối đa 5000 ký tự.").optional(),
 }).strict();
 /** Mã dịch vụ không đổi sau khi tạo (chỉ định cũ đã chụp lại mã và tên). */
 const ServiceUpdateSchema = z.object({
   name: z.string().trim().min(1, "Nhập tên dịch vụ.").max(200, "Tên tối đa 200 ký tự.").optional(),
   price: price.optional(),
+  description: z.string().trim().max(5000, "Mô tả tối đa 5000 ký tự.").optional(),
   active: z.boolean().optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, "Không có gì để cập nhật.");
 const OrderSchema = z.object({
   serviceId: IdSchema,
   clinicalNote: z.preprocess((value) => (value === null || value === undefined ? "" : value), z.string().trim().max(500, "Ghi chú tối đa 500 ký tự.")).default(""),
 }).strict();
-const ResultSchema = z.object({ resultText: z.string().trim().min(1, "Nhập kết quả.").max(5000, "Kết quả tối đa 5000 ký tự.") }).strict();
+/** Kết quả: kết luận bắt buộc (`resultText`); mô tả tổn thương tùy chọn. */
+const ResultSchema = z.object({
+  resultText: z.string().trim().min(1, "Nhập kết luận.").max(5000, "Kết luận tối đa 5000 ký tự."),
+  resultDescription: z.preprocess((value) => (value === null || value === undefined ? "" : value), z.string().trim().max(10000, "Mô tả tối đa 10000 ký tự.")).default(""),
+}).strict();
 const CancelSchema = z.object({ reason: z.string().trim().min(1, "Nhập lý do hủy chỉ định.").max(500, "Lý do tối đa 500 ký tự.") }).strict();
 
 function parse<T>(schema: z.ZodType<T>, input: unknown, fallback: string): T {

@@ -41,7 +41,7 @@ export default async function OrdersPrintPage({ params }: { params: Promise<{ id
       <section className="print-section">
         <table className="print-table">
           <thead><tr><th style={{ width: 32 }}>#</th><th style={{ width: 140 }}>Mã</th><th>Dịch vụ</th></tr></thead>
-          <tbody>{orders.map((order, index) => <tr key={order.id}><td>{index + 1}</td><td>{order.serviceCode}</td><td>{order.serviceName}{order.clinicalNote ? <div style={{ fontSize: 12 }}>Lý do: {order.clinicalNote}</div> : null}</td></tr>)}</tbody>
+          <tbody>{orders.map((order, index) => <tr key={order.id}><td>{index + 1}</td><td>{order.serviceCode}</td><td>{order.serviceName}{order.clinicalNote ? <div style={{ fontSize: 12 }}>Ghi chú: {order.clinicalNote}</div> : null}</td></tr>)}</tbody>
         </table>
       </section>
       <footer className="print-signature">

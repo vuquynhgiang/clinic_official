@@ -21,7 +21,7 @@ async function getHandler(): Promise<Response> {
       where: { status: { in: ["ORDERED", "IN_PROGRESS"] }, visit: { status: "DRAFT", OR: [{ queueTicket: null }, { queueTicket: { status: { not: "CANCELLED" } } }] } },
       orderBy: [{ orderedAt: "asc" }, { id: "asc" }],
       select: {
-        id: true, visitId: true, serviceCode: true, serviceName: true, status: true, orderedAt: true, startedAt: true, resultText: true, clinicalNote: true, prepayRequired: true,
+        id: true, visitId: true, serviceCode: true, serviceName: true, status: true, orderedAt: true, startedAt: true, resultText: true, resultDescription: true, clinicalNote: true, prepayRequired: true, service: { select: { description: true } },
         visit: { select: { visitCode: true, patient: { select: { patientCode: true, fullName: true } }, queueTicket: { select: { number: true } }, paraclinicalOrders: { where: { prepayRequired: true, status: { not: "CANCELLED" } }, select: { price: true } }, payments: { where: { status: "PAID", kind: "PARACLINICAL_PREPAY" }, select: { amount: true } } } },
       },
       take: 200,
@@ -30,7 +30,7 @@ async function getHandler(): Promise<Response> {
       active: true,
       items: rows.map((row) => ({
         orderId: row.id, visitId: row.visitId, visitCode: row.visit.visitCode, ticketNumber: row.visit.queueTicket?.number ?? null, patientCode: row.visit.patient.patientCode, patientName: row.visit.patient.fullName,
-        serviceCode: row.serviceCode, serviceName: row.serviceName, status: row.status, orderedAt: row.orderedAt.toISOString(), startedAt: row.startedAt?.toISOString() ?? null, resultText: row.resultText, clinicalNote: row.clinicalNote,
+        serviceCode: row.serviceCode, serviceName: row.serviceName, status: row.status, orderedAt: row.orderedAt.toISOString(), startedAt: row.startedAt?.toISOString() ?? null, resultText: row.resultText, resultDescription: row.resultDescription, serviceDescription: row.service.description, clinicalNote: row.clinicalNote,
         // Chỉ định thu trước mà chưa thu đủ thì chưa thực hiện được: còn phải thu bao nhiêu (0 nếu không cần thu trước hoặc đã đủ).
         prepayOutstanding: row.prepayRequired ? Math.max(row.visit.paraclinicalOrders.reduce((total, order) => total + order.price, 0) - row.visit.payments.reduce((total, payment) => total + payment.amount, 0), 0) : 0,
       })),

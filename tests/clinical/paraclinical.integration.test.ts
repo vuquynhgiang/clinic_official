@@ -52,7 +52,7 @@ async function service(code = "XN-MAU", price = 120_000) {
   return (await response.json()).item as { id: string; code: string; price: number };
 }
 const order = (serviceId: string, key: string = randomUUID(), id = visitId) => createOrderRoute(json({ serviceId }, key), ctx(id));
-const orderOf = async (response: Response) => (await response.json()).item as { id: string; status: string; price: number; serviceName: string; clinicalNote: string | null };
+const orderOf = async (response: Response) => (await response.json()).item as { id: string; status: string; price: number; serviceName: string; clinicalNote: string | null; serviceDescription: string | null; resultDescription: string | null; resultText: string | null };
 const result = (orderId: string, resultText: unknown = "Bình thường") => resultRoute(json({ resultText }), ctx(visitId, orderId));
 const pngBytes = () => sharp({ create: { width: 4, height: 4, channels: 3, background: "#fff" } }).png().toBuffer();
 const upload = async (orderId?: string) => {
@@ -148,6 +148,23 @@ describe("chỉ định, thực hiện, kết quả", () => {
     expect((await createOrderRoute(json({ serviceId: svc.id, clinicalNote: "x".repeat(501) }, randomUUID()), ctx(visitId))).status).toBe(400);
     const listed = (await (await listOrdersRoute(new Request("http://localhost/x"), ctx(visitId))).json()) as { orders: Array<{ clinicalNote: string | null }> };
     expect(listed.orders.map((o) => o.clinicalNote)).toEqual(expect.arrayContaining(["Đau gối phải 2 tuần", null]));
+  });
+
+  it("mô tả mẫu của dịch vụ đi kèm chỉ định; kết quả gồm mô tả tổn thương (tùy chọn) và kết luận (bắt buộc)", async () => {
+    const created = await createServiceRoute(json({ code: "SA-BUNG", name: "Siêu âm bụng tổng quát", price: 150_000, description: "  GAN: Cấu trúc đồng dạng, bờ đều.  " }));
+    expect(created.status).toBe(201);
+    const svc = (await created.json()).item as { id: string; description: string };
+    expect(svc.description).toBe("GAN: Cấu trúc đồng dạng, bờ đều.");
+    const placed = await orderOf(await order(svc.id));
+    expect(placed.serviceDescription).toBe("GAN: Cấu trúc đồng dạng, bờ đều.");
+    expect(placed.resultDescription).toBeNull();
+    expect((await resultRoute(json({ resultDescription: "chỉ có mô tả" }), ctx(visitId, placed.id))).status).toBe(400); // thiếu kết luận
+    const saved = (await (await resultRoute(json({ resultText: "Gan nhiễm mỡ độ 1", resultDescription: "GAN: tăng âm nhẹ." }), ctx(visitId, placed.id))).json()).item as { status: string; resultDescription: string; resultText: string };
+    expect(saved).toMatchObject({ status: "RESULTED", resultDescription: "GAN: tăng âm nhẹ.", resultText: "Gan nhiễm mỡ độ 1" });
+    const again = (await (await resultRoute(json({ resultText: "Bình thường", resultDescription: "" }), ctx(visitId, placed.id))).json()).item as { resultDescription: string | null; resultText: string };
+    expect(again).toMatchObject({ resultDescription: null, resultText: "Bình thường" });
+    const edited = (await (await patchServiceRoute(json({ description: "" }, undefined, "PATCH"), ctx(svc.id))).json()).item as { description: string | null };
+    expect(edited.description).toBeNull(); // xóa mô tả mẫu
   });
 
   it("dịch vụ ngừng dùng hoặc không tồn tại không chỉ định được", async () => {

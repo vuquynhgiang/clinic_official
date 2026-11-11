@@ -19,7 +19,7 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
     const visitId = parseParaclinicalId(params.id);
     const orderId = parseParaclinicalId(params.orderId);
     const repository = new PrismaParaclinicalRepository(getPrismaClient());
-    return Response.json({ item: serializeOrder(await repository.saveResult(visitId, orderId, doctor.id, (parseResultInput(await request.json().catch(() => null))).resultText)) });
+    return Response.json({ item: serializeOrder(await repository.saveResult(visitId, orderId, doctor.id, parseResultInput(await request.json().catch(() => null)))) });
   } catch (error) {
     if (error instanceof ParaclinicalDomainError) return domainErrorResponse(error);
     return internalErrorResponse("paraclinical_order_result_unhandled_error", error, "Không thể cập nhật chỉ định cận lâm sàng.");

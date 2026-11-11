@@ -64,7 +64,7 @@ export function VisitAttachments({ visitId, editing }: { visitId: string; editin
       )}
       {editing && (
         <div>
-          <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} />
+          <input ref={input} type="file" accept="image/jpeg,image/png,image/webp,application/pdf" hidden style={{ display: "none" }} onChange={(event) => { const file = event.target.files?.[0]; if (file) void upload(file); }} />
           <Button icon={<UploadOutlined />} loading={busy} disabled={files.length >= MAX_FILES} onClick={() => input.current?.click()}>Tải tệp lên</Button>
           <Text type="secondary" style={{ marginLeft: 8, fontSize: 12 }}>Ảnh JPG, PNG, WebP hoặc PDF, tối đa 10 MB, tối đa {MAX_FILES} tệp.</Text>
         </div>
