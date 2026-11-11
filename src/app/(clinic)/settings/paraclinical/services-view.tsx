@@ -47,7 +47,7 @@ export function ParaclinicalServicesView({ active, initial }: { active: boolean;
   const columns: TableColumnsType<Service> = [
     { title: "Mã", dataIndex: "code", width: 160 },
     { title: "Tên dịch vụ", dataIndex: "name" },
-    { title: "Mô tả", dataIndex: "description", ellipsis: true, render: (value: string | null) => value ? <span style={{ color: "var(--muted)" }}>{value.replace(/\s+/g, " ")}</span> : <span style={{ color: "var(--muted)" }}>—</span> },
+    { title: "Mô tả", dataIndex: "description", width: 560, render: (value: string | null) => value ? <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: "var(--muted)" }}>{value}</div> : <span style={{ color: "var(--muted)" }}>—</span> },
     { title: "Giá", dataIndex: "price", width: 150, align: "right", render: (value: number) => money(value) },
     { title: "Trạng thái", dataIndex: "active", width: 130, render: (value: boolean) => value ? <Tag color="green" style={{ marginInlineEnd: 0 }}>Đang dùng</Tag> : <Tag style={{ marginInlineEnd: 0 }}>Ngừng dùng</Tag> },
     { title: "", key: "actions", width: 70, align: "right", render: (_value, service) => <Tooltip title={locked ? READ_ONLY_HINT : "Sửa"}><Button type="text" icon={<EditOutlined />} disabled={locked} aria-label={`Sửa ${service.name}`} onClick={() => openForm(service)} /></Tooltip> },
