@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { listTreatmentForms } from "@/server/clinical/application/diagnosis-catalog";
 import { nationalRxPrescribingBlockers } from "@/server/integrations/national-rx/prescribable";
 import type { AuthenticatedDoctor } from "@/server/auth/application/auth-service";
 import { redactVisit, visitAccessFor, type VisitGroup } from "@/server/authz/visit-access";
@@ -13,10 +14,13 @@ export type VisitPageData = {
   hiddenGroups: VisitGroup[];
   /** Lý do chưa kê được đơn thuốc quốc gia (rỗng nếu tính năng tắt hoặc đủ điều kiện); chỉ tính khi có quyền kê hoặc xem toa. */
   prescribingBlockers: string[];
+  /** Hình thức điều trị chọn được (mã đang bật và mã đã lưu trên phiếu). */
+  treatmentFormOptions: Array<{ code: string; name: string }>;
   visit: {
     id: string; visitCode: string | null; visitDate: string; status: "DRAFT" | "CONFIRMED" | "CANCELLED";
     patient: { id: string; patientCode: string; fullName: string; gender: string; phoneRaw: string | null; birthDate: string | null };
     reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; revisitDate: string | null; weightKg: number | null;
+    treatmentForm: string | null; diagnoses: Array<{ icdCode: string; icdName: string; conclusion: string }>;
     bodySites: Array<{ regionCode: string; side: "LEFT" | "RIGHT" | "NONE" }>;
     cancelReason: string | null; cancelledAt: string | null; reopenReason: string | null; reopenedAt: string | null;
     serviceFee: number; paraclinicalAmount: number; totalAmount: number; paraclinicalOpenOrders: number; paraclinicalResultedOrders: number;
@@ -51,10 +55,11 @@ export async function buildVisitPage(prisma: PrismaClient, doctor: Authenticated
   return {
     hiddenGroups: access.hidden,
     prescribingBlockers,
+    treatmentFormOptions: access.clinical ? (await listTreatmentForms(prisma, { keepCode: visit.treatmentForm })).map((form) => ({ code: form.code, name: form.name })) : [],
     visit: {
       id: safe.id, visitCode: safe.visitCode, visitDate: dateOnly(safe.visitDate)!, status: safe.status,
       patient: { id: safe.patient.id, patientCode: safe.patient.patientCode, fullName: safe.patient.fullName, gender: safe.patient.gender, phoneRaw: safe.patient.phoneRaw, birthDate: dateOnly(safe.patient.birthDate) },
-      reasonForVisit: safe.reasonForVisit, symptoms: safe.symptoms, examFindings: safe.examFindings, diagnosis: safe.diagnosis, conclusion: safe.conclusion, recommendation: safe.recommendation, weightKg: safe.weightKg,
+      reasonForVisit: safe.reasonForVisit, symptoms: safe.symptoms, examFindings: safe.examFindings, diagnosis: safe.diagnosis, conclusion: safe.conclusion, recommendation: safe.recommendation, weightKg: safe.weightKg, treatmentForm: safe.treatmentForm, diagnoses: safe.diagnoses,
       revisitDate: dateOnly(safe.revisitDate), bodySites: safe.bodySites, cancelReason: safe.cancelReason, cancelledAt: iso(safe.cancelledAt), reopenReason: safe.reopenReason, reopenedAt: iso(safe.reopenedAt),
       serviceFee: safe.serviceFee, paraclinicalAmount: safe.paraclinicalAmount, totalAmount: safe.totalAmount, paraclinicalOpenOrders: safe.paraclinicalOpenOrders, paraclinicalResultedOrders: safe.paraclinicalResultedOrders,
       prescription: { id: safe.prescription.id, status: safe.prescription.status, totalAmount: safe.prescription.totalAmount },
@@ -71,11 +76,11 @@ export async function buildVisitPage(prisma: PrismaClient, doctor: Authenticated
 /** Phiếu trắng cho trang tạo mới (`/visits/new`): cùng bố cục với trang xem, chưa có id; bệnh nhân chọn trên trang. */
 export function blankVisitPage(today: string): VisitPageData {
   return {
-    hiddenGroups: [], prescribingBlockers: [],
+    hiddenGroups: [], prescribingBlockers: [], treatmentFormOptions: [],
     visit: {
       id: "", visitCode: null, visitDate: today, status: "DRAFT",
       patient: { id: "", patientCode: "", fullName: "", gender: "", phoneRaw: null, birthDate: null },
-      reasonForVisit: "", symptoms: "", examFindings: "", diagnosis: "", conclusion: "", recommendation: "", revisitDate: null, weightKg: null, bodySites: [],
+      reasonForVisit: "", symptoms: "", examFindings: "", diagnosis: "", conclusion: "", recommendation: "", revisitDate: null, weightKg: null, treatmentForm: null, diagnoses: [], bodySites: [],
       cancelReason: null, cancelledAt: null, reopenReason: null, reopenedAt: null,
       serviceFee: 0, paraclinicalAmount: 0, totalAmount: 0, paraclinicalOpenOrders: 0, paraclinicalResultedOrders: 0, prescription: { id: "", status: "DRAFT", totalAmount: 0 },
     },

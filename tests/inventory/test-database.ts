@@ -30,6 +30,9 @@ export async function resetTestDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.tenantSettings.deleteMany();
   await prisma.printIdentity.deleteMany();
   await prisma.nationalRxSettings.deleteMany();
+  await prisma.icd10Code.deleteMany();
+  await prisma.treatmentForm.updateMany({ data: { active: false } });
+  await prisma.treatmentForm.updateMany({ where: { code: { in: ["01", "02", "05", "07", "08"] } }, data: { active: true } }); // trạng thái nạp sẵn của migration
   await prisma.printTemplate.deleteMany();
   await prisma.printTemplateVersion.deleteMany();
   await prisma.printIdentityVersion.deleteMany();

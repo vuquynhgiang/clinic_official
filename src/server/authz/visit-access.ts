@@ -38,7 +38,7 @@ export async function visitAccessFor(doctor: AuthenticatedDoctor, where: string)
 }
 
 type RedactableVisit = {
-  reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; revisitDate: Date | string | null; weightKg: number | null;
+  reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; revisitDate: Date | string | null; weightKg: number | null; treatmentForm: string | null; diagnoses: unknown[];
   bodySites: unknown[]; serviceFee: number; totalAmount: number; paraclinicalAmount: number; paraclinicalOpenOrders: number; paraclinicalResultedOrders: number;
   prescription: { totalAmount: number } & Record<string, unknown>; patient: { phoneRaw: string | null } & Record<string, unknown>;
 };
@@ -46,7 +46,7 @@ type RedactableVisit = {
 /** Bản phiếu khám chỉ còn các nhóm người dùng được xem; phần bị che về giá trị rỗng và có `hiddenGroups`. */
 export function redactVisit<T extends RedactableVisit>(visit: T, access: VisitAccess): T & { hiddenGroups: VisitGroup[] } {
   const next = { ...visit, hiddenGroups: access.hidden } as T & { hiddenGroups: VisitGroup[] };
-  if (!access.clinical) Object.assign(next, { reasonForVisit: "", symptoms: "", examFindings: "", diagnosis: "", conclusion: "", recommendation: "", weightKg: null, revisitDate: null, bodySites: [] });
+  if (!access.clinical) Object.assign(next, { reasonForVisit: "", symptoms: "", examFindings: "", diagnosis: "", conclusion: "", recommendation: "", weightKg: null, treatmentForm: null, diagnoses: [], revisitDate: null, bodySites: [] });
   if (!access.paraclinical) Object.assign(next, { paraclinicalOpenOrders: 0, paraclinicalResultedOrders: 0 });
   if (!access.billing) Object.assign(next, { serviceFee: 0, totalAmount: 0, paraclinicalAmount: 0, prescription: { ...visit.prescription, totalAmount: 0 } });
   if (!access.patientContact) Object.assign(next, { patient: { ...visit.patient, phoneRaw: null } });

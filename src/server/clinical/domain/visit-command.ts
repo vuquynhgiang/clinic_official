@@ -70,6 +70,23 @@ const weightValue = z.preprocess((value) => (value === "" || value === null || v
 /** Sửa: thiếu key giữ nguyên, null hoặc chuỗi trống xóa. */
 const weightForUpdate = z.preprocess((value) => (value === "" ? null : toNumber(value)), weightNumber.nullable().optional());
 
+/** Hình thức điều trị: mã MA_LOAI_KCB 2 chữ số (01 đến 13). Trống là chưa chọn. */
+const treatmentFormCode = z.string().trim().regex(/^\d{2}$/, "Hình thức điều trị không hợp lệ.");
+const treatmentFormForCreate = z.preprocess((value) => (value === "" || value === null ? undefined : value), treatmentFormCode.optional());
+const treatmentFormForUpdate = z.preprocess((value) => (value === "" ? null : value), treatmentFormCode.nullable().optional());
+
+/** Chẩn đoán theo ICD-10: tối đa 20 dòng, dòng đầu là chẩn đoán chính. */
+const DiagnosisSchema = z.object({
+  icdCode: z.string().transform((value) => value.replace(/\s+/g, "").toUpperCase()).pipe(z.string().regex(/^[A-Z]\d{2}(\.\d{1,2})?$/, "Mã ICD-10 không hợp lệ (ví dụ J00, M25.5).")),
+  icdName: z.string().trim().min(1, "Nhập tên bệnh cho mã ICD-10.").max(500, "Tên bệnh tối đa 500 ký tự."),
+  conclusion: z.preprocess((value) => (value === null || value === undefined ? "" : value), z.string().trim().max(2000, "Kết luận chẩn đoán tối đa 2.000 ký tự.")).default(""),
+}).strict();
+const diagnosisList = z.array(DiagnosisSchema).max(20, "Tối đa 20 chẩn đoán cho mỗi lượt khám.").superRefine((items, context) => {
+  if (new Set(items.map((item) => item.icdCode)).size !== items.length) context.addIssue({ code: "custom", message: "Mã ICD-10 bị trùng trong danh sách chẩn đoán." });
+});
+const diagnosesForCreate = z.preprocess((value) => (value === null || value === undefined ? [] : value), diagnosisList);
+const diagnosesForUpdate = z.preprocess((value) => (value === null ? [] : value), diagnosisList.optional());
+
 const visitClinicalInput = {
   reasonForVisit: clinicalText("Lý do khám").default(""),
   symptoms: clinicalText("Triệu chứng").default(""),
@@ -80,6 +97,8 @@ const visitClinicalInput = {
   serviceFee: serviceFee.default(0),
   revisitDate: optionalClinicDate,
   weightKg: weightValue,
+  treatmentForm: treatmentFormForCreate,
+  diagnoses: diagnosesForCreate,
   bodySites: bodySitesForCreate,
 };
 
@@ -93,6 +112,8 @@ const visitClinicalUpdateInput = {
   serviceFee: optionalServiceFee,
   revisitDate: nullableClinicDateForUpdate,
   weightKg: weightForUpdate,
+  treatmentForm: treatmentFormForUpdate,
+  diagnoses: diagnosesForUpdate,
   bodySites: bodySitesForUpdate,
 };
 

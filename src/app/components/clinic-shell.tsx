@@ -62,7 +62,7 @@ function buildMenu(can: (permission: Permission) => boolean, cashierEnabled: boo
 function selectedKey(pathname: string): string {
   if (pathname === "/") return "/";
   const inventorySubs = ["/inventory/stock", "/inventory/count", "/inventory/operations", "/inventory/receipts", "/inventory/dispatch"];
-  if (pathname === "/settings/catalogs" || pathname.startsWith("/settings/paraclinical") || pathname.startsWith("/settings/medicines")) return "settings-catalogs";
+  if (pathname === "/settings/catalogs" || pathname.startsWith("/settings/paraclinical") || pathname.startsWith("/settings/medicines") || pathname.startsWith("/settings/diagnosis")) return "settings-catalogs";
   if (pathname === "/settings" || pathname.startsWith("/settings/")) return "settings-org";
   const sub = inventorySubs.find((s) => pathname === s || pathname.startsWith(s + "/"));
   if (sub) return sub;

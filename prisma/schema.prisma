@@ -354,6 +354,8 @@ model Visit {
   recommendation  String       @default("") @db.Text
   /// Cân nặng (kg) tại lần khám, một chữ số thập phân; gửi kèm đơn thuốc quốc gia.
   weightKg        Float?       @map("weight_kg") @db.Real
+  /// Hình thức điều trị (mã MA_LOAI_KCB 01 đến 13), bắt buộc với đơn thuốc loại thường khi gửi quốc gia.
+  treatmentForm   String?      @map("treatment_form") @db.VarChar(2)
   serviceFee      Int          @default(0) @map("service_fee")
   revisitDate     DateTime?    @map("revisit_date") @db.Date
   /// Hủy phiếu đã hoàn thành: lý do bắt buộc, kho đã được hoàn lại bằng bút toán nhập mới trong sổ kho.
@@ -375,6 +377,7 @@ model Visit {
   createRequests VisitCreateRequest[]
   attachments    VisitAttachment[]
   bodySites      VisitBodySite[]
+  diagnoses       VisitDiagnosis[]
 
   @@index([patientId, visitDate], map: "clinical_visits_patient_date_idx")
   @@index([status, visitDate], map: "clinical_visits_status_date_idx")
@@ -1101,6 +1104,57 @@ model NationalRxSettings {
   updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@map("national_rx_settings")
+}
+
+/// Hình thức điều trị (MA_LOAI_KCB 01 đến 13). `active` là mã phòng khám dùng (mặc định bật các mã ngoại trú); mã đã lưu vào phiếu cũ vẫn hiển thị dù sau đó bị tắt.
+model TreatmentForm {
+  code      String   @id @db.VarChar(2)
+  name      String   @db.VarChar(200)
+  note      String?  @db.VarChar(500)
+  active    Boolean  @default(false)
+  sortOrder Int      @map("sort_order")
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("treatment_forms")
+}
+
+/// 22 chương ICD-10 (dải mã và tên) để nhóm và lọc.
+model Icd10Chapter {
+  chapter   String @id @db.VarChar(6)
+  rangeCode String @map("range_code") @db.VarChar(12)
+  name      String @db.VarChar(300)
+  sortOrder Int    @map("sort_order")
+
+  @@map("icd10_chapters")
+}
+
+/// Danh mục mã bệnh ICD-10 (nhập từ file CSV ở Danh mục chung). Phiếu khám lưu bản sao mã và tên lúc chọn nên danh mục đổi sau không làm phiếu cũ đổi theo.
+model Icd10Code {
+  code      String   @id @db.VarChar(10)
+  name      String   @db.VarChar(500)
+  chapter   String?  @db.VarChar(6)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@index([name], map: "icd10_codes_name_idx")
+  @@map("icd10_codes")
+}
+
+/// Chẩn đoán của một lần khám theo ICD-10 (nhiều dòng; dòng đầu là chẩn đoán chính): mã, tên và kết luận của bác sĩ.
+model VisitDiagnosis {
+  id         String   @id @default(uuid()) @db.Uuid
+  visitId    String   @map("visit_id") @db.Uuid
+  position   Int
+  icdCode    String   @map("icd_code") @db.VarChar(10)
+  icdName    String   @map("icd_name") @db.VarChar(500)
+  conclusion String   @default("") @db.VarChar(2000)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  visit Visit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  @@index([visitId, position], map: "visit_diagnoses_visit_idx")
+  @@map("visit_diagnoses")
 }
 
 /// Quyền do chủ phòng khám chỉnh cho một vai trò, đè lên ma trận mặc định trong code (`role-matrix.ts`). Chưa có dòng nghĩa là dùng mặc định.

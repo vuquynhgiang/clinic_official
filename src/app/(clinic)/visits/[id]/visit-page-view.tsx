@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { DiagnosisEditor, type DiagnosisItem } from "../diagnosis-editor";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, App, Button, DatePicker, Dropdown, Flex, InputNumber, Input, Select, Space, Table, Tabs, Tag, Typography, type MenuProps } from "antd";
@@ -29,10 +30,10 @@ const METHOD_LABEL = { CASH: "Tiền mặt", TRANSFER: "Chuyển khoản", CARD:
 const DATE_FORMAT = "DD/MM/YYYY";
 type PatientOption = { id: string; patientCode: string; fullName: string; phoneRaw: string | null; gender?: string; birthDate?: string | null };
 
-type Draft = { visitDate: string; reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; revisitDate: string | null; weightKg: number | null; serviceFee: number; bodySites: BodySiteValue[] };
+type Draft = { visitDate: string; reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; revisitDate: string | null; weightKg: number | null; treatmentForm: string | null; diagnoses: DiagnosisItem[]; serviceFee: number; bodySites: BodySiteValue[] };
 const toDraft = (visit: VisitPageData["visit"]): Draft => ({
   visitDate: visit.visitDate, reasonForVisit: visit.reasonForVisit, symptoms: visit.symptoms, examFindings: visit.examFindings, diagnosis: visit.diagnosis, conclusion: visit.conclusion,
-  recommendation: visit.recommendation, revisitDate: visit.revisitDate, weightKg: visit.weightKg, serviceFee: visit.serviceFee, bodySites: visit.bodySites,
+  recommendation: visit.recommendation, revisitDate: visit.revisitDate, weightKg: visit.weightKg, treatmentForm: visit.treatmentForm, diagnoses: visit.diagnoses, serviceFee: visit.serviceFee, bodySites: visit.bodySites,
 });
 
 function ageText(birthDate: string | null | undefined): string {
@@ -143,7 +144,7 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
     try {
       const payload = {
         patientId: creating ? patient!.id : visit.patient.id, visitDate: draft.visitDate, reasonForVisit: draft.reasonForVisit, symptoms: draft.symptoms, examFindings: draft.examFindings,
-        diagnosis: draft.diagnosis, conclusion: draft.conclusion, recommendation: draft.recommendation, revisitDate: draft.revisitDate, weightKg: draft.weightKg, bodySites: draft.bodySites,
+        diagnosis: draft.diagnosis, conclusion: draft.conclusion, recommendation: draft.recommendation, revisitDate: draft.revisitDate, weightKg: draft.weightKg, treatmentForm: draft.treatmentForm, diagnoses: draft.diagnoses.filter((item) => item.icdCode.trim() || item.icdName.trim() || item.conclusion.trim()), bodySites: draft.bodySites,
         ...(showFee ? { serviceFee: draft.serviceFee } : {}),
       };
       const response = await fetchWithRefresh(creating ? "/api/clinical/visits" : `/api/clinical/visits/${visit.id}`, {
@@ -250,6 +251,11 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
               <Field label="Hẹn tái khám">
                 {editing ? <DatePicker variant="borderless" format={DATE_FORMAT} value={draft.revisitDate ? dayjs(draft.revisitDate) : null} onChange={(value) => set("revisitDate", value ? value.format("YYYY-MM-DD") : null)} /> : visit.revisitDate ? formatDateOnlyVi(visit.revisitDate) : <Empty />}
               </Field>
+              <Field label="Hình thức điều trị">
+                {editing
+                  ? <Select variant="borderless" allowClear placeholder="Chọn hình thức điều trị" value={draft.treatmentForm ?? undefined} onChange={(value) => set("treatmentForm", value ?? null)} options={data.treatmentFormOptions.map((form) => ({ value: form.code, label: `${form.code} - ${form.name}` }))} style={{ width: "100%" }} />
+                  : visit.treatmentForm ? (data.treatmentFormOptions.find((form) => form.code === visit.treatmentForm)?.name ?? visit.treatmentForm) : <Empty />}
+              </Field>
               <Field label="Cân nặng (kg)">
                 {editing ? <InputNumber variant="borderless" min={0.1} max={500} step={0.1} precision={1} value={draft.weightKg} onChange={(value) => set("weightKg", value === null ? null : Number(value))} style={{ width: "100%" }} /> : visit.weightKg !== null ? `${visit.weightKg.toLocaleString("vi-VN")} kg` : <Empty />}
               </Field>
@@ -262,7 +268,10 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
                   </div>
                 ) : visit.bodySites.length > 0 ? <Flex gap={6} wrap>{visit.bodySites.map((site) => <Tag key={`${site.regionCode}:${site.side}`} color="processing" style={{ marginInlineEnd: 0 }}>{bodySiteLabel(site)}</Tag>)}</Flex> : <Empty />}
               </Field>
-              {([["symptoms", "Mô tả bệnh", 2000], ["examFindings", "Khám thực thể", 2000], ["diagnosis", "Chẩn đoán", 1000], ["conclusion", "Kết luận", 2000], ["recommendation", "Lời dặn", 2000]] as const).map(([key, label, max]) => (
+              <Field label="Chẩn đoán ICD-10" wide>
+                <DiagnosisEditor value={draft.diagnoses} onChange={(next) => set("diagnoses", next)} editing={editing} />
+              </Field>
+              {([["symptoms", "Mô tả bệnh", 2000], ["examFindings", "Khám thực thể", 2000], ["diagnosis", "Chẩn đoán (văn bản)", 1000], ["conclusion", "Kết luận", 2000], ["recommendation", "Lời dặn", 2000]] as const).map(([key, label, max]) => (
                 <Field key={key} label={label} wide>
                   {editing ? <Input.TextArea variant="borderless" autoSize={{ minRows: 1, maxRows: 8 }} maxLength={max} value={draft[key]} onChange={(event) => set(key, event.target.value)} /> : key === "diagnosis" && visit.diagnosis ? <strong>{visit.diagnosis}</strong> : orEmpty(visit[key])}
                 </Field>

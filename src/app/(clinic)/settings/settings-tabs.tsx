@@ -18,9 +18,10 @@ const ORGANIZATION_TABS: Tab[] = [
 const CATALOG_TABS: Tab[] = [
   { href: "/settings/paraclinical", label: "Dịch vụ cận lâm sàng", permission: "paraclinical.catalog", needsParaclinical: true },
   { href: "/settings/medicines", label: "Thuốc và dụng cụ y tế", permission: "catalog.view" },
+  { href: "/settings/diagnosis", label: "Chẩn đoán và hình thức điều trị", permission: "catalog.view" },
 ];
 
-export const isCatalogPath = (pathname: string) => pathname === "/settings/catalogs" || pathname.startsWith("/settings/paraclinical") || pathname.startsWith("/settings/medicines");
+export const isCatalogPath = (pathname: string) => pathname === "/settings/catalogs" || pathname.startsWith("/settings/paraclinical") || pathname.startsWith("/settings/medicines") || pathname.startsWith("/settings/diagnosis");
 
 /** Mỗi tab là một đường dẫn riêng để mở thẳng và giữ nguyên khi tải lại. Cùng kiểu nút pill với tab của Báo cáo và Calendar. `paraclinicalActive`: chỉ hiện tab Dịch vụ cận lâm sàng khi chặng đang chạy. */
 export function SettingsTabs({ paraclinicalActive = false }: { paraclinicalActive?: boolean }) {

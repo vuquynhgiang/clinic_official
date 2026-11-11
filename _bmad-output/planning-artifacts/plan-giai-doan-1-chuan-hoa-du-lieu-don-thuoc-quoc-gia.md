@@ -1,6 +1,6 @@
 ---
 title: 'Giai đoạn 1: chuẩn hóa dữ liệu và danh mục cho đơn thuốc quốc gia'
-status: 'S1 và S2 đã làm (cơ sở, bác sĩ, bệnh nhân, cân nặng, chặn khi thiếu ngày sinh hoặc người giám hộ); S3 đến S6 chờ các quyết định còn lại ở mục 8'
+status: 'S1, S2 và phần hình thức điều trị, ICD-10 của S3 đã làm; còn đơn vị tính, đường dùng (S3), S4 đến S6 chờ các quyết định còn lại ở mục 8'
 source: 'tai_lieu_tich_hop_don_thuoc_quoc_gia.md (API api.donthuocquocgia.vn: đăng nhập cơ sở, thêm/xóa bác sĩ, đăng nhập bác sĩ, gửi đơn thuốc)'
 ---
 
@@ -142,4 +142,7 @@ Tổng khoảng **4 đến 6 tuần** làm tuần tự, chưa tính chờ nguồ
 
 - Số thẻ BHYT có hai mẫu: **10 chữ số** (thẻ mới) và **15 ký tự** (thẻ cũ). Hệ thống nhận cả hai và quy về 10 số BHXH khi gửi (cần xác nhận với Cục).
 - Chưa biết ngày sinh đầy đủ thì **chặn kê đơn quốc gia** (không cho nhập tạm).
+- Hình thức điều trị dùng danh mục MA_LOAI_KCB 13 mã (file của phòng khám); mã ngoại trú 01, 02, 05, 07, 08 bật sẵn. Còn cần Cục xác nhận giá trị số gửi lên (nhiều khả năng 1 đến 13).
+- ICD-10: nạp 22 chương; **danh mục mã bệnh chi tiết phải nhập từ file CSV** (chưa có file đầy đủ). Phiếu khám chọn nhiều chẩn đoán, dòng đầu là chính.
+- Chưa làm trong S3 (chuyển sang S4 cùng danh mục thuốc): bảng đơn vị tính, đường dùng.
 

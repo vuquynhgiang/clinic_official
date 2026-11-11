@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { listTreatmentForms } from "@/server/clinical/application/diagnosis-catalog";
 import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
@@ -15,5 +16,6 @@ export default async function NewVisitPage({ searchParams }: { searchParams: Pro
   const { patientId } = await searchParams;
   const patient = patientId ? await getPatient(patientId, new PrismaPatientRepository(getPrismaClient())).catch(() => null) : null;
   const initialPatient = patient ? { id: patient.id, patientCode: patient.patientCode, fullName: patient.fullName, phoneRaw: patient.phoneRaw ?? null, gender: patient.gender, birthDate: patient.birthDate?.toISOString().slice(0, 10) ?? null } : null;
-  return <VisitPageView data={blankVisitPage(clinicToday())} canEdit mode="create" initialPatient={initialPatient} />;
+  const treatmentFormOptions = (await listTreatmentForms(getPrismaClient())).map((form) => ({ code: form.code, name: form.name }));
+  return <VisitPageView data={{ ...blankVisitPage(clinicToday()), treatmentFormOptions }} canEdit mode="create" initialPatient={initialPatient} />;
 }
