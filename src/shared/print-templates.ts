@@ -75,21 +75,28 @@ export const defaultPrintTemplate = (docType: PrintDocType): PrintTemplate => st
 const MAX_SIGNERS = 4;
 
 /** Kiểm tra cấu hình của một loại phiếu: chỉ nhận trường và người ký mà loại phiếu đó hỗ trợ, không trùng lặp. */
+/** Danh sách người ký hợp lệ của một loại phiếu (dùng cho mẫu in và cho cấu hình riêng từng dịch vụ cận lâm sàng). */
+export function signersSchema(docType: PrintDocType) {
+  const definition = PRINT_DOCS[docType];
+  return z.array(z.object({
+    key: z.enum(Object.keys(SIGNERS) as [SignerKey, ...SignerKey[]], { message: "Người ký không hợp lệ." }),
+    label: z.string().trim().min(1, "Nhập chức danh người ký.").max(60, "Chức danh tối đa 60 ký tự."),
+  }).strict()).max(MAX_SIGNERS, `Tối đa ${MAX_SIGNERS} người ký.`).superRefine((signers, context) => {
+    if (new Set(signers.map((signer) => signer.key)).size !== signers.length) context.addIssue({ code: "custom", message: "Người ký bị trùng." });
+    for (const signer of signers) if (!definition.signers.includes(signer.key)) context.addIssue({ code: "custom", message: `${PRINT_DOC_LABEL[docType]} không có người ký “${SIGNERS[signer.key].label}”.` });
+  });
+}
+
 export function printTemplateSchema(docType: PrintDocType) {
   const definition = PRINT_DOCS[docType];
   return z.object({
     paper: z.enum(PAPER_SIZES, { message: "Khổ giấy không hợp lệ." }),
     fontSize: z.enum(FONT_SIZES, { message: "Cỡ chữ không hợp lệ." }),
     patientFields: z.array(z.enum(PATIENT_FIELD_KEYS as [PatientFieldKey, ...PatientFieldKey[]], { message: "Trường thông tin không hợp lệ." })).max(PATIENT_FIELD_KEYS.length, "Quá nhiều trường."),
-    signers: z.array(z.object({
-      key: z.enum(Object.keys(SIGNERS) as [SignerKey, ...SignerKey[]], { message: "Người ký không hợp lệ." }),
-      label: z.string().trim().min(1, "Nhập chức danh người ký.").max(60, "Chức danh tối đa 60 ký tự."),
-    }).strict()).max(MAX_SIGNERS, `Tối đa ${MAX_SIGNERS} người ký.`),
+    signers: signersSchema(docType),
   }).strict().superRefine((value, context) => {
     if (new Set(value.patientFields).size !== value.patientFields.length) context.addIssue({ code: "custom", message: "Trường thông tin bị trùng." });
     for (const field of value.patientFields) if (!definition.fields.includes(field)) context.addIssue({ code: "custom", message: `${PRINT_DOC_LABEL[docType]} không in được trường “${PATIENT_FIELDS[field].label}”.` });
-    if (new Set(value.signers.map((signer) => signer.key)).size !== value.signers.length) context.addIssue({ code: "custom", message: "Người ký bị trùng." });
-    for (const signer of value.signers) if (!definition.signers.includes(signer.key)) context.addIssue({ code: "custom", message: `${PRINT_DOC_LABEL[docType]} không có người ký “${SIGNERS[signer.key].label}”.` });
   });
 }
 

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
+import { servicePrintSchema } from "@/shared/paraclinical-print";
 
 export class ParaclinicalDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT">("ParaclinicalDomainError") {}
 
@@ -12,12 +13,16 @@ const ServiceCreateSchema = z.object({
   name: z.string().trim().min(1, "Nhập tên dịch vụ.").max(200, "Tên tối đa 200 ký tự."),
   price,
   description: z.string().trim().max(5000, "Mô tả tối đa 5000 ký tự.").optional(),
+  defaultConclusion: z.string().trim().max(1000, "Kết luận mặc định tối đa 1000 ký tự.").optional(),
+  printConfig: servicePrintSchema.nullable().optional(),
 }).strict();
 /** Mã dịch vụ không đổi sau khi tạo (chỉ định cũ đã chụp lại mã và tên). */
 const ServiceUpdateSchema = z.object({
   name: z.string().trim().min(1, "Nhập tên dịch vụ.").max(200, "Tên tối đa 200 ký tự.").optional(),
   price: price.optional(),
   description: z.string().trim().max(5000, "Mô tả tối đa 5000 ký tự.").optional(),
+  defaultConclusion: z.string().trim().max(1000, "Kết luận mặc định tối đa 1000 ký tự.").optional(),
+  printConfig: servicePrintSchema.nullable().optional(),
   active: z.boolean().optional(),
 }).strict().refine((value) => Object.keys(value).length > 0, "Không có gì để cập nhật.");
 const OrderSchema = z.object({

@@ -1,15 +1,17 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, App, Button, Form, Input, InputNumber, Modal, Switch, Tag, Tooltip, type TableColumnsType } from "antd";
+import { Alert, App, Button, Form, Input, InputNumber, Modal, Select, Switch, Tag, Tooltip, type TableColumnsType } from "antd";
 import { EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
 import { useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
+import { RESULT_LAYOUT_LABEL, RESULT_LAYOUTS, MAX_IMAGES_LIMIT, resolveServicePrint, type ResultLayout, type ServicePrintConfig } from "@/shared/paraclinical-print";
+import { SignersEditor } from "../print/signers-editor";
 
-type Service = { id: string; code: string; name: string; price: number; description: string | null; active: boolean };
+type Service = { id: string; code: string; name: string; price: number; description: string | null; defaultConclusion: string | null; printConfig: unknown; active: boolean };
 const money = (value: number) => `${value.toLocaleString("vi-VN")} đ`;
 const required = (text: string) => <span>{text} <span style={{ color: "var(--danger)" }}>*</span></span>;
 
@@ -18,7 +20,9 @@ export function ParaclinicalServicesView({ active, initial }: { active: boolean;
   const locked = useWriteLocked("paraclinical.catalog", useSubscriptionReadOnly());
   const [items, setItems] = useState(initial);
   const [editing, setEditing] = useState<Service | "new" | null>(null);
-  const [form] = Form.useForm<{ code: string; name: string; price: number; description: string; active: boolean }>();
+  const [form] = Form.useForm<{ code: string; name: string; price: number; description: string; defaultConclusion: string; active: boolean }>();
+  // Cấu hình in kết quả riêng của dịch vụ đang sửa (ngoài form vì có danh sách người ký).
+  const [print, setPrint] = useState<ServicePrintConfig>(resolveServicePrint(null));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
@@ -30,15 +34,19 @@ export function ParaclinicalServicesView({ active, initial }: { active: boolean;
   function openForm(target: Service | "new") {
     setError(""); setEditing(target);
     form.resetFields();
-    form.setFieldsValue(target === "new" ? { price: 0, active: true } : { ...target, description: target.description ?? "" });
+    form.setFieldsValue(target === "new" ? { price: 0, active: true } : { ...target, description: target.description ?? "", defaultConclusion: target.defaultConclusion ?? "" });
+    setPrint(resolveServicePrint(target === "new" ? null : target.printConfig));
   }
 
   async function submit() {
     const values = await form.validateFields();
+    // Cấu hình mặc định thì không lưu gì (null) để dịch vụ theo mẫu chung.
+    const isDefault = print.layout === "TWO_COLUMN" && !print.title.trim() && print.maxImages === null && print.signers === null;
+    const printConfig = isDefault ? null : { ...print, title: print.title.trim() };
     setSaving(true); setError("");
     const response = editing === "new"
-      ? await apiFetch("/api/clinical/paraclinical/services", { method: "POST", body: { code: values.code, name: values.name, price: values.price, description: values.description ?? "" } })
-      : await apiFetch(`/api/clinical/paraclinical/services/${(editing as Service).id}`, { method: "PATCH", body: { name: values.name, price: values.price, description: values.description ?? "", active: values.active } });
+      ? await apiFetch("/api/clinical/paraclinical/services", { method: "POST", body: { code: values.code, name: values.name, price: values.price, description: values.description ?? "", defaultConclusion: values.defaultConclusion ?? "", printConfig } })
+      : await apiFetch(`/api/clinical/paraclinical/services/${(editing as Service).id}`, { method: "PATCH", body: { name: values.name, price: values.price, description: values.description ?? "", defaultConclusion: values.defaultConclusion ?? "", printConfig, active: values.active } });
     setSaving(false);
     if (!response.ok) { setError(apiErrorMessage(response, "Không thể lưu dịch vụ.")); return; }
     setEditing(null); message.success("Đã lưu dịch vụ."); await reload();
@@ -76,6 +84,26 @@ export function ParaclinicalServicesView({ active, initial }: { active: boolean;
           <Form.Item name="description" label="Mô tả mẫu" extra="Hiện sẵn ở ô Mô tả tổn thương khi kỹ thuật viên ghi kết quả; họ chỉnh lại được cho từng bệnh nhân." style={editing !== "new" ? undefined : { marginBottom: 0 }}>
             <Input.TextArea maxLength={5000} autoSize={{ minRows: 6, maxRows: 16 }} placeholder={"GAN: Cấu trúc đồng dạng, bờ đều, kích thước không lớn...\nTÚI MẬT - OMC: Túi mật và OMC không giãn..."} />
           </Form.Item>
+          <Form.Item name="defaultConclusion" label="Kết luận mặc định" extra="Điền sẵn ở ô Kết luận khi ghi kết quả, kỹ thuật viên sửa được. Để trống thì dùng câu mặc định chung.">
+            <Input.TextArea maxLength={1000} autoSize={{ minRows: 1, maxRows: 4 }} placeholder="Ví dụ: Chưa phát hiện bất thường trên siêu âm." />
+          </Form.Item>
+          <div style={{ margin: "4px 0 12px", fontWeight: 600 }}>Mẫu in kết quả</div>
+          <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12, marginBottom: 16 }}>
+            <label style={{ display: "grid", gap: 4, minWidth: 0 }}><span>Bố cục</span>
+              <Select<ResultLayout> style={{ width: "100%" }} value={print.layout} onChange={(layout) => setPrint((previous) => ({ ...previous, layout }))} options={RESULT_LAYOUTS.map((layout) => ({ value: layout, label: `${RESULT_LAYOUT_LABEL[layout].label}: ${RESULT_LAYOUT_LABEL[layout].hint}` }))} /></label>
+            <label style={{ display: "grid", gap: 4, minWidth: 0 }}><span>Tiêu đề phiếu <span style={{ color: "var(--muted)", fontSize: 12 }}>(trống thì không in dòng tiêu đề riêng)</span></span>
+              <Input style={{ width: "100%" }} value={print.title} maxLength={200} placeholder="Ví dụ: PHIẾU KẾT QUẢ SIÊU ÂM BỤNG TỔNG QUÁT" onChange={(event) => setPrint((previous) => ({ ...previous, title: event.target.value }))} /></label>
+            {print.layout !== "TEXT_ONLY" && (
+              <label style={{ display: "grid", gap: 4 }}><span>Số ảnh in tối đa <span style={{ color: "var(--muted)", fontSize: 12 }}>(trống là in hết, tối đa {MAX_IMAGES_LIMIT})</span></span>
+                <InputNumber style={{ width: 160 }} min={1} max={MAX_IMAGES_LIMIT} precision={0} value={print.maxImages} onChange={(value) => setPrint((previous) => ({ ...previous, maxImages: value === null ? null : Number(value) }))} /></label>
+            )}
+            <div style={{ display: "grid", gap: 6 }}>
+              <span style={{ display: "flex", alignItems: "center", gap: 8 }}><Switch checked={print.signers !== null} onChange={(checked) => setPrint((previous) => ({ ...previous, signers: checked ? [{ key: "SPECIALIST", label: "BÁC SĨ CHUYÊN KHOA" }] : null }))} />Dùng người ký riêng cho dịch vụ này</span>
+              {print.signers !== null
+                ? <SignersEditor docType="CLS_RESULT" value={print.signers} onChange={(signers) => setPrint((previous) => ({ ...previous, signers }))} locked={locked} />
+                : <span style={{ color: "var(--muted)", fontSize: 12 }}>Đang theo người ký của mẫu “Kết quả cận lâm sàng” trong tab Mẫu in.</span>}
+            </div>
+          </div>
           {editing !== "new" && <Form.Item name="active" label="Đang dùng" valuePropName="checked" style={{ marginBottom: 0 }}><Switch /></Form.Item>}
         </Form>
       </Modal>

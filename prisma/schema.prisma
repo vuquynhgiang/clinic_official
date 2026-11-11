@@ -1090,6 +1090,10 @@ model ParaclinicalService {
   price     Int
   /// Mô tả mẫu (các cơ quan và nhận định bình thường); mặc định của "Mô tả tổn thương" khi ghi kết quả, kỹ thuật viên chỉnh được.
   description String?  @db.Text
+  /// Kết luận điền sẵn khi ghi kết quả (trống thì dùng câu mặc định chung).
+  defaultConclusion String? @map("default_conclusion") @db.VarChar(1000)
+  /// Cấu hình in kết quả riêng: bố cục, tiêu đề, số ảnh tối đa, người ký (xem `shared/paraclinical-print.ts`).
+  printConfig Json? @map("print_config")
   active    Boolean  @default(true)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)

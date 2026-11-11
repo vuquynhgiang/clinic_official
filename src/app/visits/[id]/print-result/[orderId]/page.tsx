@@ -9,6 +9,7 @@ import { ClinicLetterhead, signDateLine } from "../../../print-header";
 import { getPrintIdentity } from "@/server/settings/application/print-identity";
 import { getPrintTemplate } from "@/server/settings/application/print-templates";
 import { buildPrintValues, loadSignerNames } from "@/server/clinical/application/print-data";
+import { resolveServicePrint } from "@/shared/paraclinical-print";
 import { getPatient } from "@/server/clinical/application/patient-service";
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
 import { PrintPatientBlock, PrintSheet, PrintSignatures } from "../../../print-blocks";
@@ -36,7 +37,7 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
   const order = await prisma.paraclinicalOrder.findFirst({
     where: { id: orderId, visitId: id, status: "RESULTED" },
     select: {
-      serviceName: true, clinicalNote: true, resultDescription: true, resultText: true, resultedAt: true, resultedBy: true,
+      serviceId: true, serviceName: true, clinicalNote: true, resultDescription: true, resultText: true, resultedAt: true, resultedBy: true,
       visit: { select: { visitCode: true, visitDate: true, patientId: true } },
       attachments: { orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, contentType: true } },
     },
@@ -47,8 +48,22 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
     getPrintIdentity(prisma), getPrintTemplate(prisma, "CLS_RESULT"),
     loadSignerNames(prisma, { visitId: id, patientName: patient?.fullName ?? "", printerName: doctor.displayName, specialistId: order.resultedBy }),
   ]);
-  const images = order.attachments.filter((file) => file.contentType.startsWith("image/"));
-  const others = order.attachments.filter((file) => !file.contentType.startsWith("image/"));
+  const service = await prisma.paraclinicalService.findUnique({ where: { id: order.serviceId }, select: { printConfig: true } });
+  const print = resolveServicePrint(service?.printConfig);
+  const signers = print.signers ?? template.signers;
+  // Mỗi dịch vụ có thể giới hạn số ảnh in và chọn bố cục; chỉ văn bản thì không in ảnh và tệp.
+  const allImages = order.attachments.filter((file) => file.contentType.startsWith("image/"));
+  const images = print.layout === "TEXT_ONLY" ? [] : allImages.slice(0, print.maxImages ?? allImages.length);
+  const others = print.layout === "TEXT_ONLY" ? [] : order.attachments.filter((file) => !file.contentType.startsWith("image/"));
+  const imageGrid = (
+    <div className={`print-result-images${images.length > 1 ? " print-result-images-multi" : ""}`}>
+      {images.map((file) => (
+        // eslint-disable-next-line @next/next/no-img-element -- ảnh kết quả từ API riêng, không qua trình tối ưu ảnh của Next
+        <img key={file.id} src={`/api/clinical/visits/${id}/attachments/${file.id}`} alt={file.fileName} className="print-ultrasound-img" />
+      ))}
+    </div>
+  );
+  const otherFiles = others.length > 0 && <div className="print-result-files">Tệp đính kèm khác: {others.map((file) => file.fileName).join(", ")}</div>;
 
   return (
     <PrintSheet template={template} className="print-sheet-ultrasound">
@@ -58,6 +73,7 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
       </div>
 
       <ClinicLetterhead identity={identity} />
+      {print.title && <h1 className="print-doc-title">{print.title}</h1>}
 
       <section className="print-section">
         <h2 className="print-section-title print-roman">I. THÔNG TIN CHUNG</h2>
@@ -70,22 +86,22 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
 
       <section className="print-section">
         <h2 className="print-section-title print-roman">II. MÔ TẢ {order.serviceName.toUpperCase()}</h2>
-        <table className="print-ultrasound-table">
-          <tbody>
-            <tr>
-              <td className="print-ultrasound-desc">{order.resultDescription || ""}</td>
-              <td className="print-ultrasound-picture">
-                <div className={`print-result-images${images.length > 1 ? " print-result-images-multi" : ""}`}>
-                  {images.map((file) => (
-                    // eslint-disable-next-line @next/next/no-img-element -- ảnh kết quả từ API riêng, không qua trình tối ưu ảnh của Next
-                    <img key={file.id} src={`/api/clinical/visits/${id}/attachments/${file.id}`} alt={file.fileName} className="print-ultrasound-img" />
-                  ))}
-                </div>
-                {others.length > 0 && <div className="print-result-files">Tệp đính kèm khác: {others.map((file) => file.fileName).join(", ")}</div>}
-              </td>
-            </tr>
-          </tbody>
-        </table>
+        {print.layout === "TWO_COLUMN" ? (
+          <table className="print-ultrasound-table">
+            <tbody>
+              <tr>
+                <td className="print-ultrasound-desc">{order.resultDescription || ""}</td>
+                <td className="print-ultrasound-picture">{imageGrid}{otherFiles}</td>
+              </tr>
+            </tbody>
+          </table>
+        ) : (
+          <>
+            <div className="print-result-text">{order.resultDescription || ""}</div>
+            {print.layout === "IMAGES_BELOW" && images.length > 0 && <div className="print-result-below">{imageGrid}</div>}
+            {otherFiles}
+          </>
+        )}
       </section>
 
       <section className="print-section print-section-tight">
@@ -93,7 +109,7 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
         <div className="print-conclusion">{order.resultText || ""}</div>
       </section>
 
-      <PrintSignatures signers={template.signers} names={signerNames} dateLine={signDateLine(identity, formatDateOnlyVi(clinicToday(order.resultedAt ?? new Date())))} />
+      <PrintSignatures signers={signers} names={signerNames} dateLine={signDateLine(identity, formatDateOnlyVi(clinicToday(order.resultedAt ?? new Date())))} />
     </PrintSheet>
   );
 }

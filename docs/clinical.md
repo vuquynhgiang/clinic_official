@@ -134,3 +134,11 @@ Tab **Mẫu in** có thêm: **Logo** (ảnh JPG, PNG, WebP tối đa 2 MB; `POST
 
 Cấu hình lưu ở bảng `print_templates` (một dòng cho mỗi loại phiếu, JSON; `GET/PUT/DELETE /api/settings/print/templates`, quyền `print.manage`). Chưa có dòng nghĩa là dùng mặc định trong `src/shared/print-templates.ts`, và cấu hình hỏng cũng rơi về mặc định nên phiếu in không bao giờ vỡ. Các trang in dùng chung `PrintSheet`, `PrintPatientBlock`, `PrintSignatures` (`src/app/visits/print-blocks.tsx`). Nội dung chính của từng phiếu (bảng thuốc, kết quả, tiền...) giữ nguyên; phiếu in lúc đó theo mẫu hiện hành (chưa lưu phiên bản mẫu theo phiếu, việc của P4).
 
+### P3: cấu hình in và kết luận mặc định riêng từng dịch vụ cận lâm sàng
+
+Hộp thoại sửa dịch vụ (Danh mục chung → Dịch vụ cận lâm sàng) có thêm:
+- **Kết luận mặc định** (`paraclinical_services.default_conclusion`): điền sẵn ở ô Kết luận khi ghi kết quả mới, kỹ thuật viên sửa được; trống thì dùng câu mặc định chung ở `shared/paraclinical.ts`.
+- **Mẫu in kết quả** (`paraclinical_services.print_config`, JSON, xem `shared/paraclinical-print.ts`): **bố cục** (mô tả và ảnh hai cột, mô tả rồi ảnh bên dưới, chỉ văn bản), **tiêu đề phiếu** (trống thì không in dòng tiêu đề), **số ảnh in tối đa** (1 đến 12, trống là in hết), và **người ký riêng** (ghi đè người ký của mẫu "Kết quả cận lâm sàng"; tắt thì theo mẫu chung).
+
+Cấu hình mặc định thì không lưu gì (`null`), dịch vụ theo mẫu chung. Cấu hình hỏng trong DB thì phiếu in rơi về mặc định. Phiếu kết quả (`/visits/:id/print-result/:orderId`) đọc cấu hình của dịch vụ lúc in. Chưa có bố cục "bảng chỉ số" cho xét nghiệm (tên, kết quả, khoảng tham chiếu, đơn vị): cần thêm cấu trúc chỉ số cho dịch vụ nên tách thành bước riêng khi phòng khám cần.
+

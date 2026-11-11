@@ -52,7 +52,7 @@ async function service(code = "XN-MAU", price = 120_000) {
   return (await response.json()).item as { id: string; code: string; price: number };
 }
 const order = (serviceId: string, key: string = randomUUID(), id = visitId) => createOrderRoute(json({ serviceId }, key), ctx(id));
-const orderOf = async (response: Response) => (await response.json()).item as { id: string; status: string; price: number; serviceName: string; clinicalNote: string | null; serviceDescription: string | null; resultDescription: string | null; resultText: string | null };
+const orderOf = async (response: Response) => (await response.json()).item as { id: string; status: string; price: number; serviceName: string; clinicalNote: string | null; serviceDescription: string | null; serviceDefaultConclusion: string | null; resultDescription: string | null; resultText: string | null };
 const result = (orderId: string, resultText: unknown = "Bình thường") => resultRoute(json({ resultText }), ctx(visitId, orderId));
 const pngBytes = () => sharp({ create: { width: 4, height: 4, channels: 3, background: "#fff" } }).png().toBuffer();
 const upload = async (orderId?: string) => {
@@ -165,6 +165,25 @@ describe("chỉ định, thực hiện, kết quả", () => {
     expect(again).toMatchObject({ resultDescription: null, resultText: "Bình thường" });
     const edited = (await (await patchServiceRoute(json({ description: "" }, undefined, "PATCH"), ctx(svc.id))).json()).item as { description: string | null };
     expect(edited.description).toBeNull(); // xóa mô tả mẫu
+  });
+
+  it("cấu hình in và kết luận mặc định riêng của dịch vụ: lưu, kiểm tra, xóa, đi kèm chỉ định", async () => {
+    const print = { layout: "IMAGES_BELOW", title: "  PHIẾU KẾT QUẢ X-QUANG  ", maxImages: 2, signers: [{ key: "SPECIALIST", label: "BS CĐHA" }, { key: "PATIENT", label: "Người bệnh" }] };
+    const created = await createServiceRoute(json({ code: "XQ-P3", name: "X-quang ngực", price: 90_000, defaultConclusion: "  Phổi hai bên sáng.  ", printConfig: print }));
+    expect(created.status).toBe(201);
+    const svc = (await created.json()).item as { id: string; defaultConclusion: string; printConfig: { title: string; layout: string } };
+    expect(svc.defaultConclusion).toBe("Phổi hai bên sáng.");
+    expect(svc.printConfig).toMatchObject({ layout: "IMAGES_BELOW", title: "PHIẾU KẾT QUẢ X-QUANG", maxImages: 2 });
+    const placed = await orderOf(await order(svc.id)) as { serviceDefaultConclusion: string | null };
+    expect(placed.serviceDefaultConclusion).toBe("Phổi hai bên sáng.");
+    const bad = (config: unknown) => patchServiceRoute(json({ printConfig: config }, undefined, "PATCH"), ctx(svc.id));
+    expect((await bad({ ...print, layout: "KHAC" })).status).toBe(400);
+    expect((await bad({ ...print, maxImages: 0 })).status).toBe(400);
+    expect((await bad({ ...print, maxImages: 13 })).status).toBe(400);
+    expect((await bad({ ...print, signers: [{ key: "CASHIER", label: "Thu ngân" }] })).status).toBe(400); // phiếu kết quả không có người ký thu ngân
+    expect((await bad({ ...print, signers: [{ key: "PATIENT", label: "A" }, { key: "PATIENT", label: "B" }] })).status).toBe(400);
+    const cleared = (await (await patchServiceRoute(json({ printConfig: null, defaultConclusion: "" }, undefined, "PATCH"), ctx(svc.id))).json()).item as { printConfig: unknown; defaultConclusion: string | null };
+    expect(cleared).toMatchObject({ printConfig: null, defaultConclusion: null });
   });
 
   it("dịch vụ ngừng dùng hoặc không tồn tại không chỉ định được", async () => {

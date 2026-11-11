@@ -15,7 +15,7 @@ import { formatClinicDateTime } from "@/shared/queue-timing";
 import { useTableColumns } from "@/app/table-preferences";
 
 type OrderStatus = "ORDERED" | "IN_PROGRESS" | "RESULTED" | "CANCELLED";
-type Order = { id: string; prepayRequired: boolean; serviceName: string; serviceDescription: string | null; resultDescription: string | null; price: number | null; status: OrderStatus; orderedByName: string | null; resultText: string | null; clinicalNote: string | null; resultedAt: string | null; resultedByName: string | null; cancelReason: string | null };
+type Order = { id: string; prepayRequired: boolean; serviceName: string; serviceDescription: string | null; serviceDefaultConclusion: string | null; resultDescription: string | null; price: number | null; status: OrderStatus; orderedByName: string | null; resultText: string | null; clinicalNote: string | null; resultedAt: string | null; resultedByName: string | null; cancelReason: string | null };
 type Service = { id: string; code: string; name: string; price: number };
 type OrderFile = { id: string; orderId: string | null; fileName: string; contentType: string; url: string; thumbnailUrl: string };
 
@@ -122,7 +122,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
         <span className="row-actions">
           {canPerform && order.status === "ORDERED" && <Tooltip title={unpaid(order) ? "Chưa thu tiền cận lâm sàng" : "Bắt đầu thực hiện"}><Button type="text" disabled={unpaid(order)} icon={<PlayCircleOutlined />} aria-label={`Bắt đầu ${order.serviceName}`} onClick={() => void call(`/${order.id}/start`, {}, "Không thể bắt đầu.")} /></Tooltip>}
           {order.status === "RESULTED" && <Tooltip title="In kết quả"><a href={`/visits/${visitId}/print-result/${order.id}`} target="_blank" rel="noopener noreferrer" aria-label={`In kết quả ${order.serviceName}`}><Button type="text" icon={<PrinterOutlined />} /></a></Tooltip>}
-          {canPerform && order.status !== "CANCELLED" && <Tooltip title={unpaid(order) ? "Chưa thu tiền cận lâm sàng" : order.status === "RESULTED" ? "Sửa kết quả" : "Ghi kết quả"}><Button type="text" disabled={unpaid(order)} icon={<EditOutlined />} aria-label={`Ghi kết quả ${order.serviceName}`} onClick={() => setResultTarget({ visitId, orderId: order.id, title: order.serviceName, initialDescription: order.status === "RESULTED" ? order.resultDescription ?? "" : order.serviceDescription ?? "", initialText: order.status === "RESULTED" ? order.resultText ?? "" : DEFAULT_PARACLINICAL_CONCLUSION })} /></Tooltip>}
+          {canPerform && order.status !== "CANCELLED" && <Tooltip title={unpaid(order) ? "Chưa thu tiền cận lâm sàng" : order.status === "RESULTED" ? "Sửa kết quả" : "Ghi kết quả"}><Button type="text" disabled={unpaid(order)} icon={<EditOutlined />} aria-label={`Ghi kết quả ${order.serviceName}`} onClick={() => setResultTarget({ visitId, orderId: order.id, title: order.serviceName, initialDescription: order.status === "RESULTED" ? order.resultDescription ?? "" : order.serviceDescription ?? "", initialText: order.status === "RESULTED" ? order.resultText ?? "" : order.serviceDefaultConclusion || DEFAULT_PARACLINICAL_CONCLUSION })} /></Tooltip>}
           {canOrder && (order.status === "ORDERED" || order.status === "IN_PROGRESS") && <Tooltip title="Hủy chỉ định"><Button type="text" danger icon={<CloseCircleOutlined />} aria-label={`Hủy ${order.serviceName}`} onClick={() => { setCancelReason(""); setModalError(""); setCancelTarget(order); }} /></Tooltip>}
         </span>
     ) },

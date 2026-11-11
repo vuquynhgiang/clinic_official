@@ -3,24 +3,24 @@ import { isPrismaErrorCode } from "@/server/shared/domain-error";
 import { ParaclinicalDomainError } from "../domain/paraclinical-command";
 import { prepaySituation } from "./prisma-payment-repository";
 
-export type ServiceRecord = { id: string; code: string; name: string; price: number; description: string | null; active: boolean };
+export type ServiceRecord = { id: string; code: string; name: string; price: number; description: string | null; defaultConclusion: string | null; printConfig: unknown; active: boolean };
 export type OrderStatus = "ORDERED" | "IN_PROGRESS" | "RESULTED" | "CANCELLED";
 export type OrderRecord = {
   id: string; visitId: string; serviceId: string; serviceCode: string; serviceName: string; price: number; status: OrderStatus; prepayRequired: boolean; clinicalNote: string | null;
-  orderedAt: Date; orderedByName: string | null; startedAt: Date | null; serviceDescription: string | null; resultDescription: string | null; resultText: string | null; resultedAt: Date | null; resultedByName: string | null; cancelReason: string | null; cancelledAt: Date | null;
+  orderedAt: Date; orderedByName: string | null; startedAt: Date | null; serviceDescription: string | null; serviceDefaultConclusion: string | null; resultDescription: string | null; resultText: string | null; resultedAt: Date | null; resultedByName: string | null; cancelReason: string | null; cancelledAt: Date | null;
 };
 
-const serviceSelect = { id: true, code: true, name: true, price: true, description: true, active: true } as const;
+const serviceSelect = { id: true, code: true, name: true, price: true, description: true, defaultConclusion: true, printConfig: true, active: true } as const;
 
 type OrderRow = Prisma.ParaclinicalOrderGetPayload<Record<string, never>>;
 
 async function toOrders(prisma: PrismaClient | Prisma.TransactionClient, rows: OrderRow[]): Promise<OrderRecord[]> {
   const ids = [...new Set(rows.flatMap((row) => [row.orderedBy, row.resultedBy].filter((id): id is string => Boolean(id))))];
   const names = new Map((ids.length ? await prisma.doctorAccount.findMany({ where: { id: { in: ids } }, select: { id: true, displayName: true } }) : []).map((account) => [account.id, account.displayName]));
-  const services = new Map((await prisma.paraclinicalService.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.serviceId))] } }, select: { id: true, description: true } })).map((service) => [service.id, service.description]));
+  const services = new Map((await prisma.paraclinicalService.findMany({ where: { id: { in: [...new Set(rows.map((row) => row.serviceId))] } }, select: { id: true, description: true, defaultConclusion: true } })).map((service) => [service.id, service]));
   return rows.map((row) => ({
     id: row.id, visitId: row.visitId, serviceId: row.serviceId, serviceCode: row.serviceCode, serviceName: row.serviceName, price: row.price, status: row.status, prepayRequired: row.prepayRequired, clinicalNote: row.clinicalNote,
-    orderedAt: row.orderedAt, orderedByName: names.get(row.orderedBy) ?? null, startedAt: row.startedAt, serviceDescription: services.get(row.serviceId) ?? null, resultDescription: row.resultDescription, resultText: row.resultText, resultedAt: row.resultedAt,
+    orderedAt: row.orderedAt, orderedByName: names.get(row.orderedBy) ?? null, startedAt: row.startedAt, serviceDescription: services.get(row.serviceId)?.description ?? null, serviceDefaultConclusion: services.get(row.serviceId)?.defaultConclusion ?? null, resultDescription: row.resultDescription, resultText: row.resultText, resultedAt: row.resultedAt,
     resultedByName: row.resultedBy ? names.get(row.resultedBy) ?? null : null, cancelReason: row.cancelReason, cancelledAt: row.cancelledAt,
   }));
 }
@@ -46,10 +46,10 @@ export class PrismaParaclinicalRepository {
     return this.prisma.paraclinicalService.findMany({ where: includeInactive ? {} : { active: true }, orderBy: [{ name: "asc" }, { code: "asc" }], select: serviceSelect });
   }
 
-  async createService(input: { code: string; name: string; price: number; description?: string }, actorId: string): Promise<ServiceRecord> {
+  async createService(input: { code: string; name: string; price: number; description?: string; defaultConclusion?: string; printConfig?: unknown }, actorId: string): Promise<ServiceRecord> {
     try {
       return await this.prisma.$transaction(async (transaction) => {
-        const created = await transaction.paraclinicalService.create({ data: { ...input, description: input.description || null }, select: serviceSelect });
+        const created = await transaction.paraclinicalService.create({ data: { code: input.code, name: input.name, price: input.price, description: input.description || null, defaultConclusion: input.defaultConclusion || null, printConfig: (input.printConfig ?? undefined) as Prisma.InputJsonValue | undefined }, select: serviceSelect });
         await transaction.auditEvent.create({ data: { actorId, action: "PARACLINICAL_SERVICE_CREATED", objectType: "ParaclinicalService", objectId: created.id, metadata: { code: created.code, name: created.name, price: created.price } } });
         return created;
       });
@@ -59,11 +59,11 @@ export class PrismaParaclinicalRepository {
     }
   }
 
-  async updateService(id: string, patch: { name?: string; price?: number; description?: string; active?: boolean }, actorId: string): Promise<ServiceRecord> {
+  async updateService(id: string, patch: { name?: string; price?: number; description?: string; defaultConclusion?: string; printConfig?: unknown; active?: boolean }, actorId: string): Promise<ServiceRecord> {
     return this.prisma.$transaction(async (transaction) => {
       const before = await transaction.paraclinicalService.findUnique({ where: { id }, select: serviceSelect });
       if (!before) throw new ParaclinicalDomainError("NOT_FOUND", "Không tìm thấy dịch vụ.");
-      const updated = await transaction.paraclinicalService.update({ where: { id }, data: { ...patch, ...(patch.description !== undefined ? { description: patch.description || null } : {}) }, select: serviceSelect });
+      const updated = await transaction.paraclinicalService.update({ where: { id }, data: { name: patch.name, price: patch.price, active: patch.active, ...(patch.description !== undefined ? { description: patch.description || null } : {}), ...(patch.defaultConclusion !== undefined ? { defaultConclusion: patch.defaultConclusion || null } : {}), ...(patch.printConfig !== undefined ? { printConfig: patch.printConfig === null ? Prisma.DbNull : (patch.printConfig as Prisma.InputJsonValue) } : {}) }, select: serviceSelect });
       await transaction.auditEvent.create({ data: { actorId, action: "PARACLINICAL_SERVICE_UPDATED", objectType: "ParaclinicalService", objectId: id, metadata: { code: before.code, from: { name: before.name, price: before.price, active: before.active }, to: { name: updated.name, price: updated.price, active: updated.active } } } });
       return updated;
     });

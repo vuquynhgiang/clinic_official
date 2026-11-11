@@ -1,12 +1,13 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Alert, App, Button, Input, Popconfirm, Segmented, Select, Space, Tag } from "antd";
+import { Alert, App, Button, Popconfirm, Segmented, Space, Tag } from "antd";
 import { ArrowDownOutlined, ArrowUpOutlined, CloseOutlined, PlusOutlined, SaveOutlined, UndoOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
+import { SignersEditor } from "./signers-editor";
 import { PrintPatientBlock, PrintSheet, PrintSignatures } from "@/app/visits/print-blocks";
 import {
-  FONT_SIZE_LABEL, FONT_SIZES, PAPER_SIZES, PATIENT_FIELDS, PRINT_DOC_LABEL, PRINT_DOC_TYPES, PRINT_DOCS, SIGNERS,
+  FONT_SIZE_LABEL, FONT_SIZES, PAPER_SIZES, PATIENT_FIELDS, PRINT_DOC_LABEL, PRINT_DOC_TYPES, PRINT_DOCS,
   type PatientFieldKey, type PrintDocType, type PrintSigner, type PrintTemplate, type SignerKey,
 } from "@/shared/print-templates";
 
@@ -62,7 +63,6 @@ export function PrintTemplateEditor({ initial, locked }: { initial: TemplateItem
   }
 
   const unusedFields = useMemo(() => definition.fields.filter((key) => !draft.patientFields.includes(key)), [definition, draft.patientFields]);
-  const unusedSigners = (Object.keys(SIGNERS) as SignerKey[]).filter((key) => definition.signers.includes(key) && !draft.signers.some((signer) => signer.key === key));
   const setSigners = (signers: PrintSigner[]) => setDraft((previous) => ({ ...previous, signers }));
 
   return (
@@ -106,23 +106,7 @@ export function PrintTemplateEditor({ initial, locked }: { initial: TemplateItem
 
           <div>
             <div style={{ fontWeight: 600, marginBottom: 6 }}>Người ký cuối phiếu</div>
-            {draft.signers.length === 0 && <div style={{ color: "var(--muted)", fontSize: 13 }}>Chưa có người ký: phiếu không in khối chữ ký.</div>}
-            <div style={{ display: "grid", gap: 8 }}>
-              {draft.signers.map((signer, index) => (
-                <div key={signer.key} style={{ display: "grid", gridTemplateColumns: "150px minmax(0, 1fr) auto", gap: 6, alignItems: "center" }}>
-                  <div><div>{SIGNERS[signer.key].label}</div><div style={{ color: "var(--muted)", fontSize: 11 }}>{SIGNERS[signer.key].hint}</div></div>
-                  <Input value={signer.label} maxLength={60} disabled={locked} aria-label={`Chức danh in cho ${SIGNERS[signer.key].label}`} onChange={(event) => setSigners(draft.signers.map((item, position) => position === index ? { ...item, label: event.target.value } : item))} />
-                  <Space size={0}>
-                    <Button size="small" type="text" icon={<ArrowUpOutlined />} aria-label="Đưa người ký lên" disabled={locked || index === 0} onClick={() => setSigners(move(draft.signers, index, -1))} />
-                    <Button size="small" type="text" icon={<ArrowDownOutlined />} aria-label="Đưa người ký xuống" disabled={locked || index === draft.signers.length - 1} onClick={() => setSigners(move(draft.signers, index, 1))} />
-                    <Button size="small" type="text" danger icon={<CloseOutlined />} aria-label="Bỏ người ký" disabled={locked} onClick={() => setSigners(draft.signers.filter((_item, position) => position !== index))} />
-                  </Space>
-                </div>
-              ))}
-            </div>
-            {unusedSigners.length > 0 && draft.signers.length < 4 && !locked && (
-              <Select<SignerKey> style={{ marginTop: 8, minWidth: 220 }} placeholder="Thêm người ký" value={null} onChange={(key) => setSigners([...draft.signers, { key, label: SIGNERS[key].label }])} options={unusedSigners.map((key) => ({ value: key, label: SIGNERS[key].label }))} />
-            )}
+            <SignersEditor docType={docType} value={draft.signers} onChange={setSigners} locked={locked} />
           </div>
 
           <Space>

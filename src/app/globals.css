@@ -811,3 +811,8 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 .print-logo-center { margin: 0 auto 8px; }
 .print-brand-row { display: flex; align-items: center; gap: 12px; }
 .print-preview-sheet { border: 1px solid var(--line); border-radius: 8px; box-shadow: var(--shadow-sm); }
+.print-doc-title { margin: 0 0 14px; text-align: center; font-size: 18px; font-weight: 700; letter-spacing: .02em; color: var(--ink); }
+.print-result-text { min-height: 120px; padding: 10px; border: 1px solid var(--ink); white-space: pre-wrap; line-height: 1.25; }
+.print-result-below { margin-top: 8px; }
+.print-result-below .print-result-images-multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.print-result-below .print-ultrasound-img { max-height: 320px; }
