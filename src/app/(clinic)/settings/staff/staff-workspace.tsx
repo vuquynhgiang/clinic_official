@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Alert, App, Button, Flex, Form, Input, Modal, Popconfirm, Select, Switch, Tag, Tooltip, Typography, type TableColumnsType } from "antd";
-import { ExportOutlined, KeyOutlined, LockOutlined, PlusOutlined, SafetyCertificateOutlined, UnlockOutlined } from "@ant-design/icons";
+import { ExportOutlined, IdcardOutlined, KeyOutlined, LockOutlined, PlusOutlined, SafetyCertificateOutlined, UnlockOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
@@ -14,7 +14,8 @@ import { ASSIGNABLE_ROLES, roleLabel } from "@/shared/ecosystem-roles";
 const { Text } = Typography;
 
 type StaffInfo = { id: string; email: string; status: "INVITED" | "ACTIVE" | "DISABLED"; isOwner: boolean; roles: string[] };
-type Account = { id: string; username: string; displayName: string; active: boolean; isSelf: boolean; createdAt: string; roles: string[]; isOwner: boolean; link: { email: string | null; status: StaffInfo["status"] | null; roles: string[]; branchIds: string[] } | null };
+type Profile = { practiceLicenseNo: string; nationalRxCode: string; specialty: string };
+type Account = { id: string; username: string; displayName: string; active: boolean; isSelf: boolean; createdAt: string; roles: string[]; isOwner: boolean; profile: Profile; link: { email: string | null; status: StaffInfo["status"] | null; roles: string[]; branchIds: string[] } | null };
 type View = { accounts: Account[]; unlinkedStaff: StaffInfo[]; ecosystem: "ok" | "disabled" | "unavailable"; quota: { maxUsers: number | null; activeUsers: number } };
 
 const STAFF_STATUS: Record<string, string> = { INVITED: "Đã mời", ACTIVE: "Hoạt động", DISABLED: "Bị khóa" };
@@ -31,6 +32,8 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
   const linkedChoice = Form.useWatch("externalSubject", createForm);
   const [rolesTarget, setRolesTarget] = useState<Account | null>(null);
   const [rolesForm] = Form.useForm<{ roles: string[]; isOwner: boolean }>();
+  const [profileTarget, setProfileTarget] = useState<Account | null>(null);
+  const [profileForm] = Form.useForm<Profile>();
   const [resetTarget, setResetTarget] = useState<Account | null>(null);
   const [resetForm] = Form.useForm<{ password: string }>();
 
@@ -70,6 +73,16 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
     setRolesTarget(null); message.success("Đã lưu vai trò."); await reload();
   }
 
+  async function submitProfile() {
+    if (!profileTarget) return;
+    const values = await profileForm.validateFields();
+    setSaving(true);
+    const response = await apiFetch(`/api/accounts/${profileTarget.id}`, { method: "PATCH", body: { profile: { practiceLicenseNo: values.practiceLicenseNo ?? "", nationalRxCode: values.nationalRxCode ?? "", specialty: values.specialty ?? "" } } });
+    setSaving(false);
+    if (!response.ok) { setError(apiErrorMessage(response, "Không thể lưu hồ sơ hành nghề.")); return; }
+    setProfileTarget(null); message.success("Đã lưu hồ sơ hành nghề."); await reload();
+  }
+
   async function submitReset() {
     if (!resetTarget) return;
     const { password } = await resetForm.validateFields();
@@ -83,6 +96,11 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
   const columns: TableColumnsType<Account> = [
     { title: "Tài khoản", key: "name", render: (_value, account) => <span className="cell-stack"><strong>{account.displayName}{account.isSelf ? " (bạn)" : ""}</strong><Text type="secondary" style={{ fontSize: 12 }}>{account.username}</Text></span> },
     { title: "Trạng thái", key: "active", width: 130, render: (_value, account) => <Tag color={account.active ? "success" : "default"}>{account.active ? "Hoạt động" : "Đã khóa"}</Tag> },
+    { title: "Hành nghề", key: "profile", render: (_value, account) => {
+      const { practiceLicenseNo, nationalRxCode, specialty } = account.profile;
+      if (!practiceLicenseNo && !nationalRxCode && !specialty) return <Text type="secondary">—</Text>;
+      return <span className="cell-stack"><strong>{specialty || "—"}</strong><Text type="secondary" style={{ fontSize: 12 }}>CCHN: {practiceLicenseNo || "—"} · Mã liên thông: {nationalRxCode || "—"}</Text></span>;
+    } },
     { title: "Quản trị hệ thống", key: "link", render: (_value, account) => account.link
       ? <span className="cell-stack"><span>{account.link.email ?? "Đã liên kết"}</span>{account.link.status && <Text type="secondary" style={{ fontSize: 12 }}>{STAFF_STATUS[account.link.status]}</Text>}</span>
       : <Text type="secondary">Chỉ ở TH Clinic</Text> },
@@ -91,9 +109,10 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
       : <Text type="secondary">Chưa gán</Text> },
     { title: "Chi nhánh", key: "branches", render: (_value, account) => account.link && account.link.branchIds.length > 0 ? <span style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>{account.link.branchIds.map((id) => <Tag key={id}>{branchNames[id] ?? "Chi nhánh"}</Tag>)}</span> : <Text type="secondary">—</Text> },
     { title: "Ngày tạo", dataIndex: "createdAt", width: 130, render: (value: string) => formatDateOnlyVi(value.slice(0, 10)) },
-    { title: "", key: "actions", width: 150, align: "right", render: (_value, account) => (
+    { title: "", key: "actions", width: 190, align: "right", render: (_value, account) => (
       <span className="row-actions">
         {!account.link && <Tooltip title={readOnly ? READ_ONLY_HINT : "Sửa vai trò"}><Button type="text" icon={<SafetyCertificateOutlined />} disabled={readOnly} aria-label={`Sửa vai trò của ${account.username}`} onClick={() => { rolesForm.setFieldsValue({ roles: account.roles, isOwner: account.isOwner }); setError(""); setRolesTarget(account); }} /></Tooltip>}
+        <Tooltip title={readOnly ? READ_ONLY_HINT : "Hồ sơ hành nghề"}><Button type="text" icon={<IdcardOutlined />} disabled={readOnly} aria-label={`Hồ sơ hành nghề của ${account.username}`} onClick={() => { profileForm.setFieldsValue(account.profile); setError(""); setProfileTarget(account); }} /></Tooltip>
         <Tooltip title={readOnly ? READ_ONLY_HINT : "Đặt lại mật khẩu"}><Button type="text" icon={<KeyOutlined />} disabled={readOnly} aria-label={`Đặt lại mật khẩu của ${account.username}`} onClick={() => { resetForm.resetFields(); setError(""); setResetTarget(account); }} /></Tooltip>
         <Popconfirm title={account.active ? `Khóa tài khoản ${account.username}?` : `Mở khóa tài khoản ${account.username}?`} description={account.active ? "Người này bị đăng xuất ngay và không đăng nhập được." : undefined} okText={account.active ? "Khóa" : "Mở khóa"} cancelText="Đóng" okButtonProps={{ danger: account.active }} onConfirm={() => toggleActive(account)}>
           <Tooltip title={readOnly ? READ_ONLY_HINT : account.isSelf ? "Không thể tự khóa chính bạn" : account.active ? "Khóa tài khoản" : "Mở khóa"}>
@@ -146,6 +165,14 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
           <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>{rolesTarget?.displayName} ({rolesTarget?.username})</Text>
           <Form.Item name="isOwner" label="Chủ phòng khám" valuePropName="checked"><Switch /></Form.Item>
           <Form.Item name="roles" label="Vai trò"><Select mode="multiple" allowClear placeholder="Chưa gán" options={ASSIGNABLE_ROLES.map((role) => ({ value: role, label: roleLabel(role) }))} /></Form.Item>
+        </Form>
+      </Modal>
+      <Modal open={profileTarget !== null} onCancel={() => setProfileTarget(null)} destroyOnHidden title={<ModalTitle icon={<IdcardOutlined />}>Hồ sơ hành nghề</ModalTitle>} okText="Lưu" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitProfile()}>
+        <Form form={profileForm} layout="vertical" requiredMark={false}>
+          <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>{profileTarget?.displayName} ({profileTarget?.username}). Dùng khi kê đơn thuốc điện tử và liên thông Hệ thống đơn thuốc quốc gia.</Text>
+          <Form.Item name="practiceLicenseNo" label="Số chứng chỉ hành nghề"><Input maxLength={50} /></Form.Item>
+          <Form.Item name="nationalRxCode" label="Mã liên thông bác sĩ" extra="Do Hệ thống đơn thuốc quốc gia cấp; mỗi mã chỉ gán cho một tài khoản."><Input maxLength={50} /></Form.Item>
+          <Form.Item name="specialty" label="Chuyên khoa" style={{ marginBottom: 0 }}><Input maxLength={200} /></Form.Item>
         </Form>
       </Modal>
       <Modal open={resetTarget !== null} onCancel={() => setResetTarget(null)} destroyOnHidden title={<ModalTitle icon={<KeyOutlined />}>Đặt lại mật khẩu</ModalTitle>} okText="Đặt lại" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitReset()}>

@@ -22,7 +22,7 @@ export const NAV_PERMISSIONS: Record<string, Permission> = {
  * Vào được mục "Tổ chức" (doanh nghiệp, chi nhánh, vai trò) khi có ít nhất một quyền quản trị. Không dùng `org.view` làm cổng
  * vì đó là quyền nền của mọi nhân viên (xem banner thuê bao, danh sách chi nhánh).
  */
-export const ORGANIZATION_PERMISSIONS: readonly Permission[] = ["org.manage", "workflow.manage", "print.manage", "staff.view", "staff.manage"];
+export const ORGANIZATION_PERMISSIONS: readonly Permission[] = ["org.manage", "workflow.manage", "print.manage", "integration.manage", "staff.view", "staff.manage"];
 
 /** Trang đầu tiên người dùng vào được, theo thứ tự ưu tiên công việc hằng ngày; dùng khi họ không có Trợ lý AI ở trang chủ. */
 const LANDING_ORDER = ["/appointments", "/waiting-room", "/visits", "/patients", "/inventory/stock", "/settings/catalogs", "/reports", "/settings"];

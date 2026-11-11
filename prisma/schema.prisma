@@ -56,6 +56,10 @@ model DoctorAccount {
   passwordHash String        @map("password_hash") @db.VarChar(255)
   /// Id nhân sự (tenant_users) bên EcosystemClinic mà tài khoản này gắn với; null = tài khoản chỉ tồn tại cục bộ. Chỉ để liên kết và khóa, không dùng để đăng nhập.
   externalSubject String?    @unique @map("external_subject") @db.Uuid
+  /// Hồ sơ hành nghề: số chứng chỉ hành nghề, mã liên thông bác sĩ trên Hệ thống đơn thuốc quốc gia (duy nhất), chuyên khoa.
+  practiceLicenseNo String? @map("practice_license_no") @db.VarChar(50)
+  nationalRxCode    String? @unique @map("national_rx_code") @db.VarChar(50)
+  specialty         String? @db.VarChar(200)
   /// Vai trò hiệu lực (mã vai trò của Ecosystem, không gồm OWNER). Tài khoản đã liên kết: bản chụp từ Ecosystem, ghi đè mỗi lần đồng bộ; tài khoản chỉ ở TH Clinic: chủ phòng khám tự chọn. Quyền được tính từ vai trò, không lưu.
   roles        String[]      @default([])
   isOwner      Boolean       @default(false) @map("is_owner")
@@ -1074,6 +1078,20 @@ model PrintIdentityVersion {
 
   @@index([createdAt], map: "print_identity_versions_created_idx")
   @@map("print_identity_versions")
+}
+
+/// Cấu hình kết nối Hệ thống đơn thuốc quốc gia của cơ sở (một dòng, id = 1). `enabled` chỉ bật được khi đã có đủ mã bảo hiểm 5 ký tự và mã liên thông cơ sở (ràng buộc ở DB).
+/// Mật khẩu và token đăng nhập quốc gia thuộc giai đoạn kết nối, không lưu ở đây.
+model NationalRxSettings {
+  id                    Int      @id @default(1)
+  enabled               Boolean  @default(false)
+  facilityInsuranceCode String?  @map("facility_insurance_code") @db.VarChar(5)
+  facilityLinkCode      String?  @map("facility_link_code") @db.VarChar(50)
+  updatedBy             String?  @map("updated_by") @db.Uuid
+  createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("national_rx_settings")
 }
 
 /// Quyền do chủ phòng khám chỉnh cho một vai trò, đè lên ma trận mặc định trong code (`role-matrix.ts`). Chưa có dòng nghĩa là dùng mặc định.

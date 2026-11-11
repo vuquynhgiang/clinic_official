@@ -14,7 +14,9 @@ const PASSWORD_MAX = 128;
 const NAME_MAX = 200;
 const QUOTA_KEY = "max_users";
 
-export type AccountView = { id: string; username: string; displayName: string; active: boolean; isSelf: boolean; createdAt: string; roles: string[]; isOwner: boolean; link: { email: string | null; status: EcosystemStaff["status"] | null; roles: string[]; branchIds: string[] } | null };
+/** Hồ sơ hành nghề của bác sĩ (chuỗi rỗng là chưa nhập). */
+export type DoctorProfile = { practiceLicenseNo: string; nationalRxCode: string; specialty: string };
+export type AccountView = { id: string; username: string; displayName: string; active: boolean; isSelf: boolean; createdAt: string; roles: string[]; isOwner: boolean; profile: DoctorProfile; link: { email: string | null; status: EcosystemStaff["status"] | null; roles: string[]; branchIds: string[] } | null };
 export type AccountsView = {
   accounts: AccountView[];
   /** Nhân sự bên Ecosystem chưa có tài khoản TH Clinic (không gồm người đã bị khóa bên đó). */
@@ -58,7 +60,7 @@ export async function listAccounts(prisma: PrismaClient, state: EntitlementState
   return {
     accounts: rows.map((row) => {
       const member = row.externalSubject ? staffById.get(row.externalSubject) : undefined;
-      return { id: row.id, username: row.username, displayName: row.displayName, active: row.active, isSelf: row.id === actorId, createdAt: row.createdAt.toISOString(), roles: row.roles, isOwner: row.isOwner, link: row.externalSubject ? { email: member?.email ?? null, status: member?.status ?? null, roles: member?.roles ?? [], branchIds: member?.branchIds ?? [] } : null } as AccountView;
+      return { id: row.id, username: row.username, displayName: row.displayName, active: row.active, isSelf: row.id === actorId, createdAt: row.createdAt.toISOString(), roles: row.roles, isOwner: row.isOwner, profile: { practiceLicenseNo: row.practiceLicenseNo ?? "", nationalRxCode: row.nationalRxCode ?? "", specialty: row.specialty ?? "" }, link: row.externalSubject ? { email: member?.email ?? null, status: member?.status ?? null, roles: member?.roles ?? [], branchIds: member?.branchIds ?? [] } : null } as AccountView;
     }),
     unlinkedStaff: staff.source === "ok" ? staff.items.filter((item) => item.status !== "DISABLED" && !linkedIds.has(item.id)) : [],
     ecosystem: staff.source,
@@ -144,5 +146,40 @@ export async function setAccountRoles(prisma: PrismaClient, actorId: string, id:
   await prisma.$transaction(async (transaction) => {
     await transaction.doctorAccount.update({ where: { id: account.id }, data: { roles: next.roles, isOwner: next.isOwner } });
     await transaction.auditEvent.create({ data: { actorId, action: "account.set_roles", objectType: "DoctorAccount", objectId: account.id, metadata: { from: { roles: account.roles, isOwner: account.isOwner }, to: next } } });
+  });
+}
+
+const profileText = (value: unknown, label: string, max: number): string | null | undefined => {
+  if (value === undefined) return undefined;
+  if (value === null) return null;
+  if (typeof value !== "string") throw invalid(`${label} không hợp lệ.`);
+  const text = value.trim();
+  if (text.length > max) throw invalid(`${label} tối đa ${max} ký tự.`);
+  return text === "" ? null : text;
+};
+
+/**
+ * Hồ sơ hành nghề của bác sĩ: số chứng chỉ hành nghề, mã liên thông trên Hệ thống đơn thuốc quốc gia (mỗi mã chỉ gán cho một tài khoản) và chuyên khoa.
+ * Trường thiếu thì giữ nguyên, chuỗi trống thì xóa. Chỉ lưu tại TH Clinic, không phụ thuộc việc tài khoản có liên kết quản trị hệ thống hay không.
+ */
+export async function updateDoctorProfile(prisma: PrismaClient, actorId: string, id: string, body: Record<string, unknown>): Promise<void> {
+  const account = /^[0-9a-f-]{36}$/i.test(id) ? await prisma.doctorAccount.findUnique({ where: { id } }) : null;
+  if (!account) throw new AccountDomainError("NOT_FOUND", "Không tìm thấy tài khoản.");
+  const known = new Set(["practiceLicenseNo", "nationalRxCode", "specialty"]);
+  if (Object.keys(body).some((key) => !known.has(key))) throw invalid("Hồ sơ hành nghề có trường không hợp lệ.");
+  const data = {
+    practiceLicenseNo: profileText(body.practiceLicenseNo, "Số chứng chỉ hành nghề", 50),
+    nationalRxCode: profileText(body.nationalRxCode, "Mã liên thông bác sĩ", 50),
+    specialty: profileText(body.specialty, "Chuyên khoa", 200),
+  };
+  if (data.nationalRxCode) {
+    const holder = await prisma.doctorAccount.findFirst({ where: { nationalRxCode: data.nationalRxCode, id: { not: account.id } }, select: { displayName: true } });
+    if (holder) throw invalid(`Mã liên thông này đã gán cho tài khoản ${holder.displayName}.`);
+  }
+  const changed = Object.entries(data).filter(([key, value]) => value !== undefined && value !== (account[key as keyof typeof data] ?? null)).map(([key]) => key);
+  if (changed.length === 0) return;
+  await prisma.$transaction(async (transaction) => {
+    await transaction.doctorAccount.update({ where: { id: account.id }, data: Object.fromEntries(Object.entries(data).filter(([, value]) => value !== undefined)) });
+    await transaction.auditEvent.create({ data: { actorId, action: "account.update_profile", objectType: "DoctorAccount", objectId: account.id, metadata: { fields: changed } } });
   });
 }

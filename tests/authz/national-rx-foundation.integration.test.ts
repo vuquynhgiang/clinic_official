@@ -1,0 +1,106 @@
+import { randomUUID } from "node:crypto";
+import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { GET as getSettings, PUT as putSettings } from "@/app/api/settings/national-rx/route";
+import { PATCH as patchAccount } from "@/app/api/accounts/[id]/route";
+import { GET as listAccountsRoute } from "@/app/api/accounts/route";
+import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { getPrismaClient, disconnectPrisma } from "@/server/db/prisma";
+import { isNationalRxEnabled } from "@/server/integrations/national-rx/settings";
+import { resetTestDatabase } from "../inventory/test-database";
+
+vi.mock("@/server/auth/application/session-guard", () => ({ getCurrentDoctor: vi.fn() }));
+vi.mock("@/server/entitlement/entitlement-client", () => ({ getEntitlementState: async () => ({ source: "disabled", entitlement: null }) }));
+vi.mock("@/server/entitlement/staff-client", () => ({ fetchEcosystemStaff: async () => ({ source: "disabled" }) }));
+
+const prisma = getPrismaClient();
+const mockedDoctor = vi.mocked(getCurrentDoctor);
+let ownerId = "";
+const as = (roles: string[], isOwner = false) => mockedDoctor.mockResolvedValue({ id: ownerId, username: "u", displayName: "U", sessionId: "s", roles, isOwner });
+const put = (body: unknown) => putSettings(new Request("http://localhost/api/settings/national-rx", { method: "PUT", body: JSON.stringify(body) }));
+const patch = (id: string, body: unknown) => patchAccount(new Request("http://localhost/api/accounts/x", { method: "PATCH", body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
+const doctor = async (name: string) => (await prisma.doctorAccount.create({ data: { username: `d-${randomUUID()}`, displayName: name, passwordHash: "h", roles: ["DOCTOR"] } })).id;
+
+beforeEach(async () => {
+  await resetTestDatabase(prisma);
+  ownerId = (await prisma.doctorAccount.create({ data: { username: `o-${randomUUID()}`, displayName: "Chủ", passwordHash: "h", isOwner: true } })).id;
+  vi.stubEnv("RBAC_MODE", "enforce");
+});
+afterEach(() => vi.unstubAllEnvs());
+afterAll(async () => { await resetTestDatabase(prisma); await disconnectPrisma(); });
+
+describe("cấu hình cơ sở cho đơn thuốc quốc gia", () => {
+  it("mặc định tắt; chỉ bật được khi đủ mã bảo hiểm 5 ký tự và mã liên thông; xóa mã khi đang bật bị chặn; có ghi nhật ký", async () => {
+    as([], true);
+    const initial = (await (await getSettings()).json()).item;
+    expect(initial).toMatchObject({ enabled: false, ready: false, facilityInsuranceCode: "", facilityLinkCode: "" });
+    expect(await isNationalRxEnabled(prisma)).toBe(false);
+    expect((await put({ enabled: true })).status).toBe(400); // chưa có mã
+    expect((await put({ facilityInsuranceCode: "1234" })).status).toBe(400); // thiếu ký tự
+    expect((await put({ facilityInsuranceCode: "123456" })).status).toBe(400);
+    expect((await put({ facilityInsuranceCode: "12-45" })).status).toBe(400);
+    expect((await put({ unknown: 1 })).status).toBe(400);
+    const saved = await put({ facilityInsuranceCode: " 51001 ", facilityLinkCode: " CS12345 " });
+    expect((await saved.json()).item).toMatchObject({ facilityInsuranceCode: "51001", facilityLinkCode: "CS12345", ready: true, enabled: false });
+    expect(await isNationalRxEnabled(prisma)).toBe(false); // đủ mã nhưng chưa bật
+    expect((await put({ enabled: true })).status).toBe(200);
+    expect(await isNationalRxEnabled(prisma)).toBe(true);
+    expect((await put({ facilityLinkCode: "" })).status).toBe(400); // đang bật mà xóa mã liên thông
+    expect((await put({ enabled: false, facilityLinkCode: "" })).status).toBe(200);
+    expect(await isNationalRxEnabled(prisma)).toBe(false);
+    expect(await prisma.auditEvent.count({ where: { action: "NATIONAL_RX_SETTINGS_UPDATED" } })).toBe(3);
+  });
+
+  it("ràng buộc DB chặn bật khi thiếu mã dù đi đường khác", async () => {
+    await expect(prisma.nationalRxSettings.create({ data: { id: 1, enabled: true } })).rejects.toThrow();
+  });
+
+  it("chỉ người có integration.manage (mặc định chủ phòng khám) xem và sửa", async () => {
+    as(["MANAGER"]);
+    expect((await getSettings()).status).toBe(403);
+    expect((await put({ facilityInsuranceCode: "51001" })).status).toBe(403);
+    as(["DOCTOR"]);
+    expect((await getSettings()).status).toBe(403);
+    as([], true);
+    expect((await getSettings()).status).toBe(200);
+  });
+
+  it("danh sách bác sĩ cho biết ai đã đủ số chứng chỉ hành nghề và mã liên thông", async () => {
+    const full = await doctor("BS Đủ");
+    await doctor("BS Thiếu");
+    as(["MANAGER"]);
+    expect((await patch(full, { profile: { practiceLicenseNo: "001234/QNG-CCHN", nationalRxCode: "BS001234" } })).status).toBe(204);
+    as([], true);
+    const doctors = (await (await getSettings()).json()).doctors as Array<{ displayName: string; ready: boolean }>;
+    expect(doctors.find((item) => item.displayName === "BS Đủ")?.ready).toBe(true);
+    expect(doctors.find((item) => item.displayName === "BS Thiếu")?.ready).toBe(false);
+    expect(doctors.some((item) => item.displayName === "Chủ")).toBe(true); // chủ phòng khám cũng có thể kê đơn
+  });
+});
+
+describe("hồ sơ hành nghề của bác sĩ", () => {
+  it("lưu cắt khoảng trắng, hiện trong danh sách tài khoản, trường thiếu thì giữ, chuỗi trống thì xóa, có ghi nhật ký", async () => {
+    const id = await doctor("BS A");
+    as(["MANAGER"]);
+    expect((await patch(id, { profile: { practiceLicenseNo: "  CCHN-1  ", nationalRxCode: " BS1 ", specialty: "Cơ xương khớp" } })).status).toBe(204);
+    const listed = (await (await listAccountsRoute()).json()).accounts as Array<{ id: string; profile: unknown }>;
+    expect(listed.find((item) => item.id === id)?.profile).toEqual({ practiceLicenseNo: "CCHN-1", nationalRxCode: "BS1", specialty: "Cơ xương khớp" });
+    expect((await patch(id, { profile: { specialty: "" } })).status).toBe(204);
+    expect(await prisma.doctorAccount.findUniqueOrThrow({ where: { id } })).toMatchObject({ practiceLicenseNo: "CCHN-1", nationalRxCode: "BS1", specialty: null });
+    expect((await patch(id, { profile: { specialty: "" } })).status).toBe(204); // không đổi thì không ghi thêm
+    expect(await prisma.auditEvent.count({ where: { action: "account.update_profile" } })).toBe(2);
+  });
+
+  it("mã liên thông là duy nhất, quá dài hoặc trường lạ bị từ chối; cần staff.manage", async () => {
+    const a = await doctor("BS A");
+    const b = await doctor("BS B");
+    as(["MANAGER"]);
+    expect((await patch(a, { profile: { nationalRxCode: "BS777" } })).status).toBe(204);
+    expect((await patch(b, { profile: { nationalRxCode: "BS777" } })).status).toBe(400);
+    expect((await patch(a, { profile: { practiceLicenseNo: "x".repeat(51) } })).status).toBe(400);
+    expect((await patch(a, { profile: { matKhau: "x" } })).status).toBe(400);
+    expect((await patch(a, { profile: "x" })).status).toBe(400);
+    expect((await patch(randomUUID(), { profile: { specialty: "x" } })).status).toBe(404);
+    as(["DOCTOR"]);
+    expect((await patch(a, { profile: { specialty: "x" } })).status).toBe(403);
+  });
+});

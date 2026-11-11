@@ -156,3 +156,10 @@ Màn **Cận lâm sàng** (kỹ thuật viên, quyền `paraclinical.perform`) c
 
 **Quay lại đúng trang đã mở phiếu khám.** Liên kết mở phiếu khám từ Phòng chờ, Cận lâm sàng và thông báo tái khám ở trang chủ kèm `?from=<đường dẫn trang>`; nút quay lại trên `/visits/[id]` ghi đúng tên trang đó (Cận lâm sàng, Phòng chờ, Công nợ, Lịch hẹn, Bệnh nhân, Trang chủ) và trở về đó; không có `from` hoặc giá trị lạ thì về danh sách phiếu khám (`shared/visit-back.ts`, chỉ nhận các trang trong danh sách cho phép). Công tắc Bảng và Danh sách của hai màn dùng tab gạch chân như màn Tồn kho.
 
+## Đơn thuốc quốc gia: S1 (nền cấu hình)
+
+Đặc tả kết nối: `tai_lieu_tich_hop_don_thuoc_quoc_gia.md`; kế hoạch: `_bmad-output/planning-artifacts/plan-giai-doan-1-chuan-hoa-du-lieu-don-thuoc-quoc-gia.md`.
+
+- **Cấu hình cơ sở** (Cấu hình hệ thống → Tổ chức → **Đơn thuốc quốc gia**, quyền `integration.manage`, mặc định chỉ chủ phòng khám): **mã bảo hiểm cơ sở** (đúng 5 ký tự chữ hoặc số, là 5 ký tự đầu của mã đơn thuốc 14 ký tự), **mã liên thông cơ sở** và công tắc bật. Chỉ bật được khi đủ hai mã (kiểm tra ở ứng dụng và ràng buộc DB). Lưu ở bảng một dòng `national_rx_settings` (`GET/PUT /api/settings/national-rx`, nhật ký `NATIONAL_RX_SETTINGS_UPDATED`); `isNationalRxEnabled` là cổng cho mọi tính năng đơn thuốc quốc gia sau này, tắt thì hệ thống chạy như cũ. Mật khẩu và token đăng nhập quốc gia **chưa lưu** (thuộc bước kết nối).
+- **Hồ sơ hành nghề của bác sĩ** (Nhân viên → biểu tượng Hồ sơ hành nghề, quyền `staff.manage`): **số chứng chỉ hành nghề**, **mã liên thông bác sĩ** (duy nhất toàn hệ thống), chuyên khoa; cột `doctor_accounts.practice_license_no`, `national_rx_code`, `specialty`; `PATCH /api/accounts/:id` với `profile` (nhật ký `account.update_profile`). Trang cấu hình đơn thuốc quốc gia liệt kê bác sĩ (và chủ phòng khám) đã đủ hồ sơ hay còn thiếu.
+
