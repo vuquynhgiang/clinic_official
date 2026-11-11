@@ -1,4 +1,6 @@
 import { notFound, redirect } from "next/navigation";
+import { PrintBrand } from "../../print-header";
+import { getPrintIdentity } from "@/server/settings/application/print-identity";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
@@ -23,10 +25,10 @@ export default async function ReceiptPrintPage({ params, searchParams }: { param
   const actives = await prisma.visitPayment.findMany({ where: { visitId: id, status: "PAID", amount: { gt: 0 } }, orderBy: [{ paidAt: "asc" }, { id: "asc" }] });
   const payment = requested ? actives.find((item) => item.id === requested) : actives[actives.length - 1];
   if (!payment) notFound();
-  const [visit, lines, settings, cashier] = await Promise.all([
+  const [visit, lines, identity, cashier] = await Promise.all([
     prisma.visit.findUniqueOrThrow({ where: { id }, include: { patient: { select: { patientCode: true, fullName: true } } } }),
     prisma.prescriptionLine.findMany({ where: { prescription: { visitId: id }, externalPurchase: false }, include: { medicine: { select: { name: true } } }, orderBy: [{ createdAt: "asc" }, { id: "asc" }] }),
-    prisma.tenantSettings.findUnique({ where: { id: 1 }, select: { businessName: true } }),
+    getPrintIdentity(prisma),
     prisma.doctorAccount.findUnique({ where: { id: payment.receivedBy }, select: { displayName: true } }),
   ]);
   const paidUntilNow = actives.filter((item) => item.paidAt <= payment.paidAt && (item.paidAt < payment.paidAt || item.id <= payment.id)).reduce((total, item) => total + item.amount, 0);
@@ -40,10 +42,7 @@ export default async function ReceiptPrintPage({ params, searchParams }: { param
     <div className="print-sheet">
       <PrintTrigger label="In phiếu thu" />
       <header className="print-header">
-        <div>
-          <div className="print-brand">{settings?.businessName?.trim() || "TH CLINIC"}</div>
-          <div className="print-subtitle">{prepay ? "Phiếu thu (cận lâm sàng thu trước)" : "Phiếu thu"}</div>
-        </div>
+        <PrintBrand identity={identity} subtitle={prepay ? "Phiếu thu (cận lâm sàng thu trước)" : "Phiếu thu"} />
         <div className="print-meta">
           <div>Số: {payment.receiptCode ?? "—"}</div>
           <div>{formatClinicTime(payment.paidAt.toISOString())} {formatDateOnlyVi(paidDate)}</div>

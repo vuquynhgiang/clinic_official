@@ -4,6 +4,9 @@ import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
 import { PrintTrigger } from "../print/print-trigger";
+import { PrintBrand } from "../../print-header";
+import { getPrintIdentity } from "@/server/settings/application/print-identity";
+
 
 const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
 
@@ -14,20 +17,17 @@ export default async function OrdersPrintPage({ params }: { params: Promise<{ id
   const { id } = await params;
   if (!isUuid(id)) notFound();
   const prisma = getPrismaClient();
-  const [visit, orders, settings] = await Promise.all([
+  const [visit, orders, identity] = await Promise.all([
     prisma.visit.findUnique({ where: { id }, select: { visitCode: true, diagnosis: true, patient: { select: { patientCode: true, fullName: true } } } }),
     prisma.paraclinicalOrder.findMany({ where: { visitId: id, status: { not: "CANCELLED" } }, orderBy: [{ orderedAt: "asc" }, { id: "asc" }], select: { id: true, serviceCode: true, serviceName: true, clinicalNote: true } }),
-    prisma.tenantSettings.findUnique({ where: { id: 1 }, select: { businessName: true } }),
+    getPrintIdentity(prisma),
   ]);
   if (!visit || orders.length === 0) notFound();
   return (
     <div className="print-sheet">
       <PrintTrigger label="In phiếu chỉ định" />
       <header className="print-header">
-        <div>
-          <div className="print-brand">{settings?.businessName?.trim() || "TH CLINIC"}</div>
-          <div className="print-subtitle">Phiếu chỉ định cận lâm sàng</div>
-        </div>
+        <PrintBrand identity={identity} subtitle="Phiếu chỉ định cận lâm sàng" />
         <div className="print-meta">Ngày in: {formatDateOnlyVi(clinicToday())}</div>
       </header>
       <section className="print-section">

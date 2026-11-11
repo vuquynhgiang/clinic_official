@@ -5,6 +5,9 @@ import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
 import { PrintTrigger } from "../../print/print-trigger";
+import { ClinicLetterhead, signDateLine } from "../../../print-header";
+import { getPrintIdentity } from "@/server/settings/application/print-identity";
+
 
 const GENDER_LABEL: Record<string, string> = { MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác", UNKNOWN: "Chưa xác định" };
 const isUuid = (value: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
@@ -34,6 +37,7 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
     },
   });
   if (!order) notFound();
+  const identity = await getPrintIdentity(prisma);
   const accounts = await prisma.doctorAccount.findMany({ where: { id: { in: order.resultedBy ? [order.resultedBy] : [] } }, select: { id: true, displayName: true } });
   const nameOf = (accountId: string | null) => accounts.find((account) => account.id === accountId)?.displayName ?? "";
   const patient = order.visit.patient;
@@ -47,13 +51,7 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
         <div className="print-visit-code">{order.visit.visitCode ?? ""}</div>
       </div>
 
-      <header className="print-clinic-header">
-        <div className="print-clinic-name">PHÒNG KHÁM TH CLINIC</div>
-        <div className="print-clinic-tagline">BỤNG, TUYẾN GIÁP, VÚ, KHỚP (VAI, GỐI, CỔ, CỔ TAY, KHUỶU, CỔ CHÂN),...</div>
-        <div className="print-clinic-hours">(Ngoài giờ: 17-20h từ T2-T6 &amp; cả ngày T7 - CN)</div>
-        <div className="print-clinic-address">Địa chỉ: 64 Huỳnh Tấu, xã Bình Sơn, tỉnh Quảng Ngãi</div>
-        <div className="print-clinic-contact">Sđt: Bs. Thảo (0394555311) - Bs. Hương (0364598002)</div>
-      </header>
+      <ClinicLetterhead identity={identity} />
 
       <section className="print-section">
         <h2 className="print-section-title print-roman">I. THÔNG TIN CHUNG</h2>
@@ -96,7 +94,7 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
       <section className="print-footer-grid">
         <div />
         <div className="print-footer-right">
-          <div className="print-date">Bình Sơn, ngày {formatDateOnlyVi(clinicToday(order.resultedAt ?? new Date()))}</div>
+          <div className="print-date">{signDateLine(identity, formatDateOnlyVi(clinicToday(order.resultedAt ?? new Date())))}</div>
           <div className="print-signature-title">BÁC SĨ CHUYÊN KHOA</div>
           <div className="print-signature-space" />
           <div className="print-signature-name">{nameOf(order.resultedBy)}</div>

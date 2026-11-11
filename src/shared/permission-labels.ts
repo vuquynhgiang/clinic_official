@@ -27,7 +27,7 @@ export const PERMISSION_GROUPS: Array<{ label: string; items: Array<{ key: Permi
     { key: "assistant.use", label: "Dùng Trợ lý AI" },
   ] },
   { label: "Quản trị", items: [
-    { key: "org.manage", label: "Sửa thông tin doanh nghiệp" }, { key: "workflow.manage", label: "Sửa quy trình khám" },
+    { key: "org.manage", label: "Sửa thông tin doanh nghiệp" }, { key: "workflow.manage", label: "Sửa quy trình khám" }, { key: "print.manage", label: "Cấu hình mẫu in" },
     { key: "staff.view", label: "Xem nhân viên" }, { key: "staff.manage", label: "Quản lý nhân viên và vai trò" },
     { key: "audit.view", label: "Xem nhật ký thao tác" },
   ] },

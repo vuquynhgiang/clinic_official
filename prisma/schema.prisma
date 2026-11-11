@@ -1013,6 +1013,22 @@ model TenantSettings {
   @@map("tenant_settings")
 }
 
+/// Nhận diện phòng khám trên mọi phiếu in (một dòng duy nhất, id = 1). Trường để trống thì không in dòng đó; tên in trống thì dùng tên doanh nghiệp.
+model PrintIdentity {
+  id           Int      @id @default(1)
+  displayName  String?  @map("display_name") @db.VarChar(200)
+  tagline      String?  @db.VarChar(300)
+  workingHours String?  @map("working_hours") @db.VarChar(300)
+  address      String?  @db.VarChar(300)
+  contact      String?  @db.VarChar(300)
+  signPlace    String?  @map("sign_place") @db.VarChar(100)
+  updatedBy    String?  @map("updated_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("print_identity")
+}
+
 /// Quyền do chủ phòng khám chỉnh cho một vai trò, đè lên ma trận mặc định trong code (`role-matrix.ts`). Chưa có dòng nghĩa là dùng mặc định.
 /// `permissions` là toàn bộ quyền của vai trò (không gồm quyền cơ bản); xóa dòng để khôi phục mặc định.
 model RolePermissionOverride {

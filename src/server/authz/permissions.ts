@@ -13,7 +13,7 @@ export const PERMISSIONS = [
   "stock.view", "stock.cost.view", "stock.receive", "stock.adjust",
   "report.view", "report.create", "report.manage", "dataset.inventory", "dataset.clinical", "dataset.payment",
   "assistant.use",
-  "org.view", "org.manage", "workflow.manage", "staff.view", "staff.manage", "audit.view",
+  "org.view", "org.manage", "workflow.manage", "print.manage", "staff.view", "staff.manage", "audit.view",
   "subscription.view",
 ] as const;
 export type Permission = (typeof PERMISSIONS)[number];

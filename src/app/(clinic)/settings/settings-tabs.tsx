@@ -13,6 +13,7 @@ const ORGANIZATION_TABS: Tab[] = [
   { href: "/settings/branches", label: "Chi nhánh", permission: "org.view" },
   { href: "/settings/staff", label: "Nhân viên", permission: "staff.view" },
   { href: "/settings/roles", label: "Vai trò", permission: "org.view" },
+  { href: "/settings/print", label: "Mẫu in", permission: "print.manage" },
 ];
 const CATALOG_TABS: Tab[] = [
   { href: "/settings/paraclinical", label: "Dịch vụ cận lâm sàng", permission: "paraclinical.catalog", needsParaclinical: true },

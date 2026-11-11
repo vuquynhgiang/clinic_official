@@ -122,3 +122,9 @@ Mỗi nhóm có quyền xem riêng, **server chỉ trả đúng nhóm được x
 
 **Bảng Cận lâm sàng trên phiếu.** Các cột: Dịch vụ, Trạng thái, Mô tả tổn thương, Kết luận, Tệp đính kèm (bấm tên tệp mở hộp xem ảnh hoặc PDF ngay trên trang), Bác sĩ chuyên khoa, Giá, Cập nhật gần nhất, thao tác. Kéo mép tiêu đề cột để đổi độ rộng; độ rộng lưu trên trình duyệt (`thclinic.visit-paraclinical.widths`) và bảng rộng cuộn ngang trong thẻ.
 
+## Mẫu in tùy chỉnh theo phòng khám (P1: nhận diện phòng khám)
+
+Phiếu in không còn chữ gắn cứng của một phòng khám. Cấu hình ở **Cấu hình hệ thống → Tổ chức → Mẫu in** (quyền `print.manage`, mặc định Quản lý và chủ phòng khám): **tên in**, khẩu hiệu hoặc chuyên khoa, giờ làm việc, địa chỉ, liên hệ, **nơi ký**, kèm khung xem trước. Lưu ở bảng một dòng `print_identity` (`GET/PUT /api/settings/print`, ghi nhật ký `PRINT_IDENTITY_UPDATED`). Tên in để trống thì dùng tên doanh nghiệp rồi "TH CLINIC"; dòng nào để trống thì không in; nơi ký trống thì chỉ in "Ngày …".
+
+Áp dụng cho cả 5 phiếu: phiếu khám và kết quả cận lâm sàng dùng đầu phiếu căn giữa (`ClinicLetterhead`), đơn thuốc, phiếu chỉ định và phiếu thu dùng đầu phiếu gọn (`PrintBrand`, có thêm một dòng địa chỉ, liên hệ); mã chung ở `src/app/visits/print-header.tsx`, dữ liệu qua `getPrintIdentity`. Hiện là một nhận diện cho cả phòng khám (phiếu khám chưa gắn chi nhánh). Lộ trình tiếp: P2 khối và chữ ký theo loại phiếu, P3 bố cục và kết luận mặc định theo từng dịch vụ cận lâm sàng, P4 phiên bản mẫu, PDF, mã QR.
+

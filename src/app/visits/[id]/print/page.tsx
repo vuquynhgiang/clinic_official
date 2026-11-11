@@ -9,6 +9,9 @@ import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-r
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
 import { formatDateOnlyVi, clinicToday } from "@/shared/clinic-date";
 import { PrintTrigger } from "./print-trigger";
+import { ClinicLetterhead, signDateLine } from "../../print-header";
+import { getPrintIdentity } from "@/server/settings/application/print-identity";
+
 
 // Tên gợi ý khi lưu PDF theo trình duyệt lấy từ document.title lúc window.print() chạy —
 // đặt title động theo tên bệnh nhân + ngày khám thay vì title mặc định "TH Clinic".
@@ -41,6 +44,7 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
 
   const addressParts = [patient?.address, patient?.ward?.name, patient?.province?.name].filter(Boolean);
 
+  const identity = await getPrintIdentity(db);
   const [revisitCount, attachment] = await Promise.all([
     db.visit.count({ where: { patientId: visit.patientId, visitDate: { lte: visit.visitDate } } }),
     db.visitAttachment.findFirst({ where: { visitId: id }, orderBy: { createdAt: "asc" }, select: { id: true } }),
@@ -54,13 +58,7 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
         <div className="print-revisit">Tái khám lần {revisitCount}</div>
       </div>
 
-      <header className="print-clinic-header">
-        <div className="print-clinic-name">PHÒNG KHÁM TH CLINIC</div>
-        <div className="print-clinic-tagline">BỤNG, TUYẾN GIÁP, VÚ, KHỚP (VAI, GỐI, CỔ, CỔ TAY, KHUỶU, CỔ CHÂN),...</div>
-        <div className="print-clinic-hours">(Ngoài giờ: 17-20h từ T2-T6 &amp; cả ngày T7 - CN)</div>
-        <div className="print-clinic-address">Địa chỉ: 64 Huỳnh Tấu, xã Bình Sơn, tỉnh Quảng Ngãi</div>
-        <div className="print-clinic-contact">Sđt: Bs. Thảo (0394555311) - Bs. Hương (0364598002)</div>
-      </header>
+      <ClinicLetterhead identity={identity} />
 
       <section className="print-section">
         <h2 className="print-section-title print-roman">I. THÔNG TIN CHUNG</h2>
@@ -102,7 +100,7 @@ export default async function VisitPrintPage({ params }: { params: Promise<{ id:
           <div className="print-recommendation">{visit.recommendation || ""}</div>
         </div>
         <div className="print-footer-right">
-          <div className="print-date">Bình Sơn, ngày {formatDateOnlyVi(clinicToday())}</div>
+          <div className="print-date">{signDateLine(identity, formatDateOnlyVi(clinicToday()))}</div>
           <div className="print-signature-title">BÁC SĨ SIÊU ÂM</div>
           <div className="print-signature-space" />
           <div className="print-signature-name">{doctor.displayName}</div>

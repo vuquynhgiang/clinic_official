@@ -9,7 +9,7 @@ export function SettingsHeader({ paraclinicalActive }: { paraclinicalActive: boo
   const catalogs = isCatalogPath(usePathname());
   return (
     <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 16, flexWrap: "wrap" }}>
-      <PageHeading title="Cấu hình hệ thống" note={catalogs ? "Thuốc, dụng cụ y tế và dịch vụ cận lâm sàng dùng chung toàn phòng khám." : "Doanh nghiệp, chi nhánh, nhân viên và vai trò của phòng khám."} />
+      <PageHeading title="Cấu hình hệ thống" note={catalogs ? "Thuốc, dụng cụ y tế và dịch vụ cận lâm sàng dùng chung toàn phòng khám." : "Doanh nghiệp, chi nhánh, nhân viên, vai trò và mẫu in của phòng khám."} />
       <SettingsTabs paraclinicalActive={paraclinicalActive} />
     </div>
   );

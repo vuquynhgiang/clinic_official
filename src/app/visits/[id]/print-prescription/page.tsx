@@ -1,4 +1,6 @@
 import { notFound, redirect } from "next/navigation";
+import { PrintBrand } from "../../print-header";
+import { getPrintIdentity } from "@/server/settings/application/print-identity";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
@@ -26,6 +28,7 @@ export default async function PrescriptionPrintPage({ params }: { params: Promis
 
   const visit = await getVisit(id, visitRepository).catch(() => null);
   if (!visit) notFound();
+  const identity = await getPrintIdentity(db);
   const [prescription, patient] = await Promise.all([
     getPrescription(id, prescriptionRepository).catch(() => null),
     getPatient(visit.patientId, patientRepository).catch(() => null),
@@ -37,10 +40,7 @@ export default async function PrescriptionPrintPage({ params }: { params: Promis
     <div className="print-sheet">
       <PrintTrigger label="In toa" />
       <header className="print-header">
-        <div>
-          <div className="print-brand">TH CLINIC</div>
-          <div className="print-subtitle">Đơn thuốc</div>
-        </div>
+        <PrintBrand identity={identity} subtitle="Đơn thuốc" />
         <div className="print-meta">Ngày in: {formatDateOnlyVi(clinicToday())}</div>
       </header>
 
