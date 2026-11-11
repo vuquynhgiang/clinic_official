@@ -26,6 +26,15 @@ describe("kéo thả thẻ phòng chờ", () => {
     expect(kind({ status: "AWAITING_PAYMENT" }, "DONE")).toBe("pay");
     expect(kind({ status: "AWAITING_PAYMENT" }, "DONE", { manage: true, collect: false })).toBe("blocked");
   });
+  it("thả vào cột Hủy khám là hủy số: chỉ khi chờ khám hoặc đang khám, cần quyền; số đã hủy không kéo ra được", () => {
+    expect(kind({ status: "WAITING" }, "CANCELLED")).toBe("cancel");
+    expect(kind({ status: "IN_PROGRESS" }, "CANCELLED")).toBe("cancel");
+    expect(kind({ status: "WAITING" }, "CANCELLED", { manage: false, collect: true })).toBe("blocked");
+    expect(kind({ status: "IN_PARACLINICAL" }, "CANCELLED")).toBe("blocked");
+    expect(kind({ status: "AWAITING_PAYMENT" }, "CANCELLED")).toBe("blocked");
+    expect(kind({ status: "CANCELLED" }, "WAITING")).toBe("blocked");
+    expect(kind({ status: "CANCELLED" }, "CANCELLED")).toBe("blocked");
+  });
   it("các chặng suy ra từ dữ liệu và chuyển ngược bị chặn kèm lý do", () => {
     for (const [status, target] of [["IN_PROGRESS", "IN_PARACLINICAL"], ["IN_PARACLINICAL", "IN_PROGRESS"], ["IN_PROGRESS", "AWAITING_PAYMENT"], ["IN_PROGRESS", "DONE"], ["WAITING", "DONE"], ["DONE", "AWAITING_PAYMENT"], ["AWAITING_PAYMENT", "IN_PROGRESS"]] as const) {
       const decision = dropDecision(ticket({ status }), target, all);

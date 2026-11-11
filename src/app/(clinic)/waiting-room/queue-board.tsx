@@ -25,6 +25,7 @@ const TONE_COLOR: Record<WaitTone, string> = { normal: "var(--muted)", warn: "va
 const COLUMNS: Array<{ status: DisplayStatus; title: string; needs?: "cashier" | "paraclinical" }> = [
   { status: "WAITING", title: "Chờ khám" }, { status: "IN_PROGRESS", title: "Đang khám" }, { status: "IN_PARACLINICAL", title: "Đang cận lâm sàng", needs: "paraclinical" },
   { status: "AWAITING_PAYMENT", title: "Chờ thu ngân", needs: "cashier" }, { status: "DONE", title: "Xong hôm nay" },
+  { status: "CANCELLED", title: "Hủy khám" },
 ];
 const COLUMN_PREFIX = "col:";
 
@@ -148,7 +149,7 @@ export function QueueBoard({ items, cashierEnabled, paraclinicalEnabled, can, ti
     const map = new Map<DisplayStatus, Ticket[]>();
     for (const column of COLUMNS) {
       const list = items.filter((item) => item.status === column.status);
-      map.set(column.status, column.status === "DONE" ? list.sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? "") || b.number - a.number) : sortColumn(list));
+      map.set(column.status, column.status === "DONE" || column.status === "CANCELLED" ? list.sort((a, b) => (b.completedAt ?? "").localeCompare(a.completedAt ?? "") || b.number - a.number) : sortColumn(list));
     }
     return map;
   }, [items]);
@@ -181,6 +182,7 @@ export function QueueBoard({ items, cashierEnabled, paraclinicalEnabled, can, ti
     if (decision.kind === "call") callbacks.call(ticket);
     else if (decision.kind === "uncall") callbacks.uncall(ticket);
     else if (decision.kind === "pay") callbacks.pay(ticket);
+    else if (decision.kind === "cancel") callbacks.cancel(ticket); // callback tự hỏi xác nhận trước khi hủy
     else if (decision.kind === "reorder" && event.over && event.over.id !== event.active.id && !String(event.over.id).startsWith(COLUMN_PREFIX)) {
       const column = byStatus.get(ticket.status) ?? [];
       const ids = arrayMove(column.map((item) => item.id), column.findIndex((item) => item.id === ticket.id), column.findIndex((item) => item.id === String(event.over!.id)));
@@ -195,6 +197,7 @@ export function QueueBoard({ items, cashierEnabled, paraclinicalEnabled, can, ti
     if (ticket.status === "IN_PROGRESS") entries.push(visit, { key: "uncall", icon: <UndoOutlined />, label: "Hoàn gọi số (về chờ khám)", disabled: !can.manage || ticket.openOrders > 0 || ticket.resultedOrders > 0 });
     if (ticket.status === "IN_PARACLINICAL") entries.push(visit);
     if (ticket.status === "AWAITING_PAYMENT") entries.push({ key: "pay", icon: <DollarOutlined />, label: "Thu tiền", disabled: !can.collect }, visit);
+    if (ticket.status === "CANCELLED") entries.push(visit);
     if (ticket.status === "DONE") {
       entries.push(visit);
       if (ticket.outstanding > 0) entries.push({ key: "pay", icon: <DollarOutlined />, label: "Thu nợ", disabled: !can.collect });

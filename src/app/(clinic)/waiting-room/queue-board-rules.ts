@@ -3,7 +3,7 @@ import type { DisplayStatus, Ticket } from "./queue-types";
 /** Các cột kéo thả sắp xếp được; cột Xong luôn theo giờ hoàn thành. */
 export const REORDERABLE: readonly DisplayStatus[] = ["WAITING", "IN_PROGRESS", "IN_PARACLINICAL", "AWAITING_PAYMENT"];
 
-export type DropKind = "reorder" | "call" | "uncall" | "pay";
+export type DropKind = "reorder" | "call" | "uncall" | "pay" | "cancel";
 export type DropDecision = { kind: DropKind; label: string } | { kind: "blocked"; reason: string };
 export type DropPermissions = { manage: boolean; collect: boolean };
 
@@ -14,6 +14,11 @@ export type DropPermissions = { manage: boolean; collect: boolean };
 export function dropDecision(ticket: Ticket, target: DisplayStatus, can: DropPermissions): DropDecision {
   const from = ticket.status;
   if (from === target) return can.manage && REORDERABLE.includes(from) ? { kind: "reorder", label: "Thả để đổi thứ tự" } : { kind: "blocked", reason: "" };
+  if (target === "CANCELLED") {
+    if (from !== "WAITING" && from !== "IN_PROGRESS") return { kind: "blocked", reason: "Chỉ hủy số được khi bệnh nhân chưa sang cận lâm sàng hoặc thu ngân." };
+    return can.manage ? { kind: "cancel", label: "Thả để hủy số" } : { kind: "blocked", reason: "Bạn chưa có quyền hủy số." };
+  }
+  if (from === "CANCELLED") return { kind: "blocked", reason: "Số đã hủy không khôi phục được." };
   if (from === "WAITING" && target === "IN_PROGRESS") return can.manage ? { kind: "call", label: "Thả để gọi vào khám" } : { kind: "blocked", reason: "Bạn chưa có quyền gọi số." };
   if (from === "IN_PROGRESS" && target === "WAITING") {
     if (ticket.openOrders > 0 || ticket.resultedOrders > 0) return { kind: "blocked", reason: "Phiếu đã có chỉ định cận lâm sàng nên không đưa về chờ khám được." };
