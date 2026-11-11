@@ -126,14 +126,24 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
             { title: "Bệnh nhân", width: 200, dataIndex: ["patient", "fullName"] },
             { title: "Kết luận", width: 240, render: (_, r) => r.conclusion ? <Text ellipsis={{ tooltip: r.conclusion }}>{r.conclusion}</Text> : <Text type="secondary">—</Text> },
             { title: "Trạng thái", dataIndex: "status", width: 190, render: (_: VisitStatus, r: Visit) => <VisitStatusTags visit={r} /> },
-            { title: "Thao tác", width: 100, align: "center", render: (_, r) => r.status === "DRAFT" ? (
-              <Space size={4}>
-                <Tooltip title="Sửa phiếu nháp"><Button type="text" icon={<EditOutlined />} aria-label={`Sửa phiếu ${r.visitCode ?? ""}`} onClick={(e) => { e.stopPropagation(); openEdit(r); }} /></Tooltip>
-                <Tooltip title="Hoàn thành phiếu (trừ kho)"><Button type="text" icon={<CheckCircleOutlined style={{ color: "var(--accent)" }} />} loading={completingRowId === r.id} aria-label={`Hoàn thành phiếu ${r.visitCode ?? ""}`} onClick={(e) => { e.stopPropagation(); void completeFromList(r); }} /></Tooltip>
-              </Space>
-            ) : r.status === "CONFIRMED" ? (
-              <Tooltip title="Mở lại để chỉnh sửa (hoàn kho)"><Button type="text" icon={<UndoOutlined />} aria-label={`Mở lại phiếu ${r.visitCode ?? ""}`} onClick={(e) => { e.stopPropagation(); void lifecycle.openReopenDialog(toLifecycle(r)); }} /></Tooltip>
-            ) : <Text type="secondary" style={{ fontSize: 12 }}>Đã hủy</Text> }
+            { title: "Thao tác", width: 100, align: "center", render: (_, r) => {
+              // Mỗi nút theo đúng quyền của thao tác; không có quyền nào thì không hiện gì (server vẫn là nơi chặn thật).
+              if (r.status === "DRAFT") {
+                const canEdit = can("visit.write");
+                const canComplete = can("visit.complete");
+                if (!canEdit && !canComplete) return null;
+                return (
+                  <Space size={4}>
+                    {canEdit && <Tooltip title="Sửa phiếu nháp"><Button type="text" icon={<EditOutlined />} aria-label={`Sửa phiếu ${r.visitCode ?? ""}`} onClick={(e) => { e.stopPropagation(); openEdit(r); }} /></Tooltip>}
+                    {canComplete && <Tooltip title="Hoàn thành phiếu (trừ kho)"><Button type="text" icon={<CheckCircleOutlined style={{ color: "var(--accent)" }} />} loading={completingRowId === r.id} aria-label={`Hoàn thành phiếu ${r.visitCode ?? ""}`} onClick={(e) => { e.stopPropagation(); void completeFromList(r); }} /></Tooltip>}
+                  </Space>
+                );
+              }
+              if (r.status === "CONFIRMED") return can("visit.reopen")
+                ? <Tooltip title="Mở lại để chỉnh sửa (hoàn kho)"><Button type="text" icon={<UndoOutlined />} aria-label={`Mở lại phiếu ${r.visitCode ?? ""}`} onClick={(e) => { e.stopPropagation(); void lifecycle.openReopenDialog(toLifecycle(r)); }} /></Tooltip>
+                : null;
+              return <Text type="secondary" style={{ fontSize: 12 }}>Đã hủy</Text>;
+            } },
           ]}
           scroll={{ x: 1070 }}
         />
