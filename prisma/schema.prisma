@@ -501,6 +501,14 @@ model Medicine {
   medicineType     MedicineType @default(ORAL) @map("medicine_type")
   unitBase         MedicineBaseUnit @map("unit_base")
   description      String?  @db.Text
+  /// Dữ liệu cho đơn thuốc quốc gia: số đăng ký lưu hành (`ma_thuoc`, tối đa 20 ký tự), hoạt chất và hàm lượng (`biet_duoc`), dạng bào chế, nhóm kê đơn (c thường, h hướng thần và tiền chất, n gây nghiện, y y học cổ truyền), đơn vị kê đơn nhỏ nhất (viên, gói...; `conversionUnit` là số đơn vị này trong một đơn vị cơ sở), đường dùng.
+  registrationNumber  String? @map("registration_number") @db.VarChar(20)
+  activeIngredient    String? @map("active_ingredient") @db.VarChar(500)
+  strength            String? @db.VarChar(100)
+  dosageForm          String? @map("dosage_form") @db.VarChar(100)
+  prescriptionGroup   String  @default("c") @map("prescription_group") @db.VarChar(1)
+  prescribingUnit     String? @map("prescribing_unit") @db.VarChar(50)
+  administrationRoute String? @map("administration_route") @db.VarChar(100)
   imageKey         String?  @map("image_key") @db.VarChar(500)
   imageThumbnailKey String? @map("image_thumbnail_key") @db.VarChar(500)
   imageContentType String?  @map("image_content_type") @db.VarChar(100)

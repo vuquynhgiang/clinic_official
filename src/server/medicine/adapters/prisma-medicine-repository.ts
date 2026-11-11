@@ -13,6 +13,12 @@ function toRecord(medicine: PrismaMedicineRecord): MedicineRecord { return { ...
 function toPrismaInput(input: MedicineInput) { return { ...input, unitBase: unitToPrisma[input.unitBase], medicineType: typeToPrisma[input.medicineType] }; }
 function toSpecificationRecord(specification: { id: string; medicineId: string; barcode: string | null; unitBase: PrismaMedicineBaseUnit; conversionUnit: number; effectiveFrom: Date; effectiveTo: Date | null }): MedicineSpecificationRecord { return { ...specification, unitBase: unitFromPrisma[specification.unitBase] }; }
 
+/** Thuốc (không phải dụng cụ y tế) thiếu số đăng ký, hoạt chất hoặc đơn vị kê đơn. */
+const nationalGapWhere = {
+  medicineType: { not: "MEDICAL_DEVICE" as const },
+  OR: [{ registrationNumber: null }, { activeIngredient: null }, { prescribingUnit: null }],
+};
+
 export class PrismaMedicineRepository implements MedicineRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -20,12 +26,14 @@ export class PrismaMedicineRepository implements MedicineRepository {
     const where = {
       ...(filter.search ? { name: { contains: filter.search, mode: "insensitive" as const } } : {}),
       ...(filter.active === "all" ? {} : { active: filter.active === "active" }),
+      ...(filter.nationalGaps ? nationalGapWhere : {}),
     };
-    const [items, total] = await Promise.all([
+    const [items, total, nationalGapCount] = await Promise.all([
       this.prisma.medicine.findMany({ where, orderBy: [{ active: "desc" }, { name: "asc" }], skip: (filter.page - 1) * filter.pageSize, take: filter.pageSize }),
       this.prisma.medicine.count({ where }),
+      this.prisma.medicine.count({ where: { active: true, ...nationalGapWhere } }),
     ]);
-    return { items: items.map(toRecord), page: filter.page, pageSize: filter.pageSize, total, totalPages: Math.max(1, Math.ceil(total / filter.pageSize)) };
+    return { items: items.map(toRecord), page: filter.page, pageSize: filter.pageSize, total, totalPages: Math.max(1, Math.ceil(total / filter.pageSize)), nationalGapCount };
   }
 
   async create(input: MedicineInput, actorId: string): Promise<MedicineRecord> {

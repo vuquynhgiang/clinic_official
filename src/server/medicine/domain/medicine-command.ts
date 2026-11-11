@@ -1,5 +1,10 @@
 import { z } from "zod";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
+import { isValidRegistrationNumber, normalizeRegistrationNumber, PRESCRIPTION_GROUPS } from "@/shared/medicine-national";
+
+// Dữ liệu đơn thuốc quốc gia: thiếu key khi sửa nghĩa là giữ nguyên (client cũ), chuỗi trống hoặc null là xóa.
+const blankToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
+const nationalText = (label: string, max: number) => z.preprocess(blankToNull, z.string().trim().max(max, `${label} tối đa ${max} ký tự.`).nullable().optional());
 
 export const MedicineBaseUnitSchema = z.enum(["Hộp", "Cái"]);
 export const MedicineTypeSchema = z.enum(["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"]);
@@ -29,6 +34,13 @@ export const MedicineInputSchema = z.object({
   purchasePrice: z.number().int("Giá mua phải là số nguyên.").nonnegative("Giá mua không được âm.").max(2147483647, "Giá mua vượt giới hạn."),
   conversionUnit: z.number().int("Đơn vị quy đổi phải là số nguyên.").min(1, "Đơn vị quy đổi tối thiểu là 1.").max(2147483647, "Đơn vị quy đổi vượt giới hạn."),
   reorderThreshold: z.number().int("Ngưỡng tồn phải là số nguyên.").nonnegative("Ngưỡng tồn không được âm.").max(2147483647, "Ngưỡng tồn vượt giới hạn."),
+  registrationNumber: z.preprocess((value) => (typeof value === "string" ? (value.trim() === "" ? null : normalizeRegistrationNumber(value)) : value), z.string().refine(isValidRegistrationNumber, "Số đăng ký gồm 3 đến 20 ký tự chữ, số hoặc dấu gạch (ví dụ VD-12345-19).").nullable().optional()),
+  activeIngredient: nationalText("Hoạt chất", 500),
+  strength: nationalText("Hàm lượng", 100),
+  dosageForm: nationalText("Dạng bào chế", 100),
+  prescriptionGroup: z.enum(PRESCRIPTION_GROUPS, { message: "Nhóm kê đơn không hợp lệ." }).optional(),
+  prescribingUnit: nationalText("Đơn vị kê đơn", 50),
+  administrationRoute: nationalText("Đường dùng", 100),
 }).superRefine((value, context) => {
   if (value.unitBase === "Cái" && value.conversionUnit !== 1) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["conversionUnit"], message: "Đơn vị cơ sở Cái phải có đơn vị quy đổi bằng 1." });
@@ -41,6 +53,8 @@ export const MedicineInputSchema = z.object({
 export const MedicineFilterSchema = z.object({
   search: z.string().trim().max(200).default(""),
   active: z.enum(["active", "inactive", "all"]).default("active"),
+  /** "1": chỉ thuốc còn thiếu dữ liệu đơn thuốc quốc gia (số đăng ký, hoạt chất, đơn vị kê đơn; không tính dụng cụ y tế). */
+  nationalGaps: z.enum(["1"]).optional(),
   page: z.coerce.number().int().positive().default(1),
   pageSize: z.coerce.number().int().positive().max(100).default(20),
 });

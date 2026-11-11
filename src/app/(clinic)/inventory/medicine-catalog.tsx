@@ -6,17 +6,18 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
 import { useRouter } from "next/navigation";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
-import { Alert, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Tooltip, Typography, Upload } from "antd";
+import { Alert, AutoComplete, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Tag, Tooltip, Typography, Upload } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
-import { PlusOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, DeleteOutlined, StarOutlined } from "@ant-design/icons";
+import { PlusOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, DeleteOutlined, StarOutlined, UploadOutlined } from "@ant-design/icons";
+import { ADMINISTRATION_ROUTE_SUGGESTIONS, medicineNationalGaps, PRESCRIBING_UNIT_SUGGESTIONS, PRESCRIPTION_GROUP_LABEL, PRESCRIPTION_GROUPS, REGISTRATION_LOOKUP_URL, normalizeRegistrationNumber, isValidRegistrationNumber } from "@/shared/medicine-national";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
 
 const { Text, Title } = Typography;
 const { TextArea } = Input;
 
-type Medicine = { id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: "Hộp" | "Cái"; description: string | null; imageKey?: string | null; price: number; purchasePrice: number; conversionUnit: number; reorderThreshold: number; active: boolean };
+type Medicine = { registrationNumber?: string | null; activeIngredient?: string | null; strength?: string | null; dosageForm?: string | null; prescriptionGroup?: string; prescribingUnit?: string | null; administrationRoute?: string | null; id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: "Hộp" | "Cái"; description: string | null; imageKey?: string | null; price: number; purchasePrice: number; conversionUnit: number; reorderThreshold: number; active: boolean };
 type MedicineSpecification = { id: string; medicineId: string; barcode: string | null; unitBase: Medicine["unitBase"]; conversionUnit: number; effectiveFrom: string; effectiveTo: string | null };
 type MedicineImage = { id: string; isDefault: boolean; url: string; thumbnailUrl: string; size?: number };
 type PendingImage = { file: File; previewUrl: string };
@@ -29,6 +30,11 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   const [active, setActive] = useState("all");
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(initialTotal);
+  const [onlyGaps, setOnlyGaps] = useState(false);
+  const [gapCount, setGapCount] = useState(0);
+  const [importing, setImporting] = useState(false);
+  const [importReport, setImportReport] = useState<{ updated: number; unchanged: number; notFound: string[]; errors: string[] } | null>(null);
+  const importInput = useRef<HTMLInputElement>(null);
   
   const [editingId, setEditingId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -52,6 +58,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   useEffect(() => { setHydrated(true); }, []);
 
   const unitBaseValue = Form.useWatch("unitBase", form);
+  const medicineTypeValue = Form.useWatch("medicineType", form);
 
   async function load(targetPage = page) {
     const requestId = ++latestRequestRef.current;
@@ -59,15 +66,16 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     try {
       const params = new URLSearchParams({ active, page: String(targetPage), pageSize: "10" });
       if (submittedSearch.trim()) params.set("search", submittedSearch.trim());
+      if (onlyGaps) params.set("nationalGaps", "1");
       const response = await fetch(`/api/medicines?${params}`);
       if (requestId !== latestRequestRef.current) return;
       if (response.status === 401) { router.push("/login"); return; }
-      const body = await response.json() as { items?: Medicine[]; page?: number; total?: number; totalPages?: number; error?: { message?: string } };
+      const body = await response.json() as { items?: Medicine[]; page?: number; total?: number; totalPages?: number; nationalGapCount?: number; error?: { message?: string } };
       if (!response.ok) setListError(body.error?.message ?? "Không thể tải danh mục thuốc.");
       else {
         const resolvedTotalPages = Math.max(1, body.totalPages ?? 1);
         if (targetPage > resolvedTotalPages) { await load(resolvedTotalPages); return; }
-        setItems(body.items ?? []); setPage(Math.min(body.page ?? targetPage, resolvedTotalPages)); setTotal(body.total ?? 0); setListError("");
+        setItems(body.items ?? []); setPage(Math.min(body.page ?? targetPage, resolvedTotalPages)); setTotal(body.total ?? 0); setGapCount(body.nationalGapCount ?? 0); setListError("");
       }
     } catch { setListError("Không thể kết nối để tải danh mục thuốc."); }
     finally { if (requestId === latestRequestRef.current) setLoading(false); }
@@ -87,14 +95,14 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   usePageSearch(searchConfig);
 
   // Trigger load when search/active changes
-  useEffect(() => { load(1); }, [submittedSearch, active]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { load(1); }, [submittedSearch, active, onlyGaps]); // eslint-disable-line react-hooks/exhaustive-deps
 
   function openCreate() { 
     setEditingId(null); 
     setImages([]); setPendingFiles([]); setPendingDeleteIds([]); setPendingDefaultId(null);
     setSpecifications([]); 
     form.resetFields();
-    form.setFieldsValue({ medicineType: "Thuốc uống", unitBase: "Hộp", conversionUnit: 1, purchasePrice: 0, price: 0, reorderThreshold: 0 });
+    form.setFieldsValue({ medicineType: "Thuốc uống", unitBase: "Hộp", conversionUnit: 1, purchasePrice: 0, price: 0, reorderThreshold: 0, prescriptionGroup: "c" });
     setSaleTouched(false); 
     setError(""); 
     setModalOpen(true);
@@ -123,7 +131,9 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
       price: item.price, 
       purchasePrice: item.purchasePrice, 
       conversionUnit: item.conversionUnit, 
-      reorderThreshold: item.reorderThreshold 
+      reorderThreshold: item.reorderThreshold,
+      registrationNumber: item.registrationNumber ?? "", activeIngredient: item.activeIngredient ?? "", strength: item.strength ?? "", dosageForm: item.dosageForm ?? "",
+      prescriptionGroup: item.prescriptionGroup ?? "c", prescribingUnit: item.prescribingUnit ?? "", administrationRoute: item.administrationRoute ?? "",
     }); 
     setSaleTouched(true); 
     setError(""); 
@@ -163,7 +173,10 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
         price,
         purchasePrice,
         conversionUnit,
-        reorderThreshold: Number(values.reorderThreshold)
+        reorderThreshold: Number(values.reorderThreshold),
+        registrationNumber: values.registrationNumber ? normalizeRegistrationNumber(values.registrationNumber) : null,
+        activeIngredient: values.activeIngredient || null, strength: values.strength || null, dosageForm: values.dosageForm || null,
+        prescriptionGroup: values.prescriptionGroup ?? "c", prescribingUnit: values.prescribingUnit || null, administrationRoute: values.administrationRoute || null,
       };
       
       const response = await fetch("/api/medicines", { method: editingId ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(editingId ? { ...payload, id: editingId } : payload) });
@@ -200,6 +213,19 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     } catch { setListError("Không thể kết nối để kích hoạt lại thuốc."); }
   }
 
+  async function importNationalData(file: File) {
+    setImporting(true); setListError(""); setImportReport(null);
+    const data = new FormData();
+    data.append("file", file);
+    const response = await fetch("/api/medicines/national-data/import", { method: "POST", body: data }).catch(() => null);
+    setImporting(false);
+    if (importInput.current) importInput.current.value = "";
+    const body = await response?.json().catch(() => null) as { item?: { updated: number; unchanged: number; notFound: string[]; errors: string[] }; error?: { message?: string } } | null;
+    if (!response?.ok || !body?.item) { setListError(body?.error?.message ?? "Không thể nhập dữ liệu thuốc."); return; }
+    setImportReport(body.item);
+    await load(1);
+  }
+
   async function uploadImage(file: File) { if (!editingId) return; if (pendingFiles.length + images.length - pendingDeleteIds.length >= 4) throw new Error("Mỗi thuốc chỉ được tối đa 4 ảnh."); setPendingFiles((current) => [...current, { file, previewUrl: URL.createObjectURL(file) }]); }
 
   async function deleteImage(imageId: string) { if (!await confirm({ title: "Xóa ảnh thuốc?", content: "Ảnh sẽ được xóa khi bạn bấm Lưu thuốc.", okText: "Xóa", cancelText: "Hủy", danger: true })) return; setPendingDeleteIds((current) => [...current, imageId]); }
@@ -210,6 +236,13 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     { title: "Mã thuốc", dataIndex: "barcode", width: 120, render: (v: string) => <Text strong>{v || "—"}</Text> },
     { title: "Tên thuốc", width: 220, render: (_: unknown, r: Medicine) => <div className="medicine-name-cell"><Text strong>{r.name}</Text>{r.description && <Text type="secondary" className="medicine-description">{r.description}</Text>}</div> },
     { title: "Loại", dataIndex: "medicineType", width: 130 },
+    { title: "Đơn thuốc quốc gia", width: 160, render: (_: unknown, r: Medicine) => {
+      if (r.medicineType === "Dụng cụ y tế") return <Text type="secondary">Không áp dụng</Text>;
+      const gaps = medicineNationalGaps({ medicineType: r.medicineType, registrationNumber: r.registrationNumber ?? null, activeIngredient: r.activeIngredient ?? null, prescribingUnit: r.prescribingUnit ?? null });
+      return gaps.length === 0
+        ? <span className="cell-stack"><Tag color="green" style={{ width: "fit-content", marginInlineEnd: 0 }}>Đủ dữ liệu</Tag><Text type="secondary" style={{ fontSize: 12 }}>SĐK {r.registrationNumber}</Text></span>
+        : <Tooltip title={`Thiếu: ${gaps.join(", ")}`}><Tag color="warning" style={{ marginInlineEnd: 0 }}>Thiếu {gaps.length} mục</Tag></Tooltip>;
+    } },
     { title: "Đơn vị", dataIndex: "unitBase", width: 100 },
     { title: "Ngưỡng tồn", dataIndex: "reorderThreshold", width: 110, align: "right" as const },
     { title: "Trạng thái", dataIndex: "active", width: 90, align: "center" as const, render: (active: boolean) => (
@@ -243,10 +276,23 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     <div className="medicine-catalog-page">
       {listError && <Alert type="error" title={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
       
+      {importReport && (
+        <Alert
+          type={importReport.errors.length > 0 || importReport.notFound.length > 0 ? "warning" : "success"} showIcon closable onClose={() => setImportReport(null)}
+          title={`Đã cập nhật ${importReport.updated} thuốc, ${importReport.unchanged} thuốc không đổi, ${importReport.notFound.length} dòng không tìm thấy thuốc, ${importReport.errors.length} dòng lỗi.`}
+          description={[...importReport.errors, ...importReport.notFound.map((line) => `Không tìm thấy: ${line}`)].length > 0 ? <div>{[...importReport.errors, ...importReport.notFound.map((line) => `Không tìm thấy thuốc - ${line}`)].map((line) => <div key={line}>{line}</div>)}</div> : undefined}
+        />
+      )}
+
       <div className="medicine-catalog-panel">
         <Flex align="center" justify="space-between" gap={16} style={{ marginBottom: 12 }} wrap>
-          <span style={{ color: "var(--muted)" }}><strong style={{ color: "var(--ink)" }}>{total}</strong> thuốc</span>
+          <span style={{ color: "var(--muted)" }}>
+            <strong style={{ color: "var(--ink)" }}>{total}</strong> thuốc
+            {gapCount > 0 && <> · <a onClick={() => setOnlyGaps((value) => !value)}>{onlyGaps ? "Hiện tất cả" : `${gapCount} thuốc còn thiếu dữ liệu đơn thuốc quốc gia`}</a></>}
+          </span>
           <Space>
+            <input ref={importInput} type="file" accept=".csv,text/csv" hidden style={{ display: "none" }} onChange={(event) => { const file = event.target.files?.[0]; if (file) void importNationalData(file); }} />
+            <Tooltip title="CSV UTF-8 có cột Mã vạch hoặc Tên thuốc kèm Số đăng ký, Hoạt chất, Hàm lượng, Dạng bào chế, Nhóm kê đơn, Đơn vị kê đơn, Đường dùng"><Button icon={<UploadOutlined />} loading={importing} disabled={!can("catalog.manage")} onClick={() => importInput.current?.click()}>Nhập dữ liệu đơn thuốc quốc gia</Button></Tooltip>
             <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate} disabled={!can("catalog.manage")} title={can("catalog.manage") ? undefined : READ_ONLY_HINT}><PlusOutlined /> Thêm mới</button>
           </Space>
         </Flex>
@@ -259,7 +305,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           className="medicine-catalog-table list-table"
           pagination={{ current: page, pageSize: 10, total, onChange: (p) => load(p), showSizeChanger: false, placement: ["bottomCenter"] }}
           columns={columns}
-          scroll={{ x: 1020 }}
+          scroll={{ x: 1220 }}
         />
       </div>
 
@@ -296,6 +342,26 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
               <Col span={24}><Form.Item name="description" label="Hoạt chất / Mô tả"><TextArea rows={2} maxLength={2000} /></Form.Item></Col>
             </Row>
           </Card>
+
+          {medicineTypeValue !== "Dụng cụ y tế" && (
+            <Card title="Đơn thuốc quốc gia" size="small" variant="borderless" style={{ background: "var(--muted-surface)", marginBottom: 16 }}>
+              <Row gutter={16}>
+                <Col xs={24} md={12}>
+                  <Form.Item
+                    name="registrationNumber" label="Số đăng ký lưu hành" normalize={(value?: string) => value ? normalizeRegistrationNumber(value) : value}
+                    extra={<span>In trên hộp thuốc (SĐK), ví dụ VD-12345-19. <a href={REGISTRATION_LOOKUP_URL} target="_blank" rel="noopener noreferrer">Tra cứu tại Cục Quản lý Dược</a></span>}
+                    rules={[{ validator: (_: unknown, value?: string) => (!value || isValidRegistrationNumber(value) ? Promise.resolve() : Promise.reject(new Error("3 đến 20 ký tự chữ, số hoặc dấu gạch."))) }]}
+                  ><Input maxLength={20} /></Form.Item>
+                </Col>
+                <Col xs={24} md={12}><Form.Item name="activeIngredient" label="Hoạt chất" extra="Gửi lên đơn quốc gia cùng hàm lượng."><Input maxLength={500} /></Form.Item></Col>
+                <Col xs={24} md={8}><Form.Item name="strength" label="Hàm lượng"><Input maxLength={100} placeholder="Ví dụ: 500mg" /></Form.Item></Col>
+                <Col xs={24} md={8}><Form.Item name="dosageForm" label="Dạng bào chế"><Input maxLength={100} placeholder="Ví dụ: Viên nén" /></Form.Item></Col>
+                <Col xs={24} md={8}><Form.Item name="prescriptionGroup" label="Nhóm kê đơn" initialValue="c"><Select options={PRESCRIPTION_GROUPS.map((group) => ({ value: group, label: `${group} - ${PRESCRIPTION_GROUP_LABEL[group]}` }))} /></Form.Item></Col>
+                <Col xs={24} md={12}><Form.Item name="prescribingUnit" label="Đơn vị kê đơn" extra="Đơn vị nhỏ nhất bác sĩ kê (viên, gói...); Đơn vị quy đổi ở trên là số đơn vị này trong một đơn vị cơ sở."><AutoComplete options={PRESCRIBING_UNIT_SUGGESTIONS.map((unit) => ({ value: unit }))} maxLength={50} /></Form.Item></Col>
+                <Col xs={24} md={12}><Form.Item name="administrationRoute" label="Đường dùng"><AutoComplete options={ADMINISTRATION_ROUTE_SUGGESTIONS.map((route) => ({ value: route }))} maxLength={100} /></Form.Item></Col>
+              </Row>
+            </Card>
+          )}
 
           <Row gutter={16}>
             {editingId && <Col span={24}><Form.Item label={`Hình ảnh thuốc (${images.length - pendingDeleteIds.length + pendingFiles.length}/4)`}><Space wrap align="start">{images.filter((image) => !pendingDeleteIds.includes(image.id)).map((image) => <Card key={image.id} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} src={image.thumbnailUrl} preview={{ src: image.url }} alt="Ảnh thuốc" /><Flex justify="space-between" align="center" style={{ marginTop: 6 }}><Tooltip title="Đặt làm ảnh mặc định"><Button size="small" type={(pendingDefaultId === image.id || (!pendingDefaultId && image.isDefault)) ? "primary" : "text"} icon={<StarOutlined />} onClick={() => setDefaultImage(image.id)} aria-label="Đặt ảnh mặc định" /></Tooltip><Tooltip title="Xóa ảnh khi lưu"><Button size="small" danger type="text" icon={<DeleteOutlined />} onClick={() => void deleteImage(image.id)} aria-label="Xóa ảnh" /></Tooltip></Flex></Card>)}{pendingFiles.map((pending, index) => <Card key={`${pending.file.name}-${index}`} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} preview src={pending.previewUrl} alt={`Ảnh mới ${pending.file.name}`} /><Text ellipsis style={{ display: "block", marginTop: 4 }}>{pending.file.name}</Text><Text type="secondary" style={{ fontSize: 11 }}>Chờ lưu</Text></Card>)}{images.length - pendingDeleteIds.length + pendingFiles.length < 4 && <Upload accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button icon={<PlusOutlined />}>Thêm ảnh</Button></Upload>}</Space><Text type="secondary" style={{ display: "block", marginTop: 6 }}>Thay đổi ảnh chỉ được lưu khi bấm “Lưu thuốc”. Tối đa 4 ảnh · JPG, PNG, WebP · mỗi ảnh tối đa 5 MB</Text></Form.Item></Col>}

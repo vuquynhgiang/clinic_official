@@ -175,3 +175,11 @@ Màn **Cận lâm sàng** (kỹ thuật viên, quyền `paraclinical.perform`) c
 - **ICD-10:** bảng `icd10_chapters` (22 chương, nạp sẵn) và `icd10_codes` (mã bệnh, **chưa có dữ liệu cho tới khi nhập**). Nhập danh mục mã bệnh bằng **file CSV UTF-8** (cột mã và tên bệnh, có hoặc không có dòng tiêu đề, phân cách phẩy, chấm phẩy hoặc tab) ở trang trên (`POST /api/catalogs/icd10/import`, quyền `catalog.manage`): mã chuẩn hóa chữ hoa, gán chương theo dải mã, mã đã có thì cập nhật tên, dòng sai bị bỏ qua và báo lý do. Tìm mã theo đầu mã rồi theo tên: `GET /api/catalogs/icd10?search=`. Excel cần lưu thành CSV UTF-8 trước khi nhập.
 - **Chẩn đoán nhiều dòng của phiếu khám** (`visit_diagnoses`: mã, tên, kết luận; dòng đầu là chẩn đoán chính; tối đa 20, không trùng mã): chọn từ danh mục khi đã nhập, hoặc nhập tay mã đúng dạng ICD-10 kèm tên bệnh khi chưa có danh mục. Phiếu lưu **bản sao mã và tên** lúc chọn nên danh mục đổi sau không làm phiếu cũ đổi. Sửa phiếu thay toàn bộ danh sách; không gửi `diagnoses` thì giữ nguyên. Cột chẩn đoán dạng văn bản cũ vẫn giữ (đổi nhãn thành "Chẩn đoán (văn bản)") và vẫn là phần in trên phiếu khám; nhóm lâm sàng nên người không có quyền xem sẽ không thấy chẩn đoán ICD và hình thức điều trị.
 
+
+## Đơn thuốc quốc gia: S4 (danh mục thuốc)
+
+- Thuốc có thêm 7 trường: số đăng ký lưu hành (SĐK, dạng `VD-12345-19`, chuẩn hóa chữ hoa), hoạt chất, hàm lượng, dạng bào chế, nhóm kê đơn (`c` thường, `h` hướng thần, `n` gây nghiện, `y` YHCT; mặc định `c`), đơn vị kê đơn, đường dùng. Dụng cụ y tế không bắt buộc các trường này.
+- "Thiếu dữ liệu" = thuốc (không phải dụng cụ y tế) thiếu SĐK, hoạt chất hoặc đơn vị kê đơn (`medicineNationalGaps`, `src/shared/medicine-national.ts`). Danh mục có bộ lọc và bộ đếm thuốc còn thiếu.
+- Sửa thuốc theo mẫu partial: thiếu key = giữ nguyên, `null`/`""` = xóa, để client cũ không xóa nhầm.
+- Nhập CSV hàng loạt: `POST /api/medicines/national-data/import` (quyền `catalog.manage`, tối đa 2MB). Khớp thuốc theo tên, báo cáo cập nhật/không đổi/không tìm thấy/lỗi. Tên cột nhận cả có dấu lẫn không dấu.
+- Chưa xác minh: `ma_thuoc` của đặc tả quốc gia có đúng là SĐK hay không; chưa có nguồn nạp danh mục dược quốc gia.

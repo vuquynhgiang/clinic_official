@@ -11,13 +11,21 @@ export type MedicineRecord = {
   purchasePrice: number;
   conversionUnit: number;
   reorderThreshold: number;
+  registrationNumber: string | null;
+  activeIngredient: string | null;
+  strength: string | null;
+  dosageForm: string | null;
+  prescriptionGroup: string;
+  prescribingUnit: string | null;
+  administrationRoute: string | null;
   active: boolean;
   createdAt: Date;
   updatedAt: Date;
 };
 export type MedicineSpecificationRecord = { id: string; medicineId: string; barcode: string | null; unitBase: MedicineRecord["unitBase"]; conversionUnit: number; effectiveFrom: Date; effectiveTo: Date | null };
 
-export type MedicineListResult = { items: MedicineRecord[]; page: number; pageSize: number; total: number; totalPages: number };
+/** `nationalGapCount`: số thuốc đang dùng còn thiếu dữ liệu đơn thuốc quốc gia (không tính dụng cụ y tế). */
+export type MedicineListResult = { items: MedicineRecord[]; page: number; pageSize: number; total: number; totalPages: number; nationalGapCount: number };
 
 export interface MedicineRepository {
   list(filter: MedicineFilter): Promise<MedicineListResult>;
