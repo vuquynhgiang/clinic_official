@@ -183,6 +183,13 @@ model Patient {
   provinceId      String?       @map("province_id") @db.Uuid
   wardId          String?       @map("ward_id") @db.Uuid
   notes           String?       @db.Text
+  /// Định danh và bảo hiểm cho đơn thuốc quốc gia: CCCD 12 số, mã định danh y tế 10 ký tự, số thẻ BHYT (10 số hoặc 15 ký tự), người giám hộ (bắt buộc khi dưới 72 tháng tuổi).
+  nationalId      String?       @map("national_id") @db.VarChar(12)
+  healthId        String?       @map("health_id") @db.VarChar(10)
+  insuranceNumber String?       @map("insurance_number") @db.VarChar(15)
+  guardianName    String?       @map("guardian_name") @db.VarChar(200)
+  guardianPhone   String?       @map("guardian_phone") @db.VarChar(50)
+  guardianAddress String?       @map("guardian_address") @db.VarChar(500)
   active          Boolean       @default(true)
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -345,6 +352,8 @@ model Visit {
   diagnosis       String       @default("") @db.Text
   conclusion      String       @default("") @db.Text
   recommendation  String       @default("") @db.Text
+  /// Cân nặng (kg) tại lần khám, một chữ số thập phân; gửi kèm đơn thuốc quốc gia.
+  weightKg        Float?       @map("weight_kg") @db.Real
   serviceFee      Int          @default(0) @map("service_fee")
   revisitDate     DateTime?    @map("revisit_date") @db.Date
   /// Hủy phiếu đã hoàn thành: lý do bắt buộc, kho đã được hoàn lại bằng bút toán nhập mới trong sổ kho.

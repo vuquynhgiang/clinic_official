@@ -29,10 +29,10 @@ const METHOD_LABEL = { CASH: "Tiền mặt", TRANSFER: "Chuyển khoản", CARD:
 const DATE_FORMAT = "DD/MM/YYYY";
 type PatientOption = { id: string; patientCode: string; fullName: string; phoneRaw: string | null; gender?: string; birthDate?: string | null };
 
-type Draft = { visitDate: string; reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; revisitDate: string | null; serviceFee: number; bodySites: BodySiteValue[] };
+type Draft = { visitDate: string; reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; revisitDate: string | null; weightKg: number | null; serviceFee: number; bodySites: BodySiteValue[] };
 const toDraft = (visit: VisitPageData["visit"]): Draft => ({
   visitDate: visit.visitDate, reasonForVisit: visit.reasonForVisit, symptoms: visit.symptoms, examFindings: visit.examFindings, diagnosis: visit.diagnosis, conclusion: visit.conclusion,
-  recommendation: visit.recommendation, revisitDate: visit.revisitDate, serviceFee: visit.serviceFee, bodySites: visit.bodySites,
+  recommendation: visit.recommendation, revisitDate: visit.revisitDate, weightKg: visit.weightKg, serviceFee: visit.serviceFee, bodySites: visit.bodySites,
 });
 
 function ageText(birthDate: string | null | undefined): string {
@@ -143,7 +143,7 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
     try {
       const payload = {
         patientId: creating ? patient!.id : visit.patient.id, visitDate: draft.visitDate, reasonForVisit: draft.reasonForVisit, symptoms: draft.symptoms, examFindings: draft.examFindings,
-        diagnosis: draft.diagnosis, conclusion: draft.conclusion, recommendation: draft.recommendation, revisitDate: draft.revisitDate, bodySites: draft.bodySites,
+        diagnosis: draft.diagnosis, conclusion: draft.conclusion, recommendation: draft.recommendation, revisitDate: draft.revisitDate, weightKg: draft.weightKg, bodySites: draft.bodySites,
         ...(showFee ? { serviceFee: draft.serviceFee } : {}),
       };
       const response = await fetchWithRefresh(creating ? "/api/clinical/visits" : `/api/clinical/visits/${visit.id}`, {
@@ -250,6 +250,9 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
               <Field label="Hẹn tái khám">
                 {editing ? <DatePicker variant="borderless" format={DATE_FORMAT} value={draft.revisitDate ? dayjs(draft.revisitDate) : null} onChange={(value) => set("revisitDate", value ? value.format("YYYY-MM-DD") : null)} /> : visit.revisitDate ? formatDateOnlyVi(visit.revisitDate) : <Empty />}
               </Field>
+              <Field label="Cân nặng (kg)">
+                {editing ? <InputNumber variant="borderless" min={0.1} max={500} step={0.1} precision={1} value={draft.weightKg} onChange={(value) => set("weightKg", value === null ? null : Number(value))} style={{ width: "100%" }} /> : visit.weightKg !== null ? `${visit.weightKg.toLocaleString("vi-VN")} kg` : <Empty />}
+              </Field>
               <Field label="Lý do khám" wide>{editing ? <Input.TextArea variant="borderless" autoSize={{ minRows: 1, maxRows: 4 }} maxLength={500} value={draft.reasonForVisit} onChange={(event) => set("reasonForVisit", event.target.value)} /> : orEmpty(visit.reasonForVisit)}</Field>
               <Field label="Vị trí" wide>
                 {editing ? (
@@ -275,7 +278,7 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
 
         {tab === "prescription" && (hidden("prescription") ? <HiddenGroup id="toa-thuoc" title="Toa thuốc" icon={<MedicineBoxOutlined />} /> : (
           <Group id="toa-thuoc" title="Toa thuốc" icon={<MedicineBoxOutlined />} extra={visit.status === "CONFIRMED" ? <Tag color="green" style={{ marginInlineEnd: 0 }}>Đã trừ tồn kho</Tag> : undefined}>
-            {creating ? area("Lưu phiếu rồi kê toa ở bước sau.") : <PrescriptionSection visitId={visit.id} lines={lines} onLinesChange={setLines} editing={editing} showPrice={!hidden("billing")} />}
+            {creating ? area("Lưu phiếu rồi kê toa ở bước sau.") : <PrescriptionSection visitId={visit.id} lines={lines} onLinesChange={setLines} editing={editing} showPrice={!hidden("billing")} blockers={data.prescribingBlockers} patientId={visit.patient.id} />}
           </Group>
         ))}
 

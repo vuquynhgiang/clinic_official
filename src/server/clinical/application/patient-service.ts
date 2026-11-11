@@ -15,6 +15,12 @@ export type PatientRecord = {
   province: { id: string; code: string; name: string } | null;
   ward: { id: string; code: string; name: string } | null;
   notes: string | null;
+  nationalId: string | null;
+  healthId: string | null;
+  insuranceNumber: string | null;
+  guardianName: string | null;
+  guardianPhone: string | null;
+  guardianAddress: string | null;
   active: boolean;
   createdAt: Date;
   updatedAt: Date;

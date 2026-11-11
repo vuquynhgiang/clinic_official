@@ -8,14 +8,18 @@ import { isPrismaErrorCode } from "@/server/shared/domain-error";
 const genderToPrisma = { Nam: "MALE", Nữ: "FEMALE", Khác: "OTHER", "Chưa xác định": "UNKNOWN" } as const;
 const genderFromPrisma: Record<PrismaPatientGender, PatientRecord["gender"]> = { MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác", UNKNOWN: "Chưa xác định" };
 
-function toRecord(patient: { id: string; patientCode: string; fullName: string; gender: PrismaPatientGender; birthDate: Date | null; birthYear: number | null; phoneRaw: string | null; address: string | null; provinceId: string | null; wardId: string | null; province?: { id: string; code: string; name: string } | null; ward?: { id: string; code: string; name: string } | null; notes: string | null; active: boolean; createdAt: Date; updatedAt: Date }): PatientRecord {
+function toRecord(patient: { id: string; patientCode: string; fullName: string; gender: PrismaPatientGender; birthDate: Date | null; birthYear: number | null; phoneRaw: string | null; address: string | null; provinceId: string | null; wardId: string | null; province?: { id: string; code: string; name: string } | null; ward?: { id: string; code: string; name: string } | null; notes: string | null; nationalId: string | null; healthId: string | null; insuranceNumber: string | null; guardianName: string | null; guardianPhone: string | null; guardianAddress: string | null; active: boolean; createdAt: Date; updatedAt: Date }): PatientRecord {
   return { ...patient, province: patient.province ?? null, ward: patient.ward ?? null, gender: genderFromPrisma[patient.gender] };
 }
 function toCandidate(patient: Parameters<typeof toRecord>[0]): PatientDuplicateCandidate {
   const record = toRecord(patient);
   return { id: record.id, patientCode: record.patientCode, fullName: record.fullName, gender: record.gender, birthDate: record.birthDate, birthYear: record.birthYear, phoneRaw: record.phoneRaw };
 }
-function toData(input: PatientInput) { return { fullName: input.fullName, gender: genderToPrisma[input.gender], birthDate: input.birthDate ?? null, birthYear: input.birthYear ?? null, phoneRaw: input.phoneRaw ?? null, phoneNormalized: normalizePhone(input.phoneRaw), address: input.address ?? null, provinceId: input.provinceId ?? null, wardId: input.wardId ?? null, notes: input.notes ?? null }; }
+function toData(input: PatientInput) { return { fullName: input.fullName, gender: genderToPrisma[input.gender], birthDate: input.birthDate ?? null, birthYear: input.birthYear ?? null, phoneRaw: input.phoneRaw ?? null, phoneNormalized: normalizePhone(input.phoneRaw), address: input.address ?? null, provinceId: input.provinceId ?? null, wardId: input.wardId ?? null, notes: input.notes ?? null,
+    // Trường đơn thuốc quốc gia: không gửi (undefined) thì giữ nguyên, gửi null là xóa.
+    ...(input.nationalId !== undefined ? { nationalId: input.nationalId } : {}), ...(input.healthId !== undefined ? { healthId: input.healthId } : {}), ...(input.insuranceNumber !== undefined ? { insuranceNumber: input.insuranceNumber } : {}),
+    ...(input.guardianName !== undefined ? { guardianName: input.guardianName } : {}), ...(input.guardianPhone !== undefined ? { guardianPhone: input.guardianPhone } : {}), ...(input.guardianAddress !== undefined ? { guardianAddress: input.guardianAddress } : {}),
+  }; }
 function dateCode(date: Date) { return `${String(date.getUTCFullYear()).slice(-2)}${String(date.getUTCMonth() + 1).padStart(2, "0")}${String(date.getUTCDate()).padStart(2, "0")}`; }
 function clinicSequenceDate(now = new Date()) {
   return clinicTodayDate(now);

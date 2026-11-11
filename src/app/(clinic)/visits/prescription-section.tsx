@@ -23,7 +23,7 @@ async function readError(response: Response, fallback: string): Promise<string> 
  * Toa thuốc trong trang phiếu khám. Chế độ xem chỉ hiển thị; chế độ sửa thì mỗi thao tác (thêm thuốc, đổi số lượng, ghi chú, mua ngoài, xóa) lưu ngay
  * lên server qua API dòng toa, nên không cần bước "đồng bộ" khi lưu phiếu. Giá và thành tiền chỉ hiện khi người dùng được xem nhóm Chi phí.
  */
-export function PrescriptionSection({ visitId, lines, onLinesChange, editing, showPrice }: { visitId: string; lines: PageLine[]; onLinesChange: (lines: PageLine[]) => void; editing: boolean; showPrice: boolean }) {
+export function PrescriptionSection({ visitId, lines, onLinesChange, editing, showPrice, blockers = [], patientId }: { patientId?: string; visitId: string; lines: PageLine[]; onLinesChange: (lines: PageLine[]) => void; editing: boolean; showPrice: boolean; blockers?: string[] }) {
   const { message } = App.useApp();
   const [pickerOpen, setPickerOpen] = useState(false);
   const [error, setError] = useState("");
@@ -64,6 +64,7 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
 
   return (
     <div style={{ display: "grid", gap: 10 }}>
+      {blockers.length > 0 && <Alert type="warning" showIcon title="Chưa kê được đơn thuốc quốc gia" description={<div>{blockers.map((text) => <div key={text}>{text}</div>)}<a href={patientId ? `/patients?patientId=${patientId}` : "/patients"}>Mở hồ sơ bệnh nhân để cập nhật</a></div>} />}
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
       <ClinicTable<PageLine>
         dataSource={lines} rowKey="id" pagination={false} size="small" scroll={{ x: 640 }} locale={{ emptyText: "Chưa kê thuốc." }}
@@ -87,7 +88,7 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
         ]}
       />
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        {editing ? <Button icon={<PlusOutlined />} onClick={() => setPickerOpen(true)}>Thêm thuốc</Button> : <span />}
+        {editing ? <Button icon={<PlusOutlined />} disabled={blockers.length > 0} onClick={() => setPickerOpen(true)}>Thêm thuốc</Button> : <span />}
         {showPrice && <span><Text type="secondary">Tổng toa (không tính mua ngoài): </Text><strong>{money(total)}</strong></span>}
       </div>
       <MedicinePickerModal open={pickerOpen} existingIds={lines.map((line) => line.medicineId)} onClose={() => setPickerOpen(false)} onConfirm={addMedicines} />

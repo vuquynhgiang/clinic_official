@@ -1,4 +1,5 @@
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { assertNationalRxPrescribableIfHasLines, NationalRxBlockedError } from "@/server/integrations/national-rx/prescribable";
 import { getPrismaClient } from "@/server/db/prisma";
 import { completeVisit } from "@/server/inventory/application/dispense-prescription-service";
 import { PrismaDispensePrescriptionRepository } from "@/server/inventory/adapters/prisma-dispense-prescription-repository";
@@ -21,10 +22,11 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
   try {
     const { id } = await context.params;
     const body = await request.json().catch(() => ({}));
+    await assertNationalRxPrescribableIfHasLines(getPrismaClient(), id);
     const result = await completeVisit(id, doctor.id, idempotencyKey, new PrismaDispensePrescriptionRepository(getPrismaClient()), body?.allocations);
     return Response.json({ item: result });
   } catch (error) {
-    if (error instanceof DispensePrescriptionDomainError) return domainErrorResponse(error);
+    if (error instanceof DispensePrescriptionDomainError || error instanceof NationalRxBlockedError) return domainErrorResponse(error);
     if (error instanceof InventoryDomainError) return domainErrorResponse(error);
     return internalErrorResponse("clinical_visit_complete_unhandled_error", error, "Không thể hoàn thành phiếu khám.");
   }

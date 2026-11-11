@@ -2,6 +2,12 @@ import { z } from "zod";
 import { clinicToday, dateToDateOnly } from "@/shared/clinic-date";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
 import { csvList } from "@/shared/query-list";
+import { HEALTH_ID_PATTERN, isValidInsuranceNumber, NATIONAL_ID_PATTERN, normalizeInsuranceNumber } from "@/shared/patient-identifiers";
+
+// Trường mới của đơn thuốc quốc gia: thiếu key nghĩa là giữ nguyên giá trị đã lưu (client cũ, app mobile không biết các trường này), chuỗi trống hoặc null là xóa.
+const blankToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
+const identifier = (label: string, pattern: RegExp, message: string) => z.preprocess(blankToNull, z.string().trim().refine((value) => pattern.test(value), `${label} ${message}`).nullable().optional());
+const guardianText = (label: string, max: number) => z.preprocess(blankToNull, z.string().trim().max(max, `${label} tối đa ${max} ký tự.`).nullable().optional());
 
 export const PatientGenderSchema = z.enum(["Nam", "Nữ", "Khác", "Chưa xác định"]);
 export const PatientInputSchema = z.object({
@@ -14,6 +20,12 @@ export const PatientInputSchema = z.object({
   provinceId: z.preprocess((value) => value === "" || value === null ? null : value, z.string().uuid("Tỉnh không hợp lệ.").nullable().optional()),
   wardId: z.preprocess((value) => value === "" || value === null ? null : value, z.string().uuid("Xã/phường không hợp lệ.").nullable().optional()),
   notes: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().trim().max(4000, "Ghi chú tối đa 4.000 ký tự.").nullable().optional()),
+  nationalId: identifier("Số định danh cá nhân (CCCD)", NATIONAL_ID_PATTERN, "gồm đúng 12 chữ số."),
+  healthId: identifier("Mã định danh y tế", HEALTH_ID_PATTERN, "gồm đúng 10 ký tự chữ hoặc số."),
+  insuranceNumber: z.preprocess((value) => (typeof value === "string" ? (value.trim() === "" ? null : normalizeInsuranceNumber(value)) : value), z.string().refine(isValidInsuranceNumber, "Số thẻ BHYT gồm 10 chữ số (thẻ mới) hoặc 15 ký tự (thẻ cũ: 2 chữ, 1 số mức hưởng từ 1 đến 5, 2 số tỉnh, 10 số BHXH).").nullable().optional()),
+  guardianName: guardianText("Họ tên người giám hộ", 200),
+  guardianPhone: guardianText("Số điện thoại người giám hộ", 50),
+  guardianAddress: guardianText("Địa chỉ người giám hộ", 500),
 }).superRefine((value, context) => {
   if (value.birthDate != null && value.birthYear != null) context.addIssue({ code: z.ZodIssueCode.custom, path: ["birthDate"], message: "Chỉ nhập ngày sinh hoặc năm sinh." });
   if (value.birthDate != null) {

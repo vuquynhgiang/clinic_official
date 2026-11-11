@@ -13,6 +13,7 @@ function generateUUID(): string {
 }
 
 import { visitAmountDue } from "@/shared/visit-amount";
+import { HEALTH_ID_PATTERN, isValidInsuranceNumber, NATIONAL_ID_PATTERN, normalizeInsuranceNumber } from "@/shared/patient-identifiers";
 import { useCan } from "@/app/components/permissions";
 import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
@@ -42,6 +43,7 @@ type Patient = {
   phoneRaw: string | null; address: string | null; notes: string | null;
   provinceId: string | null; wardId: string | null;
   province: { id: string; name: string } | null; ward: { id: string; name: string } | null;
+  nationalId: string | null; healthId: string | null; insuranceNumber: string | null; guardianName: string | null; guardianPhone: string | null; guardianAddress: string | null;
   active: boolean; createdAt: string; updatedAt: string;
 };
 type Candidate = Pick<Patient, "id" | "patientCode" | "fullName" | "gender" | "birthDate" | "birthYear" | "phoneRaw">;
@@ -51,6 +53,7 @@ type FormValues = {
   fullName: string; gender: Patient["gender"];
   birthDate?: Dayjs | null; birthYear?: string | null;
   phoneRaw?: string | null; address?: string | null; provinceId?: string | null; wardId?: string | null; notes?: string | null;
+  nationalId?: string | null; healthId?: string | null; insuranceNumber?: string | null; guardianName?: string | null; guardianPhone?: string | null; guardianAddress?: string | null;
 };
 
 function formatBirth(patient: Pick<Patient, "birthDate" | "birthYear">) {
@@ -72,6 +75,12 @@ function buildPayload(values: FormValues, confirmDuplicate: boolean) {
     provinceId: values.provinceId || null,
     wardId: values.wardId || null,
     notes: values.notes || null,
+    nationalId: values.nationalId || null,
+    healthId: values.healthId || null,
+    insuranceNumber: values.insuranceNumber || null,
+    guardianName: values.guardianName || null,
+    guardianPhone: values.guardianPhone || null,
+    guardianAddress: values.guardianAddress || null,
     ...(confirmDuplicate ? { confirmDuplicate: true } : {}),
   };
 }
@@ -87,6 +96,12 @@ function patientToFormValues(patient: Patient): FormValues {
     provinceId: patient.provinceId ?? null,
     wardId: patient.wardId ?? null,
     notes: patient.notes ?? "",
+    nationalId: patient.nationalId ?? "",
+    healthId: patient.healthId ?? "",
+    insuranceNumber: patient.insuranceNumber ?? "",
+    guardianName: patient.guardianName ?? "",
+    guardianPhone: patient.guardianPhone ?? "",
+    guardianAddress: patient.guardianAddress ?? "",
   };
 }
 
@@ -478,6 +493,35 @@ export function PatientsWorkspace({
               <Form.Item label="Ghi chú" name="notes" style={{ gridColumn: "1 / -1" }}>
                 <Input.TextArea rows={3} maxLength={4000} />
               </Form.Item>
+            </div>
+          </fieldset>
+
+          <fieldset style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "16px 18px", margin: "0 0 16px" }}>
+            <legend style={{ padding: "0 8px", fontSize: 15, fontWeight: 700 }}>Định danh và bảo hiểm</legend>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0 16px" }}>
+              <Form.Item label="Số định danh cá nhân (CCCD)" name="nationalId" normalize={(value?: string) => value?.replace(/\D/g, "")} rules={[{ pattern: NATIONAL_ID_PATTERN, message: "Gồm đúng 12 chữ số." }]}>
+                <Input maxLength={12} inputMode="numeric" />
+              </Form.Item>
+              <Form.Item label="Mã định danh y tế" name="healthId" rules={[{ pattern: HEALTH_ID_PATTERN, message: "Gồm đúng 10 ký tự chữ hoặc số." }]}>
+                <Input maxLength={10} />
+              </Form.Item>
+              <Form.Item
+                label="Số thẻ BHYT" name="insuranceNumber" normalize={(value?: string) => value ? normalizeInsuranceNumber(value) : value}
+                extra="Thẻ mới: 10 chữ số. Thẻ cũ: 15 ký tự (vd HN4010123456789)."
+                rules={[{ validator: (_: unknown, value?: string) => (!value || isValidInsuranceNumber(value) ? Promise.resolve() : Promise.reject(new Error("10 chữ số (thẻ mới) hoặc 15 ký tự (thẻ cũ: 2 chữ, 1 số từ 1 đến 5, 2 số, 10 số)."))) }]}
+              >
+                <Input maxLength={15} />
+              </Form.Item>
+            </div>
+          </fieldset>
+
+          <fieldset style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "16px 18px", margin: "0 0 16px" }}>
+            <legend style={{ padding: "0 8px", fontSize: 15, fontWeight: 700 }}>Người giám hộ</legend>
+            <div style={{ color: "var(--muted)", fontSize: 12, marginBottom: 8 }}>Bắt buộc khi bệnh nhân dưới 72 tháng tuổi và được kê đơn thuốc quốc gia.</div>
+            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0 16px" }}>
+              <Form.Item label="Họ tên" name="guardianName"><Input maxLength={200} /></Form.Item>
+              <Form.Item label="Số điện thoại" name="guardianPhone"><Input maxLength={50} /></Form.Item>
+              <Form.Item label="Địa chỉ" name="guardianAddress"><Input maxLength={500} /></Form.Item>
             </div>
           </fieldset>
 

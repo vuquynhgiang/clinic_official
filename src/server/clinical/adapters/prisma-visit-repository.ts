@@ -26,6 +26,7 @@ type VisitWithRelations = {
   recommendation: string;
   serviceFee: number;
   revisitDate: Date | null;
+  weightKg: number | null;
   bodySites: { regionCode: string; side: "LEFT" | "RIGHT" | "NONE" }[];
   cancelReason: string | null;
   cancelledAt: Date | null;
@@ -55,6 +56,7 @@ function toRecord(visit: VisitWithRelations): VisitRecord {
     recommendation: visit.recommendation,
     serviceFee: visit.serviceFee,
     revisitDate: visit.revisitDate,
+    weightKg: visit.weightKg,
     bodySites: normalizeBodySites(visit.bodySites),
     cancelReason: visit.cancelReason,
     cancelledAt: visit.cancelledAt,
@@ -143,6 +145,7 @@ export class PrismaVisitRepository implements VisitRepository {
         conclusion: input.conclusion,
         recommendation: input.recommendation,
         serviceFee: input.serviceFee,
+        weightKg: input.weightKg,
         revisitDate: input.revisitDate === undefined ? undefined : input.revisitDate === null ? null : new Date(`${input.revisitDate}T00:00:00.000Z`),
       }).filter(([, value]) => value !== undefined));
       const updateResult = await transaction.visit.updateMany({ where: { id, status: "DRAFT" }, data: { patientId: input.patientId, visitDate: new Date(`${input.visitDate}T00:00:00.000Z`), ...clinicalData } });
@@ -195,7 +198,7 @@ export class PrismaVisitRepository implements VisitRepository {
       }
       const visitDateUtc = new Date(`${visitDate}T00:00:00.000Z`);
       const visitCode = await allocateDocumentCode(transaction, "VISIT", visitDateUtc);
-      const visit = await transaction.visit.create({ data: { visitCode, patientId: input.patientId, visitDate: visitDateUtc, createdBy: actorId, reasonForVisit: input.reasonForVisit, symptoms: input.symptoms, examFindings: input.examFindings, diagnosis: input.diagnosis, conclusion: input.conclusion, recommendation: input.recommendation, serviceFee: input.serviceFee, revisitDate: input.revisitDate ? new Date(`${input.revisitDate}T00:00:00.000Z`) : null, prescription: { create: { status: "DRAFT", totalAmount: 0 } }, bodySites: { create: input.bodySites.map((site) => ({ regionCode: site.regionCode, side: site.side })) } }, include: includeRelations });
+      const visit = await transaction.visit.create({ data: { visitCode, patientId: input.patientId, visitDate: visitDateUtc, createdBy: actorId, reasonForVisit: input.reasonForVisit, symptoms: input.symptoms, examFindings: input.examFindings, diagnosis: input.diagnosis, conclusion: input.conclusion, recommendation: input.recommendation, serviceFee: input.serviceFee, weightKg: input.weightKg ?? null, revisitDate: input.revisitDate ? new Date(`${input.revisitDate}T00:00:00.000Z`) : null, prescription: { create: { status: "DRAFT", totalAmount: 0 } }, bodySites: { create: input.bodySites.map((site) => ({ regionCode: site.regionCode, side: site.side })) } }, include: includeRelations });
       await transaction.visitCreateRequest.create({ data: { idempotencyKey, requestHash, visitId: visit.id } });
       await transaction.auditEvent.create({ data: { actorId, action: "VISIT_CREATED", objectType: "Visit", objectId: visit.id, metadata: { visitId: visit.id, prescriptionId: visit.prescription?.id, status: "DRAFT" } } });
       return toRecord(visit as VisitWithRelations);

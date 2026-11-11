@@ -1,6 +1,6 @@
 ---
 title: 'Giai đoạn 1: chuẩn hóa dữ liệu và danh mục cho đơn thuốc quốc gia'
-status: 'S1 đã làm (cờ, cấu hình cơ sở, hồ sơ bác sĩ); S2 đến S6 chờ các quyết định ở mục 8'
+status: 'S1 và S2 đã làm (cơ sở, bác sĩ, bệnh nhân, cân nặng, chặn khi thiếu ngày sinh hoặc người giám hộ); S3 đến S6 chờ các quyết định còn lại ở mục 8'
 source: 'tai_lieu_tich_hop_don_thuoc_quoc_gia.md (API api.donthuocquocgia.vn: đăng nhập cơ sở, thêm/xóa bác sĩ, đăng nhập bác sĩ, gửi đơn thuốc)'
 ---
 
@@ -137,3 +137,9 @@ Tổng khoảng **4 đến 6 tuần** làm tuần tự, chưa tính chờ nguồ
 - Nghĩa của `signature` chưa rõ có thể buộc đổi mô hình ở giai đoạn 3 (nên lưu bản payload chuẩn hóa bất biến từ giai đoạn 1).
 - Bác sĩ chưa có mã liên thông hoặc chứng chỉ hành nghề, đơn không gửi được dù dữ liệu đủ.
 - Phòng khám dùng chung tài khoản làm mất khả năng gán đơn cho đúng bác sĩ.
+
+## 10. Đã chốt trong quá trình làm
+
+- Số thẻ BHYT có hai mẫu: **10 chữ số** (thẻ mới) và **15 ký tự** (thẻ cũ). Hệ thống nhận cả hai và quy về 10 số BHXH khi gửi (cần xác nhận với Cục).
+- Chưa biết ngày sinh đầy đủ thì **chặn kê đơn quốc gia** (không cho nhập tạm).
+

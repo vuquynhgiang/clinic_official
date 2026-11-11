@@ -1,4 +1,5 @@
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { assertNationalRxPrescribable, NationalRxBlockedError } from "@/server/integrations/national-rx/prescribable";
 import { getPrismaClient } from "@/server/db/prisma";
 import { PrismaPrescriptionRepository } from "@/server/clinical/adapters/prisma-prescription-repository";
 import { createPrescriptionLine, getPrescription } from "@/server/clinical/application/prescription-service";
@@ -13,7 +14,7 @@ function serializePrescription(item: Awaited<ReturnType<typeof getPrescription>>
 }
 
 function errorResponse(error: unknown): Response {
-  if (error instanceof PrescriptionDomainError) return domainErrorResponse(error);
+  if (error instanceof PrescriptionDomainError || error instanceof NationalRxBlockedError) return domainErrorResponse(error);
   return internalErrorResponse("clinical_prescription_api_unhandled_error", error, "Không thể xử lý toa thuốc.");
 }
 
@@ -32,7 +33,9 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
   let input: unknown;
   try { input = await request.json(); } catch { return Response.json({ error: { code: "VALIDATION_ERROR", message: "JSON request không hợp lệ." } }, { status: 400 }); }
   try {
-    const item = await createPrescriptionLine((await context.params).id, input, doctor.id, new PrismaPrescriptionRepository(getPrismaClient()));
+    const visitId = (await context.params).id;
+    await assertNationalRxPrescribable(getPrismaClient(), visitId);
+    const item = await createPrescriptionLine(visitId, input, doctor.id, new PrismaPrescriptionRepository(getPrismaClient()));
     return Response.json({ item: serializePrescription(item) }, { status: 201 });
   } catch (error) { return errorResponse(error); }
 }

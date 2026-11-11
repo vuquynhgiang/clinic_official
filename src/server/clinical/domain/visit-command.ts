@@ -62,6 +62,14 @@ const bodySitesForCreate = z.preprocess((value) => value === null || value === u
 // Sửa: thiếu field = giữ nguyên; mảng (kể cả rỗng) hoặc null = thay toàn bộ.
 const bodySitesForUpdate = z.preprocess((value) => value === null ? [] : value, bodySiteList.optional());
 
+/** Cân nặng (kg) một chữ số thập phân. Chuỗi được đổi thành số (chấp nhận dấu phẩy thập phân). */
+const weightNumber = z.number({ message: "Cân nặng phải là số." }).min(0.1, "Cân nặng tối thiểu 0,1 kg.").max(500, "Cân nặng tối đa 500 kg.").transform((value) => Math.round(value * 10) / 10);
+const toNumber = (value: unknown) => (typeof value === "string" ? Number(value.trim().replace(",", ".")) : value);
+/** Tạo: trống là chưa ghi nhận. */
+const weightValue = z.preprocess((value) => (value === "" || value === null || value === undefined ? undefined : toNumber(value)), weightNumber.optional());
+/** Sửa: thiếu key giữ nguyên, null hoặc chuỗi trống xóa. */
+const weightForUpdate = z.preprocess((value) => (value === "" ? null : toNumber(value)), weightNumber.nullable().optional());
+
 const visitClinicalInput = {
   reasonForVisit: clinicalText("Lý do khám").default(""),
   symptoms: clinicalText("Triệu chứng").default(""),
@@ -71,6 +79,7 @@ const visitClinicalInput = {
   recommendation: clinicalText("Khuyến nghị").default(""),
   serviceFee: serviceFee.default(0),
   revisitDate: optionalClinicDate,
+  weightKg: weightValue,
   bodySites: bodySitesForCreate,
 };
 
@@ -83,6 +92,7 @@ const visitClinicalUpdateInput = {
   recommendation: optionalClinicalText("Khuyến nghị"),
   serviceFee: optionalServiceFee,
   revisitDate: nullableClinicDateForUpdate,
+  weightKg: weightForUpdate,
   bodySites: bodySitesForUpdate,
 };
 
