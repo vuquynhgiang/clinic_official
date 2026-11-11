@@ -120,3 +120,5 @@ Mỗi nhóm có quyền xem riêng, **server chỉ trả đúng nhóm được x
 
 **In kết quả cận lâm sàng.** Mỗi chỉ định đã có kết quả có nút in ở thẻ Cận lâm sàng của phiếu, mở `/visits/:id/print-result/:orderId` (quyền `paraclinical.view`). Mẫu giống phiếu in siêu âm: thông tin bệnh nhân, dịch vụ và ghi chú; bảng hai cột (trái là Mô tả tổn thương, phải là ảnh đính kèm của chỉ định); Kết luận; cuối trang một chữ ký **Bác sĩ chuyên khoa** (người ghi hoặc sửa kết quả gần nhất). Thẻ Cận lâm sàng có hai cột **Bác sĩ chuyên khoa** và **Cập nhật gần nhất** lấy từ chính người và thời điểm đó (mỗi lần lưu kết quả ghi đè hai trường này). Phiếu không in chẩn đoán vì người có quyền xem cận lâm sàng có thể không có quyền xem nhóm lâm sàng.
 
+**Bảng Cận lâm sàng trên phiếu.** Các cột: Dịch vụ, Trạng thái, Mô tả tổn thương, Kết luận, Tệp đính kèm (bấm tên tệp mở hộp xem ảnh hoặc PDF ngay trên trang), Bác sĩ chuyên khoa, Giá, Cập nhật gần nhất, thao tác. Kéo mép tiêu đề cột để đổi độ rộng; độ rộng lưu trên trình duyệt (`thclinic.visit-paraclinical.widths`) và bảng rộng cuộn ngang trong thẻ.
+
