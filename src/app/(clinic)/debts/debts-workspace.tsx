@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { CellStack } from "@/app/components/cell-stack";
 import { Alert, Button, Input, Tooltip, type TableColumnsType } from "antd";
 import { DollarOutlined, PrinterOutlined, SearchOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
@@ -39,8 +40,8 @@ export function DebtsWorkspace() {
   useEffect(() => { const timer = window.setTimeout(() => { setPage(1); setQuery(search.trim()); }, 300); return () => window.clearTimeout(timer); }, [search]);
 
   const columns: TableColumnsType<Debt> = [
-    { title: "Bệnh nhân", key: "patient", render: (_value, row) => <span><strong>{row.patientName}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{row.patientCode}{row.phone ? ` · ${row.phone}` : ""}</span></span> },
-    { title: "Phiếu khám", key: "visit", width: 170, render: (_value, row) => <span>{row.visitCode ?? "—"}<br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{formatDateOnlyVi(row.visitDate)}</span></span> },
+    { title: "Bệnh nhân", key: "patient", render: (_value, row) => <CellStack primary={row.patientName} secondary={`${row.patientCode}${row.phone ? ` · ${row.phone}` : ""}`} /> },
+    { title: "Phiếu khám", key: "visit", width: 170, render: (_value, row) => <CellStack primary={row.visitCode ?? "—"} secondary={formatDateOnlyVi(row.visitDate)} /> },
     { title: "Phải thu", dataIndex: "due", width: 130, align: "right", render: (value: number) => money(value) },
     { title: "Đã thu", dataIndex: "paid", width: 130, align: "right", render: (value: number) => money(value) },
     { title: "Còn nợ", dataIndex: "outstanding", width: 140, align: "right", render: (value: number) => <strong style={{ color: "var(--danger)" }}>{money(value)}</strong> },

@@ -1,6 +1,7 @@
 "use client";
 
 import { fetchWithRefresh } from "@/app/api-client";
+import { CellStack } from "@/app/components/cell-stack";
 import { ClinicTable } from "@/app/components/clinic-table";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -136,7 +137,7 @@ export function WaitingRoomWorkspace() {
   };
   const columns: ColumnsType<Ticket> = [
     { title: "Số", dataIndex: "number", width: 80, render: (value: number) => <strong style={{ fontSize: 20, color: "var(--primary-dark)" }}>{value}</strong> },
-    { title: "Bệnh nhân", dataIndex: "patient", render: (patient: PatientOption) => <span><strong>{patient.fullName}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{patient.patientCode}{patient.phoneRaw ? ` · ${patient.phoneRaw}` : ""}</span></span> },
+    { title: "Bệnh nhân", dataIndex: "patient", render: (patient: PatientOption) => <CellStack primary={patient.fullName} secondary={`${patient.patientCode}${patient.phoneRaw ? ` · ${patient.phoneRaw}` : ""}`} /> },
     { title: "Nguồn", dataIndex: "appointmentCode", width: 160, render: (code: string | null) => code ?? <span style={{ color: "var(--muted)" }}>Vãng lai</span> },
     { title: "Trạng thái", dataIndex: "status", width: 130, render: (status: DisplayStatus) => <Tag style={{ color: STATUS_COLOR[status], borderColor: STATUS_COLOR[status], background: "transparent" }}>{STATUS_LABEL[status]}</Tag> },
     { title: "Thời gian", key: "timing", width: 210, render: (_value: unknown, ticket: Ticket) => { const timing = timingOf(ticket); return <span style={{ color: TONE_COLOR[timing.tone] }}>{[timing.text, timing.note].filter(Boolean).join(" · ")}</span>; } },

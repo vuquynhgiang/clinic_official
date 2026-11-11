@@ -1,6 +1,7 @@
 "use client";
 
 import { DEFAULT_PARACLINICAL_CONCLUSION } from "@/shared/paraclinical";
+import { CellStack } from "@/app/components/cell-stack";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Tag, Tooltip, type TableColumnsType } from "antd";
 import { CloseCircleOutlined, DollarOutlined, EditOutlined, ExperimentOutlined, FilePdfOutlined, PictureOutlined, PlayCircleOutlined, PlusOutlined, PrinterOutlined } from "@ant-design/icons";
@@ -109,7 +110,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
   const muted = <span style={{ color: "var(--muted)" }}>—</span>;
   const text = (value: string | null | undefined, order: Order) => order.status === "RESULTED" && value ? <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{value}</div> : muted;
   const definitions: Record<ColumnKey, { title: string; align?: "right"; render: (order: Order) => ReactNode }> = {
-    service: { title: "Dịch vụ", render: (order) => <span><strong>{order.serviceName}</strong>{order.clinicalNote && <><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>Ghi chú: {order.clinicalNote}</span></>}</span> },
+    service: { title: "Dịch vụ", render: (order) => <CellStack primary={order.serviceName} secondary={order.clinicalNote || undefined} /> },
     status: { title: "Trạng thái", render: (order) => <Space size={4} wrap><Tag color={STATUS_COLOR[order.status]} style={{ marginInlineEnd: 0 }}>{STATUS_LABEL[order.status]}</Tag>{unpaid(order) && <Tag color="warning" style={{ marginInlineEnd: 0 }}>Chưa thu tiền</Tag>}</Space> },
     description: { title: "Mô tả tổn thương", render: (order) => order.status === "CANCELLED" ? <span style={{ color: "var(--muted)" }}>Hủy: {order.cancelReason}</span> : text(order.resultDescription, order) },
     conclusion: { title: "Kết luận", render: (order) => text(order.resultText, order) },

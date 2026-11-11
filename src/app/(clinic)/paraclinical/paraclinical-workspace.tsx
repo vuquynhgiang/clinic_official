@@ -1,6 +1,7 @@
 "use client";
 
 import { DEFAULT_PARACLINICAL_CONCLUSION } from "@/shared/paraclinical";
+import { CellStack } from "@/app/components/cell-stack";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, App, Button, Checkbox, Popover, Segmented, Tag, Tooltip, type TableColumnsType } from "antd";
@@ -32,15 +33,15 @@ const BOARD_COLUMNS: Array<{ status: Status; title: string }> = [
   { status: "ORDERED", title: "Chờ thực hiện" }, { status: "IN_PROGRESS", title: "Đang thực hiện" }, { status: "RESULTED", title: "Có kết quả hôm nay" }, { status: "CANCELLED", title: "Đã hủy hôm nay" },
 ];
 
-const COLUMN_ORDER = ["ticket", "patient", "patientCode", "visitCode", "visitDate", "service", "note", "orderedAt", "wait", "orderedBy", "status", "resultedBy", "resultedAt", "conclusion", "actions"] as const;
+const COLUMN_ORDER = ["ticket", "patient", "patientCode", "visitCode", "visitDate", "service", "orderedAt", "wait", "orderedBy", "status", "resultedBy", "resultedAt", "conclusion", "actions"] as const;
 type ColumnKey = (typeof COLUMN_ORDER)[number];
 const COLUMN_LABEL: Record<ColumnKey, string> = {
-  ticket: "Số", patient: "Bệnh nhân", patientCode: "Mã hồ sơ", visitCode: "Mã phiếu khám", visitDate: "Ngày khám", service: "Dịch vụ", note: "Ghi chú chỉ định", orderedAt: "Giờ chỉ định", wait: "Đã chờ",
+  ticket: "Số", patient: "Bệnh nhân", patientCode: "Mã hồ sơ", visitCode: "Mã phiếu khám", visitDate: "Ngày khám", service: "Dịch vụ", orderedAt: "Giờ chỉ định", wait: "Đã chờ",
   orderedBy: "Bác sĩ chỉ định", status: "Trạng thái", resultedBy: "Bác sĩ chuyên khoa", resultedAt: "Cập nhật gần nhất", conclusion: "Kết luận", actions: "Thao tác",
 };
-const COLUMN_WIDTH: Record<ColumnKey, number> = { ticket: 90, patient: 180, patientCode: 130, visitCode: 140, visitDate: 120, service: 200, note: 200, orderedAt: 130, wait: 110, orderedBy: 150, status: 160, resultedBy: 160, resultedAt: 160, conclusion: 240, actions: 140 };
+const COLUMN_WIDTH: Record<ColumnKey, number> = { ticket: 90, patient: 180, patientCode: 130, visitCode: 140, visitDate: 120, service: 220, orderedAt: 130, wait: 110, orderedBy: 150, status: 160, resultedBy: 160, resultedAt: 160, conclusion: 240, actions: 140 };
 // Các cột ít dùng ẩn sẵn; bấm biểu tượng chọn cột để hiện.
-const DEFAULT_HIDDEN: ColumnKey[] = ["patientCode", "note", "orderedBy", "resultedBy", "resultedAt", "conclusion"];
+const DEFAULT_HIDDEN: ColumnKey[] = ["patientCode", "orderedBy", "resultedBy", "resultedAt", "conclusion"];
 
 function StatusTag({ item }: { item: Item }) {
   if (item.status === "ORDERED" && item.prepayOutstanding > 0) return <Tag color="warning" style={{ marginInlineEnd: 0 }}>Chưa thu tiền</Tag>;
@@ -151,12 +152,11 @@ export function ParaclinicalWorkspace() {
   const definitions: Record<ColumnKey, (item: Item) => ReactNode> = {
     ticket: (item) => item.ticketNumber === null ? muted : <strong style={{ fontSize: 18, color: "var(--primary-dark)" }}>{item.ticketNumber}</strong>,
     // Cột Mã hồ sơ đang hiện thì không lặp mã dưới tên.
-    patient: (item) => prefs.hidden.includes("patientCode") ? <span><strong>{item.patientName}</strong><br /><span style={{ color: "var(--muted)", fontSize: 12 }}>{item.patientCode}</span></span> : <strong>{item.patientName}</strong>,
+    patient: (item) => <CellStack primary={item.patientName} secondary={prefs.hidden.includes("patientCode") ? item.patientCode : undefined} />,
     patientCode: (item) => item.patientCode,
     visitCode: (item) => item.visitCode ?? muted,
     visitDate: (item) => formatDateOnlyVi(item.visitDate),
-    service: (item) => <strong>{item.serviceName}</strong>,
-    note: (item) => item.clinicalNote ? <div style={{ whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{item.clinicalNote}</div> : muted,
+    service: (item) => <CellStack primary={item.serviceName} secondary={item.clinicalNote || undefined} />,
     orderedAt: (item) => formatClinicDateTime(item.orderedAt),
     wait: (item) => { const wait = waitText(item); return wait.text ? <span style={{ color: TONE_COLOR[wait.tone] }}>{wait.text}</span> : muted; },
     orderedBy: (item) => item.orderedByName ?? muted,
@@ -218,7 +218,7 @@ export function ParaclinicalWorkspace() {
                           {actions(item)}
                         </div>
                         <div className="queue-card-sub" title={item.serviceName} style={{ color: "var(--ink)", fontWeight: 600 }}>{item.serviceName}</div>
-                        {item.clinicalNote && <div className="queue-card-sub" title={item.clinicalNote}>Ghi chú: {item.clinicalNote}</div>}
+                        {item.clinicalNote && <div className="queue-card-sub" title={item.clinicalNote}>{item.clinicalNote}</div>}
                         <div className="queue-card-sub">{[item.visitCode, formatDateOnlyVi(item.visitDate)].filter(Boolean).join(" · ")}</div>
                         <div className="queue-card-meta">
                           {wait.text && <span className="queue-card-note" style={{ color: TONE_COLOR[wait.tone] }}>Chờ {wait.text}</span>}
