@@ -7,6 +7,7 @@ import { Alert, App, Button, DatePicker, Dropdown, Flex, InputNumber, Input, Sel
 import { ArrowLeftOutlined, CheckCircleOutlined, StopOutlined, UndoOutlined, CalendarOutlined, DollarOutlined, FileTextOutlined, IdcardOutlined, PhoneOutlined, EditOutlined, ExperimentOutlined, LockOutlined, MedicineBoxOutlined, MoreOutlined, PrinterOutlined, SaveOutlined, SearchOutlined, SolutionOutlined, UserOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { fetchWithRefresh } from "@/app/api-client";
+import { DEFAULT_VISIT_BACK } from "@/shared/visit-back";
 import { BodyMapPicker } from "@/app/components/body-map-picker";
 import { BodySiteHistory } from "@/app/components/body-site-history";
 import { ClinicTable } from "@/app/components/clinic-table";
@@ -85,7 +86,7 @@ function PatientPicker({ value, onChange }: { value: PatientOption | null; onCha
   );
 }
 
-export function VisitPageView({ data, canEdit, mode = "view", initialEditing = false, initialPatient = null }: { data: VisitPageData; canEdit: boolean; mode?: "view" | "create"; initialEditing?: boolean; initialPatient?: PatientOption | null }) {
+export function VisitPageView({ data, canEdit, mode = "view", initialEditing = false, initialPatient = null, back = DEFAULT_VISIT_BACK }: { data: VisitPageData; canEdit: boolean; mode?: "view" | "create"; initialEditing?: boolean; initialPatient?: PatientOption | null; back?: { href: string; label: string } }) {
   const router = useRouter();
   const { message } = App.useApp();
   const can = useCan();
@@ -105,7 +106,7 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
   const set = <K extends keyof Draft>(key: K, value: Draft[K]) => setDraft((previous) => ({ ...previous, [key]: value }));
 
   const lifecycle = useVisitLifecycle({ onDone: (kind, id) => {
-    if (kind === "reopen") router.replace(`/visits/${id}?edit=1`); // phiếu về nháp: vào thẳng chế độ sửa
+    if (kind === "reopen") router.replace(`/visits/${id}?edit=1${back.href === DEFAULT_VISIT_BACK.href ? "" : `&from=${encodeURIComponent(back.href)}`}`); // phiếu về nháp: vào thẳng chế độ sửa
     else router.refresh();
   } });
   const lifecycleVisit = { id: visit.id, visitCode: visit.visitCode, patientName: visit.patient.fullName };
@@ -195,7 +196,7 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
     <div className="visit-page">
       <div className="vp-top">
         <div className="vp-top-row">
-          <Link href="/visits" className="visit-page-back" aria-label="Về danh sách phiếu khám"><ArrowLeftOutlined /> Phiếu khám</Link>
+          <Link href={back.href} className="visit-page-back" aria-label={`Quay lại ${back.label}`}><ArrowLeftOutlined /> {back.label}</Link>
           <ProgressStepper steps={progressSteps(data, creating)} />
           <span />
         </div>

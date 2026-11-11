@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { visitLinkFrom } from "@/shared/visit-back";
 import { useEffect, useMemo, useState, type CSSProperties, type ReactNode } from "react";
 import { App, Button, Dropdown, type MenuProps } from "antd";
 import {
@@ -196,7 +197,7 @@ export function QueueBoard({ items, cashierEnabled, paraclinicalEnabled, can, ti
 
   function menuFor(ticket: Ticket): MenuProps {
     const entries: NonNullable<MenuProps["items"]> = [];
-    const visit = { key: "visit", icon: <FileTextOutlined />, label: <Link href={`/visits/${ticket.visitId}`}>Mở phiếu khám</Link>, disabled: !can.openVisit };
+    const visit = { key: "visit", icon: <FileTextOutlined />, label: <Link href={visitLinkFrom(ticket.visitId, "/waiting-room")}>Mở phiếu khám</Link>, disabled: !can.openVisit };
     if (ticket.status === "WAITING") entries.push({ key: "call", icon: <SoundOutlined />, label: "Gọi vào khám", disabled: !can.manage }, visit);
     if (ticket.status === "IN_PROGRESS") entries.push(visit, { key: "uncall", icon: <UndoOutlined />, label: "Hoàn gọi số (về chờ khám)", disabled: !can.manage || ticket.openOrders > 0 || ticket.resultedOrders > 0 });
     if (ticket.status === "IN_PARACLINICAL") entries.push(visit);

@@ -154,3 +154,5 @@ Màn **Cận lâm sàng** (kỹ thuật viên, quyền `paraclinical.perform`) c
 - **Bảng (Kanban):** 4 cột theo trạng thái, mỗi thẻ có các thao tác bắt đầu, ghi hoặc sửa kết quả, mở phiếu khám (chuyển trạng thái bằng thao tác, không kéo thả).
 - **Danh sách:** chọn cột hiển thị bằng biểu tượng ở cột cuối, kéo mép tiêu đề đổi độ rộng; lưu trên trình duyệt (`thclinic.paraclinical-list.*`). Các cột: Số, Bệnh nhân, Mã hồ sơ, Mã phiếu khám, Ngày khám, Dịch vụ, Giờ chỉ định, Đã chờ, Bác sĩ chỉ định, Trạng thái, Bác sĩ chuyên khoa, Cập nhật gần nhất, Kết luận (các cột ít dùng ẩn sẵn; ghi chú chỉ định hiện ngay dưới tên dịch vụ).
 
+**Quay lại đúng trang đã mở phiếu khám.** Liên kết mở phiếu khám từ Phòng chờ, Cận lâm sàng và thông báo tái khám ở trang chủ kèm `?from=<đường dẫn trang>`; nút quay lại trên `/visits/[id]` ghi đúng tên trang đó (Cận lâm sàng, Phòng chờ, Công nợ, Lịch hẹn, Bệnh nhân, Trang chủ) và trở về đó; không có `from` hoặc giá trị lạ thì về danh sách phiếu khám (`shared/visit-back.ts`, chỉ nhận các trang trong danh sách cho phép). Công tắc Bảng và Danh sách của hai màn dùng tab gạch chân như màn Tồn kho.
+

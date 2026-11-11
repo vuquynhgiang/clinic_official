@@ -1,11 +1,12 @@
 "use client";
 
 import { DEFAULT_PARACLINICAL_CONCLUSION } from "@/shared/paraclinical";
+import { visitLinkFrom } from "@/shared/visit-back";
 import { CellStack } from "@/app/components/cell-stack";
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { Alert, App, Button, Checkbox, Popover, Segmented, Tag, Tooltip, type TableColumnsType } from "antd";
-import { AppstoreOutlined, ControlOutlined, EditOutlined, FileTextOutlined, PlayCircleOutlined, UnorderedListOutlined } from "@ant-design/icons";
+import { Alert, App, Button, Checkbox, Popover, Tabs, Tag, Tooltip, type TableColumnsType } from "antd";
+import { ControlOutlined, EditOutlined, FileTextOutlined, PlayCircleOutlined } from "@ant-design/icons";
 import { fetchWithRefresh } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ParaclinicalResultModal, type ResultTarget } from "@/app/components/paraclinical-result-modal";
@@ -144,7 +145,7 @@ export function ParaclinicalWorkspace() {
     <span className="row-actions">
       {item.status === "ORDERED" && editable(item) && <Tooltip title={locked ? READ_ONLY_HINT : item.prepayOutstanding > 0 ? "Chưa thu tiền cận lâm sàng" : "Bắt đầu thực hiện"}><Button type="text" size="small" icon={<PlayCircleOutlined />} disabled={blocked(item)} aria-label={`Bắt đầu ${item.serviceName} của ${item.patientName}`} onClick={() => void start(item)} /></Tooltip>}
       {editable(item) && <Tooltip title={locked ? READ_ONLY_HINT : item.prepayOutstanding > 0 ? "Chưa thu tiền cận lâm sàng" : item.status === "RESULTED" ? "Sửa kết quả" : "Ghi kết quả"}><Button type="text" size="small" icon={<EditOutlined />} disabled={blocked(item)} aria-label={`Ghi kết quả ${item.serviceName} của ${item.patientName}`} onClick={() => openResult(item)} /></Tooltip>}
-      {canOpenVisit && <Tooltip title="Mở phiếu khám"><Link href={`/visits/${item.visitId}`} aria-label={`Mở phiếu khám của ${item.patientName}`}><Button type="text" size="small" icon={<FileTextOutlined />} /></Link></Tooltip>}
+      {canOpenVisit && <Tooltip title="Mở phiếu khám"><Link href={visitLinkFrom(item.visitId, "/paraclinical")} aria-label={`Mở phiếu khám của ${item.patientName}`}><Button type="text" size="small" icon={<FileTextOutlined />} /></Link></Tooltip>}
     </span>
   );
 
@@ -189,12 +190,12 @@ export function ParaclinicalWorkspace() {
 
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+      <Tabs activeKey={view} onChange={(key) => setView(key as "board" | "list")} items={[{ key: "board", label: "Bảng" }, { key: "list", label: "Danh sách" }]} />
+      <div style={{ marginBottom: 12 }}>
         <span style={{ color: "var(--muted)" }}>
           Chờ thực hiện <strong style={{ color: "var(--ink)" }}>{counts("ORDERED")}</strong> · Đang thực hiện <strong style={{ color: "var(--ink)" }}>{counts("IN_PROGRESS")}</strong> · Có kết quả hôm nay <strong style={{ color: "var(--ink)" }}>{counts("RESULTED")}</strong>
           {filtered && <> · <a onClick={() => setSearch({ query: "", filters: { status: [], service: [], prepay: [] } })}>Xóa bộ lọc</a></>}
         </span>
-        <Segmented<"board" | "list"> value={view} onChange={setView} options={[{ value: "board", icon: <AppstoreOutlined />, label: "Bảng" }, { value: "list", icon: <UnorderedListOutlined />, label: "Danh sách" }]} />
       </div>
       {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
       {!active && <Alert type="info" showIcon title="Chặng Cận lâm sàng chưa chạy." style={{ marginBottom: 12 }} />}

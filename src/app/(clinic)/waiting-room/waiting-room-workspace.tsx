@@ -1,13 +1,14 @@
 "use client";
 
 import { fetchWithRefresh } from "@/app/api-client";
+import { visitLinkFrom } from "@/shared/visit-back";
 import { CellStack } from "@/app/components/cell-stack";
 import { ClinicTable } from "@/app/components/clinic-table";
 import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { Alert, App, Button, Form, Modal, Popconfirm, Segmented, Select, Tag, Tooltip } from "antd";
+import { Alert, App, Button, Form, Modal, Popconfirm, Select, Tabs, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
-import { AppstoreOutlined, DollarOutlined, FileTextOutlined, PlusOutlined, PrinterOutlined, RollbackOutlined, SearchOutlined, SoundOutlined, UnorderedListOutlined, CloseCircleOutlined } from "@ant-design/icons";
+import { DollarOutlined, FileTextOutlined, PlusOutlined, PrinterOutlined, RollbackOutlined, SearchOutlined, SoundOutlined, CloseCircleOutlined } from "@ant-design/icons";
 import { ModalTitle } from "@/app/components/modal-title";
 import { CollectPaymentModal, VoidPaymentModal, money, type PayTarget } from "@/app/components/payment-dialogs";
 import { useCan, useWriteLocked } from "@/app/components/permissions";
@@ -148,7 +149,7 @@ export function WaitingRoomWorkspace() {
         return (
           <span className="row-actions">
             {ticket.status === "WAITING" && <Tooltip title="Gọi số"><Button type="text" icon={<SoundOutlined />} disabled={subscriptionReadOnly} aria-label={`Gọi số ${ticket.number}`} onClick={() => void act(ticket, "call")} /></Tooltip>}
-            <Tooltip title="Mở phiếu khám"><Link href={`/visits/${ticket.visitId}`} aria-label={`Mở phiếu khám của số ${ticket.number}`}><Button type="text" icon={<FileTextOutlined />} /></Link></Tooltip>
+            <Tooltip title="Mở phiếu khám"><Link href={visitLinkFrom(ticket.visitId, "/waiting-room")} aria-label={`Mở phiếu khám của số ${ticket.number}`}><Button type="text" icon={<FileTextOutlined />} /></Link></Tooltip>
             {ticket.status === "AWAITING_PAYMENT" && canCollect && <Tooltip title="Thu tiền"><Button type="text" icon={<DollarOutlined />} disabled={subscriptionReadOnly} aria-label={`Thu tiền số ${ticket.number}`} onClick={() => openPay(ticket)} /></Tooltip>}
             {ticket.status === "DONE" && ticket.outstanding > 0 && canCollect && <Tooltip title="Thu nợ"><Button type="text" icon={<DollarOutlined />} disabled={subscriptionReadOnly} aria-label={`Thu nợ số ${ticket.number}`} onClick={() => openPay(ticket)} /></Tooltip>}
             {ticket.status === "DONE" && ticket.outstanding > 0 && canCollect && <Button size="small" icon={<DollarOutlined />} disabled={subscriptionReadOnly} onClick={() => openPay(ticket)}>Thu nợ</Button>}
@@ -180,12 +181,13 @@ export function WaitingRoomWorkspace() {
 
   return (
     <div>
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 12 }}>
+      <Tabs
+        activeKey={view} onChange={(key) => setView(key as "board" | "list")}
+        items={[{ key: "board", label: "Bảng" }, { key: "list", label: "Danh sách" }]}
+        tabBarExtraContent={<Button type="primary" icon={<PlusOutlined />} disabled={subscriptionReadOnly} title={subscriptionReadOnly ? READ_ONLY_HINT : undefined} onClick={() => { setPatientId(undefined); setPatientOptions([]); setFormError(""); setModalOpen(true); }}>Lấy số</Button>}
+      />
+      <div style={{ marginBottom: 12 }}>
         <span style={{ color: "var(--muted)" }}>Đang chờ <strong style={{ color: "var(--ink)" }}>{count("WAITING")}</strong> · Đang khám <strong style={{ color: "var(--ink)" }}>{count("IN_PROGRESS")}</strong> · {paraclinicalEnabled && <>Cận lâm sàng <strong style={{ color: "var(--ink)" }}>{count("IN_PARACLINICAL")}</strong> · </>}{cashierEnabled && <>Chờ thu ngân <strong style={{ color: "var(--ink)" }}>{count("AWAITING_PAYMENT")}</strong> · </>}Xong <strong style={{ color: "var(--ink)" }}>{count("DONE")}</strong></span>
-        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          <Segmented<"board" | "list"> value={view} onChange={setView} options={[{ value: "board", icon: <AppstoreOutlined />, label: "Bảng" }, { value: "list", icon: <UnorderedListOutlined />, label: "Danh sách" }]} />
-          <Button type="primary" icon={<PlusOutlined />} disabled={subscriptionReadOnly} title={subscriptionReadOnly ? READ_ONLY_HINT : undefined} onClick={() => { setPatientId(undefined); setPatientOptions([]); setFormError(""); setModalOpen(true); }}>Lấy số</Button>
-        </span>
       </div>
       {loadError && <Alert type="error" showIcon title={loadError} style={{ marginBottom: 12 }} />}
       {view === "board" ? (
