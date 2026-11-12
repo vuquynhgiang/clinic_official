@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { MEDICINE_BASE_UNIT_LABELS } from "@/shared/medicine-units";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
 import { isValidRegistrationNumber, normalizeRegistrationNumber, PRESCRIPTION_GROUPS } from "@/shared/medicine-national";
 
@@ -6,7 +7,7 @@ import { isValidRegistrationNumber, normalizeRegistrationNumber, PRESCRIPTION_GR
 const blankToNull = (value: unknown) => (typeof value === "string" && value.trim() === "" ? null : value);
 const nationalText = (label: string, max: number) => z.preprocess(blankToNull, z.string().trim().max(max, `${label} tối đa ${max} ký tự.`).nullable().optional());
 
-export const MedicineBaseUnitSchema = z.enum(["Hộp", "Cái"]);
+export const MedicineBaseUnitSchema = z.enum(MEDICINE_BASE_UNIT_LABELS);
 export const MedicineTypeSchema = z.enum(["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"]);
 /** purchasePrice là giá mua theo đơn vị bán (vd theo Hộp); kết quả trả về là giá bán theo Cái (đơn vị cơ sở). */
 export function calculateDefaultSalePrice(purchasePrice: number, conversionUnit: number) { return Math.round((purchasePrice / conversionUnit) * 1.2); }

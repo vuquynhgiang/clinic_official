@@ -135,3 +135,8 @@ Logic phân bổ lô dùng chung giữa xem trước và hoàn thành phiếu, t
 
 - **Lọc:** `medicineId`, `lotId`, `location`, `status` (`ALL`, `ACTIVE`, `INACTIVE`, `LOW_STOCK`, `EXPIRING`, `EXPIRED`, `ZERO_STOCK`), `from`/`to` (`YYYY-MM-DD`, quy đổi thành khoảng thời gian UTC của ngày phòng khám), và phân trang.
 - **Xuất CSV:** thêm `format=csv`.
+
+## Đơn vị cơ sở của thuốc
+
+- `Medicine.unitBase` mở rộng từ Hộp/Cái thành 13 đơn vị (Hộp, Cái, Viên, Gói, Chai, Lọ, Ống, Tuýp, Vỉ, Ống tiêm, Túi, Miếng, Thang), định nghĩa một chỗ ở `src/shared/medicine-units.ts` (mã Prisma ↔ nhãn). Thêm đơn vị mới = thêm giá trị enum (migration `ALTER TYPE ... ADD VALUE`) và một dòng trong file này.
+- Đơn vị cơ sở chỉ là đơn vị mua/bán của thuốc. Tồn kho, giá bán và dòng toa đếm theo đơn vị nhỏ nhất (giao diện hiển thị "Cái"); hệ số quy đổi chỉ dùng tính giá (giá mua theo đơn vị cơ sở ÷ quy đổi). "Cái" bắt buộc quy đổi bằng 1.

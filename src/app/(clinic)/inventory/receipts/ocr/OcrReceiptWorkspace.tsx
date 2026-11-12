@@ -1,4 +1,6 @@
 "use client";
+import { STD_FORM_PROPS } from "@/app/components/std-form";
+import { MEDICINE_BASE_UNIT_LABELS, type MedicineBaseUnitLabel } from "@/shared/medicine-units";
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
@@ -17,7 +19,7 @@ import { guessPackSize, toBaseUnitLine } from "@/shared/ocr-receipt-line";
 
 const { Text } = Typography;
 
-type MedicineOption = { id: string; name: string; unitBase: "Hộp" | "Cái"; conversionUnit: number; purchasePrice: number; price: number };
+type MedicineOption = { id: string; name: string; unitBase: MedicineBaseUnitLabel; conversionUnit: number; purchasePrice: number; price: number };
 type LocationOption = { id: string; code: string; level: number };
 type MatchState = "high" | "review" | "confirmed" | "none";
 type Warning = "AMOUNT_MISMATCH" | "LOT_QUANTITY_MISMATCH" | "MISSING_LOT" | "MISSING_EXPIRY" | "EXPIRED" | "NEEDS_REVIEW";
@@ -338,7 +340,7 @@ export default function OcrReceiptWorkspace({ locations, medicines: initialMedic
   );
 }
 
-type NewMedicineValues = { name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: "Hộp" | "Cái"; conversionUnit: number; purchasePrice: number };
+type NewMedicineValues = { name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: MedicineBaseUnitLabel; conversionUnit: number; purchasePrice: number };
 
 /** Tạo thuốc ghi ngay vào danh mục (không ảnh hưởng tồn kho/ledger) để dòng OCR có medicineId. */
 function CreateMedicineModal({ row, onClose, onCreated }: { row: Row | null; onClose: () => void; onCreated: (medicine: MedicineOption, rowKey: string) => void }) {
@@ -359,26 +361,26 @@ function CreateMedicineModal({ row, onClose, onCreated }: { row: Row | null; onC
   }
 
   return (
-    <Modal open={row !== null} title={<ModalTitle icon={<PlusOutlined />}>Tạo thuốc mới</ModalTitle>} onCancel={onClose} onOk={() => void save()} okText="Tạo thuốc" confirmLoading={saving} destroyOnHidden mask={{ closable: false }} afterOpenChange={(open) => {
+    <Modal open={row !== null} title={<ModalTitle icon={<PlusOutlined />}>Tạo thuốc mới</ModalTitle>} onCancel={onClose} onOk={() => void save()} okText="Tạo thuốc" confirmLoading={saving} centered destroyOnHidden afterOpenChange={(open) => {
       if (!open || !row) return;
       setError("");
       form.setFieldsValue({ name: row.rawProductName.replace(/\([^)]*\)/g, "").trim(), medicineType: "Thuốc uống", unitBase: "Hộp", conversionUnit: guessPackSize(row.rawProductName) ?? 1, purchasePrice: row.invoicePrice });
     }}>
       {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
-      <Form form={form} layout="vertical">
+      <Form form={form} {...STD_FORM_PROPS}>
         <Form.Item name="name" label="Tên thuốc" rules={[{ required: true, message: "Nhập tên thuốc" }]}><Input maxLength={200} /></Form.Item>
-        <Flex gap={12}>
-          <Form.Item name="medicineType" label="Loại" style={{ flex: 1 }}><Select options={["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"].map((value) => ({ value }))} /></Form.Item>
-          <Form.Item name="unitBase" label="Đơn vị bán" style={{ flex: 1 }}><Select options={[{ value: "Hộp" }, { value: "Cái" }]} /></Form.Item>
-        </Flex>
-        <Flex gap={12}>
+        <>
+          <Form.Item name="medicineType" label="Loại"><Select options={["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"].map((value) => ({ value }))} /></Form.Item>
+          <Form.Item name="unitBase" label="Đơn vị bán"><Select options={MEDICINE_BASE_UNIT_LABELS.map((unit) => ({ value: unit }))} /></Form.Item>
+        </>
+        <>
           <Form.Item noStyle shouldUpdate={(prev, next) => prev.unitBase !== next.unitBase}>{({ getFieldValue }) => (
-            <Form.Item name="conversionUnit" label="Số Cái mỗi đơn vị bán" style={{ flex: 1 }} rules={[{ required: true }]} extra={guessPackSize(row?.rawProductName ?? "") ? "Gợi ý từ tên trên hóa đơn" : undefined}>
+            <Form.Item name="conversionUnit" label="Số Cái mỗi đơn vị bán" rules={[{ required: true }]} extra={guessPackSize(row?.rawProductName ?? "") ? "Gợi ý từ tên trên hóa đơn" : undefined}>
               <InputNumber min={1} precision={0} disabled={getFieldValue("unitBase") === "Cái"} style={{ width: "100%" }} />
             </Form.Item>
           )}</Form.Item>
-          <Form.Item name="purchasePrice" label="Giá mua / đơn vị bán" style={{ flex: 1 }} rules={[{ required: true }]}><InputNumber min={0} precision={0} style={{ width: "100%" }} /></Form.Item>
-        </Flex>
+          <Form.Item name="purchasePrice" label="Giá mua / đơn vị bán" rules={[{ required: true }]}><InputNumber min={0} precision={0} style={{ width: "100%" }} /></Form.Item>
+        </>
         <Text type="secondary" style={{ fontSize: 12 }}>Giá bán mặc định = giá mua theo Cái + 20%, chỉnh lại ở danh mục thuốc nếu cần.</Text>
       </Form>
     </Modal>

@@ -112,4 +112,12 @@ describe("Medicine catalog", () => {
     await expect(listMedicines({ active: "active", page: 1, pageSize: 20 }, repository)).resolves.toMatchObject({ total: 0, totalPages: 1 });
     await expect(listMedicines({ active: "all", page: 1, pageSize: 20 }, repository)).resolves.toMatchObject({ total: 1 });
   });
+
+  it("nhận các đơn vị cơ sở mở rộng (vd Chai, Vỉ), từ chối đơn vị ngoài danh sách và giữ quy tắc Cái quy đổi bằng 1", async () => {
+    const bottle = await createMedicine({ ...valid, barcode: "893000000101", unitBase: "Chai", conversionUnit: 30 }, doctorId, repository);
+    expect(bottle).toMatchObject({ unitBase: "Chai", conversionUnit: 30 });
+    expect((await prisma.medicine.findUniqueOrThrow({ where: { id: bottle.id } })).unitBase).toBe("BOTTLE");
+    expect(() => parseMedicineInput({ ...valid, unitBase: "Thùng" })).toThrow();
+    expect(() => parseMedicineInput({ ...valid, unitBase: "Cái", conversionUnit: 5 })).toThrow("Đơn vị cơ sở Cái phải có đơn vị quy đổi");
+  });
 });

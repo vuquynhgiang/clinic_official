@@ -1,5 +1,6 @@
 "use client";
 
+import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { useEffect, useRef, useState } from "react";
 import { Alert, App, Checkbox, Form, Input, InputNumber, Modal, Radio, Select } from "antd";
 import { DollarOutlined, RollbackOutlined } from "@ant-design/icons";
@@ -65,7 +66,7 @@ export function CollectPaymentModal({ target, onClose, onDone }: { target: PayTa
 
   return (
     <Modal
-      open onCancel={onClose} destroyOnHidden width={460}
+      centered open onCancel={onClose} destroyOnHidden width={460}
       title={<ModalTitle icon={<DollarOutlined />}>{prepay ? "Thu trước cận lâm sàng" : first ? "Thu tiền" : "Thu nợ"} {target.label}</ModalTitle>}
       okText={free ? "Xác nhận không thu" : zero ? "Ghi nợ toàn bộ" : "Xác nhận đã thu"} cancelText="Đóng" okButtonProps={{ loading: busy, disabled: blocked }} onOk={() => void submit()}
     >
@@ -77,8 +78,8 @@ export function CollectPaymentModal({ target, onClose, onDone }: { target: PayTa
           {target.paid > 0 && <><span>Đã thu</span><strong style={{ textAlign: "right" }}>{money(target.paid)}</strong></>}
           <span>{target.paid > 0 ? "Còn phải thu" : "Số tiền phải thu"}</span><strong style={{ textAlign: "right", fontSize: 20, color: "var(--primary-dark)" }}>{money(outstanding)}</strong>
         </div>
-        {free ? <Alert type="info" showIcon title="Phiếu này không có khoản phải thu (0 đồng)." /> : <Form layout="vertical" requiredMark={false}>
-          <Form.Item label={<span>Số tiền thu lần này <span style={{ color: "var(--danger)" }}>*</span></span>}>
+        {free ? <Alert type="info" showIcon title="Phiếu này không có khoản phải thu (0 đồng)." /> : <Form {...STD_FORM_PROPS}>
+          <Form.Item label="Số tiền thu lần này" required>
             <InputNumber
               disabled={prepay} style={{ width: "100%" }} min={first ? 0 : 1} max={outstanding} step={1000} precision={0} value={amount} suffix="đ"
               formatter={(value) => `${value ?? ""}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".")} parser={(value) => Number((value ?? "").replace(/\./g, ""))}
@@ -86,7 +87,7 @@ export function CollectPaymentModal({ target, onClose, onDone }: { target: PayTa
             />
           </Form.Item>
           {!zero && (
-            <Form.Item label={<span>Hình thức <span style={{ color: "var(--danger)" }}>*</span></span>}>
+            <Form.Item label="Hình thức" required>
               <Select value={method} onChange={setMethod} options={(Object.keys(METHOD_LABEL) as PaymentMethod[]).map((value) => ({ value, label: METHOD_LABEL[value] }))} />
             </Form.Item>
           )}
@@ -96,7 +97,7 @@ export function CollectPaymentModal({ target, onClose, onDone }: { target: PayTa
             </Form.Item>
           )}
           {(zero || partial) && !prepay && (
-            <Form.Item label={zero ? <span>Lý do ghi nợ <span style={{ color: "var(--danger)" }}>*</span></span> : "Ghi chú"} style={{ marginBottom: 0 }}>
+            <Form.Item label={zero ? "Lý do ghi nợ" : "Ghi chú"} required={zero}>
               <Input.TextArea value={note} onChange={(event) => setNote(event.target.value)} maxLength={500} rows={2} />
             </Form.Item>
           )}
@@ -151,20 +152,20 @@ export function VoidPaymentModal({ target, onClose, onDone }: { target: { visitI
 
   return (
     <Modal
-      open onCancel={onClose} destroyOnHidden width={460}
+      centered open onCancel={onClose} destroyOnHidden width={460}
       title={<ModalTitle icon={<RollbackOutlined />}>Hủy khoản thu {target.label}</ModalTitle>}
       okText="Hủy khoản thu" cancelText="Đóng" okButtonProps={{ danger: true, loading: busy, disabled: !reason.trim() || !paymentId }} onOk={() => void submit()}
     >
       {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
-      <Form layout="vertical" requiredMark={false}>
+      <Form {...STD_FORM_PROPS}>
         {payments.length > 1 && (
-          <Form.Item label={<span>Khoản thu cần hủy <span style={{ color: "var(--danger)" }}>*</span></span>}>
+          <Form.Item label="Khoản thu cần hủy" required>
             <Radio.Group value={paymentId} onChange={(event) => setPaymentId(event.target.value)} style={{ display: "grid", gap: 4 }}>
               {payments.map((payment) => <Radio key={payment.id} value={payment.id}>{money(payment.amount)} · {payment.method ? METHOD_LABEL[payment.method] : "Ghi nợ"} · {payment.receiptCode ?? "không có phiếu"}</Radio>)}
             </Radio.Group>
           </Form.Item>
         )}
-        <Form.Item label={<span>Lý do <span style={{ color: "var(--danger)" }}>*</span></span>} extra="Hủy hết khoản thu mới mở lại hoặc hủy được phiếu khám. Tiền đã nhận cần hoàn lại cho bệnh nhân ngoài hệ thống." style={{ marginBottom: 0 }}>
+        <Form.Item label="Lý do" required extra="Hủy hết khoản thu mới mở lại hoặc hủy được phiếu khám. Tiền đã nhận cần hoàn lại cho bệnh nhân ngoài hệ thống." style={{ marginBottom: 0 }}>
           <Input.TextArea value={reason} onChange={(event) => setReason(event.target.value)} maxLength={500} rows={3} />
         </Form.Item>
       </Form>

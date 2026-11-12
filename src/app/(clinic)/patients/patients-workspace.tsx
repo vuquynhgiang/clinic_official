@@ -29,6 +29,8 @@ import dayjs, { type Dayjs } from "dayjs";
 import { apiErrorMessage, apiFetch, isUnauthorized } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { BodySiteHistory } from "@/app/components/body-site-history";
+import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/components/std-form-nav";
+import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
 import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
 import { useTableColumns } from "@/app/table-preferences";
@@ -110,6 +112,7 @@ export function PatientsWorkspace({
 }: {
   initialItems: Patient[]; initialTotal: number; initialTotalPages: number; initialSelectedPatient?: Patient | null;
 }) {
+  const nav = useSectionNav(["info", "ids", "guardian"]);
   const can = useCan();
   const router = useRouter();
   const [form] = Form.useForm<FormValues>();
@@ -196,6 +199,7 @@ export function PatientsWorkspace({
   usePageSearch(searchConfig);
 
   function openCreate() {
+    nav.setActive("info");
     setEditing(null);
     form.resetFields();
     setError(""); setCandidates([]); setConfirmDuplicate(false);
@@ -204,6 +208,7 @@ export function PatientsWorkspace({
   }
 
   function openEdit(patient: Patient) {
+    nav.setActive("info");
     setEditing(patient);
     form.setFieldsValue(patientToFormValues(patient));
     setError(""); setCandidates([]); setConfirmDuplicate(false);
@@ -397,7 +402,8 @@ export function PatientsWorkspace({
         open={modalOpen}
         onCancel={closeModal}
         footer={null}
-        width={920}
+        width={720}
+        centered
         title={<ModalTitle icon={editing ? <EditOutlined /> : <PlusOutlined />}>{editing ? "Sửa hồ sơ bệnh nhân" : "Tạo hồ sơ bệnh nhân"}</ModalTitle>}
         destroyOnHidden
         forceRender
@@ -436,10 +442,11 @@ export function PatientsWorkspace({
           />
         )}
 
-        <Form form={form} layout="vertical" onFinish={onFinish} disabled={saving}>
-          <fieldset style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "16px 18px", margin: "0 0 16px" }}>
-            <legend style={{ padding: "0 8px", fontSize: 15, fontWeight: 700 }}>Thông tin bệnh nhân</legend>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0 16px" }}>
+        <SectionTabs nav={nav} items={[{ key: "info", label: "Thông tin bệnh nhân" }, { key: "ids", label: "Định danh và bảo hiểm" }, { key: "guardian", label: "Người giám hộ" }]} />
+        <Form form={form} {...STD_FORM_PROPS} onFinish={onFinish} disabled={saving}>
+          <SectionScroll nav={nav}>
+          <SectionAnchor nav={nav} id="info" title="Thông tin bệnh nhân" first />
+            <div>
               {/* Row 1: Mã hồ sơ, Họ tên, Giới tính */}
               <Form.Item label="Mã hồ sơ">
                 <Input
@@ -449,7 +456,7 @@ export function PatientsWorkspace({
                 />
               </Form.Item>
               <Form.Item
-                label={<span>Họ tên <span style={{ color: "#ff4d4f" }}>*</span></span>}
+                label="Họ tên"
                 name="fullName"
                 rules={[{ required: true, message: "Họ tên là bắt buộc." }, { max: 200, message: "Họ tên tối đa 200 ký tự." }]}
               >
@@ -485,20 +492,19 @@ export function PatientsWorkspace({
               <Form.Item label="Xã/Phường" name="wardId">
                 <Select allowClear showSearch optionFilterProp="label" disabled={!selectedProvinceId} options={wards.map((item) => ({ value: item.id, label: item.name }))} placeholder="Chọn xã/phường" />
               </Form.Item>
-              <Form.Item label="Địa chỉ" name="address" style={{ gridColumn: "span 2" }}>
+              <Form.Item label="Địa chỉ" name="address">
                 <Input maxLength={2000} />
               </Form.Item>
 
               {/* Row 3: Ghi chú full-width */}
-              <Form.Item label="Ghi chú" name="notes" style={{ gridColumn: "1 / -1" }}>
+              <Form.Item label="Ghi chú" name="notes">
                 <Input.TextArea rows={3} maxLength={4000} />
               </Form.Item>
             </div>
-          </fieldset>
+          
 
-          <fieldset style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "16px 18px", margin: "0 0 16px" }}>
-            <legend style={{ padding: "0 8px", fontSize: 15, fontWeight: 700 }}>Định danh và bảo hiểm</legend>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0 16px" }}>
+          <SectionAnchor nav={nav} id="ids" title="Định danh và bảo hiểm" />
+            <div>
               <Form.Item label="Số định danh cá nhân (CCCD)" name="nationalId" normalize={(value?: string) => value?.replace(/\D/g, "")} rules={[{ pattern: NATIONAL_ID_PATTERN, message: "Gồm đúng 12 chữ số." }]}>
                 <Input maxLength={12} inputMode="numeric" />
               </Form.Item>
@@ -513,19 +519,19 @@ export function PatientsWorkspace({
                 <Input maxLength={15} />
               </Form.Item>
             </div>
-          </fieldset>
+          
 
-          <fieldset style={{ border: "1px solid var(--line)", borderRadius: 8, padding: "16px 18px", margin: "0 0 16px" }}>
-            <legend style={{ padding: "0 8px", fontSize: 15, fontWeight: 700 }}>Người giám hộ</legend>
-            <div style={{ color: "var(--muted)", fontSize: 12, marginBottom: 8 }}>Bắt buộc khi bệnh nhân dưới 72 tháng tuổi và được kê đơn thuốc quốc gia.</div>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "0 16px" }}>
+          <SectionAnchor nav={nav} id="guardian" title="Người giám hộ" />
+            <div style={{ color: "var(--muted)", fontSize: 12, marginBottom: 4 }}>Bắt buộc khi bệnh nhân dưới 72 tháng tuổi và được kê đơn thuốc quốc gia.</div>
+            <div>
               <Form.Item label="Họ tên" name="guardianName"><Input maxLength={200} /></Form.Item>
               <Form.Item label="Số điện thoại" name="guardianPhone"><Input maxLength={50} /></Form.Item>
               <Form.Item label="Địa chỉ" name="guardianAddress"><Input maxLength={500} /></Form.Item>
             </div>
-          </fieldset>
+          
 
-          <Flex justify="flex-end" gap={8}>
+          </SectionScroll>
+          <Flex justify="flex-end" gap={8} style={{ marginTop: 12 }}>
             <button type="button" className="gcal-pill gcal-pill-filled" onClick={closeModal}>Hủy</button>
             <button type="submit" className="gcal-pill gcal-pill-primary" disabled={saving}>
               {saving ? "Đang lưu…" : editing ? "Lưu thay đổi" : confirmDuplicate ? "Xác nhận tạo hồ sơ" : "Tạo hồ sơ"}

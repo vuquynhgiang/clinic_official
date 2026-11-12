@@ -1,5 +1,6 @@
 "use client";
 
+import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { useCan } from "@/app/components/permissions";
 import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
@@ -191,7 +192,7 @@ export function OperationManagement({ stockOptions, locations, initialOperations
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         {success && <Alert type="success" title={success} showIcon style={{ marginBottom: 16 }} closable onClose={() => setSuccess("")} />}
 
-        <Form form={form} layout="vertical" initialValues={{ quantity: 1, action: "TRANSFER" }}>
+        <Form form={form} {...STD_FORM_PROPS} initialValues={{ quantity: 1, action: "TRANSFER" }}>
           <Row gutter={16}>
             <Col span={24}>
               <Form.Item name="correctionTargetId" label="Sửa sai operation đã post (tùy chọn)">
@@ -214,7 +215,7 @@ export function OperationManagement({ stockOptions, locations, initialOperations
             </Col>
 
             {action === "TRANSFER" && (
-              <Col span={12}>
+              <Col span={24}>
                 <Form.Item name="destinationId" label="Vị trí đích" rules={[{ required: true, message: "Chọn vị trí đích" }]} validateStatus={destinationConflict ? "error" : ""} help={destinationConflict ? "Vị trí đích phải khác vị trí nguồn" : ""}>
                   <Select placeholder="Chọn vị trí đích" onChange={invalidateReview} optionFilterProp="children" showSearch>
                     {locations.map((item) => (

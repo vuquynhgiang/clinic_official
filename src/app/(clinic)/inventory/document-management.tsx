@@ -12,6 +12,8 @@ import {
   Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Tag, Typography
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/components/std-form-nav";
+import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
 import { PlusOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -40,6 +42,7 @@ function normalizeItem(kind: DocumentKind, item: DocumentItem): DocumentItem {
 }
 
 export function InventoryDocumentManagement({ kind, initialItems, initialTotal, initialTotalPages, initialNextCode, stockOptions, locations }: { kind: DocumentKind; initialItems: DocumentItem[]; initialTotal: number; initialTotalPages: number; initialNextCode: string; stockOptions: StockOption[]; locations: LocationOption[] }) {
+  const nav = useSectionNav(["info", "detail"]);
   const can = useCan();
   void initialTotalPages;
   const route = kind === "COUNT" ? "count" : kind === "TRANSFER" ? "transfers" : "dispatch";
@@ -119,7 +122,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
     form.resetFields();
     form.setFieldsValue({ date: dayjs(today), reason: "", dispatchType: "HUY", supplierName: "" });
     void loadNextCode(today);
-    setOpen(true);
+    nav.setActive("info"); setOpen(true);
   }
 
   async function closeForm() {
@@ -144,7 +147,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
       supplierName: item.supplierName ?? "",
       destinationId: locId
     });
-    setOpen(true);
+    nav.setActive("info"); setOpen(true);
   }
 
   function updateLine(index: number, value: number) {
@@ -275,10 +278,13 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
         />
       </div>
 
-      <Modal open={open} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`}</ModalTitle>} onCancel={closeForm} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width="min(1000px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
+      <Modal open={open} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`}</ModalTitle>} onCancel={closeForm} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width="min(940px, calc(100vw - 32px))" centered destroyOnHidden>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         
-        <Form form={form} layout="vertical">
+        <SectionTabs nav={nav} items={[{ key: "info", label: "Thông tin phiếu" }, { key: "detail", label: `Chi tiết ${kind === "COUNT" ? "tồn kho" : "thuốc"}` }]} />
+        <SectionScroll nav={nav}>
+        <Form form={form} {...STD_FORM_PROPS}>
+          <SectionAnchor nav={nav} id="info" title="Thông tin phiếu" first />
           <Row gutter={16}>
             <Col xs={24} md={8}><Form.Item label="Mã phiếu"><Input value={formCode} readOnly /></Form.Item></Col>
             <Col xs={24} md={8}><Form.Item name="date" label="Ngày tạo" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} onChange={(d) => { if (!editingId && d) void loadNextCode(d.format("YYYY-MM-DD")); }} /></Form.Item></Col>
@@ -305,7 +311,9 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
             <Col xs={24} md={kind === "DISPATCH" ? 12 : 24}><Form.Item name="reason" label="Lý do" rules={[{ required: true }]}><TextArea rows={2} maxLength={2000} /></Form.Item></Col>
           </Row>
 
-          <Card title={`Detail ${kind === "COUNT" ? "tồn kho" : "thuốc"}`} size="small" extra={<Space>
+          <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, marginTop: 18 }}>
+            <SectionAnchor nav={nav} id="detail" title={`Chi tiết ${kind === "COUNT" ? "tồn kho" : "thuốc"}`} style={{ flex: 1, margin: 0 }} />
+            <Space>
             {kind === "TRANSFER" && (
               <Form.Item name="destinationId" noStyle>
                 <Select placeholder="Chọn vị trí đích" style={{ width: 200 }} onChange={(val) => {
@@ -317,7 +325,9 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
               </Form.Item>
             )}
             <Button type="primary" onClick={openDetailPicker} icon={<PlusOutlined />}>Thêm thuốc</Button>
-          </Space>} style={{ marginTop: 16 }}>
+          </Space>
+          </div>
+          <div style={{ marginTop: 8 }}>
             {draftLines.length ? (
               <ClinicTable
                 dataSource={draftLines} rowKey="id" size="small" pagination={false} locale={{ emptyText: "Chưa có thuốc trong phiếu" }} scroll={{ x: 800 }}
@@ -335,8 +345,9 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
                 ) : undefined}
               />
             ) : <p className="document-empty-lines">Chưa có thuốc. Bấm &quot;Thêm thuốc&quot; để chọn từ tồn theo vị trí.</p>}
-          </Card>
+          </div>
         </Form>
+        </SectionScroll>
       </Modal>
 
       {detailPickerOpen && <DetailPicker route={route} stockOptions={stockOptions} selectedIds={selectedStockIds} search={detailSearch} onSearchChange={setDetailSearch} onToggle={(id) => setSelectedStockIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])} onConfirm={confirmDetailPicker} onClose={() => setDetailPickerOpen(false)} />}

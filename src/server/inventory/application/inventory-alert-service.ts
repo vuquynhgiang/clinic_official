@@ -1,3 +1,4 @@
+import type { MedicineBaseUnitLabel } from "@/shared/medicine-units";
 import { parseAcknowledgeAlert, type InventoryAlertSeverity } from "../domain/inventory-alert-command";
 
 export type ExpiryAlert = {
@@ -5,7 +6,7 @@ export type ExpiryAlert = {
   id: string;
   medicineId: string;
   medicineName: string;
-  unitBase: "Hộp" | "Cái";
+  unitBase: MedicineBaseUnitLabel;
   lotId: string;
   lotNumber: string;
   expiryDate: string;
@@ -22,7 +23,7 @@ export type LowStockAlert = {
   id: string;
   medicineId: string;
   medicineName: string;
-  unitBase: "Hộp" | "Cái";
+  unitBase: MedicineBaseUnitLabel;
   qtyOnHand: number;
   reorderThreshold: number;
   medicineActive: boolean;

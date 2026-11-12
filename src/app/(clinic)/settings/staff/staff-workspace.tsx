@@ -5,6 +5,7 @@ import { Alert, App, Button, Flex, Form, Input, Modal, Popconfirm, Select, Switc
 import { ExportOutlined, IdcardOutlined, KeyOutlined, LockOutlined, PlusOutlined, SafetyCertificateOutlined, UnlockOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
 import { useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
@@ -19,7 +20,6 @@ type Account = { id: string; username: string; displayName: string; active: bool
 type View = { accounts: Account[]; unlinkedStaff: StaffInfo[]; ecosystem: "ok" | "disabled" | "unavailable"; quota: { maxUsers: number | null; activeUsers: number } };
 
 const STAFF_STATUS: Record<string, string> = { INVITED: "Đã mời", ACTIVE: "Hoạt động", DISABLED: "Bị khóa" };
-const required = (label: string) => <span>{label} <span style={{ color: "var(--danger)" }}>*</span></span>;
 
 export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: View; branchNames: Record<string, string>; portalHref: string | null }) {
   const { message } = App.useApp();
@@ -148,11 +148,11 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
       )}
       <ClinicTable<Account> className="list-table" rowKey="id" columns={columns} dataSource={view.accounts} pagination={false} />
 
-      <Modal open={createOpen} onCancel={() => setCreateOpen(false)} destroyOnHidden title={<ModalTitle icon={<PlusOutlined />}>Thêm nhân viên</ModalTitle>} okText="Tạo" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitCreate()}>
-        <Form form={createForm} layout="vertical" requiredMark={false}>
-          <Form.Item name="displayName" label={required("Họ tên")} rules={[{ required: true, message: "Nhập họ tên." }]}><Input maxLength={200} /></Form.Item>
-          <Form.Item name="username" label={required("Tên đăng nhập")} rules={[{ required: true, message: "Nhập tên đăng nhập." }, { pattern: /^[a-z0-9][a-z0-9._@-]{2,99}$/, message: "3–100 ký tự: chữ thường, số và . _ @ -" }]}><Input maxLength={100} autoComplete="off" /></Form.Item>
-          <Form.Item name="password" label={required("Mật khẩu ban đầu")} rules={[{ required: true, min: 12, message: "Tối thiểu 12 ký tự." }]}><Input.Password maxLength={128} autoComplete="new-password" /></Form.Item>
+      <Modal centered open={createOpen} onCancel={() => setCreateOpen(false)} destroyOnHidden title={<ModalTitle icon={<PlusOutlined />}>Thêm nhân viên</ModalTitle>} okText="Tạo" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitCreate()}>
+        <Form form={createForm} {...STD_FORM_PROPS}>
+          <Form.Item name="displayName" label="Họ tên" rules={[{ required: true, message: "Nhập họ tên." }]}><Input maxLength={200} /></Form.Item>
+          <Form.Item name="username" label="Tên đăng nhập" rules={[{ required: true, message: "Nhập tên đăng nhập." }, { pattern: /^[a-z0-9][a-z0-9._@-]{2,99}$/, message: "3–100 ký tự: chữ thường, số và . _ @ -" }]}><Input maxLength={100} autoComplete="off" /></Form.Item>
+          <Form.Item name="password" label="Mật khẩu ban đầu" rules={[{ required: true, min: 12, message: "Tối thiểu 12 ký tự." }]}><Input.Password maxLength={128} autoComplete="new-password" /></Form.Item>
           {!linkedChoice && (
             <>
               <Form.Item name="isOwner" label="Chủ phòng khám" valuePropName="checked" extra="Có đầy đủ quyền, gồm quản lý nhân viên và cấu hình."><Switch /></Form.Item>
@@ -162,25 +162,25 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
           {view.ecosystem === "ok" && <Form.Item name="externalSubject" label="Liên kết nhân sự quản trị hệ thống (tùy chọn)"><Select allowClear placeholder="Không liên kết" options={view.unlinkedStaff.map((member) => ({ value: member.id, label: member.email }))} /></Form.Item>}
         </Form>
       </Modal>
-      <Modal open={rolesTarget !== null} onCancel={() => setRolesTarget(null)} destroyOnHidden title={<ModalTitle icon={<SafetyCertificateOutlined />}>Sửa vai trò</ModalTitle>} okText="Lưu" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitRoles()}>
-        <Form form={rolesForm} layout="vertical" requiredMark={false}>
+      <Modal centered open={rolesTarget !== null} onCancel={() => setRolesTarget(null)} destroyOnHidden title={<ModalTitle icon={<SafetyCertificateOutlined />}>Sửa vai trò</ModalTitle>} okText="Lưu" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitRoles()}>
+        <Form form={rolesForm} {...STD_FORM_PROPS}>
           <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>{rolesTarget?.displayName} ({rolesTarget?.username})</Text>
           <Form.Item name="isOwner" label="Chủ phòng khám" valuePropName="checked"><Switch /></Form.Item>
           <Form.Item name="roles" label="Vai trò"><Select mode="multiple" allowClear placeholder="Chưa gán" options={ASSIGNABLE_ROLES.map((role) => ({ value: role, label: roleLabel(role) }))} /></Form.Item>
         </Form>
       </Modal>
-      <Modal open={profileTarget !== null} onCancel={() => setProfileTarget(null)} destroyOnHidden title={<ModalTitle icon={<IdcardOutlined />}>Hồ sơ hành nghề</ModalTitle>} okText="Lưu" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitProfile()}>
-        <Form form={profileForm} layout="vertical" requiredMark={false}>
+      <Modal centered open={profileTarget !== null} onCancel={() => setProfileTarget(null)} destroyOnHidden title={<ModalTitle icon={<IdcardOutlined />}>Hồ sơ hành nghề</ModalTitle>} okText="Lưu" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitProfile()}>
+        <Form form={profileForm} {...STD_FORM_PROPS}>
           <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>{profileTarget?.displayName} ({profileTarget?.username}). Dùng khi kê đơn thuốc điện tử và liên thông Hệ thống đơn thuốc quốc gia.</Text>
           <Form.Item name="practiceLicenseNo" label="Số chứng chỉ hành nghề"><Input maxLength={50} /></Form.Item>
           <Form.Item name="nationalRxCode" label="Mã liên thông bác sĩ" extra="Do Hệ thống đơn thuốc quốc gia cấp; mỗi mã chỉ gán cho một tài khoản."><Input maxLength={50} /></Form.Item>
-          <Form.Item name="specialty" label="Chuyên khoa" style={{ marginBottom: 0 }}><Input maxLength={200} /></Form.Item>
+          <Form.Item name="specialty" label="Chuyên khoa"><Input maxLength={200} /></Form.Item>
         </Form>
       </Modal>
-      <Modal open={resetTarget !== null} onCancel={() => setResetTarget(null)} destroyOnHidden title={<ModalTitle icon={<KeyOutlined />}>Đặt lại mật khẩu</ModalTitle>} okText="Đặt lại" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitReset()}>
-        <Form form={resetForm} layout="vertical" requiredMark={false}>
+      <Modal centered open={resetTarget !== null} onCancel={() => setResetTarget(null)} destroyOnHidden title={<ModalTitle icon={<KeyOutlined />}>Đặt lại mật khẩu</ModalTitle>} okText="Đặt lại" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitReset()}>
+        <Form form={resetForm} {...STD_FORM_PROPS}>
           <Text type="secondary" style={{ display: "block", marginBottom: 12 }}>{resetTarget?.displayName} ({resetTarget?.username}) sẽ bị đăng xuất và phải dùng mật khẩu mới.</Text>
-          <Form.Item name="password" label={required("Mật khẩu mới")} rules={[{ required: true, min: 12, message: "Tối thiểu 12 ký tự." }]}><Input.Password maxLength={128} autoComplete="new-password" /></Form.Item>
+          <Form.Item name="password" label="Mật khẩu mới" rules={[{ required: true, min: 12, message: "Tối thiểu 12 ký tự." }]}><Input.Password maxLength={128} autoComplete="new-password" /></Form.Item>
         </Form>
       </Modal>
     </div>

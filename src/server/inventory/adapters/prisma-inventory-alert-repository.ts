@@ -1,9 +1,10 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { UNIT_LABEL_BY_CODE } from "@/shared/medicine-units";
 import type { InventoryAlertSeverity as PrismaInventoryAlertSeverity, MedicineBaseUnit as PrismaMedicineBaseUnit } from "@/generated/prisma/enums";
 import { clinicDateFor, dateOnlyFromDate, daysUntilExpiry, alertSeverityLabel, severityForDays, InventoryAlertDomainError, type InventoryAlertSeverity } from "../domain/inventory-alert-command";
 import type { ExpiryAlert, InventoryAlertRepository, InventoryAlertResult, LowStockAlert } from "../application/inventory-alert-service";
 
-const unitFromPrisma: Record<PrismaMedicineBaseUnit, ExpiryAlert["unitBase"]> = { BOX: "Hộp", PIECE: "Cái" };
+const unitFromPrisma: Record<PrismaMedicineBaseUnit, ExpiryAlert["unitBase"]> = UNIT_LABEL_BY_CODE;
 
 type StockExpiryRow = {
   lotId: string;

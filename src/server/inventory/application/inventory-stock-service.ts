@@ -1,3 +1,4 @@
+import type { MedicineBaseUnitLabel } from "@/shared/medicine-units";
 import { parseStockCardFilter, parseStockFilter, type StockCardFilter, type StockFilter } from "../domain/inventory-stock-command";
 
 export type StockStatus = {
@@ -15,7 +16,7 @@ export type StockRecord = {
   locationId: string;
   qtyOnHand: number;
   updatedAt: Date;
-  medicine: { id: string; barcode: string | null; name: string; unitBase: "Hộp" | "Cái"; active: boolean; imageKey: string | null };
+  medicine: { id: string; barcode: string | null; name: string; unitBase: MedicineBaseUnitLabel; active: boolean; imageKey: string | null };
   lot: { id: string; lotNumber: string; expiredDate: Date | null };
   location: { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
   status: StockStatus;
@@ -30,7 +31,7 @@ export type ProductStockRecord = {
   // qtyOnHand (cộng cả lô hết hạn/inactive), dùng khi cần biết số thực sự có thể xuất.
   usableQtyOnHand: number;
   updatedAt: Date;
-  medicine: { id: string; barcode: string | null; name: string; unitBase: "Hộp" | "Cái"; active: boolean; imageKey: string | null };
+  medicine: { id: string; barcode: string | null; name: string; unitBase: MedicineBaseUnitLabel; active: boolean; imageKey: string | null };
   status: ProductStockStatus;
 };
 

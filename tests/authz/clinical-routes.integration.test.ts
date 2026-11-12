@@ -69,6 +69,7 @@ const CASES: Case[] = [
   { route: `clinical/visits/${ID}/cancel`, method: "POST", needs: ["visit.reopen"], allow: ["MANAGER"] },
   { route: `clinical/visits/${ID}/stock-deductions`, method: "GET", needs: ["prescription.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] }, // thuộc nhóm Toa thuốc của phiếu khám
   { route: `clinical/visits/${ID}/prescription`, method: "GET", needs: ["prescription.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] },
+  { route: `clinical/visits/${ID}/national-prescription`, method: "GET", needs: ["prescription.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] },
   { route: `clinical/visits/${ID}/paraclinical-orders`, method: "GET", needs: ["paraclinical.view"], allow: ["MANAGER", "DOCTOR", "TECHNICIAN"] },
   { route: `clinical/patients/${ID}/body-sites`, method: "GET", needs: ["visit.clinical.view"], allow: ["MANAGER", "DOCTOR"] },
   { route: "reminders/revisits", method: "GET", needs: ["visit.view"], allow: ["MANAGER", "DOCTOR", "TECHNICIAN", "CASHIER", "PHARMACIST"] },

@@ -1,4 +1,5 @@
 "use client";
+import type { MedicineBaseUnitLabel } from "@/shared/medicine-units";
 
 import { useRef, useState, type ReactNode } from "react";
 import { Alert, Button, Flex, Input, InputNumber, Modal, Select, Typography } from "antd";
@@ -11,7 +12,7 @@ import { generateUUID } from "@/app/uuid";
 const { Text } = Typography;
 const { TextArea } = Input;
 
-type PrescriptionLine = { id: string; prescriptionId: string; medicineId: string; quantityBase: number; unitBaseSnapshot: "Hộp" | "Cái"; conversionUnitSnapshot: number; unitPriceSnapshot: number; lineAmount: number; externalPurchase: boolean; notes: string; createdAt: string; medicine: { id: string; name: string; active: boolean } };
+type PrescriptionLine = { id: string; prescriptionId: string; medicineId: string; quantityBase: number; unitBaseSnapshot: MedicineBaseUnitLabel; conversionUnitSnapshot: number; unitPriceSnapshot: number; lineAmount: number; externalPurchase: boolean; notes: string; createdAt: string; medicine: { id: string; name: string; active: boolean } };
 type FefoAllocation = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; quantityBase: number };
 type FefoExcluded = { stockId: string; medicineId: string; lotId: string; lotNumber: string; expiryDate: string | null; locationId: string; locationCode: string; qtyOnHand: number; reasonCode: string };
 type FefoAvailableCandidate = { stockId: string; lotId: string; lotNumber: string; expiryDate: string; locationId: string; locationCode: string; qtyOnHand: number };

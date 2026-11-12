@@ -1,4 +1,5 @@
 import { Prisma } from "@/generated/prisma/client";
+import { MEDICINE_BASE_UNIT_LABELS } from "@/shared/medicine-units";
 
 export type FieldKind = "text" | "number" | "enum" | "date" | "datetime";
 export type FieldOption = { value: string; label: string };
@@ -45,7 +46,7 @@ const stockByLocation: DatasetDef = {
   defaultOrder: [{ field: "updatedAt", dir: "desc" }],
   fields: [
     { key: "medicineName", label: "Thuốc", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
-    { key: "unitBase", label: "Đơn vị", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: [{ value: "Hộp", label: "Hộp" }, { value: "Cái", label: "Cái" }] },
+    { key: "unitBase", label: "Đơn vị", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: MEDICINE_BASE_UNIT_LABELS.map((unit) => ({ value: unit, label: unit })) },
     { key: "lotNumber", label: "Số lô", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
     { key: "expiryDate", label: "Hạn dùng", kind: "date", filterable: true, sortable: true, groupable: true, aggregatable: false },
     { key: "daysUntilExpiry", label: "Số ngày còn hạn", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
@@ -176,7 +177,7 @@ const medicineStock: DatasetDef = {
   defaultOrder: [{ field: "medicineName", dir: "asc" }],
   fields: [
     { key: "medicineName", label: "Thuốc", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
-    { key: "unitBase", label: "Đơn vị", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: [{ value: "Hộp", label: "Hộp" }, { value: "Cái", label: "Cái" }] },
+    { key: "unitBase", label: "Đơn vị", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: MEDICINE_BASE_UNIT_LABELS.map((unit) => ({ value: unit, label: unit })) },
     { key: "totalQty", label: "Tổng tồn", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
     { key: "reorderThreshold", label: "Ngưỡng tồn tối thiểu", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
     { key: "shortage", label: "Còn thiếu", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },

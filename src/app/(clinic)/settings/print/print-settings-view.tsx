@@ -1,5 +1,6 @@
 "use client";
 
+import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { useRef, useState } from "react";
 import { Alert, App, Button, Form, Input, Space } from "antd";
 import { DeleteOutlined, UploadOutlined } from "@ant-design/icons";
@@ -69,7 +70,7 @@ export function PrintSettingsView({ initial, businessName, templates }: { initia
       </div>
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
       <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 24, alignItems: "start" }} className="print-settings-grid">
-        <Form layout="vertical" requiredMark={false}>
+        <Form {...STD_FORM_PROPS}>
           <Form.Item label="Logo" extra="Ảnh JPG, PNG hoặc WebP, tối đa 2 MB; in ở đầu mọi phiếu. Lưu ngay khi chọn ảnh.">
             <input ref={logoInput} type="file" accept="image/jpeg,image/png,image/webp" hidden style={{ display: "none" }} onChange={(event) => { const file = event.target.files?.[0]; if (file) void uploadLogo(file); }} />
             <Space>

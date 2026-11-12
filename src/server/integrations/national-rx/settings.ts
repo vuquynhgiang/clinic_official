@@ -1,5 +1,8 @@
 import { z } from "zod";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { clinicToday } from "@/shared/clinic-date";
+import { GUARDIAN_AGE_LIMIT_MONTHS } from "@/shared/patient-identifiers";
+import { nationalGapWhere } from "@/server/medicine/adapters/prisma-medicine-repository";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
 
 export class NationalRxSettingsError extends createDomainErrorClass<"VALIDATION_ERROR">("NationalRxSettingsError") {}
@@ -49,11 +52,25 @@ export async function saveNationalRxSettings(prisma: PrismaClient, input: unknow
   return getNationalRxSettings(prisma);
 }
 
-export type NationalRxSection = NationalRxSettingsView & { doctors: DoctorReadiness[] };
+export type NationalRxDataGaps = { medicines: number; patientsWithoutBirthDate: number; minorsWithoutGuardian: number };
+export type NationalRxSection = NationalRxSettingsView & { doctors: DoctorReadiness[]; dataGaps: NationalRxDataGaps };
+
+/** Báo cáo thiếu dữ liệu để kê đơn quốc gia: thuốc đang dùng thiếu SĐK/hoạt chất/đơn vị kê, bệnh nhân thiếu ngày sinh đầy đủ, trẻ dưới 72 tháng thiếu người giám hộ. */
+export async function getNationalRxDataGaps(prisma: PrismaClient, today: string = clinicToday()): Promise<NationalRxDataGaps> {
+  const cutoff = new Date(`${today}T00:00:00.000Z`);
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - GUARDIAN_AGE_LIMIT_MONTHS);
+  const [medicines, patientsWithoutBirthDate, minorsWithoutGuardian] = await Promise.all([
+    prisma.medicine.count({ where: { active: true, ...nationalGapWhere } }),
+    prisma.patient.count({ where: { birthDate: null } }),
+    // Sinh sau mốc cutoff (cùng ngày trừ 72 tháng) tức dưới 72 tháng tuổi; cutoff đúng ngày thì đã đủ 72 tháng.
+    prisma.patient.count({ where: { birthDate: { gt: cutoff }, OR: [{ guardianName: null }, { guardianName: "" }, { guardianPhone: null }, { guardianPhone: "" }] } }),
+  ]);
+  return { medicines, patientsWithoutBirthDate, minorsWithoutGuardian };
+}
 
 /** Phần cấu hình đơn thuốc quốc gia hiển thị trong Thông tin doanh nghiệp, kèm danh sách bác sĩ đã đủ hồ sơ hành nghề hay chưa. */
 export async function getNationalRxSection(prisma: PrismaClient): Promise<NationalRxSection> {
-  return { ...(await getNationalRxSettings(prisma)), doctors: await listDoctorReadiness(prisma) };
+  return { ...(await getNationalRxSettings(prisma)), doctors: await listDoctorReadiness(prisma), dataGaps: await getNationalRxDataGaps(prisma) };
 }
 
 export type DoctorReadiness = { id: string; displayName: string; practiceLicenseNo: string; nationalRxCode: string; ready: boolean };

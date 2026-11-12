@@ -6,18 +6,20 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
 import { useRouter } from "next/navigation";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
-import { Alert, AutoComplete, Button, Card, Col, Flex, Form, Image, Input, InputNumber, Modal, Row, Select, Space, Tag, Tooltip, Typography, Upload } from "antd";
+import { Alert, AutoComplete, Button, Card, Flex, Form, Image, Input, InputNumber, Modal, Select, Space, Tag, Tooltip, Typography, Upload } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
 import { PlusOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, DeleteOutlined, StarOutlined, UploadOutlined } from "@ant-design/icons";
 import { ADMINISTRATION_ROUTE_SUGGESTIONS, medicineNationalGaps, PRESCRIBING_UNIT_SUGGESTIONS, PRESCRIPTION_GROUP_LABEL, PRESCRIPTION_GROUPS, REGISTRATION_LOOKUP_URL, normalizeRegistrationNumber, isValidRegistrationNumber } from "@/shared/medicine-national";
 import dayjs from "dayjs";
+import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/components/std-form-nav";
+import { MEDICINE_BASE_UNIT_LABELS, SINGLE_BASE_UNIT, type MedicineBaseUnitLabel } from "@/shared/medicine-units";
 import { useConfirm } from "@/app/confirm";
 
 const { Text, Title } = Typography;
 const { TextArea } = Input;
 
-type Medicine = { registrationNumber?: string | null; activeIngredient?: string | null; strength?: string | null; dosageForm?: string | null; prescriptionGroup?: string; prescribingUnit?: string | null; administrationRoute?: string | null; id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: "Hộp" | "Cái"; description: string | null; imageKey?: string | null; price: number; purchasePrice: number; conversionUnit: number; reorderThreshold: number; active: boolean };
+type Medicine = { registrationNumber?: string | null; activeIngredient?: string | null; strength?: string | null; dosageForm?: string | null; prescriptionGroup?: string; prescribingUnit?: string | null; administrationRoute?: string | null; id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: MedicineBaseUnitLabel; description: string | null; imageKey?: string | null; price: number; purchasePrice: number; conversionUnit: number; reorderThreshold: number; active: boolean };
 type MedicineSpecification = { id: string; medicineId: string; barcode: string | null; unitBase: Medicine["unitBase"]; conversionUnit: number; effectiveFrom: string; effectiveTo: string | null };
 type MedicineImage = { id: string; isDefault: boolean; url: string; thumbnailUrl: string; size?: number };
 type PendingImage = { file: File; previewUrl: string };
@@ -35,6 +37,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   const [importing, setImporting] = useState(false);
   const [importReport, setImportReport] = useState<{ updated: number; unchanged: number; notFound: string[]; errors: string[] } | null>(null);
   const importInput = useRef<HTMLInputElement>(null);
+  const formNav = useSectionNav(["general", "national", "price"]);
   
   const [editingId, setEditingId] = useState<string | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
@@ -105,7 +108,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     form.setFieldsValue({ medicineType: "Thuốc uống", unitBase: "Hộp", conversionUnit: 1, purchasePrice: 0, price: 0, reorderThreshold: 0, prescriptionGroup: "c" });
     setSaleTouched(false); 
     setError(""); 
-    setModalOpen(true);
+    formNav.setActive("general"); setModalOpen(true);
   }
 
   async function loadSpecifications(id: string) { 
@@ -137,7 +140,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     }); 
     setSaleTouched(true); 
     setError(""); 
-    setModalOpen(true);
+    formNav.setActive("general"); setModalOpen(true);
   }
 
   function clearPendingPreviews() { pendingFiles.forEach((pending) => URL.revokeObjectURL(pending.previewUrl)); }
@@ -211,6 +214,16 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
       if (!response.ok) { const body = await response.json() as { error?: { message?: string } }; setListError(body.error?.message ?? "Không thể kích hoạt lại thuốc."); return; }
       await load();
     } catch { setListError("Không thể kết nối để kích hoạt lại thuốc."); }
+  }
+
+  async function assignTempRegistration() {
+    if (!await confirm({ title: "Gán mã đăng ký tạm?", content: "Thuốc chưa có số đăng ký sẽ nhận mã TAM-xxxxxxxx để chạy thử. Phải thay bằng số thật trước khi gửi lên hệ thống quốc gia.", okText: "Gán mã tạm", cancelText: "Hủy" })) return;
+    setListError("");
+    const response = await fetch("/api/medicines/national-data/temp-registration", { method: "POST" }).catch(() => null);
+    const body = await response?.json().catch(() => null) as { item?: { assigned: number }; error?: { message?: string } } | null;
+    if (!response?.ok || !body?.item) { setListError(body?.error?.message ?? "Không thể gán mã tạm."); return; }
+    setImportReport({ updated: body.item.assigned, unchanged: 0, notFound: [], errors: [] });
+    await load(1);
   }
 
   async function importNationalData(file: File) {
@@ -293,6 +306,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           <Space>
             <input ref={importInput} type="file" accept=".csv,text/csv" hidden style={{ display: "none" }} onChange={(event) => { const file = event.target.files?.[0]; if (file) void importNationalData(file); }} />
             <Tooltip title="CSV UTF-8 có cột Mã vạch hoặc Tên thuốc kèm Số đăng ký, Hoạt chất, Hàm lượng, Dạng bào chế, Nhóm kê đơn, Đơn vị kê đơn, Đường dùng"><Button icon={<UploadOutlined />} loading={importing} disabled={!can("catalog.manage")} onClick={() => importInput.current?.click()}>Nhập dữ liệu đơn thuốc quốc gia</Button></Tooltip>
+            <Tooltip title="Chỉ để chạy thử luồng"><Button disabled={!can("catalog.manage")} onClick={() => void assignTempRegistration()}>Gán mã tạm</Button></Tooltip>
             <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate} disabled={!can("catalog.manage")} title={can("catalog.manage") ? undefined : READ_ONLY_HINT}><PlusOutlined /> Thêm mới</button>
           </Space>
         </Flex>
@@ -309,87 +323,69 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
         />
       </div>
 
-      {hydrated && <Modal open={modalOpen} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"}</ModalTitle>} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width="min(800px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }}>
+      {hydrated && <Modal open={modalOpen} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"}</ModalTitle>} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width="min(720px, calc(100vw - 32px))" centered destroyOnHidden forceRender>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         
-        <Form form={form} layout="vertical">
-          <Card title="Thông tin chung" size="small" variant="borderless" style={{ background: "var(--muted-surface)", marginBottom: 16 }}>
-            <Row gutter={16}>
-              <Col xs={24} md={12}><Form.Item name="barcode" label="Mã thuốc"><Input placeholder="Quét barcode hoặc nhập tay" maxLength={100} /></Form.Item></Col>
-              <Col xs={24} md={12}><Form.Item name="name" label="Tên thuốc" rules={[{ required: true, message: "Nhập tên thuốc" }]}><Input maxLength={200} /></Form.Item></Col>
-              <Col xs={24} md={8}>
-                <Form.Item name="medicineType" label="Loại" rules={[{ required: true }]}>
-                  <Select>
-                    <Select.Option value="Thuốc uống">Thuốc uống</Select.Option>
-                    <Select.Option value="Thuốc tiêm">Thuốc tiêm</Select.Option>
-                    <Select.Option value="Dụng cụ y tế">Dụng cụ y tế</Select.Option>
-                  </Select>
-                </Form.Item>
-              </Col>
-              <Col xs={24} md={8}>
-                <Form.Item name="unitBase" label="Đơn vị cơ sở" rules={[{ required: true }]}>
-                  <Select onChange={(val) => { if (val === "Cái") form.setFieldValue("conversionUnit", 1); }}>
-                    <Select.Option value="Hộp">Hộp</Select.Option>
-                    <Select.Option value="Cái">Cái</Select.Option>
-                  </Select>
-                </Form.Item>
-              </Col>
-              <Col xs={24} md={8}>
-                <Form.Item name="conversionUnit" label="Đơn vị quy đổi" rules={[{ required: true }]}>
-                  <InputNumber min={1} step={1} disabled={unitBaseValue === "Cái"} style={{ width: "100%" }} onChange={() => handlePurchasePriceChange(form.getFieldValue("purchasePrice"))} />
-                </Form.Item>
-              </Col>
-              <Col span={24}><Form.Item name="description" label="Hoạt chất / Mô tả"><TextArea rows={2} maxLength={2000} /></Form.Item></Col>
-            </Row>
-          </Card>
+        <SectionTabs nav={formNav} items={[{ key: "general", label: "Thông tin chung" }, ...(medicineTypeValue !== "Dụng cụ y tế" ? [{ key: "national", label: "Đơn thuốc quốc gia" }] : []), { key: "price", label: "Giá và kho" }]} />
+        <SectionScroll nav={formNav}>
+        <Form form={form} layout="horizontal" variant="underlined" labelCol={{ flex: "190px" }} labelAlign="left" colon={false} className="std-form">
+          <SectionAnchor nav={formNav} id="general" title="Thông tin chung" first />
+          <Form.Item name="barcode" label="Mã thuốc"><Input placeholder="Quét barcode hoặc nhập tay" maxLength={100} /></Form.Item>
+          <Form.Item name="name" label="Tên thuốc" rules={[{ required: true, message: "Nhập tên thuốc" }]}><Input maxLength={200} /></Form.Item>
+          <Form.Item name="medicineType" label="Loại" rules={[{ required: true }]}>
+            <Select>
+              <Select.Option value="Thuốc uống">Thuốc uống</Select.Option>
+              <Select.Option value="Thuốc tiêm">Thuốc tiêm</Select.Option>
+              <Select.Option value="Dụng cụ y tế">Dụng cụ y tế</Select.Option>
+            </Select>
+          </Form.Item>
+          <Form.Item
+            name="unitBase" label="Đơn vị cơ sở"
+            rules={[{ required: true, message: "Chọn đơn vị cơ sở" }, { validator: (_: unknown, value?: string) => (!value || (MEDICINE_BASE_UNIT_LABELS as readonly string[]).includes(value) ? Promise.resolve() : Promise.reject(new Error("Chọn một đơn vị trong danh sách gợi ý."))) }]}
+          >
+            <AutoComplete options={MEDICINE_BASE_UNIT_LABELS.map((unit) => ({ value: unit }))} maxLength={20} onChange={(val) => { if (val === SINGLE_BASE_UNIT) form.setFieldValue("conversionUnit", 1); }} />
+          </Form.Item>
+          <Form.Item name="conversionUnit" label="Đơn vị quy đổi" rules={[{ required: true }]}>
+            <InputNumber min={1} step={1} disabled={unitBaseValue === SINGLE_BASE_UNIT} style={{ width: "100%" }} onChange={() => handlePurchasePriceChange(form.getFieldValue("purchasePrice"))} />
+          </Form.Item>
+          <Form.Item name="description" label="Hoạt chất / Mô tả"><TextArea rows={2} maxLength={2000} /></Form.Item>
 
           {medicineTypeValue !== "Dụng cụ y tế" && (
-            <Card title="Đơn thuốc quốc gia" size="small" variant="borderless" style={{ background: "var(--muted-surface)", marginBottom: 16 }}>
-              <Row gutter={16}>
-                <Col xs={24} md={12}>
-                  <Form.Item
-                    name="registrationNumber" label="Số đăng ký lưu hành" normalize={(value?: string) => value ? normalizeRegistrationNumber(value) : value}
-                    extra={<span>In trên hộp thuốc (SĐK), ví dụ VD-12345-19. <a href={REGISTRATION_LOOKUP_URL} target="_blank" rel="noopener noreferrer">Tra cứu tại Cục Quản lý Dược</a></span>}
-                    rules={[{ validator: (_: unknown, value?: string) => (!value || isValidRegistrationNumber(value) ? Promise.resolve() : Promise.reject(new Error("3 đến 20 ký tự chữ, số hoặc dấu gạch."))) }]}
-                  ><Input maxLength={20} /></Form.Item>
-                </Col>
-                <Col xs={24} md={12}><Form.Item name="activeIngredient" label="Hoạt chất" extra="Gửi lên đơn quốc gia cùng hàm lượng."><Input maxLength={500} /></Form.Item></Col>
-                <Col xs={24} md={8}><Form.Item name="strength" label="Hàm lượng"><Input maxLength={100} placeholder="Ví dụ: 500mg" /></Form.Item></Col>
-                <Col xs={24} md={8}><Form.Item name="dosageForm" label="Dạng bào chế"><Input maxLength={100} placeholder="Ví dụ: Viên nén" /></Form.Item></Col>
-                <Col xs={24} md={8}><Form.Item name="prescriptionGroup" label="Nhóm kê đơn" initialValue="c"><Select options={PRESCRIPTION_GROUPS.map((group) => ({ value: group, label: `${group} - ${PRESCRIPTION_GROUP_LABEL[group]}` }))} /></Form.Item></Col>
-                <Col xs={24} md={12}><Form.Item name="prescribingUnit" label="Đơn vị kê đơn" extra="Đơn vị nhỏ nhất bác sĩ kê (viên, gói...); Đơn vị quy đổi ở trên là số đơn vị này trong một đơn vị cơ sở."><AutoComplete options={PRESCRIBING_UNIT_SUGGESTIONS.map((unit) => ({ value: unit }))} maxLength={50} /></Form.Item></Col>
-                <Col xs={24} md={12}><Form.Item name="administrationRoute" label="Đường dùng"><AutoComplete options={ADMINISTRATION_ROUTE_SUGGESTIONS.map((route) => ({ value: route }))} maxLength={100} /></Form.Item></Col>
-              </Row>
-            </Card>
+            <>
+              <SectionAnchor nav={formNav} id="national" title="Đơn thuốc quốc gia" />
+              <Form.Item
+                name="registrationNumber" label="Số đăng ký lưu hành" normalize={(value?: string) => value ? normalizeRegistrationNumber(value) : value}
+                extra={<a href={REGISTRATION_LOOKUP_URL} target="_blank" rel="noopener noreferrer">Tra cứu tại Cục Quản lý Dược</a>}
+                rules={[{ validator: (_: unknown, value?: string) => (!value || isValidRegistrationNumber(value) ? Promise.resolve() : Promise.reject(new Error("3 đến 20 ký tự chữ, số hoặc dấu gạch."))) }]}
+              ><Input maxLength={20} /></Form.Item>
+              <Form.Item name="activeIngredient" label="Hoạt chất"><Input maxLength={500} /></Form.Item>
+              <Form.Item name="strength" label="Hàm lượng"><Input maxLength={100} placeholder="Ví dụ: 500mg" /></Form.Item>
+              <Form.Item name="dosageForm" label="Dạng bào chế"><Input maxLength={100} placeholder="Ví dụ: Viên nén" /></Form.Item>
+              <Form.Item name="prescriptionGroup" label="Nhóm kê đơn" initialValue="c"><Select options={PRESCRIPTION_GROUPS.map((group) => ({ value: group, label: `${group} - ${PRESCRIPTION_GROUP_LABEL[group]}` }))} /></Form.Item>
+              <Form.Item name="prescribingUnit" label="Đơn vị kê đơn"><AutoComplete options={PRESCRIBING_UNIT_SUGGESTIONS.map((unit) => ({ value: unit }))} maxLength={50} /></Form.Item>
+              <Form.Item name="administrationRoute" label="Đường dùng"><AutoComplete options={ADMINISTRATION_ROUTE_SUGGESTIONS.map((route) => ({ value: route }))} maxLength={100} /></Form.Item>
+            </>
           )}
 
-          <Row gutter={16}>
-            {editingId && <Col span={24}><Form.Item label={`Hình ảnh thuốc (${images.length - pendingDeleteIds.length + pendingFiles.length}/4)`}><Space wrap align="start">{images.filter((image) => !pendingDeleteIds.includes(image.id)).map((image) => <Card key={image.id} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} src={image.thumbnailUrl} preview={{ src: image.url }} alt="Ảnh thuốc" /><Flex justify="space-between" align="center" style={{ marginTop: 6 }}><Tooltip title="Đặt làm ảnh mặc định"><Button size="small" type={(pendingDefaultId === image.id || (!pendingDefaultId && image.isDefault)) ? "primary" : "text"} icon={<StarOutlined />} onClick={() => setDefaultImage(image.id)} aria-label="Đặt ảnh mặc định" /></Tooltip><Tooltip title="Xóa ảnh khi lưu"><Button size="small" danger type="text" icon={<DeleteOutlined />} onClick={() => void deleteImage(image.id)} aria-label="Xóa ảnh" /></Tooltip></Flex></Card>)}{pendingFiles.map((pending, index) => <Card key={`${pending.file.name}-${index}`} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} preview src={pending.previewUrl} alt={`Ảnh mới ${pending.file.name}`} /><Text ellipsis style={{ display: "block", marginTop: 4 }}>{pending.file.name}</Text><Text type="secondary" style={{ fontSize: 11 }}>Chờ lưu</Text></Card>)}{images.length - pendingDeleteIds.length + pendingFiles.length < 4 && <Upload accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button icon={<PlusOutlined />}>Thêm ảnh</Button></Upload>}</Space><Text type="secondary" style={{ display: "block", marginTop: 6 }}>Thay đổi ảnh chỉ được lưu khi bấm “Lưu thuốc”. Tối đa 4 ảnh · JPG, PNG, WebP · mỗi ảnh tối đa 5 MB</Text></Form.Item></Col>}
-            <Col xs={24} md={12}>
-              <Card title="Thông tin giá" size="small" variant="borderless" style={{ background: "var(--muted-surface)", height: "100%" }}>
-                <Form.Item name="purchasePrice" label={`Giá mua theo ${unitBaseValue || "Hộp"} (VND)`} rules={[{ required: true }]}>
-                  <InputNumber min={0} step={1000} style={{ width: "100%" }} onChange={(val) => handlePurchasePriceChange(val)} />
-                </Form.Item>
-                <Form.Item name="price" label="Giá bán theo Cái (VND)" rules={[{ required: true }]}>
-                  <InputNumber min={0} step={1000} style={{ width: "100%" }} onChange={() => setSaleTouched(true)} />
-                </Form.Item>
-              </Card>
-            </Col>
-            <Col xs={24} md={12}>
-              <Card title="Thông tin kho" size="small" variant="borderless" style={{ background: "var(--muted-surface)", height: "100%" }}>
-                <Form.Item name="reorderThreshold" label="Ngưỡng tồn" rules={[{ required: true }]}>
-                  <InputNumber min={0} step={1} style={{ width: "100%" }} />
-                </Form.Item>
-              </Card>
-            </Col>
-          </Row>
+          <SectionAnchor nav={formNav} id="price" title="Giá và kho" />
+          <Form.Item name="purchasePrice" label={`Giá mua theo ${unitBaseValue || "Hộp"} (VND)`} rules={[{ required: true }]}>
+            <InputNumber min={0} step={1000} style={{ width: "100%" }} onChange={(val) => handlePurchasePriceChange(val)} />
+          </Form.Item>
+          <Form.Item name="price" label="Giá bán theo Cái (VND)" rules={[{ required: true }]}>
+            <InputNumber min={0} step={1000} style={{ width: "100%" }} onChange={() => setSaleTouched(true)} />
+          </Form.Item>
+          <Form.Item name="reorderThreshold" label="Ngưỡng tồn" rules={[{ required: true }]}>
+            <InputNumber min={0} step={1} style={{ width: "100%" }} />
+          </Form.Item>
+            {editingId && <Form.Item label={`Hình ảnh thuốc (${images.length - pendingDeleteIds.length + pendingFiles.length}/4)`}><Space wrap align="start">{images.filter((image) => !pendingDeleteIds.includes(image.id)).map((image) => <Card key={image.id} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} src={image.thumbnailUrl} preview={{ src: image.url }} alt="Ảnh thuốc" /><Flex justify="space-between" align="center" style={{ marginTop: 6 }}><Tooltip title="Đặt làm ảnh mặc định"><Button size="small" type={(pendingDefaultId === image.id || (!pendingDefaultId && image.isDefault)) ? "primary" : "text"} icon={<StarOutlined />} onClick={() => setDefaultImage(image.id)} aria-label="Đặt ảnh mặc định" /></Tooltip><Tooltip title="Xóa ảnh khi lưu"><Button size="small" danger type="text" icon={<DeleteOutlined />} onClick={() => void deleteImage(image.id)} aria-label="Xóa ảnh" /></Tooltip></Flex></Card>)}{pendingFiles.map((pending, index) => <Card key={`${pending.file.name}-${index}`} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} preview src={pending.previewUrl} alt={`Ảnh mới ${pending.file.name}`} /><Text ellipsis style={{ display: "block", marginTop: 4 }}>{pending.file.name}</Text><Text type="secondary" style={{ fontSize: 11 }}>Chờ lưu</Text></Card>)}{images.length - pendingDeleteIds.length + pendingFiles.length < 4 && <Upload accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button icon={<PlusOutlined />}>Thêm ảnh</Button></Upload>}</Space><Text type="secondary" style={{ display: "block", marginTop: 6 }}>Thay đổi ảnh chỉ được lưu khi bấm “Lưu thuốc”. Tối đa 4 ảnh · JPG, PNG, WebP · mỗi ảnh tối đa 5 MB</Text></Form.Item>}
 
           {editingId && specifications.length > 0 && (
-            <Card title="Lịch sử quy cách" size="small" variant="borderless" style={{ background: "var(--muted-surface)", marginTop: 16 }}>
+            <><h3 className="std-section">Lịch sử quy cách</h3>
               <ClinicTable dataSource={specifications} rowKey="id" size="small" columns={specColumns} pagination={false} scroll={{ x: 520 }} />
-            </Card>
+            </>
           )}
         </Form>
+        </SectionScroll>
       </Modal>}
     </div>
   );

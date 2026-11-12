@@ -24,11 +24,12 @@ import {
   type MedicineInput,
   type MedicineRecord,
   type MedicineType,
+  MEDICINE_UNIT_BASES,
   type MedicineUnitBase,
 } from "../../../lib/medicines-api";
 
 const MEDICINE_TYPES: MedicineType[] = ["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"];
-const UNIT_BASES: MedicineUnitBase[] = ["Hộp", "Cái"];
+const UNIT_BASES: readonly MedicineUnitBase[] = MEDICINE_UNIT_BASES;
 
 type StagedPhoto = { uri: string; name: string; type: string };
 

@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Alert, App, Button, Calendar, DatePicker, Form, Input, InputNumber, Modal, Select, Space, Tag, Tooltip } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { CalendarOutlined, DownOutlined, MenuFoldOutlined, MenuUnfoldOutlined, CheckCircleOutlined, CloseCircleOutlined, LeftOutlined, RightOutlined, StopOutlined, EditOutlined, EyeOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
+import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
 import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
 import { useWriteLocked } from "@/app/components/permissions";
@@ -360,7 +361,7 @@ export function AppointmentsWorkspace() {
       </section>
 
       <Modal
-        open={modalOpen} onCancel={() => setModalOpen(false)} destroyOnHidden width={560}
+        open={modalOpen} onCancel={() => setModalOpen(false)} destroyOnHidden centered width={620}
         title={<ModalTitle icon={editing ? (readOnly ? <EyeOutlined /> : <EditOutlined />) : <PlusOutlined />}>{editing ? (readOnly ? `Lịch hẹn ${editing.appointmentCode}` : `Sửa lịch hẹn ${editing.appointmentCode}`) : "Đặt lịch hẹn"}</ModalTitle>}
         footer={(
           <Space wrap style={{ justifyContent: "flex-end" }}>
@@ -374,33 +375,33 @@ export function AppointmentsWorkspace() {
       >
         {editing && <div style={{ marginBottom: 12 }}><Tag color={undefined} style={{ color: STATUS_COLOR[editing.status], borderColor: STATUS_COLOR[editing.status], background: "transparent" }}>{STATUS_LABEL[editing.status]}</Tag>{editing.cancelReason && <span style={{ color: "var(--muted)" }}>Lý do hủy: {editing.cancelReason}</span>}</div>}
         {formError && <Alert type="error" showIcon message={formError} style={{ marginBottom: 12 }} />}
-        <Form form={form} layout="vertical" onFinish={submit} disabled={readOnly} requiredMark={false}>
-          <Form.Item name="patientId" label={<span>Bệnh nhân <span style={{ color: "var(--danger)" }}>*</span></span>} rules={[{ required: true, message: "Chọn bệnh nhân." }]}>
+        <Form form={form} {...STD_FORM_PROPS} onFinish={submit} disabled={readOnly}>
+          <Form.Item name="patientId" label="Bệnh nhân" rules={[{ required: true, message: "Chọn bệnh nhân." }]}>
             <Select
               showSearch filterOption={false} disabled={Boolean(editing)} onSearch={searchPatients} suffixIcon={<SearchOutlined />}
               placeholder="Gõ tên, mã hồ sơ hoặc SĐT" notFoundContent={null}
               options={patientOptions.map((patient) => ({ value: patient.id, label: `${patient.fullName} · ${patient.patientCode}${patient.phoneRaw ? ` · ${patient.phoneRaw}` : ""}` }))}
             />
           </Form.Item>
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 160px", gap: 12 }}>
-            <Form.Item name="when" label={<span>Thời gian <span style={{ color: "var(--danger)" }}>*</span></span>} rules={[{ required: true, message: "Chọn thời gian hẹn." }]}>
+          <>
+            <Form.Item name="when" label="Thời gian" rules={[{ required: true, message: "Chọn thời gian hẹn." }]}>
               <DatePicker showTime={{ format: "HH:mm", minuteStep: 5 }} format="DD/MM/YYYY HH:mm" style={{ width: "100%" }} />
             </Form.Item>
-            <Form.Item name="durationMinutes" label={<span>Thời lượng <span style={{ color: "var(--danger)" }}>*</span></span>} rules={[{ required: true, message: "Nhập thời lượng." }]}>
+            <Form.Item name="durationMinutes" label="Thời lượng" rules={[{ required: true, message: "Nhập thời lượng." }]}>
               <InputNumber min={5} max={480} step={5} precision={0} suffix="phút" style={{ width: "100%" }} />
             </Form.Item>
-          </div>
+          </>
           <Form.Item name="reason" label="Lý do hẹn"><Input.TextArea rows={3} maxLength={1000} showCount /></Form.Item>
         </Form>
       </Modal>
 
       <Modal
-        open={Boolean(cancelTarget)} onCancel={() => setCancelTarget(null)} destroyOnHidden width={440}
+        open={Boolean(cancelTarget)} onCancel={() => setCancelTarget(null)} destroyOnHidden centered width={560}
         title={<ModalTitle icon={<CloseCircleOutlined />}>Hủy lịch hẹn</ModalTitle>}
         okText="Xác nhận hủy" cancelText="Đóng" okButtonProps={{ danger: true, loading: cancelling, disabled: cancelReason.trim().length < 3 }} onOk={confirmCancel}
       >
-        <Form layout="vertical" requiredMark={false}>
-          <Form.Item label={<span>Lý do hủy <span style={{ color: "var(--danger)" }}>*</span></span>}>
+        <Form {...STD_FORM_PROPS}>
+          <Form.Item label="Lý do hủy" required>
             <Input.TextArea rows={3} maxLength={500} showCount value={cancelReason} onChange={(event) => setCancelReason(event.target.value)} />
           </Form.Item>
         </Form>

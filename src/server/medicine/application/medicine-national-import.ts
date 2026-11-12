@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { parseCsv } from "@/shared/csv";
-import { isValidRegistrationNumber, normalizeRegistrationNumber, type PrescriptionGroup } from "@/shared/medicine-national";
+import { isValidRegistrationNumber, normalizeRegistrationNumber, temporaryRegistrationFor, type PrescriptionGroup } from "@/shared/medicine-national";
 import { MedicineDomainError } from "../domain/medicine-command";
 
 export type MedicineNationalImportResult = { rows: number; updated: number; unchanged: number; notFound: string[]; errors: string[] };
@@ -89,4 +89,15 @@ export async function importMedicineNationalDataCsv(prisma: PrismaClient, text: 
   }
   result.updated = updates.length;
   return result;
+}
+
+/** Gán mã tạm `TAM-xxxxxxxx` cho thuốc (không phải dụng cụ y tế) chưa có số đăng ký, để chạy thử luồng đơn thuốc. Không đụng thuốc đã có số đăng ký; chạy lại không đổi gì. */
+export async function assignTemporaryRegistrationNumbers(prisma: PrismaClient, actorId: string): Promise<{ assigned: number }> {
+  const rows = await prisma.medicine.findMany({ where: { registrationNumber: null, medicineType: { not: "MEDICAL_DEVICE" } }, select: { id: true } });
+  if (rows.length === 0) return { assigned: 0 };
+  await prisma.$transaction(async (transaction) => {
+    for (const row of rows) await transaction.medicine.update({ where: { id: row.id }, data: { registrationNumber: temporaryRegistrationFor(row.id) } });
+    await transaction.auditEvent.create({ data: { actorId, action: "MEDICINE_TEMP_REGISTRATION_ASSIGNED", objectType: "Medicine", objectId: "bulk", metadata: { count: rows.length } } });
+  });
+  return { assigned: rows.length };
 }

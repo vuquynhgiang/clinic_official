@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Form, Modal, Popconfirm, Select, Tabs, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DollarOutlined, FileTextOutlined, PlusOutlined, PrinterOutlined, RollbackOutlined, SearchOutlined, SoundOutlined, CloseCircleOutlined } from "@ant-design/icons";
+import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
 import { CollectPaymentModal, VoidPaymentModal, money, type PayTarget } from "@/app/components/payment-dialogs";
 import { useCan, useWriteLocked } from "@/app/components/permissions";
@@ -204,13 +205,13 @@ export function WaitingRoomWorkspace() {
       <VoidPaymentModal target={voidTarget} onClose={() => setVoidTarget(null)} onDone={() => { setVoidTarget(null); void load(); }} />
 
       <Modal
-        open={modalOpen} onCancel={() => setModalOpen(false)} destroyOnHidden width={480}
+        open={modalOpen} onCancel={() => setModalOpen(false)} destroyOnHidden centered width={560}
         title={<ModalTitle icon={<PlusOutlined />}>Lấy số thứ tự</ModalTitle>}
         okText="Cấp số" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void takeNumber()}
       >
         {formError && <Alert type="error" showIcon message={formError} style={{ marginBottom: 12 }} />}
-        <Form layout="vertical" requiredMark={false}>
-          <Form.Item label={<span>Bệnh nhân <span style={{ color: "var(--danger)" }}>*</span></span>}>
+        <Form {...STD_FORM_PROPS}>
+          <Form.Item label="Bệnh nhân" required>
             <Select
               showSearch filterOption={false} value={patientId} onChange={setPatientId} onSearch={searchPatients} suffixIcon={<SearchOutlined />}
               placeholder="Gõ tên, mã hồ sơ hoặc SĐT" notFoundContent={null}

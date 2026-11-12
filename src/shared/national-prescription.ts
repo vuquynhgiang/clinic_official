@@ -23,11 +23,14 @@ export function totalDoseAmount(dosePerTime: number | null | undefined, timesPer
   return Math.round(dosePerTime * timesPerDay * days * 10000) / 10000;
 }
 
-/** Số lượng gợi ý theo đơn vị cơ sở: làm tròn lên số hộp/cái nguyên chứa đủ tổng lượng dùng. `conversion` là số đơn vị kê trong một đơn vị cơ sở. */
-export function suggestQuantityBase(dosePerTime: number | null | undefined, timesPerDay: number | null | undefined, days: number | null | undefined, conversion: number): number | null {
+/**
+ * Số lượng gợi ý: làm tròn lên số đơn vị nhỏ nhất đủ tổng lượng dùng. Tồn kho, giá bán và dòng toa đều đếm theo đơn vị nhỏ nhất (hiển thị "Cái"),
+ * còn hệ số quy đổi của thuốc chỉ dùng để tính giá (giá mua theo hộp → giá bán theo cái) nên không tham gia ở đây.
+ */
+export function suggestQuantityBase(dosePerTime: number | null | undefined, timesPerDay: number | null | undefined, days: number | null | undefined): number | null {
   const total = totalDoseAmount(dosePerTime, timesPerDay, days);
-  if (total === null || !(conversion >= 1)) return null;
-  return Math.max(1, Math.ceil(total / conversion - 1e-9));
+  if (total === null) return null;
+  return Math.max(1, Math.ceil(total - 1e-9));
 }
 
 /** Tách dòng toa theo nhóm kê đơn; thứ tự nhóm cố định c, h, n, y. Nhóm không có dòng thì không xuất hiện. */

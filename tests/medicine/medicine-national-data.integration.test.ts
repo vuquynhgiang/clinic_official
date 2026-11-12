@@ -4,7 +4,7 @@ import { hashPassword } from "@/server/auth/domain/password";
 import { resetTestDatabase } from "../inventory/test-database";
 import { PrismaMedicineRepository } from "@/server/medicine/adapters/prisma-medicine-repository";
 import { createMedicine, listMedicines, updateMedicine } from "@/server/medicine/application/medicine-service";
-import { importMedicineNationalDataCsv } from "@/server/medicine/application/medicine-national-import";
+import { assignTemporaryRegistrationNumbers, importMedicineNationalDataCsv } from "@/server/medicine/application/medicine-national-import";
 
 const prisma = getPrismaClient();
 const repository = new PrismaMedicineRepository(prisma);
@@ -88,5 +88,22 @@ describe("nhập hàng loạt dữ liệu đơn thuốc quốc gia từ CSV", ()
     await expect(importMedicineNationalDataCsv(prisma, "Số đăng ký\nVD-1-19\n", doctorId)).rejects.toThrow(/Mã vạch hoặc Tên thuốc/);
     await expect(importMedicineNationalDataCsv(prisma, "Tên thuốc,Ghi chú\nA,x\n", doctorId)).rejects.toThrow(/cột dữ liệu/);
     await expect(importMedicineNationalDataCsv(prisma, "Tên thuốc\n", doctorId)).rejects.toThrow(/dòng dữ liệu/);
+  });
+
+  it("gán mã đăng ký tạm cho thuốc chưa có SĐK, giữ nguyên SĐK thật, vẫn tính là thiếu dữ liệu và chạy lại không đổi", async () => {
+    const real = await make({ name: "Thuốc có SĐK", registrationNumber: "VD-1-19", activeIngredient: "X", prescribingUnit: "Viên" });
+    const missing = await make({ name: "Thuốc chưa SĐK", activeIngredient: "Y", prescribingUnit: "Viên" });
+    const device = await make({ name: "Bơm tiêm", medicineType: "Dụng cụ y tế" });
+
+    expect(await assignTemporaryRegistrationNumbers(prisma, doctorId)).toEqual({ assigned: 1 });
+    expect((await prisma.medicine.findUniqueOrThrow({ where: { id: real.id } })).registrationNumber).toBe("VD-1-19");
+    expect((await prisma.medicine.findUniqueOrThrow({ where: { id: device.id } })).registrationNumber).toBeNull();
+    const temp = (await prisma.medicine.findUniqueOrThrow({ where: { id: missing.id } })).registrationNumber!;
+    expect(temp).toMatch(/^TAM-[0-9A-F]{8}$/);
+    expect(await assignTemporaryRegistrationNumbers(prisma, doctorId)).toEqual({ assigned: 0 });
+    expect((await prisma.medicine.findUniqueOrThrow({ where: { id: missing.id } })).registrationNumber).toBe(temp);
+
+    const gaps = await listMedicines({ active: "all", nationalGaps: "1" }, repository);
+    expect(gaps.items.map((item) => item.name)).toEqual(["Thuốc chưa SĐK"]);
   });
 });

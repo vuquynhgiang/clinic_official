@@ -1,7 +1,9 @@
 import { ApiRequestError, mobileFetch, mobileUploadFile } from "./api";
 
 export type MedicineType = "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế";
-export type MedicineUnitBase = "Hộp" | "Cái";
+// Danh sách đơn vị cơ sở khớp `src/shared/medicine-units.ts` của web (mobile là package riêng nên chép lại).
+export const MEDICINE_UNIT_BASES = ["Hộp", "Cái", "Viên", "Gói", "Chai", "Lọ", "Ống", "Tuýp", "Vỉ", "Ống tiêm", "Túi", "Miếng", "Thang"] as const;
+export type MedicineUnitBase = (typeof MEDICINE_UNIT_BASES)[number];
 
 export type MedicineRecord = {
   id: string;

@@ -490,8 +490,19 @@ model VisitCreateRequest {
 }
 
 enum MedicineBaseUnit {
-  BOX   @map("Hộp")
-  PIECE @map("Cái")
+  BOX         @map("Hộp")
+  PIECE       @map("Cái")
+  TABLET      @map("Viên")
+  SACHET      @map("Gói")
+  BOTTLE      @map("Chai")
+  VIAL        @map("Lọ")
+  AMPOULE     @map("Ống")
+  TUBE        @map("Tuýp")
+  BLISTER     @map("Vỉ")
+  SYRINGE     @map("Ống tiêm")
+  BAG         @map("Túi")
+  STRIP       @map("Miếng")
+  HERBAL_DOSE @map("Thang")
 }
 enum MedicineType {
   ORAL @map("Thuốc uống")

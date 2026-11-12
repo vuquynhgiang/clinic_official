@@ -1,3 +1,4 @@
+import type { MedicineBaseUnitLabel } from "@/shared/medicine-units";
 import { MedicineFilterSchema, MedicineInputSchema, MedicineSpecificationInputSchema, type MedicineFilter, type MedicineInput, type MedicineSpecificationInput, MedicineDomainError } from "../domain/medicine-command";
 
 export type MedicineRecord = {
@@ -5,7 +6,7 @@ export type MedicineRecord = {
   barcode: string | null;
   name: string;
   medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế";
-  unitBase: "Hộp" | "Cái";
+  unitBase: MedicineBaseUnitLabel;
   description: string | null;
   price: number;
   purchasePrice: number;

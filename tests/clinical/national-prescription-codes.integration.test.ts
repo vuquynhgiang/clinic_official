@@ -109,3 +109,43 @@ describe("mã đơn thuốc quốc gia khi hoàn thành phiếu", () => {
     expect(await prisma.nationalPrescription.count()).toBe(0);
   });
 });
+
+describe("xem trước đơn thuốc quốc gia và báo cáo thiếu dữ liệu", () => {
+  it("cờ tắt thì không dựng đơn; bật thì báo thiếu dữ liệu rồi đủ dữ liệu thì sẵn sàng", async () => {
+    const { previewNationalPrescriptions } = await import("@/server/integrations/national-rx/payload");
+    const visit = await newVisit();
+    const m = await med("Thuốc xem trước", "c");
+    await createPrescriptionLine(visit.id, { medicineId: m.id, quantityBase: 1, dosePerTime: 1, timesPerDay: 2, days: 5 }, doctorId, prescriptions);
+
+    expect(await previewNationalPrescriptions(prisma, visit.id)).toMatchObject({ enabled: false, orders: [] });
+    expect(await previewNationalPrescriptions(prisma, "00000000-0000-4000-8000-000000000000")).toMatchObject({ enabled: false });
+
+    await enable();
+    const missing = (await previewNationalPrescriptions(prisma, visit.id))!;
+    expect(missing.orders).toHaveLength(1);
+    expect(missing.orders[0]).toMatchObject({ group: "c", code: null, ready: false });
+    const text = missing.orders[0].issues.map((issue) => issue.message).join("|");
+    expect(text).toContain("số đăng ký");
+    expect(text).toContain("mã liên thông");
+    expect(text).toContain("ICD-10");
+
+    await prisma.medicine.update({ where: { id: m.id }, data: { registrationNumber: "VD-12345-19", activeIngredient: "Paracetamol", strength: "500mg", prescribingUnit: "Viên", administrationRoute: "Uống" } });
+    await prisma.doctorAccount.update({ where: { id: doctorId }, data: { nationalRxCode: "BS001", practiceLicenseNo: "CCHN1" } });
+    await prisma.visitDiagnosis.create({ data: { visitId: visit.id, position: 0, icdCode: "J00", icdName: "Viêm mũi họng cấp", conclusion: "" } });
+    await prisma.visit.update({ where: { id: visit.id }, data: { treatmentForm: "1" } });
+    await prisma.patient.update({ where: { id: visit.patientId }, data: { address: "Hà Nội" } });
+    const ready = (await previewNationalPrescriptions(prisma, visit.id))!;
+    expect(ready.orders[0].issues).toEqual([]);
+    expect(ready.orders[0].payload).toMatchObject({ loai_don_thuoc: "c", hinh_thuc_dieu_tri: 1, signature: null, thong_tin_don_thuoc: [{ ma_thuoc: "VD-12345-19", so_luong: 1 }] });
+  });
+
+  it("báo cáo thiếu dữ liệu đếm thuốc, bệnh nhân thiếu ngày sinh và trẻ chưa có người giám hộ", async () => {
+    const { getNationalRxDataGaps } = await import("@/server/integrations/national-rx/settings");
+    await med("Thuốc thiếu", "c");
+    await prisma.patient.create({ data: { patientCode: "GAP-1", fullName: "Không ngày sinh", gender: "UNKNOWN" } });
+    await prisma.patient.create({ data: { patientCode: "GAP-2", fullName: "Bé 3 tuổi", gender: "MALE", birthDate: new Date("2023-11-12T00:00:00Z") } });
+    await prisma.patient.create({ data: { patientCode: "GAP-3", fullName: "Bé 3 tuổi có giám hộ", gender: "MALE", birthDate: new Date("2023-11-12T00:00:00Z"), guardianName: "Mẹ", guardianPhone: "0912345678" } });
+    await prisma.patient.create({ data: { patientCode: "GAP-4", fullName: "Người lớn", gender: "MALE", birthDate: new Date("1990-01-01T00:00:00Z") } });
+    expect(await getNationalRxDataGaps(prisma, "2026-11-12")).toEqual({ medicines: 1, patientsWithoutBirthDate: 1, minorsWithoutGuardian: 1 });
+  });
+});

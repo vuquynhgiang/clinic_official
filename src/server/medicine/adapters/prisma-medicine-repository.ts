@@ -1,11 +1,12 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import type { MedicineBaseUnit as PrismaMedicineBaseUnit, MedicineType as PrismaMedicineType } from "@/generated/prisma/enums";
+import { UNIT_CODE_BY_LABEL, UNIT_LABEL_BY_CODE } from "@/shared/medicine-units";
 import type { MedicineRepository, MedicineListResult, MedicineRecord, MedicineSpecificationRecord } from "../application/medicine-service";
 import { MedicineDomainError, type MedicineFilter, type MedicineInput, type MedicineSpecificationInput } from "../domain/medicine-command";
 
-const unitToPrisma = { Hộp: "BOX", Cái: "PIECE" } as const;
+const unitToPrisma = UNIT_CODE_BY_LABEL;
 const typeToPrisma = { "Thuốc uống": "ORAL", "Thuốc tiêm": "INJECTABLE", "Dụng cụ y tế": "MEDICAL_DEVICE" } as const;
-const unitFromPrisma: Record<PrismaMedicineBaseUnit, MedicineRecord["unitBase"]> = { BOX: "Hộp", PIECE: "Cái" };
+const unitFromPrisma: Record<PrismaMedicineBaseUnit, MedicineRecord["unitBase"]> = UNIT_LABEL_BY_CODE;
 const typeFromPrisma: Record<PrismaMedicineType, MedicineRecord["medicineType"]> = { ORAL: "Thuốc uống", INJECTABLE: "Thuốc tiêm", MEDICAL_DEVICE: "Dụng cụ y tế" };
 type PrismaMedicineRecord = Omit<MedicineRecord, "unitBase" | "medicineType"> & { unitBase: PrismaMedicineBaseUnit; medicineType: PrismaMedicineType };
 
@@ -14,9 +15,9 @@ function toPrismaInput(input: MedicineInput) { return { ...input, unitBase: unit
 function toSpecificationRecord(specification: { id: string; medicineId: string; barcode: string | null; unitBase: PrismaMedicineBaseUnit; conversionUnit: number; effectiveFrom: Date; effectiveTo: Date | null }): MedicineSpecificationRecord { return { ...specification, unitBase: unitFromPrisma[specification.unitBase] }; }
 
 /** Thuốc (không phải dụng cụ y tế) thiếu số đăng ký, hoạt chất hoặc đơn vị kê đơn. */
-const nationalGapWhere = {
+export const nationalGapWhere = {
   medicineType: { not: "MEDICAL_DEVICE" as const },
-  OR: [{ registrationNumber: null }, { activeIngredient: null }, { prescribingUnit: null }],
+  OR: [{ registrationNumber: null }, { registrationNumber: { startsWith: "TAM-" } }, { activeIngredient: null }, { prescribingUnit: null }],
 };
 
 export class PrismaMedicineRepository implements MedicineRepository {

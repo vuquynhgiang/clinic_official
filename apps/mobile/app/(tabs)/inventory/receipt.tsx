@@ -47,7 +47,7 @@ function formatVnd(value: number) {
 const STATUS_LABEL: Record<string, string> = { DRAFT: "Nháp", CONFIRMED: "Đã xác nhận", CLOSED: "Đã đóng" };
 
 // API danh mục thuốc trả unitBase tiếng Việt ("Hộp"/"Cái"), nhưng nested medicine trong phiếu nhập kho trả enum Prisma gốc ("BOX"/"PIECE") — chuẩn hóa về cùng 1 nhãn hiển thị.
-const UNIT_BASE_LABEL: Record<string, string> = { BOX: "Hộp", PIECE: "Cái", "Hộp": "Hộp", "Cái": "Cái" };
+const UNIT_BASE_LABEL: Record<string, string> = { BOX: "Hộp", PIECE: "Cái", TABLET: "Viên", SACHET: "Gói", BOTTLE: "Chai", VIAL: "Lọ", AMPOULE: "Ống", TUBE: "Tuýp", BLISTER: "Vỉ", SYRINGE: "Ống tiêm", BAG: "Túi", STRIP: "Miếng", HERBAL_DOSE: "Thang" };
 function unitBaseLabel(value: string) {
   return UNIT_BASE_LABEL[value] ?? value;
 }

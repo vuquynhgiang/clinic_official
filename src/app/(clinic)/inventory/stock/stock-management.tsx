@@ -1,4 +1,5 @@
 "use client";
+import type { MedicineBaseUnitLabel } from "@/shared/medicine-units";
 
 import { PageHeading } from "@/app/components/page-heading";
 import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -11,7 +12,7 @@ import { EyeOutlined, MedicineBoxOutlined, CheckCircleOutlined, StopOutlined } f
 const { Text, Title } = Typography;
 
 type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
-type MedicineSummary = { id: string; barcode: string | null; name: string; unitBase: "Hộp" | "Cái"; active: boolean; imageKey: string | null };
+type MedicineSummary = { id: string; barcode: string | null; name: string; unitBase: MedicineBaseUnitLabel; active: boolean; imageKey: string | null };
 type ProductStockItem = { scope: "product"; id: string; medicineId: string; qtyOnHand: number; updatedAt: string; medicine: MedicineSummary; status: { medicineActive: boolean } };
 type LocationStockItem = { scope: "location"; id: string; medicineId: string; lotId: string; locationId: string; qtyOnHand: number; updatedAt: string; medicine: MedicineSummary; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: LocationOption; status: { medicineActive: boolean; locationActive: boolean } };
 type StockItem = ProductStockItem | LocationStockItem;

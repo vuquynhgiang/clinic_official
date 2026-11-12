@@ -13,7 +13,7 @@ import { PRESET_LABELS, STAGE_LABELS, WORKFLOW_PRESETS, WORKFLOW_STAGES, type St
 const { Text } = Typography;
 
 type Workflow = { preset: StoredPreset; express: boolean; stages: Stages; effectiveStages: Stages; presets: Record<string, { stages: Stages; express: boolean }>; rules: { required: string[]; forbidden: string[] } };
-type NationalRx = { enabled: boolean; facilityInsuranceCode: string; facilityLinkCode: string; ready: boolean; doctors: Array<{ id: string; displayName: string; ready: boolean }> };
+type NationalRx = { enabled: boolean; facilityInsuranceCode: string; facilityLinkCode: string; ready: boolean; doctors: Array<{ id: string; displayName: string; ready: boolean }>; dataGaps: { medicines: number; patientsWithoutBirthDate: number; minorsWithoutGuardian: number } };
 type Settings = { nationalRx: NationalRx; businessName: string | null; businessType: "CLINIC" | "PHARMACY"; subscription: { status: string | null; validUntil: string | null } | null; paraclinicalAvailable: boolean; paraclinicalPayTiming: "AT_END" | "BEFORE_PERFORMING"; workflow: Workflow | null; updatedAt: string | null };
 
 const TYPE_LABEL = { CLINIC: "Phòng khám", PHARMACY: "Nhà thuốc" } as const;
@@ -101,6 +101,7 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
                   Bác sĩ đủ hồ sơ hành nghề: {settings.nationalRx.doctors.filter((doctor) => doctor.ready).length}/{settings.nationalRx.doctors.length}
                   {settings.nationalRx.doctors.some((doctor) => !doctor.ready) && <> (thiếu: {settings.nationalRx.doctors.filter((doctor) => !doctor.ready).map((doctor) => doctor.displayName).join(", ")})</>}
                   . Nhập số chứng chỉ và mã liên thông ở <Link href="/settings/staff">Nhân viên</Link>.
+                  <br />Thiếu dữ liệu để kê đơn: {settings.nationalRx.dataGaps.medicines} thuốc (thiếu số đăng ký, hoạt chất hoặc đơn vị kê, xem ở <Link href="/settings/medicines">Danh mục thuốc</Link>), {settings.nationalRx.dataGaps.patientsWithoutBirthDate} bệnh nhân chưa có ngày sinh đầy đủ, {settings.nationalRx.dataGaps.minorsWithoutGuardian} trẻ dưới 72 tháng chưa có người giám hộ.
                 </Text>
               </span>
             </div>

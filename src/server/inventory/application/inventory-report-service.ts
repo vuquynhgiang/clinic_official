@@ -1,3 +1,4 @@
+import type { MedicineBaseUnitLabel } from "@/shared/medicine-units";
 import { csvCell } from "@/shared/csv";
 import { parseStockReportFilter, type StockReportFilter } from "../domain/inventory-report-command";
 
@@ -5,7 +6,7 @@ export type StockReportItem = {
   id: string;
   medicineId: string;
   medicineName: string;
-  unitBase: "Hộp" | "Cái";
+  unitBase: MedicineBaseUnitLabel;
   medicineActive: boolean;
   lotId: string;
   lotNumber: string;

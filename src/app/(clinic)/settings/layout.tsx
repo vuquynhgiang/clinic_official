@@ -7,8 +7,8 @@ import { SettingsHeader } from "./settings-header";
 export default async function SettingsLayout({ children }: { children: ReactNode }) {
   const paraclinicalActive = await isParaclinicalStageActive(getPrismaClient(), await getEntitlementState());
   return (
-    <div style={{ display: "grid", gap: 16 }}>
-      <SettingsHeader paraclinicalActive={paraclinicalActive} />
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 16 }}>
+      <div className="settings-top"><SettingsHeader paraclinicalActive={paraclinicalActive} /></div>
       {children}
     </div>
   );

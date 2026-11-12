@@ -18,6 +18,11 @@ export const normalizeRegistrationNumber = (value: string): string => value.repl
 export const REGISTRATION_NUMBER_PATTERN = /^[0-9A-ZĐ][0-9A-ZĐ.\-/]{2,19}$/;
 export const isValidRegistrationNumber = (value: string): boolean => REGISTRATION_NUMBER_PATTERN.test(value);
 
+/** Mã tạm tự sinh khi chưa có số đăng ký thật: `TAM-` + 8 ký tự từ id thuốc. Chỉ để chạy thử luồng; tuyệt đối không gửi lên hệ thống quốc gia thật. */
+export const TEMP_REGISTRATION_PREFIX = "TAM-";
+export const isTemporaryRegistration = (value: string | null | undefined): boolean => (value ?? "").toUpperCase().startsWith(TEMP_REGISTRATION_PREFIX);
+export const temporaryRegistrationFor = (medicineId: string): string => `${TEMP_REGISTRATION_PREFIX}${medicineId.replace(/-/g, "").slice(0, 8).toUpperCase()}`;
+
 type GapInput = { medicineType: string; registrationNumber: string | null; activeIngredient: string | null; prescribingUnit: string | null };
 const MEDICAL_DEVICE = "Dụng cụ y tế";
 
@@ -29,6 +34,7 @@ export function medicineNationalGaps(medicine: GapInput): string[] {
   if (medicine.medicineType === MEDICAL_DEVICE) return [];
   const gaps: string[] = [];
   if (!medicine.registrationNumber?.trim()) gaps.push("số đăng ký");
+  else if (isTemporaryRegistration(medicine.registrationNumber)) gaps.push("số đăng ký thật (đang dùng mã tạm)");
   if (!medicine.activeIngredient?.trim()) gaps.push("hoạt chất");
   if (!medicine.prescribingUnit?.trim()) gaps.push("đơn vị kê đơn");
   return gaps;

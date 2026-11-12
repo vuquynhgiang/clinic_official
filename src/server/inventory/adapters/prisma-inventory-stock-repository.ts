@@ -1,10 +1,11 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { UNIT_LABEL_BY_CODE } from "@/shared/medicine-units";
 import type { MedicineBaseUnit as PrismaMedicineBaseUnit } from "@/generated/prisma/enums";
 import type { InventoryCardEntry, InventoryCardResult, InventoryStockRepository, ProductStockRecord, StockListResult, StockRecord } from "../application/inventory-stock-service";
 import { InventoryStockDomainError, type StockCardFilter, type StockFilter } from "../domain/inventory-stock-command";
 import { clinicDateFor, dateOnlyFromDate } from "../domain/inventory-alert-command";
 
-const unitFromPrisma: Record<PrismaMedicineBaseUnit, StockRecord["medicine"]["unitBase"]> = { BOX: "Hộp", PIECE: "Cái" };
+const unitFromPrisma: Record<PrismaMedicineBaseUnit, StockRecord["medicine"]["unitBase"]> = UNIT_LABEL_BY_CODE;
 
 type StockWithRelations = {
   id: string;

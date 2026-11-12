@@ -12,6 +12,8 @@ import {
   Alert, Button, Card, Col, DatePicker, Flex, Form, Input, InputNumber, Modal, Row, Select, Space, Tag, Typography
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/components/std-form-nav";
+import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
 import { PaperClipOutlined, PlusOutlined, ScanOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
@@ -33,6 +35,7 @@ export function toggleExpandedReceipt(currentId: string | null, nextId: string) 
 function defaultLine(medicine?: Option): ReceiptLine { return { medicineId: medicine?.id ?? "", lotNumber: "", expiredDate: "", quantity: "1", purchasePrice: "0" }; }
 
 export function ReceiptManagement({ locations, medicines }: { locations: Option[]; medicines: Option[] }) {
+  const nav = useSectionNav(["info", "detail"]);
   const can = useCan();
   const [items, setItems] = useState<ReceiptItem[]>([]);
   const createKeyRef = useRef<string | null>(null);
@@ -100,6 +103,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   useEffect(() => { const timer = window.setTimeout(() => { void load(1, ""); }, 0); return () => window.clearTimeout(timer); }, [load]);
 
   function openCreate() {
+    nav.setActive("info");
     createKeyRef.current = generateUUID();
     setEditingId(null); setError(""); setLines([]); setSelectedLineIndexes([]);
     form.setFieldsValue({ receiptDate: dayjs(clinicToday()), locationId: locations[0]?.id ?? "", notes: "" });
@@ -227,9 +231,12 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
         />
       </div>
 
-      {hydrated && <Modal open={open} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"}</ModalTitle>} onCancel={closeCreate} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width="min(1000px, calc(100vw - 32px))" destroyOnHidden forceRender mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>
+      {hydrated && <Modal open={open} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? "Sửa phiếu nhập kho" : "Thêm phiếu nhập kho"}</ModalTitle>} onCancel={closeCreate} onOk={submit} confirmLoading={submitting} okText="Lưu phiếu" width="min(940px, calc(100vw - 32px))" centered destroyOnHidden forceRender>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
-        <Form form={form} layout="vertical">
+        <SectionTabs nav={nav} items={[{ key: "info", label: "Thông tin phiếu" }, { key: "detail", label: "Chi tiết thuốc nhập" }]} />
+        <SectionScroll nav={nav}>
+        <Form form={form} {...STD_FORM_PROPS}>
+          <SectionAnchor nav={nav} id="info" title="Thông tin phiếu" first />
           <Row gutter={16}>
             <Col xs={24} md={6}><Form.Item label="Mã phiếu"><Input value={code} disabled placeholder={editingId ? "" : "Hệ thống tự cấp"} /></Form.Item></Col>
             <Col xs={24} md={6}><Form.Item name="locationId" label="Vị trí kệ" rules={[{ required: true }]}><Select>{locations.map((item) => <Select.Option key={item.id} value={item.id}>Tầng {item.level}</Select.Option>)}</Select></Form.Item></Col>
@@ -237,7 +244,11 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
             <Col xs={24} md={6}><Form.Item name="notes" label="Ghi chú nhập"><Input placeholder="Nhập ghi chú nếu có" /></Form.Item></Col>
           </Row>
         </Form>
-        <Card title="Chi tiết thuốc nhập" size="small" extra={<Space><Button type="primary" onClick={openPicker} icon={<PlusOutlined />}>Thêm thuốc</Button><Button danger disabled={selectedLineIndexes.length === 0} onClick={removeSelectedLines} icon={<DeleteOutlined />}>Xóa thuốc đã chọn</Button></Space>} style={{ marginTop: 16 }}>
+        <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, marginTop: 18 }}>
+          <SectionAnchor nav={nav} id="detail" title="Chi tiết thuốc nhập" style={{ flex: 1, margin: 0 }} />
+          <Space><Button type="primary" onClick={openPicker} icon={<PlusOutlined />}>Thêm thuốc</Button><Button danger disabled={selectedLineIndexes.length === 0} onClick={removeSelectedLines} icon={<DeleteOutlined />}>Xóa thuốc đã chọn</Button></Space>
+        </div>
+        <div style={{ marginTop: 8 }}>
           <ClinicTable
             dataSource={lines} rowKey="medicineId" size="small" pagination={false} locale={{ emptyText: "Chưa có thuốc trong phiếu nhập" }} scroll={{ x: 800 }}
             rowSelection={{ selectedRowKeys: selectedLineIndexes.map((index) => lines[index]?.medicineId).filter(Boolean), onChange: (selectedRowKeys) => setSelectedLineIndexes((selectedRowKeys as string[]).map((medicineId) => lines.findIndex((line) => line.medicineId === medicineId)).filter((index) => index >= 0)) }}
@@ -252,7 +263,8 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
             ]}
           />
           <Flex justify="flex-end" style={{ marginTop: 8 }}><Text>Tổng trị giá: <Text strong>{formatVnd(lines.reduce((sum, line) => sum + (Number(line.quantity) || 0) * (Number(line.purchasePrice) || 0), 0))} ₫</Text></Text></Flex>
-        </Card>
+        </div>
+        </SectionScroll>
       </Modal>}
 
       {hydrated && <Modal open={pickerOpen} title={<ModalTitle icon={<SearchOutlined />}>Chọn thuốc đang sử dụng</ModalTitle>} onCancel={() => setPickerOpen(false)} onOk={confirmPicker} okText="OK" width="min(800px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>

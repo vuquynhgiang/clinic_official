@@ -1,5 +1,6 @@
 "use client";
 
+import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Form, Input, Modal } from "antd";
 import { DeleteOutlined, EditOutlined, UploadOutlined } from "@ant-design/icons";
@@ -70,16 +71,16 @@ export function ParaclinicalResultModal({ target, onClose, onSaved }: { target: 
 
   return (
     <Modal
-      open onCancel={onClose} destroyOnHidden width={720}
+      centered open onCancel={onClose} destroyOnHidden width={720}
       title={<ModalTitle icon={<EditOutlined />}>Kết quả {target.title}</ModalTitle>}
       okText="Lưu kết quả" cancelText="Đóng" okButtonProps={{ loading: busy, disabled: !text.trim() }} onOk={() => void save()}
     >
       {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
-      <Form layout="vertical" requiredMark={false}>
+      <Form {...STD_FORM_PROPS}>
         <Form.Item label="Mô tả tổn thương">
           <Input.TextArea value={description} onChange={(event) => setDescription(event.target.value)} maxLength={10000} autoSize={{ minRows: 6, maxRows: 16 }} placeholder="Mô tả từng cơ quan, vị trí, kích thước..." />
         </Form.Item>
-        <Form.Item label={<span>Kết luận <span style={{ color: "var(--danger)" }}>*</span></span>}>
+        <Form.Item label="Kết luận" required>
           <Input.TextArea value={text} onChange={(event) => setText(event.target.value)} maxLength={5000} autoSize={{ minRows: 2, maxRows: 6 }} showCount />
         </Form.Item>
         <Form.Item label="Tệp đính kèm (ảnh hoặc PDF)" style={{ marginBottom: 0 }}>

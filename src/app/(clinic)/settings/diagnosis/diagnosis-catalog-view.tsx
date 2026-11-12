@@ -1,10 +1,12 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Alert, App, Button, Input, Switch, Tag } from "antd";
-import { SearchOutlined, UploadOutlined } from "@ant-design/icons";
+import { useMemo, useRef, useState } from "react";
+import { Alert, App, Button, Switch, Tabs, Tag } from "antd";
+import { UploadOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch, fetchWithRefresh } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { useStickyOffset } from "@/app/components/use-sticky-offset";
+import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
 import { useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import type { IcdImportResult, IcdSearchItem, IcdSummary, TreatmentFormView } from "@/server/clinical/application/diagnosis-catalog";
@@ -15,12 +17,16 @@ export function DiagnosisCatalogView({ initialForms, initialSummary }: { initial
   const locked = useWriteLocked("catalog.manage", useSubscriptionReadOnly());
   const [forms, setForms] = useState(initialForms);
   const [summary, setSummary] = useState(initialSummary);
+  const [tab, setTab] = useState<"forms" | "icd">("forms");
   const [query, setQuery] = useState("");
+  const [formQuery, setFormQuery] = useState("");
+  const [formActive, setFormActive] = useState<"all" | "active" | "inactive">("all");
   const [results, setResults] = useState<IcdSearchItem[] | null>(null);
   const [importing, setImporting] = useState(false);
   const [report, setReport] = useState<IcdImportResult | null>(null);
   const [error, setError] = useState("");
   const input = useRef<HTMLInputElement>(null);
+  const headerOffset = useStickyOffset(".settings-top");
 
   async function toggle(form: TreatmentFormView, active: boolean) {
     const response = await apiFetch<{ item: TreatmentFormView }>(`/api/catalogs/treatment-forms/${form.code}`, { method: "PATCH", body: { active } });
@@ -50,57 +56,81 @@ export function DiagnosisCatalogView({ initialForms, initialSummary }: { initial
     if (refreshed?.ok) setSummary(await refreshed.json()); else window.location.reload();
   }
 
-  return (
-    <div style={{ display: "grid", gap: 24 }}>
-      {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
+  // Ô tìm kiếm chung (icon cạnh chuông) đổi theo tab đang mở: tab Hình thức lọc tại chỗ, tab ICD-10 gọi API tìm mã.
+  const searchConfig = useMemo<SearchConfig>((): SearchConfig => tab === "forms" ? {
+    placeholder: "Mã hoặc tên hình thức điều trị",
+    groups: [{ key: "active", options: [{ value: "active", label: "Đang dùng" }, { value: "inactive", label: "Không dùng" }] }],
+    state: { query: formQuery, filters: { active: formActive === "all" ? [] : [formActive] } as Record<string, string[]> },
+    onChange: (next) => { const picked = next.filters.active ?? []; setFormQuery(next.query); setFormActive(picked.length === 1 ? (picked[0] as "active" | "inactive") : "all"); },
+  } : {
+    placeholder: "Mã hoặc tên bệnh ICD-10",
+    groups: [],
+    state: { query, filters: {} },
+    onChange: (next) => void search(next.query),
+  }, [tab, formQuery, formActive, query]);
+  usePageSearch(searchConfig);
 
-      <section>
-        <h2 style={{ fontSize: 16, margin: "0 0 4px" }}>Hình thức điều trị</h2>
-        <div style={{ color: "var(--muted)", fontSize: 13, marginBottom: 8 }}>Bật các hình thức phòng khám dùng; chỉ mã đang bật mới chọn được trên phiếu khám (phiếu cũ vẫn giữ mã đã chọn). Mã theo danh mục MA_LOAI_KCB.</div>
-        <ClinicTable<TreatmentFormView>
-          rowKey="code" dataSource={forms} pagination={false}
+  const visibleForms = forms.filter((form) => {
+    const text = formQuery.trim().toLowerCase();
+    return (!text || form.code.toLowerCase().includes(text) || form.name.toLowerCase().includes(text))
+      && (formActive === "all" || (formActive === "active") === form.active);
+  });
+
+  const formsPanel = (
+    <ClinicTable<TreatmentFormView>
+      rowKey="code" dataSource={visibleForms} pagination={false} sticky={{ offsetHeader: headerOffset }} locale={{ emptyText: "Không có hình thức điều trị phù hợp." }}
+      columns={[
+        { title: "Mã", dataIndex: "code", width: 80 },
+        { title: "Hình thức điều trị", dataIndex: "name" },
+        { title: "Ghi chú", dataIndex: "note", render: (value: string | null) => <span style={{ color: "var(--muted)" }}>{value ?? "—"}</span> },
+        { title: "Đang dùng", dataIndex: "active", width: 110, align: "center", render: (_value, form) => <Switch checked={form.active} disabled={locked} title={locked ? READ_ONLY_HINT : undefined} aria-label={`Dùng hình thức ${form.name}`} onChange={(checked) => void toggle(form, checked)} /> },
+      ]}
+    />
+  );
+
+  const icdPanel = (
+    <div>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
+        <span style={{ color: "var(--muted)", fontSize: 13 }}>
+          {summary.total === 0 ? "Chưa có mã bệnh nào. Nhập file CSV danh mục mã bệnh để chọn được chẩn đoán trên phiếu khám (bác sĩ vẫn nhập tay được mã đúng dạng ICD-10)." : <>Đã có <strong style={{ color: "var(--ink)" }}>{summary.total.toLocaleString("vi-VN")}</strong> mã bệnh{summary.unassigned > 0 ? `, ${summary.unassigned} mã chưa thuộc chương nào` : ""}.</>}
+        </span>
+        <span>
+          <input ref={input} type="file" accept=".csv,text/csv" hidden style={{ display: "none" }} onChange={(event) => { const file = event.target.files?.[0]; if (file) void importFile(file); }} />
+          <Button icon={<UploadOutlined />} loading={importing} disabled={locked} title={locked ? READ_ONLY_HINT : "File CSV UTF-8 có cột Mã và Tên bệnh"} onClick={() => input.current?.click()}>Nhập file CSV</Button>
+        </span>
+      </div>
+      {report && (
+        <Alert
+          type={report.skipped > 0 ? "warning" : "success"} showIcon style={{ marginBottom: 8 }}
+          title={`Đã nhập ${(report.added + report.updated).toLocaleString("vi-VN")} mã (mới ${report.added.toLocaleString("vi-VN")}, cập nhật ${report.updated.toLocaleString("vi-VN")}), bỏ qua ${report.skipped} dòng.`}
+          description={report.errors.length > 0 ? <div>{report.errors.map((line) => <div key={line}>{line}</div>)}</div> : undefined}
+        />
+      )}
+      {results !== null ? (
+        <ClinicTable<IcdSearchItem> rowKey="code" dataSource={results} pagination={false} sticky={{ offsetHeader: headerOffset }} locale={{ emptyText: "Không có mã bệnh phù hợp." }} columns={[{ title: "Mã", dataIndex: "code", width: 100 }, { title: "Tên bệnh", dataIndex: "name" }]} />
+      ) : (
+        <ClinicTable<IcdSummary["chapters"][number]>
+          rowKey="chapter" dataSource={summary.chapters} pagination={false} sticky={{ offsetHeader: headerOffset }}
           columns={[
-            { title: "Mã", dataIndex: "code", width: 80 },
-            { title: "Hình thức điều trị", dataIndex: "name" },
-            { title: "Ghi chú", dataIndex: "note", render: (value: string | null) => <span style={{ color: "var(--muted)" }}>{value ?? "—"}</span> },
-            { title: "Đang dùng", dataIndex: "active", width: 110, align: "center", render: (_value, form) => <Switch checked={form.active} disabled={locked} title={locked ? READ_ONLY_HINT : undefined} aria-label={`Dùng hình thức ${form.name}`} onChange={(checked) => void toggle(form, checked)} /> },
+            { title: "Chương", dataIndex: "chapter", width: 90 },
+            { title: "Dải mã", dataIndex: "rangeCode", width: 120 },
+            { title: "Tên chương", dataIndex: "name" },
+            { title: "Số mã đã nhập", dataIndex: "count", width: 140, align: "right", render: (value: number) => value > 0 ? value.toLocaleString("vi-VN") : <Tag style={{ marginInlineEnd: 0 }}>Chưa có</Tag> },
           ]}
         />
-      </section>
+      )}
+    </div>
+  );
 
-      <section>
-        <h2 style={{ fontSize: 16, margin: "0 0 4px" }}>Mã bệnh ICD-10</h2>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
-          <span style={{ color: "var(--muted)", fontSize: 13 }}>
-            {summary.total === 0 ? "Chưa có mã bệnh nào. Nhập file CSV danh mục mã bệnh để chọn được chẩn đoán trên phiếu khám (bác sĩ vẫn nhập tay được mã đúng dạng ICD-10)." : <>Đã có <strong style={{ color: "var(--ink)" }}>{summary.total.toLocaleString("vi-VN")}</strong> mã bệnh{summary.unassigned > 0 ? `, ${summary.unassigned} mã chưa thuộc chương nào` : ""}.</>}
-          </span>
-          <span>
-            <input ref={input} type="file" accept=".csv,text/csv" hidden style={{ display: "none" }} onChange={(event) => { const file = event.target.files?.[0]; if (file) void importFile(file); }} />
-            <Button icon={<UploadOutlined />} loading={importing} disabled={locked} title={locked ? READ_ONLY_HINT : "File CSV UTF-8 có cột Mã và Tên bệnh"} onClick={() => input.current?.click()}>Nhập file CSV</Button>
-          </span>
-        </div>
-        {report && (
-          <Alert
-            type={report.skipped > 0 ? "warning" : "success"} showIcon style={{ marginBottom: 8 }}
-            title={`Đã nhập ${(report.added + report.updated).toLocaleString("vi-VN")} mã (mới ${report.added.toLocaleString("vi-VN")}, cập nhật ${report.updated.toLocaleString("vi-VN")}), bỏ qua ${report.skipped} dòng.`}
-            description={report.errors.length > 0 ? <div>{report.errors.map((line) => <div key={line}>{line}</div>)}</div> : undefined}
-          />
-        )}
-        <Input allowClear prefix={<SearchOutlined />} placeholder="Tìm theo mã hoặc tên bệnh" value={query} onChange={(event) => void search(event.target.value)} style={{ maxWidth: 420, marginBottom: 8 }} />
-        {results !== null ? (
-          <ClinicTable<IcdSearchItem> rowKey="code" dataSource={results} pagination={false} locale={{ emptyText: "Không có mã bệnh phù hợp." }} columns={[{ title: "Mã", dataIndex: "code", width: 100 }, { title: "Tên bệnh", dataIndex: "name" }]} />
-        ) : (
-          <ClinicTable<IcdSummary["chapters"][number]>
-            rowKey="chapter" dataSource={summary.chapters} pagination={false}
-            columns={[
-              { title: "Chương", dataIndex: "chapter", width: 90 },
-              { title: "Dải mã", dataIndex: "rangeCode", width: 120 },
-              { title: "Tên chương", dataIndex: "name" },
-              { title: "Số mã đã nhập", dataIndex: "count", width: 140, align: "right", render: (value: number) => value > 0 ? value.toLocaleString("vi-VN") : <Tag style={{ marginInlineEnd: 0 }}>Chưa có</Tag> },
-            ]}
-          />
-        )}
-      </section>
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
+
+      <Tabs
+        className="catalog-subtabs" activeKey={tab} onChange={(key) => setTab(key as "forms" | "icd")}
+        items={[{ key: "forms", label: "Hình thức điều trị", children: formsPanel }, { key: "icd", label: "Mã bệnh ICD-10", children: icdPanel }]}
+      />
+      <style>{`.catalog-subtabs > .ant-tabs-nav .ant-tabs-nav-wrap { justify-content: flex-end; }`}</style>
     </div>
   );
 }

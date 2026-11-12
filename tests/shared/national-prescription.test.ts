@@ -23,12 +23,11 @@ describe("liều và số lượng gợi ý", () => {
     expect(totalDoseAmount(1, null, 5)).toBeNull();
     expect(totalDoseAmount(0, 2, 5)).toBeNull();
   });
-  it("làm tròn lên số đơn vị cơ sở theo quy đổi", () => {
-    expect(suggestQuantityBase(1, 2, 7, 100)).toBe(1);
-    expect(suggestQuantityBase(2, 3, 20, 100)).toBe(2);
-    expect(suggestQuantityBase(2, 5, 10, 100)).toBe(1);
-    expect(suggestQuantityBase(1, 2, 7, 1)).toBe(14);
-    expect(suggestQuantityBase(null, 2, 7, 10)).toBeNull();
+  it("làm tròn lên số đơn vị nhỏ nhất, không phụ thuộc quy đổi", () => {
+    expect(suggestQuantityBase(1, 2, 7)).toBe(14);
+    expect(suggestQuantityBase(0.5, 3, 5)).toBe(8);
+    expect(suggestQuantityBase(2, 3, 20)).toBe(120);
+    expect(suggestQuantityBase(null, 2, 7)).toBeNull();
   });
 });
 

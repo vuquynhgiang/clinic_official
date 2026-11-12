@@ -1,4 +1,6 @@
 "use client";
+import { STD_FORM_PROPS } from "@/app/components/std-form";
+import { MEDICINE_BASE_UNIT_LABELS, type MedicineBaseUnitLabel } from "@/shared/medicine-units";
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
@@ -260,7 +262,7 @@ export function DraftCard({ draft: initial }: { draft: DraftView }) {
   );
 }
 
-type NewMedicineValues = { name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: "Hộp" | "Cái"; conversionUnit: number; purchasePrice: number };
+type NewMedicineValues = { name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: MedicineBaseUnitLabel; conversionUnit: number; purchasePrice: number };
 
 /** Tạo nhanh thuốc vào danh mục (cùng API và công thức giá với màn OCR nhập kho; không ảnh hưởng tồn kho) để dòng nháp có thuốc. */
 function QuickCreateMedicineModal({ line, onClose, onCreated }: { line: ReceiptDraftLine | null; onClose: () => void; onCreated: (medicine: DraftMedicineOption, lineKey: string) => void }) {
@@ -281,27 +283,27 @@ function QuickCreateMedicineModal({ line, onClose, onCreated }: { line: ReceiptD
   }
 
   return (
-    <Modal open={line !== null} title={<ModalTitle icon={<PlusOutlined />}>Tạo nhanh thuốc mới</ModalTitle>} onCancel={onClose} onOk={() => void save()} okText="Tạo thuốc" confirmLoading={saving} destroyOnHidden mask={{ closable: false }}
+    <Modal open={line !== null} title={<ModalTitle icon={<PlusOutlined />}>Tạo nhanh thuốc mới</ModalTitle>} onCancel={onClose} onOk={() => void save()} okText="Tạo thuốc" confirmLoading={saving} centered destroyOnHidden
       afterOpenChange={(open) => {
         if (!open || !line) return;
         setError("");
         form.setFieldsValue({ name: (line.rawName ?? line.medicineName).replace(/\([^)]*\)/g, "").trim(), medicineType: "Thuốc uống", unitBase: "Hộp", conversionUnit: 1, purchasePrice: line.purchasePrice ?? 0 });
       }}>
       {error ? <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} /> : null}
-      <Form form={form} layout="vertical">
+      <Form form={form} {...STD_FORM_PROPS}>
         <Form.Item name="name" label="Tên thuốc" rules={[{ required: true, message: "Nhập tên thuốc" }]}><Input maxLength={200} /></Form.Item>
-        <Flex gap={12}>
-          <Form.Item name="medicineType" label="Loại" style={{ flex: 1 }}><Select options={["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"].map((value) => ({ value }))} /></Form.Item>
-          <Form.Item name="unitBase" label="Đơn vị bán" style={{ flex: 1 }}><Select options={[{ value: "Hộp" }, { value: "Cái" }]} /></Form.Item>
-        </Flex>
-        <Flex gap={12}>
+        <>
+          <Form.Item name="medicineType" label="Loại"><Select options={["Thuốc uống", "Thuốc tiêm", "Dụng cụ y tế"].map((value) => ({ value }))} /></Form.Item>
+          <Form.Item name="unitBase" label="Đơn vị bán"><Select options={MEDICINE_BASE_UNIT_LABELS.map((unit) => ({ value: unit }))} /></Form.Item>
+        </>
+        <>
           <Form.Item noStyle shouldUpdate={(prev, next) => prev.unitBase !== next.unitBase}>{({ getFieldValue }) => (
-            <Form.Item name="conversionUnit" label="Số Cái mỗi đơn vị bán" style={{ flex: 1 }} rules={[{ required: true }]}>
+            <Form.Item name="conversionUnit" label="Số Cái mỗi đơn vị bán" rules={[{ required: true }]}>
               <InputNumber min={1} precision={0} disabled={getFieldValue("unitBase") === "Cái"} style={{ width: "100%" }} />
             </Form.Item>
           )}</Form.Item>
-          <Form.Item name="purchasePrice" label="Giá mua / đơn vị bán" style={{ flex: 1 }} rules={[{ required: true }]}><InputNumber min={0} precision={0} style={{ width: "100%" }} /></Form.Item>
-        </Flex>
+          <Form.Item name="purchasePrice" label="Giá mua / đơn vị bán" rules={[{ required: true }]}><InputNumber min={0} precision={0} style={{ width: "100%" }} /></Form.Item>
+        </>
         <Text type="secondary" style={{ fontSize: 12 }}>Giá bán mặc định = giá mua theo Cái + 20%, chỉnh lại ở danh mục thuốc nếu cần.</Text>
       </Form>
     </Modal>

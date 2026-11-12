@@ -1,3 +1,4 @@
+import type { MedicineBaseUnitLabel } from "@/shared/medicine-units";
 import { parsePrescriptionLineId, parsePrescriptionLineInput, parseVisitIdForPrescription, type PrescriptionLineInput } from "../domain/prescription-command";
 import { PrescriptionDomainError } from "../domain/prescription-command";
 
@@ -6,7 +7,7 @@ export type PrescriptionLineRecord = {
   prescriptionId: string;
   medicineId: string;
   quantityBase: number;
-  unitBaseSnapshot: "Hộp" | "Cái";
+  unitBaseSnapshot: MedicineBaseUnitLabel;
   conversionUnitSnapshot: number;
   unitPriceSnapshot: number;
   /** Thành tiền của dòng; bằng 0 với dòng mua ngoài vì phòng khám không thu tiền dòng đó. */

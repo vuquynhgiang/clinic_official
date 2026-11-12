@@ -1,8 +1,9 @@
 import { Prisma, type PrismaClient, type MedicineBaseUnit as PrismaMedicineBaseUnit, type PrescriptionStatus as PrismaPrescriptionStatus } from "@/generated/prisma/client";
+import { UNIT_LABEL_BY_CODE } from "@/shared/medicine-units";
 import type { PrescriptionRepository, PrescriptionLineRecord, PrescriptionRecord } from "../application/prescription-service";
 import { PrescriptionDomainError, type PrescriptionLineInput } from "../domain/prescription-command";
 
-const unitFromPrisma: Record<PrismaMedicineBaseUnit, PrescriptionLineRecord["unitBaseSnapshot"]> = { BOX: "Hộp", PIECE: "Cái" };
+const unitFromPrisma: Record<PrismaMedicineBaseUnit, PrescriptionLineRecord["unitBaseSnapshot"]> = UNIT_LABEL_BY_CODE;
 const statusFromPrisma: Record<PrismaPrescriptionStatus, PrescriptionRecord["status"]> = { DRAFT: "DRAFT", PENDING_DISPENSE: "PENDING_DISPENSE", CONFIRMED: "CONFIRMED", CANCELLED: "CANCELLED" };
 
 const lineInclude = { medicine: { select: { id: true, name: true, active: true } } } satisfies Prisma.PrescriptionLineInclude;
