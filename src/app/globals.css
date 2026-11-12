@@ -839,7 +839,7 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 .ant-form-item .ant-form-item-label > label.ant-form-item-required:not(.ant-form-item-required-mark-optional)::before { display: none; }
 .ant-form-item .ant-form-item-label > label.ant-form-item-required:not(.ant-form-item-required-mark-optional)::after { content: "*"; display: inline-block; margin-inline: 4px 0; color: var(--ant-color-error, #ff4d4f); font-size: 14px; font-family: SimSun, sans-serif; line-height: 1; }
 /* Ô nhập của form thuốc chỉ có gạch dưới ở cả theme sáng và tối: bỏ nền tô và bo góc (theme tối và bo góc 10px toàn cục làm ô trông như hộp). */
-.std-form :is(.ant-input, .ant-input-number, .ant-input-affix-wrapper, .ant-select, .ant-select .ant-select-selector, textarea.ant-input) { border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
+.std-form :is(.ant-input, .ant-input-number, .ant-input-affix-wrapper, .ant-select, .ant-select .ant-select-selector, .ant-picker, textarea.ant-input) { border-radius: 0 !important; background: transparent !important; box-shadow: none !important; }
 
 /* Form chuẩn: lưới Row/Col tự bố trí của từng màn được dàn thành một cột để nhãn trái nhập phải đồng nhất (không đụng vào hàng của chính Form.Item). */
 .std-form .ant-row:not(.ant-form-item-row) { display: block; margin-inline: 0 !important; row-gap: 0 !important; }
@@ -848,3 +848,7 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 .std-form-scroll { position: relative; max-height: calc(100vh - 230px); overflow-y: auto; padding-right: 12px; }
 .std-form-scroll-tabs { max-height: calc(100vh - 290px); }
 .std-form-scroll > div[aria-label]:first-child { height: 0; }
+
+/* Hàng gợi ý hồ sơ trùng dưới ô họ tên: sát ô nhập khi có gợi ý, ẩn hẳn khi không có. */
+.std-form .ant-form-item.std-suggest-row { padding-top: 0; }
+.std-form .ant-form-item.std-suggest-row:not(:has([role="region"])) { display: none; }

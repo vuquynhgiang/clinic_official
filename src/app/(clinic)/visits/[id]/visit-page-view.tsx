@@ -5,7 +5,7 @@ import { DiagnosisEditor, type DiagnosisItem } from "../diagnosis-editor";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Alert, App, Button, DatePicker, Dropdown, Flex, InputNumber, Input, Select, Space, Table, Tabs, Tag, Typography, type MenuProps } from "antd";
-import { ArrowLeftOutlined, CheckCircleOutlined, StopOutlined, UndoOutlined, CalendarOutlined, DollarOutlined, FileTextOutlined, IdcardOutlined, PhoneOutlined, EditOutlined, ExperimentOutlined, LockOutlined, MedicineBoxOutlined, MoreOutlined, PrinterOutlined, SaveOutlined, SearchOutlined, SolutionOutlined, UserOutlined } from "@ant-design/icons";
+import { ArrowLeftOutlined, CheckCircleOutlined, StopOutlined, UndoOutlined, CalendarOutlined, DollarOutlined, FileTextOutlined, IdcardOutlined, PhoneOutlined, EditOutlined, ExperimentOutlined, LockOutlined, MedicineBoxOutlined, PlusOutlined, MoreOutlined, PrinterOutlined, SaveOutlined, SearchOutlined, SolutionOutlined, UserOutlined } from "@ant-design/icons";
 import dayjs from "dayjs";
 import { fetchWithRefresh } from "@/app/api-client";
 import { DEFAULT_VISIT_BACK } from "@/shared/visit-back";
@@ -100,6 +100,7 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
   const [patient, setPatient] = useState<PatientOption | null>(initialPatient);
   const [draft, setDraft] = useState<Draft>(() => toDraft(visit));
   const [lines, setLines] = useState<PageLine[]>(data.prescriptionLines ?? []);
+  const [rxPickerOpen, setRxPickerOpen] = useState(false);
   const [clsAmount, setClsAmount] = useState(visit.paraclinicalAmount);
   const [baseline, setBaseline] = useState(() => JSON.stringify(toDraft(visit)));
   const createKey = useRef(typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : "");
@@ -286,8 +287,8 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
         ) : <div id="can-lam-sang" className="vp-card-as-group"><ParaclinicalCard visitId={visit.id} visitStatus={visit.status} onAmountChange={setClsAmount} /></div>)}
 
         {tab === "prescription" && (hidden("prescription") ? <HiddenGroup id="toa-thuoc" title="Toa thuốc" icon={<MedicineBoxOutlined />} /> : (
-          <Group id="toa-thuoc" title="Toa thuốc" icon={<MedicineBoxOutlined />} extra={visit.status === "CONFIRMED" ? <Tag color="green" style={{ marginInlineEnd: 0 }}>Đã trừ tồn kho</Tag> : undefined}>
-            {creating ? area("Lưu phiếu rồi kê toa ở bước sau.") : <PrescriptionSection visitId={visit.id} lines={lines} onLinesChange={setLines} editing={editing} showPrice={!hidden("billing")} blockers={data.prescribingBlockers} patientId={visit.patient.id} nationalRxEnabled={data.nationalRxEnabled} nationalCodes={data.nationalCodes} />}
+          <Group id="toa-thuoc" title="Toa thuốc" icon={<MedicineBoxOutlined />} extra={<Space size={8}>{visit.status === "CONFIRMED" && <Tag color="green" style={{ marginInlineEnd: 0 }}>Đã trừ tồn kho</Tag>}{editing && !creating && data.prescribingBlockers.length === 0 && <Button icon={<PlusOutlined />} onClick={() => setRxPickerOpen(true)}>Thêm thuốc</Button>}</Space>}>
+            {creating ? area("Lưu phiếu rồi kê toa ở bước sau.") : <PrescriptionSection pickerOpen={rxPickerOpen} onPickerOpenChange={setRxPickerOpen} visitId={visit.id} lines={lines} onLinesChange={setLines} editing={editing} showPrice={!hidden("billing")} blockers={data.prescribingBlockers} patientId={visit.patient.id} nationalRxEnabled={data.nationalRxEnabled} nationalCodes={data.nationalCodes} />}
           </Group>
         ))}
 

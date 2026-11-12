@@ -20,7 +20,7 @@ type Order = { id: string; prepayRequired: boolean; serviceName: string; service
 type Service = { id: string; code: string; name: string; price: number };
 type OrderFile = { id: string; orderId: string | null; fileName: string; contentType: string; url: string; thumbnailUrl: string };
 
-const COLUMN_ORDER = ["service", "status", "description", "conclusion", "files", "specialist", "price", "updated", "actions"] as const;
+const COLUMN_ORDER = ["service", "status", "description", "conclusion", "files", "specialist", "updated", "actions"] as const;
 type ColumnKey = (typeof COLUMN_ORDER)[number];
 const STATUS_LABEL: Record<OrderStatus, string> = { ORDERED: "Chờ thực hiện", IN_PROGRESS: "Đang thực hiện", RESULTED: "Có kết quả", CANCELLED: "Đã hủy" };
 const STATUS_COLOR: Record<OrderStatus, string> = { ORDERED: "default", IN_PROGRESS: "processing", RESULTED: "green", CANCELLED: "default" };
@@ -63,7 +63,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
   const [modalError, setModalError] = useState("");
   const orderKey = useRef("");
   // Kéo mép tiêu đề cột để đổi độ rộng (lưu trên máy này).
-  const colPrefs = useTableColumns("thclinic.visit-paraclinical", COLUMN_ORDER, { service: 200, status: 130, description: 300, conclusion: 220, files: 160, specialist: 150, price: 110, updated: 150, actions: 120 });
+  const colPrefs = useTableColumns("thclinic.visit-paraclinical", COLUMN_ORDER, { service: 200, status: 130, description: 300, conclusion: 220, files: 160, specialist: 150, updated: 150, actions: 120 });
 
   const load = useCallback(async () => {
     const [ordersResponse, filesResponse] = await Promise.all([
@@ -99,10 +99,6 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
   }
 
   if (!active && !error) return null;
-  const open = orders.filter((order) => order.status === "ORDERED" || order.status === "IN_PROGRESS").length;
-  // Giá thuộc nhóm Chi phí: người không có quyền xem chi phí nhận giá rỗng thì ẩn cột Giá và tổng tiền.
-  const showPrices = orders.every((order) => order.price !== null);
-  const total = orders.filter((order) => order.status !== "CANCELLED").reduce((sum, order) => sum + (order.price ?? 0), 0);
   // Chỉ định thu trước mà chưa thu đủ thì chưa thực hiện hay ghi kết quả được (backend cũng chặn).
   const unpaid = (order: Order) => order.prepayRequired && prepay.outstanding > 0 && (order.status === "ORDERED" || order.status === "IN_PROGRESS");
   const filesOf = (order: Order) => files.filter((file) => file.orderId === order.id);
@@ -116,7 +112,6 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
     conclusion: { title: "Kết luận", render: (order) => text(order.resultText, order) },
     files: { title: "Tệp đính kèm", render: (order) => filesOf(order).length === 0 ? muted : <div style={{ display: "grid", gap: 2 }}>{filesOf(order).map((file) => <a key={file.id} onClick={(event) => { event.preventDefault(); setPreviewFile(file); }} href={file.url} style={{ overflowWrap: "anywhere" }}>{file.contentType === "application/pdf" ? <FilePdfOutlined /> : <PictureOutlined />} {file.fileName}</a>)}</div> },
     specialist: { title: "Bác sĩ chuyên khoa", render: (order) => order.status === "RESULTED" && order.resultedByName ? order.resultedByName : muted },
-    price: { title: "Giá", align: "right", render: (order) => <span style={order.status === "CANCELLED" ? { textDecoration: "line-through", color: "var(--muted)" } : undefined}>{money(order.price ?? 0)}</span> },
     // Người và thời điểm của lần ghi hoặc sửa kết quả gần nhất (mỗi lần lưu ghi đè hai trường này).
     updated: { title: "Cập nhật gần nhất", render: (order) => order.status === "RESULTED" && order.resultedAt ? formatClinicDateTime(order.resultedAt) : muted },
     actions: { title: "", align: "right", render: (order) => (
@@ -128,7 +123,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
         </span>
     ) },
   };
-  const columns: TableColumnsType<Order> = colPrefs.columns.filter((key) => key !== "price" || showPrices).map((key) => {
+  const columns: TableColumnsType<Order> = colPrefs.columns.map((key) => {
     const definition = definitions[key];
     return {
       key, align: definition.align, width: colPrefs.widths[key], render: (_value: unknown, order: Order) => definition.render(order),
@@ -147,9 +142,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
       </Space>}
     >
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} style={{ marginBottom: 12 }} />}
-      {draft && open > 0 && <Alert type="warning" showIcon title={`Còn ${open} chỉ định chưa có kết quả: chưa hoàn thành được phiếu khám cho tới khi ghi kết quả hoặc hủy chỉ định.`} style={{ marginBottom: 12 }} />}
       <ClinicTable<Order> dataSource={orders} rowKey="id" pagination={false} size="small" scroll={{ x: "max-content" }} columns={columns} locale={{ emptyText: "Chưa có chỉ định." }} />
-      {orders.length > 0 && showPrices && <div style={{ display: "flex", justifyContent: "space-between", marginTop: 8 }}><span style={{ color: "var(--muted)" }}>Tiền cận lâm sàng (không tính chỉ định đã hủy)</span><strong>{money(total)}</strong></div>}
 
       <Modal
         open={pickerOpen} onCancel={() => setPickerOpen(false)} destroyOnHidden width={460}

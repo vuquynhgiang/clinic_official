@@ -66,10 +66,27 @@ export class PrismaPatientRepository implements PatientRepository {
 
   async findDuplicateCandidates(input: PatientInput, excludeId?: string) {
     const phoneNormalized = normalizePhone(input.phoneRaw);
-    if (!phoneNormalized) return [];
-    const candidates = await this.prisma.patient.findMany({ where: { active: true, phoneNormalized, ...(excludeId ? { id: { not: excludeId } } : {}) }, orderBy: { createdAt: "desc" } });
+    // Trùng theo giấy tờ định danh (gần như duy nhất), theo số điện thoại + họ tên, hoặc theo ngày sinh + họ tên (kể cả khi chưa có số điện thoại).
+    const conditions: Prisma.PatientWhereInput[] = [];
+    if (phoneNormalized) conditions.push({ phoneNormalized });
+    if (input.nationalId) conditions.push({ nationalId: input.nationalId });
+    if (input.healthId) conditions.push({ healthId: input.healthId });
+    if (input.insuranceNumber) conditions.push({ insuranceNumber: input.insuranceNumber });
+    if (input.birthDate) conditions.push({ birthDate: input.birthDate });
+    if (conditions.length === 0) return [];
+    const candidates = await this.prisma.patient.findMany({ where: { active: true, OR: conditions, ...(excludeId ? { id: { not: excludeId } } : {}) }, orderBy: { createdAt: "desc" } });
     const normalizedName = input.fullName.trim().toLocaleLowerCase("vi-VN");
-    return candidates.filter((candidate) => candidate.fullName.trim().toLocaleLowerCase("vi-VN") === normalizedName || candidate.fullName.toLocaleLowerCase("vi-VN").includes(normalizedName) || normalizedName.includes(candidate.fullName.toLocaleLowerCase("vi-VN"))).map(toCandidate).slice(0, 10);
+    const sameName = (candidateName: string) => {
+      const name = candidateName.trim().toLocaleLowerCase("vi-VN");
+      return name === normalizedName || name.includes(normalizedName) || normalizedName.includes(name);
+    };
+    return candidates.filter((candidate) => {
+      const idMatch = Boolean((input.nationalId && candidate.nationalId === input.nationalId) || (input.healthId && candidate.healthId === input.healthId) || (input.insuranceNumber && candidate.insuranceNumber === input.insuranceNumber));
+      if (idMatch) return true;
+      const phoneMatch = Boolean(phoneNormalized && candidate.phoneNormalized === phoneNormalized);
+      const birthMatch = Boolean(input.birthDate && candidate.birthDate && candidate.birthDate.getTime() === input.birthDate.getTime());
+      return (phoneMatch || birthMatch) && sameName(candidate.fullName);
+    }).map(toCandidate).slice(0, 10);
   }
 
   async create(input: PatientInput, actorId: string, idempotencyKey: string, requestHash: string) {

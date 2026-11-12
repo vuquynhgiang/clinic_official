@@ -8,7 +8,8 @@ import { CLINIC_TIME_ZONE } from "./clinic-date";
 import { splitByPrescriptionGroup, totalDoseAmount } from "./national-prescription";
 
 export type PayloadIssueScope = "patient" | "medicine" | "visit" | "doctor" | "facility";
-export type PayloadIssue = { scope: PayloadIssueScope; message: string };
+/** `short` là nhãn ngắn của mục còn thiếu để hiện gọn dưới bảng ("chẩn đoán ICD-10", "Hapacol: số đăng ký"); `message` là câu đầy đủ. */
+export type PayloadIssue = { scope: PayloadIssueScope; message: string; short: string };
 
 export type PayloadLineInput = {
   medicineName: string; group: PrescriptionGroup; registrationNumber: string | null; activeIngredient: string | null; strength: string | null;
@@ -70,20 +71,20 @@ export function buildNationalPrescriptionPayloads(input: PayloadInput): National
 
   // Lỗi dùng chung cho mọi đơn của phiếu (bệnh nhân, bác sĩ, cơ sở, chẩn đoán).
   const shared: PayloadIssue[] = [];
-  if (!input.facilityReady) shared.push({ scope: "facility", message: "Cơ sở chưa đủ mã bảo hiểm và mã liên thông." });
-  if (!clean(input.doctor?.nationalRxCode)) shared.push({ scope: "doctor", message: "Bác sĩ kê đơn chưa có mã liên thông đơn thuốc quốc gia." });
-  if (!clean(patient.fullName)) shared.push({ scope: "patient", message: "Bệnh nhân chưa có họ tên." });
-  else if (patient.fullName.length > MAX.name) shared.push({ scope: "patient", message: `Họ tên bệnh nhân vượt ${MAX.name} ký tự.` });
-  if (!patient.birthDate) shared.push({ scope: "patient", message: "Bệnh nhân chưa có ngày sinh đầy đủ." });
-  if (!clean(patient.address)) shared.push({ scope: "patient", message: "Bệnh nhân chưa có địa chỉ." });
-  else if (clean(patient.address).length > MAX.address) shared.push({ scope: "patient", message: `Địa chỉ bệnh nhân vượt ${MAX.address} ký tự.` });
+  if (!input.facilityReady) shared.push({ scope: "facility", message: "Cơ sở chưa đủ mã bảo hiểm và mã liên thông.", short: "mã cơ sở" });
+  if (!clean(input.doctor?.nationalRxCode)) shared.push({ scope: "doctor", message: "Bác sĩ kê đơn chưa có mã liên thông đơn thuốc quốc gia.", short: "mã liên thông bác sĩ" });
+  if (!clean(patient.fullName)) shared.push({ scope: "patient", message: "Bệnh nhân chưa có họ tên.", short: "họ tên bệnh nhân" });
+  else if (patient.fullName.length > MAX.name) shared.push({ scope: "patient", message: `Họ tên bệnh nhân vượt ${MAX.name} ký tự.`, short: "họ tên quá dài" });
+  if (!patient.birthDate) shared.push({ scope: "patient", message: "Bệnh nhân chưa có ngày sinh đầy đủ.", short: "ngày sinh" });
+  if (!clean(patient.address)) shared.push({ scope: "patient", message: "Bệnh nhân chưa có địa chỉ.", short: "địa chỉ bệnh nhân" });
+  else if (clean(patient.address).length > MAX.address) shared.push({ scope: "patient", message: `Địa chỉ bệnh nhân vượt ${MAX.address} ký tự.`, short: "địa chỉ quá dài" });
   const guardianText = [clean(patient.guardianName), clean(patient.guardianPhone) ? `SĐT: ${clean(patient.guardianPhone)}` : "", clean(patient.guardianAddress)].filter(Boolean).join(" - ");
   if (patient.birthDate && needsGuardian(patient.birthDate, input.visitDate)) {
-    if (!(clean(patient.guardianName) && clean(patient.guardianPhone))) shared.push({ scope: "patient", message: `Bệnh nhân dưới ${GUARDIAN_AGE_LIMIT_MONTHS} tháng tuổi cần họ tên và số điện thoại người giám hộ.` });
-    else if (guardianText.length > MAX.guardian) shared.push({ scope: "patient", message: `Thông tin người giám hộ vượt ${MAX.guardian} ký tự.` });
+    if (!(clean(patient.guardianName) && clean(patient.guardianPhone))) shared.push({ scope: "patient", message: `Bệnh nhân dưới ${GUARDIAN_AGE_LIMIT_MONTHS} tháng tuổi cần họ tên và số điện thoại người giám hộ.`, short: "người giám hộ" });
+    else if (guardianText.length > MAX.guardian) shared.push({ scope: "patient", message: `Thông tin người giám hộ vượt ${MAX.guardian} ký tự.`, short: "thông tin giám hộ quá dài" });
   }
-  if (input.diagnoses.length === 0) shared.push({ scope: "visit", message: "Phiếu khám chưa có chẩn đoán ICD-10." });
-  if (clean(input.recommendation).length > MAX.note) shared.push({ scope: "visit", message: `Lời dặn vượt ${MAX.note} ký tự.` });
+  if (input.diagnoses.length === 0) shared.push({ scope: "visit", message: "Phiếu khám chưa có chẩn đoán ICD-10.", short: "chẩn đoán ICD-10" });
+  if (clean(input.recommendation).length > MAX.note) shared.push({ scope: "visit", message: `Lời dặn vượt ${MAX.note} ký tự.`, short: "lời dặn quá dài" });
 
   const phoneDigits = clean(patient.phone).replace(/\D/g, "");
   const treatmentNumber = clean(input.treatmentForm) === "" ? null : Number(input.treatmentForm);
@@ -93,30 +94,30 @@ export function buildNationalPrescriptionPayloads(input: PayloadInput): National
     const warnings: PayloadIssue[] = [];
     const group = entry.group;
     if (group === "c") {
-      if (treatmentNumber === null) issues.push({ scope: "visit", message: "Đơn loại c cần chọn hình thức điều trị." });
-      else if (!Number.isInteger(treatmentNumber)) issues.push({ scope: "visit", message: "Mã hình thức điều trị không phải số nguyên." });
+      if (treatmentNumber === null) issues.push({ scope: "visit", message: "Đơn loại c cần chọn hình thức điều trị.", short: "hình thức điều trị" });
+      else if (!Number.isInteger(treatmentNumber)) issues.push({ scope: "visit", message: "Mã hình thức điều trị không phải số nguyên.", short: "hình thức điều trị" });
     }
 
     const items = entry.lines.map((line) => {
       const label = line.medicineName;
       const registration = clean(line.registrationNumber);
-      if (!registration) issues.push({ scope: "medicine", message: `${label}: thiếu số đăng ký lưu hành.` });
-      else if (isTemporaryRegistration(registration)) warnings.push({ scope: "medicine", message: `${label}: đang dùng mã đăng ký tạm ${registration}, cần thay bằng số đăng ký thật trước khi gửi.` });
-      else if (registration.length > MAX.registration) issues.push({ scope: "medicine", message: `${label}: số đăng ký vượt ${MAX.registration} ký tự.` });
+      if (!registration) issues.push({ scope: "medicine", message: `${label}: thiếu số đăng ký lưu hành.`, short: `${label}: số đăng ký` });
+      else if (isTemporaryRegistration(registration)) warnings.push({ scope: "medicine", message: `${label}: đang dùng mã đăng ký tạm ${registration}, cần thay bằng số đăng ký thật trước khi gửi.`, short: `${label}: số đăng ký tạm` });
+      else if (registration.length > MAX.registration) issues.push({ scope: "medicine", message: `${label}: số đăng ký vượt ${MAX.registration} ký tự.`, short: `${label}: số đăng ký quá dài` });
       const ingredient = [clean(line.activeIngredient), clean(line.strength)].filter(Boolean).join(" ");
-      if (!clean(line.activeIngredient)) issues.push({ scope: "medicine", message: `${label}: thiếu hoạt chất.` });
-      if (!clean(line.prescribingUnit)) issues.push({ scope: "medicine", message: `${label}: thiếu đơn vị kê đơn.` });
+      if (!clean(line.activeIngredient)) issues.push({ scope: "medicine", message: `${label}: thiếu hoạt chất.`, short: `${label}: hoạt chất` });
+      if (!clean(line.prescribingUnit)) issues.push({ scope: "medicine", message: `${label}: thiếu đơn vị kê đơn.`, short: `${label}: đơn vị kê` });
       const usage = usageText(line);
-      if (!usage) issues.push({ scope: "visit", message: `${label}: thiếu cách dùng (nhập liều dùng hoặc ghi chú).` });
-      else if (usage.length > MAX.usage) issues.push({ scope: "visit", message: `${label}: cách dùng vượt ${MAX.usage} ký tự.` });
-      if (label.length > MAX.name) issues.push({ scope: "medicine", message: `${label.slice(0, 30)}…: tên thuốc vượt ${MAX.name} ký tự.` });
+      if (!usage) issues.push({ scope: "visit", message: `${label}: thiếu cách dùng (nhập liều dùng hoặc ghi chú).`, short: `${label}: cách dùng` });
+      else if (usage.length > MAX.usage) issues.push({ scope: "visit", message: `${label}: cách dùng vượt ${MAX.usage} ký tự.`, short: `${label}: cách dùng quá dài` });
+      if (label.length > MAX.name) issues.push({ scope: "medicine", message: `${label.slice(0, 30)}…: tên thuốc vượt ${MAX.name} ký tự.`, short: `${label.slice(0, 20)}…: tên quá dài` });
       return { ma_thuoc: registration, biet_duoc: ingredient, ten_thuoc: label, don_vi_tinh: clean(line.prescribingUnit), so_luong: prescribedQuantity(line), cach_dung: usage };
     });
 
     let periods: Array<Record<string, unknown>> | undefined;
     if (group !== "c") {
       const maxDays = Math.max(0, ...entry.lines.map((line) => line.days ?? 0));
-      if (maxDays === 0) issues.push({ scope: "visit", message: `Đơn loại ${group} cần số ngày dùng ở các dòng thuốc để dựng đợt dùng thuốc.` });
+      if (maxDays === 0) issues.push({ scope: "visit", message: `Đơn loại ${group} cần số ngày dùng ở các dòng thuốc để dựng đợt dùng thuốc.`, short: "số ngày dùng" });
       else periods = [{ dot: 1, tu_ngay: dmy(input.visitDate), den_ngay: dmy(addDays(input.visitDate, maxDays - 1)), so_thang_thuoc: group === "y" ? Math.ceil(maxDays / 30) : 0 }];
     }
 

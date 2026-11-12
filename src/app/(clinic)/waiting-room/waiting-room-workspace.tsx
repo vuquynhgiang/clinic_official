@@ -9,6 +9,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert, App, Button, Form, Modal, Popconfirm, Select, Tabs, Tag, Tooltip } from "antd";
 import type { ColumnsType } from "antd/es/table";
 import { DollarOutlined, FileTextOutlined, PlusOutlined, PrinterOutlined, RollbackOutlined, SearchOutlined, SoundOutlined, CloseCircleOutlined } from "@ant-design/icons";
+import { QuickPatientModal } from "@/app/components/quick-patient-modal";
 import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
 import { CollectPaymentModal, VoidPaymentModal, money, type PayTarget } from "@/app/components/payment-dialogs";
@@ -49,6 +50,12 @@ export function WaitingRoomWorkspace() {
   const [loadError, setLoadError] = useState("");
   const [modalOpen, setModalOpen] = useState(false);
   const [patientId, setPatientId] = useState<string | undefined>();
+  const [searchText, setSearchText] = useState("");
+  const [quickOpen, setQuickOpen] = useState(false);
+  // Đóng danh sách thả xuống của ô chọn bệnh nhân trước khi mở form tạo nhanh để nó không nằm đè lên popup.
+  const [selectOpen, setSelectOpen] = useState(false);
+  const [quickName, setQuickName] = useState("");
+  const openQuick = () => { setQuickName(searchText); setSelectOpen(false); setQuickOpen(true); };
   const [patientOptions, setPatientOptions] = useState<PatientOption[]>([]);
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
@@ -213,13 +220,19 @@ export function WaitingRoomWorkspace() {
         <Form {...STD_FORM_PROPS}>
           <Form.Item label="Bệnh nhân" required>
             <Select
-              showSearch filterOption={false} value={patientId} onChange={setPatientId} onSearch={searchPatients} suffixIcon={<SearchOutlined />}
-              placeholder="Gõ tên, mã hồ sơ hoặc SĐT" notFoundContent={null}
+              showSearch filterOption={false} value={patientId} open={selectOpen} onOpenChange={setSelectOpen} onChange={setPatientId} onSearch={(value) => { setSearchText(value); searchPatients(value); }} suffixIcon={<SearchOutlined />}
+              placeholder="Gõ tên, mã hồ sơ hoặc SĐT"
+              notFoundContent={searchText.trim() && can("patient.manage") ? <div style={{ padding: "6px 12px" }}><span style={{ color: "var(--muted)" }}>Không thấy hồ sơ. </span><a role="button" onClick={openQuick}>+ Thêm mới</a></div> : null}
+              popupRender={(menu) => (<>{menu}{patientOptions.length > 0 && can("patient.manage") && <div style={{ borderTop: "1px solid var(--line)", padding: "6px 12px" }}><a role="button" onClick={openQuick}>+ Thêm mới</a></div>}</>)}
               options={patientOptions.map((patient) => ({ value: patient.id, label: `${patient.fullName} · ${patient.patientCode}${patient.phoneRaw ? ` · ${patient.phoneRaw}` : ""}` }))}
             />
           </Form.Item>
         </Form>
       </Modal>
+      <QuickPatientModal
+        open={quickOpen} initialName={quickName} onClose={() => setQuickOpen(false)}
+        onDone={(patient) => { setPatientOptions([{ id: patient.id, patientCode: patient.patientCode, fullName: patient.fullName, phoneRaw: patient.phoneRaw }]); setPatientId(patient.id); setQuickOpen(false); message.success(`Đã chọn hồ sơ ${patient.fullName} (${patient.patientCode}).`); }}
+      />
     </div>
   );
 }

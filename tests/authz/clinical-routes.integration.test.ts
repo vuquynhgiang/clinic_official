@@ -56,6 +56,7 @@ const ID = randomUUID();
 const CASES: Case[] = [
   { route: "clinical/patients", method: "GET", needs: ["patient.view"], allow: ["MANAGER", "RECEPTIONIST", "DOCTOR", "TECHNICIAN", "CASHIER"] },
   { route: "clinical/patients", method: "POST", needs: ["patient.manage"], allow: ["MANAGER", "RECEPTIONIST"] },
+  { route: "clinical/patients/suggest", method: "GET", needs: ["patient.manage"], allow: ["MANAGER", "RECEPTIONIST"] },
   { route: "clinical/appointments", method: "GET", needs: ["appointment.view"], allow: ["MANAGER", "RECEPTIONIST", "DOCTOR"] },
   { route: "clinical/appointments", method: "POST", needs: ["appointment.manage"], allow: ["MANAGER", "RECEPTIONIST"] },
   { route: `clinical/appointments/${ID}/arrive`, method: "POST", needs: ["appointment.manage"], allow: ["MANAGER", "RECEPTIONIST"] }, // phiếu nháp sinh ra là hệ quả của việc tiếp đón, lễ tân không cần quyền ghi phiếu

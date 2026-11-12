@@ -13,10 +13,11 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Alert, App, Button, Calendar, DatePicker, Form, Input, InputNumber, Modal, Select, Space, Tag, Tooltip } from "antd";
 import dayjs, { type Dayjs } from "dayjs";
 import { CalendarOutlined, DownOutlined, MenuFoldOutlined, MenuUnfoldOutlined, CheckCircleOutlined, CloseCircleOutlined, LeftOutlined, RightOutlined, StopOutlined, EditOutlined, EyeOutlined, PlusOutlined, SearchOutlined } from "@ant-design/icons";
+import { QuickPatientModal } from "@/app/components/quick-patient-modal";
 import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
 import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
-import { useWriteLocked } from "@/app/components/permissions";
+import { useCan, useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { clinicWallClockToIso, ensureOffset, minutesBetween, toClinicWallClock } from "@/shared/appointment-time";
@@ -71,6 +72,13 @@ export function AppointmentsWorkspace() {
   const [saving, setSaving] = useState(false);
   const [formError, setFormError] = useState("");
   const [patientOptions, setPatientOptions] = useState<PatientOption[]>([]);
+  const can = useCan();
+  const [searchText, setSearchText] = useState("");
+  const [quickOpen, setQuickOpen] = useState(false);
+  // Đóng danh sách thả xuống của ô chọn bệnh nhân trước khi mở form tạo nhanh để nó không nằm đè lên popup.
+  const [selectOpen, setSelectOpen] = useState(false);
+  const [quickName, setQuickName] = useState("");
+  const openQuick = () => { setQuickName(searchText); setSelectOpen(false); setQuickOpen(true); };
   const [cancelTarget, setCancelTarget] = useState<Appointment | null>(null);
   const [cancelReason, setCancelReason] = useState("");
   const [cancelling, setCancelling] = useState(false);
@@ -378,8 +386,10 @@ export function AppointmentsWorkspace() {
         <Form form={form} {...STD_FORM_PROPS} onFinish={submit} disabled={readOnly}>
           <Form.Item name="patientId" label="Bệnh nhân" rules={[{ required: true, message: "Chọn bệnh nhân." }]}>
             <Select
-              showSearch filterOption={false} disabled={Boolean(editing)} onSearch={searchPatients} suffixIcon={<SearchOutlined />}
-              placeholder="Gõ tên, mã hồ sơ hoặc SĐT" notFoundContent={null}
+              showSearch filterOption={false} disabled={Boolean(editing)} open={selectOpen} onOpenChange={setSelectOpen} onSearch={(value) => { setSearchText(value); searchPatients(value); }} suffixIcon={<SearchOutlined />}
+              placeholder="Gõ tên, mã hồ sơ hoặc SĐT"
+              notFoundContent={searchText.trim() && can("patient.manage") ? <div style={{ padding: "6px 12px" }}><span style={{ color: "var(--muted)" }}>Không thấy hồ sơ. </span><a role="button" onClick={openQuick}>+ Thêm mới</a></div> : null}
+              popupRender={(menu) => (<>{menu}{patientOptions.length > 0 && can("patient.manage") && <div style={{ borderTop: "1px solid var(--line)", padding: "6px 12px" }}><a role="button" onClick={openQuick}>+ Thêm mới</a></div>}</>)}
               options={patientOptions.map((patient) => ({ value: patient.id, label: `${patient.fullName} · ${patient.patientCode}${patient.phoneRaw ? ` · ${patient.phoneRaw}` : ""}` }))}
             />
           </Form.Item>
@@ -394,6 +404,11 @@ export function AppointmentsWorkspace() {
           <Form.Item name="reason" label="Lý do hẹn"><Input.TextArea rows={3} maxLength={1000} showCount /></Form.Item>
         </Form>
       </Modal>
+
+      <QuickPatientModal
+        open={quickOpen} initialName={quickName} onClose={() => setQuickOpen(false)}
+        onDone={(patient) => { setPatientOptions([{ id: patient.id, patientCode: patient.patientCode, fullName: patient.fullName, phoneRaw: patient.phoneRaw }]); form.setFieldsValue({ patientId: patient.id }); setQuickOpen(false); message.success(`Đã chọn hồ sơ ${patient.fullName} (${patient.patientCode}).`); }}
+      />
 
       <Modal
         open={Boolean(cancelTarget)} onCancel={() => setCancelTarget(null)} destroyOnHidden centered width={560}

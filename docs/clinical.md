@@ -200,3 +200,11 @@ Màn **Cận lâm sàng** (kỹ thuật viên, quyền `paraclinical.perform`) c
 - Báo cáo thiếu dữ liệu ở Thông tin doanh nghiệp: số thuốc thiếu SĐK/hoạt chất/đơn vị kê, bệnh nhân chưa có ngày sinh đầy đủ, trẻ dưới 72 tháng chưa có người giám hộ (`getNationalRxDataGaps`).
 - Mã đăng ký tạm: nút "Gán mã tạm" ở danh mục thuốc (`POST /api/medicines/national-data/temp-registration`, quyền `catalog.manage`) gán `TAM-` + 8 ký tự từ id cho thuốc chưa có SĐK (không đụng thuốc đã có SĐK hay dụng cụ y tế, chạy lại không đổi). Thuốc mang mã tạm vẫn được tính là thiếu dữ liệu và payload kèm cảnh báo `warnings`; **không được gửi lên hệ thống quốc gia thật** cho đến khi thay bằng số thật.
 - `hinh_thuc_dieu_tri` lấy mã danh mục hình thức điều trị (chuỗi `01` đến `13`) đổi thành số (`1` đến `13`).
+
+## Gợi ý hồ sơ gần giống khi tạo bệnh nhân
+
+- Khi tạo hồ sơ mới, gõ họ tên (hoặc ngày sinh, SĐT, CCCD/mã định danh y tế/số thẻ BHYT) thì popup hiện danh sách hồ sơ giống ngay dưới ô họ tên (`GET /api/clinical/patients/suggest`, quyền `patient.manage`). Chọn một dòng để mở hồ sơ đó thay vì tạo trùng; "Tạo mới, là người khác" để tắt gợi ý.
+- Chấm điểm ở `src/shared/patient-similarity.ts`: tên không dấu/hoa thường, ngày sinh, SĐT, giấy tờ (trùng giấy tờ là tín hiệu mạnh nhất). Gợi ý hiện thành dòng chữ ngay dưới ô họ tên: họ tên - giới tính - tuổi - số điện thoại đầy đủ (người gọi API đã có quyền tạo bệnh nhân), tối đa 6 dòng.
+- So khớp chạy trong bộ nhớ trên hồ sơ đang hoạt động (chưa có chỉ mục tìm tên không dấu). Nếu số hồ sơ lên hàng chục nghìn thì cần thêm cột tên đã bỏ dấu hoặc `unaccent`.
+- Phát hiện trùng lúc lưu (`findDuplicateCandidates`) mở rộng: trùng giấy tờ định danh, hoặc họ tên + SĐT, hoặc họ tên + ngày sinh (không còn bắt buộc có SĐT).
+- Tạo nhanh hồ sơ ngay ở chỗ lấy số thứ tự (Phòng chờ) và đặt lịch hẹn: khi tìm không thấy bệnh nhân, ô chọn có liên kết "+ Thêm mới" (chỉ người có quyền `patient.manage`) mở form rút gọn (họ tên, giới tính, SĐT, ngày sinh) tại `src/app/components/quick-patient-modal.tsx`. Tạo xong tự chọn hồ sơ vừa tạo; vẫn có gợi ý hồ sơ trùng dưới ô họ tên và server vẫn kiểm tra trùng khi lưu (chọn hồ sơ cũ hoặc xác nhận vẫn tạo mới). Địa chỉ, giấy tờ, người giám hộ bổ sung sau ở màn Bệnh nhân.

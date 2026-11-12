@@ -134,3 +134,28 @@ describe("Patient clinical slice", () => {
     expect((await updatePatientRoute(new Request("http://localhost/api/clinical/patients/not-a-uuid", { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(otherInput) }), { params: Promise.resolve({ id: "not-a-uuid" }) })).status).toBe(400);
   });
 });
+
+describe("gợi ý hồ sơ gần giống và phát hiện trùng mở rộng", () => {
+  it("gợi ý theo tên không dấu, kèm giới tính, tuổi, SĐT, xếp hồ sơ giống nhất lên đầu và kèm lần khám gần nhất", async () => {
+    const { suggestPatients } = await import("@/server/clinical/application/patient-suggest");
+    const a = await prisma.patient.create({ data: { patientCode: "SG-1", fullName: "Nguyễn Văn An", gender: "MALE", birthDate: new Date("1990-08-15T00:00:00Z"), phoneRaw: "0912345678", phoneNormalized: "0912345678" } });
+    await prisma.patient.create({ data: { patientCode: "SG-2", fullName: "Nguyễn Văn Anh", gender: "MALE", phoneRaw: "0988888888", phoneNormalized: "0988888888" } });
+    await prisma.patient.create({ data: { patientCode: "SG-3", fullName: "Trần Thị Bình", gender: "FEMALE" } });
+    const items = await suggestPatients(prisma, { name: "nguyen van an", birthDate: "1990-08-15" });
+    expect(items[0]).toMatchObject({ patientCode: "SG-1", phone: "0912345678", gender: "Nam", level: "strong" });
+    expect(typeof items[0].ageYears).toBe("number");
+    expect(items.map((item) => item.patientCode)).not.toContain("SG-3");
+    expect(a.id).toBe(items[0].id);
+    expect(await suggestPatients(prisma, { name: "x" })).toEqual([]);
+    expect((await suggestPatients(prisma, { name: "", nationalId: "001090012345" }))).toEqual([]);
+  });
+
+  it("lưu hồ sơ mới cảnh báo trùng theo giấy tờ hoặc theo họ tên + ngày sinh dù chưa có số điện thoại", async () => {
+    await prisma.patient.create({ data: { patientCode: "DP-1", fullName: "Lê Thị Hoa", gender: "FEMALE", birthDate: new Date("1985-03-02T00:00:00Z"), nationalId: "001085000111" } });
+    const repo = new PrismaPatientRepository(prisma);
+    const base = { fullName: "Lê Thị Hoa", gender: "Nữ" as const, birthDate: new Date("1985-03-02T00:00:00Z"), birthYear: null, phoneRaw: null, address: null, notes: null };
+    expect((await repo.findDuplicateCandidates({ ...base } as never)).map((c) => c.patientCode)).toEqual(["DP-1"]);
+    expect((await repo.findDuplicateCandidates({ ...base, fullName: "Tên khác hẳn", birthDate: null, nationalId: "001085000111" } as never)).map((c) => c.patientCode)).toEqual(["DP-1"]);
+    expect(await repo.findDuplicateCandidates({ ...base, fullName: "Phạm Văn Cường" } as never)).toEqual([]);
+  });
+});

@@ -30,6 +30,7 @@ import { apiErrorMessage, apiFetch, isUnauthorized } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { BodySiteHistory } from "@/app/components/body-site-history";
 import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/components/std-form-nav";
+import { PatientSuggestions } from "./patient-suggestions";
 import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
 import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
@@ -151,6 +152,14 @@ export function PatientsWorkspace({
   }, []);
 
   const selectedProvinceId = Form.useWatch("provinceId", form);
+  // Gợi ý hồ sơ gần giống khi tạo mới: theo dõi các ô dùng để nhận diện bệnh nhân.
+  const watchedName = Form.useWatch("fullName", form) as string | undefined;
+  const watchedBirth = Form.useWatch("birthDate", form) as Dayjs | null | undefined;
+  const watchedPhone = Form.useWatch("phoneRaw", form) as string | null | undefined;
+  const watchedNationalId = Form.useWatch("nationalId", form) as string | null | undefined;
+  const watchedHealthId = Form.useWatch("healthId", form) as string | null | undefined;
+  const watchedInsurance = Form.useWatch("insuranceNumber", form) as string | null | undefined;
+  const [suggestDismissed, setSuggestDismissed] = useState(false);
   useEffect(() => {
     if (!selectedProvinceId) { setWards([]); return; }
     void apiFetch<{ items?: { id: string; name: string }[] }>(`/api/addresses/provinces/${selectedProvinceId}/wards`).then((result) => {
@@ -198,7 +207,14 @@ export function PatientsWorkspace({
   }), [filters, load, submittedSearch]);
   usePageSearch(searchConfig);
 
+  async function pickExistingPatient(id: string) {
+    const response = await apiFetch<{ item: Patient }>(`/api/clinical/patients/${encodeURIComponent(id)}`);
+    if (!response.ok) { setError(apiErrorMessage(response, "Không thể mở hồ sơ bệnh nhân.")); return; }
+    openEdit(response.data.item);
+  }
+
   function openCreate() {
+    setSuggestDismissed(false);
     nav.setActive("info");
     setEditing(null);
     form.resetFields();
@@ -462,6 +478,14 @@ export function PatientsWorkspace({
               >
                 <Input autoFocus maxLength={200} />
               </Form.Item>
+              {!editing && !suggestDismissed && (
+                <Form.Item label=" " colon={false} className="std-suggest-row">
+                  <PatientSuggestions
+                    query={{ name: watchedName ?? "", birthDate: watchedBirth ? watchedBirth.format("YYYY-MM-DD") : "", phone: watchedPhone ?? "", nationalId: watchedNationalId ?? "", healthId: watchedHealthId ?? "", insuranceNumber: watchedInsurance ?? "" }}
+                    onPick={(id) => void pickExistingPatient(id)} onDismiss={() => setSuggestDismissed(true)}
+                  />
+                </Form.Item>
+              )}
               <Form.Item label="Giới tính" name="gender" initialValue="Chưa xác định">
                 <Select options={[{ value: "Nam" }, { value: "Nữ" }, { value: "Khác" }, { value: "Chưa xác định" }]} />
               </Form.Item>
