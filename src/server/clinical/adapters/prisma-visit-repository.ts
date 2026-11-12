@@ -1,4 +1,4 @@
-import { visitAmountDue } from "@/shared/visit-amount";
+import { billedPrescriptionAmount, visitAmountDue } from "@/shared/visit-amount";
 import { createHash } from "node:crypto";
 import type { Prisma, PrismaClient, PatientGender as PrismaPatientGender, PrescriptionStatus as PrismaPrescriptionStatus, VisitStatus as PrismaVisitStatus } from "@/generated/prisma/client";
 import { normalizeBodySites } from "@/shared/body-regions";
@@ -34,7 +34,7 @@ type VisitWithRelations = {
   cancelledAt: Date | null;
   reopenReason: string | null;
   reopenedAt: Date | null;
-  prescription: { id: string; status: PrismaPrescriptionStatus; totalAmount: number } | null;
+  prescription: { id: string; status: PrismaPrescriptionStatus; totalAmount: number; billedWithVisit: boolean } | null;
   paraclinicalOrders: { price: number; status: "ORDERED" | "IN_PROGRESS" | "RESULTED" | "CANCELLED" }[];
   patient: { id: string; patientCode: string; fullName: string; gender: PrismaPatientGender; phoneRaw: string | null; birthDate: Date | null };
 };
@@ -69,7 +69,7 @@ function toRecord(visit: VisitWithRelations): VisitRecord {
     paraclinicalAmount,
     paraclinicalOpenOrders: visit.paraclinicalOrders.filter((order) => order.status === "ORDERED" || order.status === "IN_PROGRESS").length,
     paraclinicalResultedOrders: visit.paraclinicalOrders.filter((order) => order.status === "RESULTED").length,
-    totalAmount: visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: visit.prescription.totalAmount, paraclinicalAmount }),
+    totalAmount: visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: billedPrescriptionAmount(visit.prescription), paraclinicalAmount }),
   };
 }
 
@@ -91,7 +91,7 @@ async function assertTreatmentForm(transaction: Prisma.TransactionClient, code: 
 
 const includeRelations = {
   patient: { select: { id: true, patientCode: true, fullName: true, gender: true, phoneRaw: true, birthDate: true } },
-  prescription: { select: { id: true, status: true, totalAmount: true } },
+  prescription: { select: { id: true, status: true, totalAmount: true, billedWithVisit: true } },
   bodySites: { select: { regionCode: true, side: true } },
   diagnoses: { select: { icdCode: true, icdName: true, conclusion: true }, orderBy: { position: "asc" as const } },
   // Chỉ định chưa hủy: khoản thứ ba của tiền phải thu (visitAmountDue).

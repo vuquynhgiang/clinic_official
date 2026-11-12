@@ -20,7 +20,7 @@ import {
   UserAddOutlined, UserOutlined, FileTextOutlined, InboxOutlined,
   BellOutlined, BarChartOutlined, LogoutOutlined, SettingOutlined, PlusOutlined, HistoryOutlined,
   DatabaseOutlined, AuditOutlined,
-  SwapOutlined, ImportOutlined, ExportOutlined, CalendarOutlined, TeamOutlined, DollarOutlined, ApartmentOutlined, ProfileOutlined, ExperimentOutlined,
+  SwapOutlined, ImportOutlined, ExportOutlined, CalendarOutlined, TeamOutlined, DollarOutlined, ApartmentOutlined, ProfileOutlined, ExperimentOutlined, MedicineBoxOutlined,
 } from "@ant-design/icons";
 
 const { Sider, Content } = Layout;
@@ -46,6 +46,7 @@ function buildMenu(can: (permission: Permission) => boolean, cashierEnabled: boo
     ...only("/waiting-room", { key: "/waiting-room", icon: <TeamOutlined />, label: <Link href="/waiting-room">Phòng chờ</Link> }),
     ...only("/visits", { key: "/visits", icon: <FileTextOutlined />, label: <Link href="/visits">Phiếu khám</Link> }),
     ...(paraclinicalActive ? only("/paraclinical", { key: "/paraclinical", icon: <ExperimentOutlined />, label: <Link href="/paraclinical">Cận lâm sàng</Link> }) : []),
+    ...only("/pharmacy", { key: "/pharmacy", icon: <MedicineBoxOutlined />, label: <Link href="/pharmacy">Quầy dược</Link> }),
     ...(cashierEnabled ? only("/debts", { key: "/debts", icon: <DollarOutlined />, label: <Link href="/debts">Công nợ</Link> }) : []),
     ...(inventory.length > 0 ? [{ key: "/inventory", icon: <InboxOutlined />, label: "Quản lý kho", children: inventory }] : []),
     ...(showOrganization || showCatalogs ? [{
@@ -66,7 +67,7 @@ function selectedKey(pathname: string): string {
   if (pathname === "/settings" || pathname.startsWith("/settings/")) return "settings-org";
   const sub = inventorySubs.find((s) => pathname === s || pathname.startsWith(s + "/"));
   if (sub) return sub;
-  const top = ["/patients", "/appointments", "/waiting-room", "/visits", "/paraclinical", "/debts", "/inventory", "/reports", "/settings"];
+  const top = ["/patients", "/appointments", "/waiting-room", "/visits", "/paraclinical", "/pharmacy", "/debts", "/inventory", "/reports", "/settings"];
   return top.find((h) => pathname === h || pathname.startsWith(h + "/")) ?? pathname;
 }
 
@@ -146,6 +147,7 @@ function AssistantFab({ pathname }: { pathname: string }) {
     <>
       <span className="assistant-fab-halo" aria-hidden />
       <span className="assistant-fab-core" aria-hidden>
+        {/* eslint-disable-next-line @next/next/no-img-element -- logo SVG tĩnh, không cần tối ưu ảnh của next/image */}
         <img src="/th-clinic-logo.png" alt="" width={30} height={24} />
       </span>
       <span className="assistant-fab-spark assistant-fab-spark-a" aria-hidden />
@@ -223,6 +225,7 @@ export function ClinicShell({ children, displayName, cashierEnabled = false, par
         style={{ background: "var(--sidebar)", borderRight: "1px solid var(--line)", position: "fixed", insetBlock: 0, left: 0, zIndex: 20, overflowY: "auto" }}
       >
         <button type="button" onClick={() => setCollapsed((c) => !c)} aria-label={collapsed ? "Mở sidebar" : "Thu sidebar"} aria-expanded={!collapsed} style={{ width: "100%", border: 0, background: "transparent", textAlign: "left", display: "flex", alignItems: "center", gap: 11, padding: collapsed ? "16px 0" : "16px 20px", justifyContent: collapsed ? "center" : "flex-start" }}>
+          {/* eslint-disable-next-line @next/next/no-img-element -- logo SVG tĩnh, không cần tối ưu ảnh của next/image */}
           <img src="/th-clinic-logo.png" alt="" width={34} height={28} style={{ flexShrink: 0, objectFit: "contain" }} />
           {!collapsed && (
             <div>

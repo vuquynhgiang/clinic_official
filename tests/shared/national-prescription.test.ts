@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildPrescriptionCode, isValidPrescriptionCode, splitByPrescriptionGroup, suggestQuantityBase, totalDoseAmount } from "@/shared/national-prescription";
+import { buildPrescriptionCode, dailyDose, describeDose, isValidPrescriptionCode, splitByPrescriptionGroup, suggestQuantityBase, suggestQuantityForLine, totalDoseAmount } from "@/shared/national-prescription";
 
 describe("mã đơn thuốc quốc gia", () => {
   it("dựng đúng 14 ký tự xxxxxyyyyyyy-z", () => {
@@ -37,5 +37,26 @@ describe("tách đơn theo nhóm", () => {
     const result = splitByPrescriptionGroup([...lines], (line) => line.g);
     expect(result.map((entry) => entry.group)).toEqual(["c", "n"]);
     expect(result[1].lines.map((line) => line.id)).toEqual([1, 3]);
+  });
+});
+
+describe("liều theo buổi, bữa ăn và khi cần", () => {
+  const schedule = [{ slot: "evening" as const, dose: 2 }, { slot: "morning" as const, dose: 1 }];
+  it("tổng liều ngày và số lượng gợi ý theo lịch", () => {
+    expect(dailyDose({ doseSchedule: schedule })).toBe(3);
+    expect(dailyDose({ dosePerTime: 0.5, timesPerDay: 3 })).toBe(1.5);
+    expect(suggestQuantityForLine({ doseSchedule: schedule, days: 5 })).toBe(15);
+    expect(suggestQuantityForLine({ dosePerTime: 1, timesPerDay: 3, days: 5 })).toBe(15);
+    expect(suggestQuantityForLine({ dosePerTime: 0.5, timesPerDay: 3, days: 5 })).toBe(8);
+    expect(suggestQuantityForLine({ doseSchedule: schedule })).toBeNull();
+  });
+  it("dòng khi cần không tự tính số lượng", () => {
+    expect(suggestQuantityForLine({ dosePerTime: 1, timesPerDay: 3, days: 5, asNeeded: true })).toBeNull();
+  });
+  it("sinh câu cách dùng", () => {
+    expect(describeDose({ doseSchedule: schedule, mealRelation: "AFTER", days: 5 }, "Viên", "Uống")).toBe("Uống sáng 1 viên, tối 2 viên, sau ăn, trong 5 ngày");
+    expect(describeDose({ dosePerTime: 0.5, timesPerDay: 2, days: 7, mealRelation: "BEFORE" }, "Viên", null)).toBe("Dùng 0,5 viên × 2 lần/ngày, trước ăn, trong 7 ngày");
+    expect(describeDose({ dosePerTime: 1, timesPerDay: 1, asNeeded: true }, "Viên", "Uống")).toBe("Uống 1 viên × 1 lần/ngày, khi cần");
+    expect(describeDose({}, "Viên", "Uống")).toBe("");
   });
 });

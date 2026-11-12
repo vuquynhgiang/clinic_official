@@ -42,7 +42,7 @@ describe("Visit workspace clinical slice", () => {
     expect(JSON.stringify(audit.metadata)).not.toContain(patient.phoneRaw ?? "");
   });
 
-  it("lưu nội dung khám, phí dịch vụ và tính tổng phiếu từ phí cộng tổng toa", async () => {
+  it("lưu nội dung khám, phí dịch vụ và tổng phiếu chỉ gồm phí (tiền toa mới tính riêng ở quầy dược)", async () => {
     const patient = await createTestPatient("Nguyễn Nội Dung", "0900000011");
     const visit = await createVisit({ patientId: patient.id, visitDate: "2026-09-21", reasonForVisit: "Đau bụng", symptoms: "Đau âm ỉ vùng thượng vị", examFindings: "Ấn đau nhẹ", diagnosis: "Viêm dạ dày", conclusion: "Theo dõi đáp ứng điều trị", recommendation: "Tái khám khi triệu chứng tăng", serviceFee: 12000 }, doctorId, visitRepository, { idempotencyKey: "visit-clinical-content", today: "2026-09-21" });
     expect(visit).toMatchObject({ reasonForVisit: "Đau bụng", symptoms: "Đau âm ỉ vùng thượng vị", examFindings: "Ấn đau nhẹ", diagnosis: "Viêm dạ dày", conclusion: "Theo dõi đáp ứng điều trị", recommendation: "Tái khám khi triệu chứng tăng", serviceFee: 12000, totalAmount: 12000, prescription: { totalAmount: 0 } });
@@ -51,7 +51,7 @@ describe("Visit workspace clinical slice", () => {
     expect(updated).toMatchObject({ reasonForVisit: "Đau bụng sau ăn", symptoms: "Đau tăng sau bữa tối", examFindings: "Ấn đau nhẹ vùng thượng vị", diagnosis: "Viêm dạ dày cấp", conclusion: "Tiếp tục theo dõi", recommendation: "Ăn mềm, tái khám sau 2 ngày", serviceFee: 15000, totalAmount: 15000 });
     await prisma.prescription.update({ where: { id: visit.prescription.id }, data: { totalAmount: 3000 } });
     const reopened = await getVisitRoute(new Request("http://localhost/api/clinical/visits/detail"), { params: Promise.resolve({ id: visit.id }) });
-    expect(await reopened.json()).toMatchObject({ item: { symptoms: "Đau tăng sau bữa tối", examFindings: "Ấn đau nhẹ vùng thượng vị", recommendation: "Ăn mềm, tái khám sau 2 ngày", serviceFee: 15000, prescription: { totalAmount: 3000 }, totalAmount: 18000 } });
+    expect(await reopened.json()).toMatchObject({ item: { symptoms: "Đau tăng sau bữa tối", examFindings: "Ấn đau nhẹ vùng thượng vị", recommendation: "Ăn mềm, tái khám sau 2 ngày", serviceFee: 15000, prescription: { totalAmount: 3000 }, totalAmount: 15000 } });
     const audit = await prisma.auditEvent.findFirstOrThrow({ where: { action: "VISIT_UPDATED", objectId: visit.id } });
     expect(audit.metadata).toMatchObject({ fields: expect.arrayContaining(["reasonForVisit", "serviceFee"]) });
     expect(JSON.stringify(audit.metadata)).not.toContain("Đau bụng sau ăn");

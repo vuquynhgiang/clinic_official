@@ -1,25 +1,12 @@
 import { createHash } from "node:crypto";
 import { clinicToday } from "@/shared/clinic-date";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-import type { CancelVisitResult, DispensePrescriptionRepository, DispenseResult, FefoAllocator, StockDeduction, VisitStockRepository } from "../application/dispense-prescription-service";
-import type { FefoPreviewPrescription, FefoStockCandidate, FefoPreviewResult } from "../application/fefo-preview-service";
-import { postLedgerEntryInTransaction } from "./prisma-inventory-repository";
+import type { CancelVisitResult, DispensePrescriptionRepository, DispenseResult, StockDeduction, VisitStockRepository } from "../application/dispense-prescription-service";
 import { issueNationalPrescriptionCodes, voidNationalPrescriptionCodes } from "@/server/integrations/national-rx/prescription-codes";
 import { DispensePrescriptionDomainError } from "../domain/dispense-prescription-command";
 
 const prescriptionInclude = { visit: { select: { status: true } }, lines: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { medicine: { select: { id: true, name: true, active: true, prescriptionGroup: true } } } } } satisfies Prisma.PrescriptionInclude;
 
-type PrescriptionWithRelations = Prisma.PrescriptionGetPayload<{ include: typeof prescriptionInclude }>;
-
-function toFefoPrescription(prescription: PrescriptionWithRelations): FefoPreviewPrescription {
-  return {
-    id: prescription.id,
-    visitId: prescription.visitId,
-    visitStatus: prescription.visit.status as FefoPreviewPrescription["visitStatus"],
-    status: prescription.status as FefoPreviewPrescription["status"],
-    lines: prescription.lines.map((line) => ({ id: line.id, prescriptionId: line.prescriptionId, medicineId: line.medicineId, quantityBase: line.quantityBase, medicine: line.medicine })),
-  };
-}
 
 type AllocationJson = { medicineId: string; lotId: string; lotNumber: string; expiryDate: string | null; locationId: string; locationCode: string; quantityBase: number };
 type RequestResultJson = { cancelled?: boolean; reopened?: boolean; reverted?: boolean; lines?: Array<{ medicineId: string; medicineName: string; allocations?: AllocationJson[] }> };
@@ -49,7 +36,7 @@ function deductionsFromRequests(results: unknown[]): StockDeduction[] {
 export class PrismaDispensePrescriptionRepository implements DispensePrescriptionRepository, VisitStockRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
-  async completeVisit(visitId: string, actorId: string, idempotencyKey: string, clinicDate: string, allocate: FefoAllocator): Promise<DispenseResult> {
+  async completeVisit(visitId: string, actorId: string, idempotencyKey: string, clinicDate: string): Promise<DispenseResult> {
     return this.prisma.$transaction(async (transaction) => {
       const rows = await transaction.$queryRaw<Array<{ visit_status: string }>>(Prisma.sql`
         SELECT v.status::text AS visit_status
@@ -67,49 +54,25 @@ export class PrismaDispensePrescriptionRepository implements DispensePrescriptio
       if (existingRequest) {
         if (existingRequest.visitId !== visitId) throw new DispensePrescriptionDomainError("CONFLICT", "Khóa idempotency đã được dùng cho lượt khám khác.");
         const stored = existingRequest.result as unknown as RequestResultJson;
-        // Lần hoàn thành này đã được hoàn kho khi mở lại/hủy phiếu: không trả lại kết quả cũ như thể kho còn đang bị trừ.
-        if (stored.reverted || stored.cancelled || stored.reopened) throw new DispensePrescriptionDomainError("CONFLICT", "Yêu cầu hoàn thành này đã bị hoàn kho khi phiếu được mở lại hoặc hủy. Hãy hoàn thành lại.");
-        return { prescriptionId: existingRequest.prescriptionId, visitId: existingRequest.visitId, preview: existingRequest.result as unknown as FefoPreviewResult };
+        // Lần hoàn thành này đã bị mở lại/hủy: không trả lại kết quả cũ như thể phiếu còn đang hoàn thành.
+        if (stored.reverted || stored.cancelled || stored.reopened) throw new DispensePrescriptionDomainError("CONFLICT", "Yêu cầu hoàn thành này đã bị hoàn khi phiếu được mở lại hoặc hủy. Hãy hoàn thành lại.");
+        return { prescriptionId: existingRequest.prescriptionId, visitId: existingRequest.visitId };
       }
       if (rows[0].visit_status !== "DRAFT") throw new DispensePrescriptionDomainError("CONFLICT", "Chỉ lượt khám nháp mới được hoàn thành.");
       // Còn chỉ định cận lâm sàng chưa có kết quả thì chưa hoàn thành được (đã hủy hoặc đã có kết quả thì qua). Chỉ định cũng khóa dòng lượt khám nên không chen vào giữa chừng.
       const openOrders = await transaction.paraclinicalOrder.count({ where: { visitId, status: { in: ["ORDERED", "IN_PROGRESS"] } } });
       if (openOrders > 0) throw new DispensePrescriptionDomainError("CONFLICT", `Còn ${openOrders} chỉ định cận lâm sàng chưa có kết quả. Hãy ghi kết quả hoặc hủy chỉ định trước khi hoàn thành phiếu.`);
 
-      // Dòng mua ngoài nằm trong toa nhưng không trừ kho. Toa đã CONFIRMED từ trước (đã trừ kho theo quy trình cũ)
-      // chỉ cần chốt phiếu, tuyệt đối không trừ lần hai.
-      const stockLines = prescription.lines.filter((line) => !line.externalPurchase);
-      const alreadyDispensed = prescription.status === "CONFIRMED";
-      let preview: FefoPreviewResult = { prescriptionId: prescription.id, visitId, clinicDate, totalRequestedBase: 0, totalAllocatedBase: 0, shortageBase: 0, fullyAvailable: true, lines: [] };
-
-      if (!alreadyDispensed && stockLines.length > 0) {
-        const candidates = await this.loadCandidates(transaction, stockLines.map((line) => line.medicineId));
-        preview = allocate(toFefoPrescription({ ...prescription, lines: stockLines }), candidates);
-        for (const line of preview.lines) {
-          for (const [index, allocation] of line.allocations.entries()) {
-            const ledgerIdempotencyKey = createHash("sha256").update(`dispense:${idempotencyKey}:${line.lineId}:${index}`).digest("hex").slice(0, 100);
-            const ledgerRequestHash = createHash("sha256").update(`dispense-line:${line.lineId}:${allocation.stockId}:${allocation.quantityBase}`).digest("hex");
-            await postLedgerEntryInTransaction(
-              transaction,
-              { type: "XUAT", locationId: allocation.locationId, medicineId: allocation.medicineId, lotId: allocation.lotId, qtyDelta: -allocation.quantityBase, idempotencyKey: ledgerIdempotencyKey, performedBy: actorId, reason: `Xuất kho theo toa thuốc, lượt khám ${visitId}` },
-              ledgerRequestHash,
-            );
-          }
-        }
-      }
-
-      if (!alreadyDispensed) await transaction.prescription.update({ where: { id: prescription.id }, data: { status: "CONFIRMED" } });
+      // Hoàn thành chỉ chốt phiếu và toa: KHÔNG trừ kho, không kiểm tra tồn, không tính tiền thuốc. Bệnh nhân quyết định mua thuốc ở quầy dược (bán thuốc: xuất kho FEFO và thu tiền riêng).
+      await transaction.prescription.update({ where: { id: prescription.id }, data: { status: "CONFIRMED" } });
       const completed = await transaction.visit.updateMany({ where: { id: visitId, status: "DRAFT" }, data: { status: "CONFIRMED" } });
       if (completed.count !== 1) throw new DispensePrescriptionDomainError("CONFLICT", "Lượt khám không còn ở trạng thái nháp để hoàn thành.");
-      await transaction.prescriptionDispenseRequest.create({ data: { idempotencyKey, visitId, prescriptionId: prescription.id, clinicDate, result: preview as unknown as Prisma.InputJsonValue } });
+      await transaction.prescriptionDispenseRequest.create({ data: { idempotencyKey, visitId, prescriptionId: prescription.id, clinicDate, result: { completed: true } as unknown as Prisma.InputJsonValue } });
+      await transaction.auditEvent.create({ data: { actorId, action: "VISIT_COMPLETED", objectType: "Visit", objectId: visitId, metadata: { visitId, prescriptionId: prescription.id, lineCount: prescription.lines.length } } });
       const nationalCodes = await issueNationalPrescriptionCodes(transaction, prescription.id, prescription.lines);
       if (nationalCodes.length > 0) await transaction.auditEvent.create({ data: { actorId, action: "NATIONAL_PRESCRIPTION_CODES_ISSUED", objectType: "Prescription", objectId: prescription.id, metadata: { visitId, prescriptionId: prescription.id, codes: nationalCodes } } });
-      await transaction.auditEvent.create({ data: { actorId, action: "VISIT_COMPLETED", objectType: "Visit", objectId: visitId, metadata: { visitId, prescriptionId: prescription.id, totalAllocatedBase: preview.totalAllocatedBase, stockLineCount: stockLines.length, externalLineCount: prescription.lines.length - stockLines.length, stockAlreadyDeducted: alreadyDispensed } } });
-      if (preview.totalAllocatedBase > 0) {
-        await transaction.auditEvent.create({ data: { actorId, action: "PRESCRIPTION_DISPENSED", objectType: "Prescription", objectId: prescription.id, metadata: { visitId, prescriptionId: prescription.id, totalAllocatedBase: preview.totalAllocatedBase } } });
-      }
 
-      return { prescriptionId: prescription.id, visitId, preview };
+      return { prescriptionId: prescription.id, visitId };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
@@ -157,6 +120,10 @@ export class PrismaDispensePrescriptionRepository implements DispensePrescriptio
       // Đã thu tiền thì phải hủy khoản thu trước: sửa phiếu làm đổi số tiền phải thu mà tiền đã nhận thì không tự đổi theo.
       if (await transaction.visitPayment.findFirst({ where: { visitId, status: "PAID" }, select: { id: true } })) throw new DispensePrescriptionDomainError("CONFLICT", "Lượt khám này đã thu tiền. Hãy hủy khoản thu trước khi mở lại hoặc hủy phiếu.");
 
+      // Thuốc đã bán tại quầy dược (kho đã xuất, tiền đã thu) thì phải hủy phiếu bán thuốc trước: không tự hoàn kho/tiền ở đây.
+      const activeSales = await transaction.pharmacySale.count({ where: { visitId, status: "ACTIVE" } });
+      if (activeSales > 0) throw new DispensePrescriptionDomainError("CONFLICT", `Toa này đã bán thuốc tại quầy dược (${activeSales} phiếu bán thuốc). Hãy hủy các phiếu bán thuốc trước khi ${mode === "CANCEL" ? "hủy" : "mở lại"} phiếu khám.`);
+
       const requests = await transaction.prescriptionDispenseRequest.findMany({ where: { visitId }, select: { idempotencyKey: true, result: true }, orderBy: { createdAt: "asc" } });
       const restored = deductionsFromRequests(requests.map((request) => request.result));
       const label = rows[0].visit_code ?? visitId;
@@ -192,7 +159,8 @@ export class PrismaDispensePrescriptionRepository implements DispensePrescriptio
         ? await transaction.visit.updateMany({ where: { id: visitId, status: "CONFIRMED" }, data: { status: "CANCELLED", cancelReason: reason, cancelledAt: now, cancelledBy: actorId } })
         : await transaction.visit.updateMany({ where: { id: visitId, status: "CONFIRMED" }, data: { status: "DRAFT", reopenReason: reason, reopenedAt: now } });
       if (changed.count !== 1) throw new DispensePrescriptionDomainError("CONFLICT", "Lượt khám không còn ở trạng thái hoàn thành.");
-      await transaction.prescription.update({ where: { id: prescription.id }, data: { status: mode === "CANCEL" ? "CANCELLED" : "DRAFT" } });
+      // Kho (quy trình cũ) đã được hoàn nên toa trở thành toa mới: về sau chỉ bán thuốc qua quầy dược, tiền toa không còn nằm trong phiếu khám.
+      await transaction.prescription.update({ where: { id: prescription.id }, data: { status: mode === "CANCEL" ? "CANCELLED" : "DRAFT", billedWithVisit: false } });
 
       const voidedCodes = await voidNationalPrescriptionCodes(transaction, prescription.id);
       if (voidedCodes.length > 0) await transaction.auditEvent.create({ data: { actorId, action: "NATIONAL_PRESCRIPTION_CODES_VOIDED", objectType: "Prescription", objectId: prescription.id, metadata: { visitId, prescriptionId: prescription.id, codes: voidedCodes, mode } } });
@@ -205,11 +173,5 @@ export class PrismaDispensePrescriptionRepository implements DispensePrescriptio
       await transaction.auditEvent.create({ data: { actorId, action: mode === "CANCEL" ? "VISIT_CANCELLED" : "VISIT_REOPENED", objectType: "Visit", objectId: visitId, metadata: { visitId, prescriptionId: prescription.id, totalRestoredBase, restoredLineCount: restored.length, reasonLength: reason.length } } });
       return result;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
-  }
-
-  private async loadCandidates(transaction: Prisma.TransactionClient, medicineIds: string[]): Promise<FefoStockCandidate[]> {
-    if (medicineIds.length === 0) return [];
-    const stocks = await transaction.stockByLocation.findMany({ where: { medicineId: { in: [...new Set(medicineIds)] } }, include: { location: { select: { id: true, code: true, active: true } }, lot: { select: { id: true, lotNumber: true, expiredDate: true, firstReceivedDate: true, medicine: { select: { id: true, name: true, active: true } } } } } });
-    return stocks.map((stock) => ({ id: stock.id, medicineId: stock.medicineId, lotId: stock.lotId, locationId: stock.locationId, qtyOnHand: stock.qtyOnHand, lot: { id: stock.lot.id, lotNumber: stock.lot.lotNumber, expiryDate: stock.lot.expiredDate, firstReceivedDate: stock.lot.firstReceivedDate }, medicine: stock.lot.medicine, location: stock.location }));
   }
 }

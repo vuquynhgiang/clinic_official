@@ -14,7 +14,9 @@ const TABS: Array<{ value: "overview" | "report"; label: string }> = [{ value: "
 export function ReportsWorkspace({ initialTab, ...builderProps }: Props) {
   const [tab, setTab] = useState(initialTab);
   return (
-    <div style={{ display: "grid", gap: 16 }}>
+    <div style={{ display: "grid", gap: 16, gridTemplateColumns: "minmax(0, 1fr)" }}>
+      {/* Tiêu đề trang và tab Tổng quan/Báo cáo dính ở trên cùng khi cuộn (lớp dùng chung với đầu trang Cấu hình hệ thống). */}
+      <div className="settings-top">
       <Flex align="flex-end" justify="space-between" gap={16} wrap>
         <PageHeading title="Báo cáo" note="Dashboard của bạn: ghim báo cáo thành con số, biểu đồ hoặc bảng và sắp xếp theo ý." />
         <div className="gcal-views" role="tablist" aria-label="Chế độ xem báo cáo">
@@ -23,6 +25,7 @@ export function ReportsWorkspace({ initialTab, ...builderProps }: Props) {
           ))}
         </div>
       </Flex>
+      </div>
       {tab === "overview" && <ReportOverview datasets={builderProps.datasets} />}
       <div hidden={tab !== "report"}>
         <ReportBuilder {...builderProps} />

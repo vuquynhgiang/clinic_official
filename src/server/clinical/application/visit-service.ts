@@ -3,7 +3,7 @@ import type { BodySiteValue } from "@/shared/body-regions";
 import { parsePatientId, parseVisitFilter, parseVisitId, parseVisitInput, parseVisitUpdateInput, VisitDomainError, legacyVisitRequestHash, visitRequestHash, type VisitFilter, type VisitInput, type VisitUpdateInput } from "../domain/visit-command";
 
 export type VisitPatient = { id: string; patientCode: string; fullName: string; gender: "Nam" | "Nữ" | "Khác" | "Chưa xác định"; phoneRaw: string | null; birthDate: Date | null };
-export type VisitPrescription = { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number };
+export type VisitPrescription = { id: string; status: "DRAFT" | "PENDING_DISPENSE" | "CONFIRMED" | "CANCELLED"; totalAmount: number; billedWithVisit: boolean };
 export type VisitDiagnosisItem = { icdCode: string; icdName: string; conclusion: string };
 export type VisitClinicalFields = { reasonForVisit: string; symptoms: string; examFindings: string; diagnosis: string; conclusion: string; recommendation: string; serviceFee: number; revisitDate: Date | null; weightKg: number | null; treatmentForm: string | null; diagnoses: VisitDiagnosisItem[] };
 export type VisitRecord = { id: string; visitCode: string | null; patientId: string; visitDate: Date; status: "DRAFT" | "CONFIRMED" | "CANCELLED"; patient: VisitPatient; prescription: VisitPrescription; bodySites: BodySiteValue[]; cancelReason: string | null; cancelledAt: Date | null; reopenReason: string | null; reopenedAt: Date | null } & VisitClinicalFields & { totalAmount: number; paraclinicalAmount: number; paraclinicalOpenOrders: number; paraclinicalResultedOrders: number };

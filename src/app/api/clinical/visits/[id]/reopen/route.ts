@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 
 /**
  * Mở lại phiếu khám đã hoàn thành để chỉnh sửa: hoàn kho (bút toán nhập mới) và đưa phiếu/toa về DRAFT.
- * Hoàn thành lại sẽ trừ kho theo nội dung mới. Body: { reason } bắt buộc. Bắt buộc header Idempotency-Key.
+ * Toa đã bán thuốc tại quầy dược thì phải hủy phiếu bán thuốc trước. Body: { reason } bắt buộc. Bắt buộc header Idempotency-Key.
  */
 async function postHandler(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();

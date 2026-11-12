@@ -32,7 +32,7 @@ afterAll(async () => { await resetTestDatabase(prisma); await disconnectPrisma()
 async function visit(serviceFee: number, prescriptionAmount: number, number: number, orders: Array<{ price: number; status?: "ORDERED" | "RESULTED" | "CANCELLED" }> = []) {
   const patient = await prisma.patient.create({ data: { patientCode: `BN${number}`, fullName: `Bệnh nhân ${number}` } });
   const created = await prisma.visit.create({ data: { patientId: patient.id, visitDate: dateOnlyToDate(clinicToday()), createdBy: doctorId, status: "CONFIRMED", serviceFee } });
-  await prisma.prescription.create({ data: { visitId: created.id, status: "CONFIRMED", totalAmount: prescriptionAmount } });
+  await prisma.prescription.create({ data: { visitId: created.id, status: "CONFIRMED", totalAmount: prescriptionAmount, billedWithVisit: true } });
   await prisma.queueTicket.create({ data: { queueDate: dateOnlyToDate(clinicToday()), number, patientId: patient.id, visitId: created.id, status: "IN_PROGRESS", createdBy: doctorId } });
   if (orders.length > 0) {
     const service = await prisma.paraclinicalService.upsert({ where: { code: "XN" }, create: { code: "XN", name: "Xét nghiệm", price: 1 }, update: {} });

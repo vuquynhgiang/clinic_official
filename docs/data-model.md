@@ -125,11 +125,14 @@ Log thao tác của trợ lý nằm trong `audit_events` (`action` bắt đầu 
 | `queue_tickets` | Số thứ tự phòng chờ theo ngày (`sort_status` + `sort_position`: thứ tự kéo thả của một cột, chỉ có hiệu lực khi chặng hiển thị còn đúng `sort_status`) | `UNIQUE(queue_date, number)`; mỗi ticket gắn đúng một `clinical_visits` DRAFT (1–1) và tối đa một lịch hẹn; `status` ∈ {WAITING, IN_PROGRESS, CANCELLED}. "Xong" **không lưu**, suy ra từ `Visit.status = CONFIRMED` để không đồng bộ song song với bước hoàn thành phiếu khám |
 | `visit_payments` | Khoản thu tại quầy thu ngân của lượt khám (chỉ khi quy trình có chặng Thu ngân); một lượt khám có nhiều khoản (thu một phần, thu nợ), `receipt_code` = số phiếu thu `PTddMMyy-NNN` do backend cấp (trống ở ghi nợ 0 đồng và khoản thu cũ) | `kind` REGULAR (thu ngân) hoặc PARACLINICAL_PREPAY (thu trước cận lâm sàng khi phiếu còn nháp); `amount >= 0`; có tiền thì có `method`, 0 đồng thì không (`CHECK`); `idempotency_key` và `void_key` duy nhất; tổng khoản `PAID` không vượt phải thu (kiểm trong transaction, khóa dòng lượt khám); công nợ tính ra, không lưu; hủy thu chuyển `VOIDED` kèm lý do, không xóa dòng |
 | `paraclinical_services` | Danh mục dịch vụ cận lâm sàng (chặng Cận lâm sàng) | `code` duy nhất, `price >= 0`; ngừng dùng bằng `active=false`, không xóa dịch vụ đã có chỉ định |
+| `pharmacy_sales` | Phiếu bán thuốc tại quầy dược (mã `BT<ddMMyy>-<NNN>`, hình thức thanh toán, người bán, ACTIVE/VOID, lý do hủy) | `status` ACTIVE/VOID; `idempotency_key` UNIQUE; FK `prescription_id` RESTRICT |
+| `pharmacy_sale_lines` | Dòng phiếu bán: dòng toa, số lượng (> 0), đơn giá chụp lại, `allocations` (lô/vị trí đã xuất, nguồn hoàn kho khi hủy) | `quantity > 0`; cascade theo phiếu bán |
+| `pharmacy_sale_sequences` | Bộ đếm mã phiếu bán theo ngày | PK `sequence_date` |
 | `paraclinical_orders` | Chỉ định cận lâm sàng của lượt khám; tên và giá chụp lại lúc chỉ định, kết quả văn bản + tệp (`visit_attachments.order_id`) | `status` ORDERED/IN_PROGRESS/RESULTED/CANCELLED; RESULTED có `resulted_at` và `result_text`, CANCELLED có lý do (`CHECK`); `idempotency_key` duy nhất; còn dòng ORDERED/IN_PROGRESS thì không hoàn thành phiếu khám; `prepay_required` = tạo lúc cấu hình thu trước (phải thu đủ mới thực hiện được); `tenant_settings.paraclinical_pay_timing` ∈ {AT_END, BEFORE_PERFORMING} |
 | `queue_number_sequences` | Số cuối đã cấp theo ngày | Khóa chính là `queue_date` (ngày giờ phòng khám); cấp số trong cùng transaction tạo ticket |
 | `appointment_create_requests` | Idempotency khi tạo lịch hẹn | |
 | `prescriptions` | Toa thuốc, 1–1 với lượt khám | Tạo cùng lúc với lượt khám (DRAFT); `total_amount` được tính lại mỗi khi dòng toa thay đổi |
-| `prescription_lines` | Dòng toa thuốc | `quantity_base > 0`; snapshot đơn vị, quy đổi, đơn giá tại thời điểm kê; `notes` ghi chú tự do không bắt buộc |
+| `prescription_lines` | Dòng toa thuốc (cột `billed_with_visit` ở `prescriptions`: toa theo quy trình cũ tính tiền cùng phiếu khám) | `quantity_base > 0`; snapshot đơn vị, quy đổi, đơn giá tại thời điểm kê; `notes` ghi chú tự do không bắt buộc |
 
 ## Migration
 

@@ -16,6 +16,7 @@ import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscr
 import { useTableColumns } from "@/app/table-preferences";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { formatClinicDateTime, formatClinicTime, formatDuration, minutesBetween, waitTone } from "@/shared/queue-timing";
+import { Note } from "@/app/components/note";
 
 type Status = "ORDERED" | "IN_PROGRESS" | "RESULTED" | "CANCELLED";
 type Item = {
@@ -198,7 +199,7 @@ export function ParaclinicalWorkspace() {
         </span>
       </div>
       {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
-      {!active && <Alert type="info" showIcon title="Chặng Cận lâm sàng chưa chạy." style={{ marginBottom: 12 }} />}
+      {!active && <Note style={{ marginBottom: 12 }}>Chặng Cận lâm sàng chưa chạy.</Note>}
 
       {view === "board" ? (
         <div className="queue-board">

@@ -6,6 +6,7 @@ import { Alert, App, Checkbox, Form, Input, InputNumber, Modal, Radio, Select } 
 import { DollarOutlined, RollbackOutlined } from "@ant-design/icons";
 import { fetchWithRefresh } from "@/app/api-client";
 import { ModalTitle } from "@/app/components/modal-title";
+import { Note } from "@/app/components/note";
 
 export type PaymentMethod = "CASH" | "TRANSFER" | "CARD";
 export const METHOD_LABEL: Record<PaymentMethod, string> = { CASH: "Tiền mặt", TRANSFER: "Chuyển khoản", CARD: "Thẻ" };
@@ -78,7 +79,7 @@ export function CollectPaymentModal({ target, onClose, onDone }: { target: PayTa
           {target.paid > 0 && <><span>Đã thu</span><strong style={{ textAlign: "right" }}>{money(target.paid)}</strong></>}
           <span>{target.paid > 0 ? "Còn phải thu" : "Số tiền phải thu"}</span><strong style={{ textAlign: "right", fontSize: 20, color: "var(--primary-dark)" }}>{money(outstanding)}</strong>
         </div>
-        {free ? <Alert type="info" showIcon title="Phiếu này không có khoản phải thu (0 đồng)." /> : <Form {...STD_FORM_PROPS}>
+        {free ? <Note>Phiếu này không có khoản phải thu (0 đồng).</Note> : <Form {...STD_FORM_PROPS}>
           <Form.Item label="Số tiền thu lần này" required>
             <InputNumber
               disabled={prepay} style={{ width: "100%" }} min={first ? 0 : 1} max={outstanding} step={1000} precision={0} value={amount} suffix="đ"

@@ -7,6 +7,7 @@ export const NAV_PERMISSIONS: Record<string, Permission> = {
   "/waiting-room": "queue.view",
   "/visits": "visit.view",
   "/debts": "payment.collect",
+  "/pharmacy": "pharmacy.dispense",
   "/paraclinical": "paraclinical.perform",
   "/settings/catalogs": "catalog.view",
   "/inventory/stock": "stock.view",

@@ -11,6 +11,7 @@ import { useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { ASSIGNABLE_ROLES, roleLabel } from "@/shared/ecosystem-roles";
+import { Note } from "@/app/components/note";
 
 const { Text } = Typography;
 
@@ -137,7 +138,7 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
         </Flex>
       </Flex>
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
-      {view.ecosystem === "unavailable" && <Alert type="warning" showIcon title="Không kết nối được quản trị hệ thống nên chưa đối chiếu được danh sách nhân sự. Quản lý tài khoản tại đây vẫn dùng bình thường." />}
+      {view.ecosystem === "unavailable" && <Note>Không kết nối được quản trị hệ thống nên chưa đối chiếu được danh sách nhân sự. Quản lý tài khoản tại đây vẫn dùng bình thường.</Note>}
       {view.unlinkedStaff.length > 0 && (
         <Alert
           type="info" showIcon title={`${view.unlinkedStaff.length} nhân sự ở quản trị hệ thống chưa có tài khoản TH Clinic`}

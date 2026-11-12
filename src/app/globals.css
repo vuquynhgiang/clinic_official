@@ -852,3 +852,7 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 /* Hàng gợi ý hồ sơ trùng dưới ô họ tên: sát ô nhập khi có gợi ý, ẩn hẳn khi không có. */
 .std-form .ant-form-item.std-suggest-row { padding-top: 0; }
 .std-form .ant-form-item.std-suggest-row:not(:has([role="region"])) { display: none; }
+
+/* Ô tìm kiếm chung: chữ và con trỏ đủ lớn so với thanh 52px (mặc định 14px làm con trỏ trông nhỏ và cụt). */
+.global-search-input.ant-input-affix-wrapper { font-size: 16px; line-height: 28px; }
+.global-search-input input { height: 28px; font-size: 16px; line-height: 28px; caret-color: var(--primary); }

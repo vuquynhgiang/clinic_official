@@ -144,3 +144,7 @@ Không còn trang riêng. Chuông thông báo trên shell hiển thị cảnh b�
 - **`/api/inventory/ledger`** (ghi một dòng ledger đơn lẻ, `NHAP`/`XUAT`) là endpoint legacy chỉ dùng dev, tự chặn ở production, không kiểm tra session. Không có UI nào gọi endpoint này.
 - **`/api/inventory/adjustments`** (điều chỉnh tồn trực tiếp, độc lập với phiếu Kiểm kê) đã bị **retire hoàn toàn** — route/service/repository/domain và component UI orphan liên quan đã xóa khỏi codebase (2026-09-28). Điều chỉnh tồn hiện chỉ thực hiện qua phiếu Kiểm kê.
 - Danh mục thuốc (`/settings/medicines`, `src/server/medicine/`) là dữ liệu nền cho mọi luồng trên (tên, đơn vị cơ sở, giá, ngưỡng tồn, `active`) nhưng bản thân không có ledger/số lượng — không tính là "luồng quản lý kho" theo nghĩa biến động tồn.
+
+## Quầy dược (xuất kho theo toa)
+
+Màn `/pharmacy` (quyền `pharmacy.dispense`): tab "Chờ xuất thuốc" liệt kê phiếu khám đã hoàn thành còn thuốc chưa bán; bấm "Bán thuốc" để nhập số lượng mua từng dòng, xem trước lô FEFO và thu tiền cùng lúc. Tab "Phiếu đã bán" xem chi tiết và hủy phiếu (hoàn kho, bắt buộc lý do). Chi tiết ở `docs/clinical.md`, mục "Quầy dược".

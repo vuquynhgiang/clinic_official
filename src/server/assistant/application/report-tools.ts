@@ -10,6 +10,7 @@ const CARD_ROWS = 10;
 const DEFINITION_HELP = [
   "Chuỗi JSON mô tả báo cáo, chỉ dùng khóa trường lấy từ liet_ke_nguon_bao_cao. Các khóa (tất cả tùy chọn trừ dataset):",
   "dataset (khóa nguồn dữ liệu); columns (mảng khóa trường hiển thị khi không nhóm); ",
+  "Cách chọn preset theo lời người dùng: \"tuần qua\", \"7 ngày qua\", \"một tuần gần đây\" → last_7_days; \"tuần trước\" → last_week (tuần lịch trước); \"tuần này\" → this_week; \"tháng qua\" → last_30_days; \"tháng trước\" → last_month.",
   "dateFilter {field (trường ngày), preset} với preset một trong today, yesterday, this_week, last_week, this_month, last_month, this_quarter, last_quarter, this_year, last_year, last_7_days, last_15_days, last_30_days, next_7_days, next_15_days, next_30_days — hoặc thay preset bằng from và to dạng YYYY-MM-DD;",
   "filters {match: \"all\"|\"any\", rules: [{field, op, value}]} — op văn bản: contains, not_contains, is, is_not, starts_with, ends_with, in; op số: eq, neq, gt, gte, lt, lte, between (value là mảng [từ, đến]); op enum: is, is_not, in, not_in (value là giá trị trong options, hoặc mảng cho in/not_in);",
   "groupBy (tối đa 3 khóa trường có groupable); orderBy [{field, dir: asc|desc}]; ",

@@ -23,6 +23,7 @@ import { VisitAttachments } from "../visit-attachments";
 import { Empty, Field, FieldGrid, Group, orEmpty, ProgressStepper } from "../visit-fields";
 import { useVisitLifecycle } from "../visit-lifecycle";
 import { VisitStatusTags } from "../visit-status";
+import { Note } from "@/app/components/note";
 
 const { Text } = Typography;
 const money = (value: number) => `${value.toLocaleString("vi-VN")} đ`;
@@ -132,8 +133,9 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
   const showFee = !hidden("billing");
   const linesTotal = lines.filter((line) => !line.externalPurchase).reduce((sum, line) => sum + (line.amount ?? 0), 0);
   const fee = editing ? draft.serviceFee : visit.serviceFee;
-  const rxAmount = data.prescriptionLines ? linesTotal : visit.prescription.totalAmount;
-  const total = fee + (editing || !hidden("prescription") ? rxAmount : visit.prescription.totalAmount) + (editing ? clsAmount : visit.paraclinicalAmount);
+  // Tiền toa chỉ vào tổng phiếu với toa theo quy trình cũ; toa mới thu riêng ở quầy dược.
+  const rxAmount = !visit.prescription.billedWithVisit ? 0 : data.prescriptionLines ? linesTotal : visit.prescription.totalAmount;
+  const total = fee + (!visit.prescription.billedWithVisit ? 0 : editing || !hidden("prescription") ? rxAmount : visit.prescription.totalAmount) + (editing ? clsAmount : visit.paraclinicalAmount);
   const shown = creating ? { ...visit.patient, ...(patient ?? {}) } : visit.patient;
   const age = ageText(shown.birthDate);
   const displayName = creating ? (patient?.fullName ?? "Phiếu khám mới") : visit.patient.fullName;
@@ -237,8 +239,8 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
       </div>
 
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
-      {visit.status === "CANCELLED" && <Alert type="warning" showIcon title={`Phiếu đã hủy${visit.cancelReason ? `: ${visit.cancelReason}` : ""}`} />}
-      {visit.reopenedAt && visit.status === "DRAFT" && <Alert type="info" showIcon title={`Phiếu được mở lại để chỉnh sửa${visit.reopenReason ? `: ${visit.reopenReason}` : ""}`} />}
+      {visit.status === "CANCELLED" && <Note tone="danger">{`Phiếu đã hủy${visit.cancelReason ? `: ${visit.cancelReason}` : ""}`}</Note>}
+      {visit.reopenedAt && visit.status === "DRAFT" && <Note>{`Phiếu được mở lại để chỉnh sửa${visit.reopenReason ? `: ${visit.reopenReason}` : ""}`}</Note>}
 
       {lifecycle.dialogs}
 
@@ -287,7 +289,7 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
         ) : <div id="can-lam-sang" className="vp-card-as-group"><ParaclinicalCard visitId={visit.id} visitStatus={visit.status} onAmountChange={setClsAmount} /></div>)}
 
         {tab === "prescription" && (hidden("prescription") ? <HiddenGroup id="toa-thuoc" title="Toa thuốc" icon={<MedicineBoxOutlined />} /> : (
-          <Group id="toa-thuoc" title="Toa thuốc" icon={<MedicineBoxOutlined />} extra={<Space size={8}>{visit.status === "CONFIRMED" && <Tag color="green" style={{ marginInlineEnd: 0 }}>Đã trừ tồn kho</Tag>}{editing && !creating && data.prescribingBlockers.length === 0 && <Button icon={<PlusOutlined />} onClick={() => setRxPickerOpen(true)}>Thêm thuốc</Button>}</Space>}>
+          <Group id="toa-thuoc" title="Toa thuốc" icon={<MedicineBoxOutlined />} extra={<Space size={8}>{editing && !creating && data.prescribingBlockers.length === 0 && <Button icon={<PlusOutlined />} onClick={() => setRxPickerOpen(true)}>Thêm thuốc</Button>}</Space>}>
             {creating ? area("Lưu phiếu rồi kê toa ở bước sau.") : <PrescriptionSection pickerOpen={rxPickerOpen} onPickerOpenChange={setRxPickerOpen} visitId={visit.id} lines={lines} onLinesChange={setLines} editing={editing} showPrice={!hidden("billing")} blockers={data.prescribingBlockers} patientId={visit.patient.id} nationalRxEnabled={data.nationalRxEnabled} nationalCodes={data.nationalCodes} />}
           </Group>
         ))}
@@ -299,7 +301,7 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
                 {editing ? <InputNumber variant="borderless" min={0} step={1000} precision={0} value={draft.serviceFee} onChange={(value) => set("serviceFee", Number(value ?? 0))} formatter={(value) => `${value ?? ""}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".")} parser={(value) => Number((value ?? "").replace(/\./g, ""))} /> : money(visit.serviceFee)}
               </Field>
               <Field label="Cận lâm sàng">{money(editing ? clsAmount : visit.paraclinicalAmount)}</Field>
-              <Field label="Toa thuốc">{money(rxAmount)}</Field>
+              {visit.prescription.billedWithVisit && <Field label="Toa thuốc">{money(rxAmount)}</Field>}
               <Field label="Tổng phải thu"><strong style={{ color: "var(--primary-dark)", fontSize: 16 }}>{money(total)}</strong></Field>
               {cashier && billing && <Field label="Đã thu">{money(billing.payment.paid)}</Field>}
               {cashier && billing && billing.payment.outstanding > 0 && <Field label="Còn nợ"><strong style={{ color: "var(--warning)" }}>{money(billing.payment.outstanding)}</strong></Field>}

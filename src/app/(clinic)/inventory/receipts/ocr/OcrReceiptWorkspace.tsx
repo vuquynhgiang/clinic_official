@@ -16,6 +16,7 @@ import { useConfirm } from "@/app/confirm";
 import { generateUUID } from "@/app/uuid";
 import { clinicToday } from "@/shared/clinic-date";
 import { guessPackSize, toBaseUnitLine } from "@/shared/ocr-receipt-line";
+import { Note } from "@/app/components/note";
 
 const { Text } = Typography;
 
@@ -266,12 +267,13 @@ export default function OcrReceiptWorkspace({ locations, medicines: initialMedic
       {error && <Alert type="error" showIcon title={error} closable={{ onClose: () => setError("") }} />}
 
       {proposal && proposal.fallbacks.length > 0 && (
-        <Alert type="info" showIcon title={`${proposal.fallbacks.map((note) => `${note.engine}: ${note.reason}`).join("; ")}. Đã chuyển sang ${proposal.engine}; kết quả có thể kém chính xác hơn, hãy đối chiếu kỹ.`} />
+        <Note>{`${proposal.fallbacks.map((note) => `${note.engine}: ${note.reason}`).join("; ")}. Đã chuyển sang ${proposal.engine}; kết quả có thể kém chính xác hơn, hãy đối chiếu kỹ.`}</Note>
       )}
       {retryHint && (
-        <Alert type="warning" showIcon title="Kết quả có vẻ lệch nhiều so với hóa đơn"
-          description={`${retryHint.join("; ")}. Bạn có thể đọc lại.`}
-          action={<Space><Button size="small" type="primary" loading={loading} onClick={() => void retry("accurate")}>Đọc lại (Gemini chính xác hơn)</Button><Button size="small" loading={loading} onClick={() => void retry("internal")}>Dùng qwen</Button></Space>} />
+        <Note>
+          Kết quả có vẻ lệch nhiều so với hóa đơn: {retryHint.join("; ")}. Bạn có thể đọc lại:{" "}
+          <a role="button" onClick={() => void retry("accurate")}>Đọc lại (Gemini chính xác hơn)</a> · <a role="button" onClick={() => void retry("internal")}>Dùng qwen</a>
+        </Note>
       )}
 
       {proposal && (

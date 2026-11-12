@@ -9,7 +9,7 @@ export type DropPermissions = { manage: boolean; collect: boolean };
 
 /**
  * Thả thẻ vào một cột có nghĩa gì. Chỉ các chuyển chặng mà một thao tác thật làm được mới cho phép (gọi số, hoàn gọi số, thu tiền);
- * các chặng còn lại suy ra từ dữ liệu (chỉ định cận lâm sàng, hoàn thành phiếu khám trừ kho) nên không chuyển bằng kéo thả và báo lý do.
+ * các chặng còn lại suy ra từ dữ liệu (chỉ định cận lâm sàng, hoàn thành phiếu khám) nên không chuyển bằng kéo thả và báo lý do.
  */
 export function dropDecision(ticket: Ticket, target: DisplayStatus, can: DropPermissions): DropDecision {
   const from = ticket.status;
@@ -27,7 +27,7 @@ export function dropDecision(ticket: Ticket, target: DisplayStatus, can: DropPer
   if (from === "AWAITING_PAYMENT" && target === "DONE") return can.collect ? { kind: "pay", label: "Thả để thu tiền" } : { kind: "blocked", reason: "Bạn chưa có quyền thu tiền." };
   if (from === "IN_PROGRESS" && target === "IN_PARACLINICAL") return { kind: "blocked", reason: "Bệnh nhân sang cận lâm sàng khi bác sĩ chỉ định trong phiếu khám." };
   if (from === "IN_PARACLINICAL" && target === "IN_PROGRESS") return { kind: "blocked", reason: "Bệnh nhân quay lại phòng khám khi mọi chỉ định đã có kết quả hoặc bị hủy." };
-  if (from === "IN_PROGRESS" && (target === "AWAITING_PAYMENT" || target === "DONE")) return { kind: "blocked", reason: "Hoàn thành phiếu khám (trừ kho) để chuyển sang bước tiếp theo." };
+  if (from === "IN_PROGRESS" && (target === "AWAITING_PAYMENT" || target === "DONE")) return { kind: "blocked", reason: "Hoàn thành phiếu khám để chuyển sang bước tiếp theo." };
   if (from === "WAITING") return { kind: "blocked", reason: "Gọi vào khám trước." };
   return { kind: "blocked", reason: "Không chuyển ngược được bằng kéo thả. Dùng menu ⋯ của thẻ." };
 }

@@ -69,6 +69,12 @@ const CASES: Case[] = [
   { route: `clinical/visits/${ID}/reopen`, method: "POST", needs: ["visit.reopen"], allow: ["MANAGER"] },
   { route: `clinical/visits/${ID}/cancel`, method: "POST", needs: ["visit.reopen"], allow: ["MANAGER"] },
   { route: `clinical/visits/${ID}/stock-deductions`, method: "GET", needs: ["prescription.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] }, // thuộc nhóm Toa thuốc của phiếu khám
+  { route: "pharmacy/queue", method: "GET", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
+  { route: `pharmacy/visits/${ID}`, method: "GET", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
+  { route: "pharmacy/preview", method: "POST", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
+  { route: "pharmacy/sales", method: "GET", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
+  { route: "pharmacy/sales", method: "POST", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
+  { route: `pharmacy/sales/${ID}/void`, method: "POST", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
   { route: `clinical/visits/${ID}/prescription`, method: "GET", needs: ["prescription.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] },
   { route: `clinical/visits/${ID}/national-prescription`, method: "GET", needs: ["prescription.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] },
   { route: `clinical/visits/${ID}/paraclinical-orders`, method: "GET", needs: ["paraclinical.view"], allow: ["MANAGER", "DOCTOR", "TECHNICIAN"] },

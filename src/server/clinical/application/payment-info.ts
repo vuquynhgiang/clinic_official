@@ -1,5 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
-import { visitAmountDue } from "@/shared/visit-amount";
+import { billedPrescriptionAmount, visitAmountDue } from "@/shared/visit-amount";
 import { sumParaclinicalAmount } from "./paraclinical-amount";
 import { prepaySituation } from "../adapters/prisma-payment-repository";
 import { isCashierStageActive } from "@/server/settings/application/settings-service";
@@ -12,11 +12,11 @@ export async function getVisitPaymentInfo(prisma: PrismaClient, visitId: string)
   const empty = { cashierEnabled, due: 0, paid: 0, outstanding: 0, payments: [], prepay: { required: 0, paid: 0, outstanding: 0 } };
   if (!cashierEnabled) return empty;
   const [visit, rows] = await Promise.all([
-    prisma.visit.findUnique({ where: { id: visitId }, select: { serviceFee: true, prescription: { select: { totalAmount: true } } } }),
+    prisma.visit.findUnique({ where: { id: visitId }, select: { serviceFee: true, prescription: { select: { totalAmount: true, billedWithVisit: true } } } }),
     prisma.visitPayment.findMany({ where: { visitId, status: "PAID" }, orderBy: [{ paidAt: "asc" }, { id: "asc" }], select: { id: true, receiptCode: true, amount: true, method: true, kind: true, note: true, paidAt: true } }),
   ]);
   if (!visit) return empty;
-  const due = visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: visit.prescription?.totalAmount ?? 0, paraclinicalAmount: await sumParaclinicalAmount(prisma, visitId) });
+  const due = visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: billedPrescriptionAmount(visit.prescription), paraclinicalAmount: await sumParaclinicalAmount(prisma, visitId) });
   const paid = rows.reduce((total, row) => total + row.amount, 0);
   return { cashierEnabled, due, paid, outstanding: due - paid, payments: rows.map((row) => ({ ...row, paidAt: row.paidAt.toISOString() })), prepay: await prepaySituation(prisma, visitId) };
 }

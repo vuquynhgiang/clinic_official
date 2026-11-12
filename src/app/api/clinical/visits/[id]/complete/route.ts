@@ -11,8 +11,7 @@ import { guardRoute } from "@/server/authz/guards";
 export const runtime = "nodejs";
 
 /**
- * Hoàn thành phiếu khám (DRAFT → CONFIRMED) và trừ tồn kho theo toa trong cùng một giao dịch.
- * Body tùy chọn: { allocations: [{ lineId, stockId, quantityBase }] } để chọn lô thủ công thay FEFO.
+ * Hoàn thành phiếu khám (DRAFT → CONFIRMED) và chốt toa; không trừ kho và không tính tiền thuốc (xuất kho và thu tiền ở quầy dược).
  * Bắt buộc header Idempotency-Key.
  */
 async function postHandler(request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
@@ -21,9 +20,8 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
   const idempotencyKey = request.headers.get("idempotency-key");
   try {
     const { id } = await context.params;
-    const body = await request.json().catch(() => ({}));
     await assertNationalRxPrescribableIfHasLines(getPrismaClient(), id);
-    const result = await completeVisit(id, doctor.id, idempotencyKey, new PrismaDispensePrescriptionRepository(getPrismaClient()), body?.allocations);
+    const result = await completeVisit(id, doctor.id, idempotencyKey, new PrismaDispensePrescriptionRepository(getPrismaClient()));
     return Response.json({ item: result });
   } catch (error) {
     if (error instanceof DispensePrescriptionDomainError || error instanceof NationalRxBlockedError) return domainErrorResponse(error);

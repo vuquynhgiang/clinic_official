@@ -25,10 +25,10 @@ export type VisitPageData = {
     bodySites: Array<{ regionCode: string; side: "LEFT" | "RIGHT" | "NONE" }>;
     cancelReason: string | null; cancelledAt: string | null; reopenReason: string | null; reopenedAt: string | null;
     serviceFee: number; paraclinicalAmount: number; totalAmount: number; paraclinicalOpenOrders: number; paraclinicalResultedOrders: number;
-    prescription: { id: string; status: string; totalAmount: number };
+    prescription: { id: string; status: string; totalAmount: number; billedWithVisit: boolean };
   };
   /** Chỉ có khi được xem nhóm Toa thuốc. */
-  prescriptionLines: Array<{ id: string; medicineId: string; medicineName: string; quantityBase: number; unit: string; conversion: number; unitPrice: number | null; amount: number | null; externalPurchase: boolean; dosePerTime: number | null; timesPerDay: number | null; days: number | null; notes: string }> | null;
+  prescriptionLines: Array<{ id: string; medicineId: string; medicineName: string; quantityBase: number; unit: string; conversion: number; unitPrice: number | null; amount: number | null; externalPurchase: boolean; dosePerTime: number | null; timesPerDay: number | null; days: number | null; doseSchedule: Array<{ slot: "morning" | "noon" | "afternoon" | "evening"; dose: number }> | null; mealRelation: string | null; asNeeded: boolean; notes: string }> | null;
   /** Cờ đơn thuốc quốc gia (đã bật và đủ cấu hình): bật thì form toa có nhập liều có cấu trúc. */
   nationalRxEnabled: boolean;
   /** Mã đơn thuốc quốc gia còn hiệu lực của phiếu (có sau khi hoàn thành). Chỉ có khi được xem nhóm Toa thuốc. */
@@ -52,7 +52,8 @@ export async function buildVisitPage(prisma: PrismaClient, doctor: Authenticated
   const billingLines = access.billing ? [
     { label: "Phí khám", quantity: 1, unitPrice: visit.serviceFee, amount: visit.serviceFee },
     ...(await prisma.paraclinicalOrder.findMany({ where: { visitId: id, status: { not: "CANCELLED" } }, orderBy: [{ orderedAt: "asc" }, { id: "asc" }], select: { serviceName: true, price: true } })).map((order) => ({ label: order.serviceName, quantity: 1, unitPrice: order.price, amount: order.price })),
-    ...lines.filter((line) => !line.externalPurchase).map((line) => ({ label: line.medicine.name, quantity: line.quantityBase, unitPrice: line.unitPriceSnapshot, amount: line.lineAmount })),
+    // Tiền thuốc chỉ nằm trong chi phí của phiếu theo quy trình cũ; toa mới tính tiền ở phiếu bán thuốc tại quầy dược.
+    ...(visit.prescription.billedWithVisit ? lines.filter((line) => !line.externalPurchase) : []).map((line) => ({ label: line.medicine.name, quantity: line.quantityBase, unitPrice: line.unitPriceSnapshot, amount: line.lineAmount })),
   ] : null;
 
   const prescribingBlockers = access.prescription ? await nationalRxPrescribingBlockers(prisma, visit.patientId) : [];
@@ -67,12 +68,12 @@ export async function buildVisitPage(prisma: PrismaClient, doctor: Authenticated
       reasonForVisit: safe.reasonForVisit, symptoms: safe.symptoms, examFindings: safe.examFindings, diagnosis: safe.diagnosis, conclusion: safe.conclusion, recommendation: safe.recommendation, weightKg: safe.weightKg, treatmentForm: safe.treatmentForm, diagnoses: safe.diagnoses,
       revisitDate: dateOnly(safe.revisitDate), bodySites: safe.bodySites, cancelReason: safe.cancelReason, cancelledAt: iso(safe.cancelledAt), reopenReason: safe.reopenReason, reopenedAt: iso(safe.reopenedAt),
       serviceFee: safe.serviceFee, paraclinicalAmount: safe.paraclinicalAmount, totalAmount: safe.totalAmount, paraclinicalOpenOrders: safe.paraclinicalOpenOrders, paraclinicalResultedOrders: safe.paraclinicalResultedOrders,
-      prescription: { id: safe.prescription.id, status: safe.prescription.status, totalAmount: safe.prescription.totalAmount },
+      prescription: { id: safe.prescription.id, status: safe.prescription.status, totalAmount: safe.prescription.totalAmount, billedWithVisit: safe.prescription.billedWithVisit },
     },
     prescriptionLines: access.prescription && prescription ? lines.map((line) => ({
-      id: line.id, medicineId: line.medicineId, medicineName: line.medicine.name, quantityBase: line.quantityBase, unit: line.unitBaseSnapshot, conversion: line.conversionUnitSnapshot,
+      id: line.id, medicineId: line.medicineId, medicineName: line.medicine.name, quantityBase: line.quantityBase, unit: line.quantityUnit, conversion: line.conversionUnitSnapshot,
       // Giá và thành tiền của dòng chỉ cho người xem Chi phí; người xem toa (vd. dược sĩ) thấy thuốc và số lượng.
-      unitPrice: access.billing ? line.unitPriceSnapshot : null, amount: access.billing ? line.lineAmount : null, externalPurchase: line.externalPurchase, dosePerTime: line.dosePerTime, timesPerDay: line.timesPerDay, days: line.days, notes: line.notes,
+      unitPrice: access.billing ? line.unitPriceSnapshot : null, amount: access.billing ? line.lineAmount : null, externalPurchase: line.externalPurchase, dosePerTime: line.dosePerTime, timesPerDay: line.timesPerDay, days: line.days, doseSchedule: line.doseSchedule, mealRelation: line.mealRelation, asNeeded: line.asNeeded, notes: line.notes,
     })) : null,
     nationalRxEnabled: await isNationalRxEnabled(prisma),
     nationalCodes: access.prescription ? (await prisma.nationalPrescription.findMany({ where: { prescriptionId: safe.prescription.id, status: "ACTIVE" }, orderBy: { groupCode: "asc" }, select: { code: true, groupCode: true } })).map((row) => ({ code: row.code, group: row.groupCode })) : [],
@@ -89,7 +90,7 @@ export function blankVisitPage(today: string): VisitPageData {
       patient: { id: "", patientCode: "", fullName: "", gender: "", phoneRaw: null, birthDate: null },
       reasonForVisit: "", symptoms: "", examFindings: "", diagnosis: "", conclusion: "", recommendation: "", revisitDate: null, weightKg: null, treatmentForm: null, diagnoses: [], bodySites: [],
       cancelReason: null, cancelledAt: null, reopenReason: null, reopenedAt: null,
-      serviceFee: 0, paraclinicalAmount: 0, totalAmount: 0, paraclinicalOpenOrders: 0, paraclinicalResultedOrders: 0, prescription: { id: "", status: "DRAFT", totalAmount: 0 },
+      serviceFee: 0, paraclinicalAmount: 0, totalAmount: 0, paraclinicalOpenOrders: 0, paraclinicalResultedOrders: 0, prescription: { id: "", status: "DRAFT", totalAmount: 0, billedWithVisit: false },
     },
     prescriptionLines: [],
     nationalRxEnabled: false,

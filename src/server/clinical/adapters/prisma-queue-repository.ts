@@ -1,6 +1,6 @@
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { clinicToday, dateOnlyToDate } from "@/shared/clinic-date";
-import { visitAmountDue } from "@/shared/visit-amount";
+import { billedPrescriptionAmount, visitAmountDue } from "@/shared/visit-amount";
 import { isPrismaErrorCode } from "@/server/shared/domain-error";
 import { allocateDocumentCode } from "@/server/shared/document-code-sequence";
 import type { QueueRepository, QueueTicketRecord } from "../application/queue-service";
@@ -9,7 +9,7 @@ import { displayStatus, QueueDomainError, type QueueFlags, type QueueReorderStat
 const include = {
   patient: { select: { id: true, patientCode: true, fullName: true, phoneRaw: true } },
   appointment: { select: { appointmentCode: true } },
-  visit: { select: { id: true, visitCode: true, status: true, updatedAt: true, serviceFee: true, prescription: { select: { totalAmount: true } }, paraclinicalOrders: { where: { status: { not: "CANCELLED" as const } }, select: { price: true, status: true, orderedAt: true, prepayRequired: true } }, payments: { where: { status: "PAID" as const }, select: { amount: true, kind: true } } } },
+  visit: { select: { id: true, visitCode: true, status: true, updatedAt: true, serviceFee: true, prescription: { select: { totalAmount: true, billedWithVisit: true } }, paraclinicalOrders: { where: { status: { not: "CANCELLED" as const } }, select: { price: true, status: true, orderedAt: true, prepayRequired: true } }, payments: { where: { status: "PAID" as const }, select: { amount: true, kind: true } } } },
 } as const;
 
 type Row = Prisma.QueueTicketGetPayload<{ include: typeof include }>;
@@ -17,7 +17,7 @@ type Row = Prisma.QueueTicketGetPayload<{ include: typeof include }>;
 function toRecord(row: Row, flags: QueueFlags = {}): QueueTicketRecord {
   const open = row.visit.paraclinicalOrders.filter((order) => order.status === "ORDERED" || order.status === "IN_PROGRESS");
   const paid = row.visit.payments.reduce((total, payment) => total + payment.amount, 0);
-  const amountDue = visitAmountDue({ serviceFee: row.visit.serviceFee, prescriptionAmount: row.visit.prescription?.totalAmount ?? 0, paraclinicalAmount: row.visit.paraclinicalOrders.reduce((total, order) => total + order.price, 0) });
+  const amountDue = visitAmountDue({ serviceFee: row.visit.serviceFee, prescriptionAmount: billedPrescriptionAmount(row.visit.prescription), paraclinicalAmount: row.visit.paraclinicalOrders.reduce((total, order) => total + order.price, 0) });
   // Đã qua quầy thu ngân: có khoản thu thường (kể cả ghi nợ), hoặc tiền thu trước đã đủ phải thu. Thu trước chưa đủ thì vẫn chờ thu ngân.
   const regularCount = row.visit.payments.filter((payment) => payment.kind === "REGULAR").length;
   const settled = regularCount > 0 || (row.visit.payments.length > 0 && amountDue - paid <= 0);

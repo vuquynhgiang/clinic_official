@@ -390,6 +390,8 @@ model Prescription {
   visitId        String             @unique @map("visit_id") @db.Uuid
   status         PrescriptionStatus @default(DRAFT)
   totalAmount    Int                @default(0) @map("total_amount")
+  /// true: toa của phiếu đã hoàn thành theo quy trình cũ (trừ kho và tính tiền cùng phiếu khám). Toa mới tính tiền riêng qua bán thuốc tại quầy dược (`pharmacy_sales`).
+  billedWithVisit Boolean           @default(false) @map("billed_with_visit")
   createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -397,6 +399,7 @@ model Prescription {
   lines          PrescriptionLine[]
   dispenseRequests PrescriptionDispenseRequest[]
   nationalCodes  NationalPrescription[]
+  pharmacySales  PharmacySale[]
 
   @@map("prescriptions")
 }
@@ -429,6 +432,12 @@ model PrescriptionLine {
   dosePerTime           Decimal?         @map("dose_per_time") @db.Decimal(8, 2)
   timesPerDay           Int?             @map("times_per_day")
   days                  Int?
+  /// Lịch uống theo buổi (sáng/trưa/chiều/tối, mỗi buổi một liều) khi liều không đều. Có lịch thì không dùng dosePerTime/timesPerDay (một nguồn duy nhất).
+  doseSchedule          Json?            @map("dose_schedule")
+  /// Quan hệ với bữa ăn: BEFORE, AFTER, WITH, FASTING, BEDTIME.
+  mealRelation          String?          @map("meal_relation") @db.VarChar(10)
+  /// Dùng khi cần (vd hạ sốt khi sốt cao): số lượng không tính theo liều nên bác sĩ tự nhập.
+  asNeeded              Boolean          @default(false) @map("as_needed")
   notes                 String           @default("") @db.Text
   createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -1293,4 +1302,51 @@ model NationalPrescription {
 
   @@index([prescriptionId, status], map: "national_prescriptions_prescription_idx")
   @@map("national_prescriptions")
+}
+
+/// Phiếu bán thuốc tại quầy dược: bệnh nhân sau khi khám quyết định mua dòng nào ở phòng khám, dược sĩ xuất kho (FEFO) và thu tiền cùng lúc. Tổng tiền = Σ số lượng × đơn giá của các dòng (không lưu).
+model PharmacySale {
+  id             String   @id @default(uuid()) @db.Uuid
+  saleCode       String   @unique @map("sale_code") @db.VarChar(20)
+  visitId        String   @map("visit_id") @db.Uuid
+  prescriptionId String   @map("prescription_id") @db.Uuid
+  status         String   @default("ACTIVE") @db.VarChar(10)
+  paymentMethod  PaymentMethod @map("payment_method")
+  soldBy         String   @map("sold_by") @db.Uuid
+  soldAt         DateTime @default(now()) @map("sold_at") @db.Timestamptz(6)
+  voidedAt       DateTime? @map("voided_at") @db.Timestamptz(6)
+  voidedBy       String?  @map("voided_by") @db.Uuid
+  voidReason     String?  @map("void_reason") @db.Text
+  idempotencyKey String   @unique @map("idempotency_key") @db.VarChar(100)
+
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+  lines        PharmacySaleLine[]
+
+  @@index([visitId, status], map: "pharmacy_sales_visit_idx")
+  @@index([soldAt], map: "pharmacy_sales_sold_at_idx")
+  @@map("pharmacy_sales")
+}
+
+model PharmacySaleLine {
+  id                 String   @id @default(uuid()) @db.Uuid
+  saleId             String   @map("sale_id") @db.Uuid
+  prescriptionLineId String   @map("prescription_line_id") @db.Uuid
+  medicineId         String   @map("medicine_id") @db.Uuid
+  quantity           Int
+  unitPriceSnapshot  Int      @map("unit_price_snapshot")
+  /// Kết quả phân bổ FEFO đã trừ kho: [{ lotId, lotNumber, expiryDate, locationId, locationCode, quantityBase }]. Nguồn để hoàn kho khi hủy phiếu bán (không sửa bút toán cũ).
+  allocations        Json
+
+  sale PharmacySale @relation(fields: [saleId], references: [id], onDelete: Cascade)
+
+  @@index([saleId], map: "pharmacy_sale_lines_sale_idx")
+  @@index([prescriptionLineId], map: "pharmacy_sale_lines_prescription_line_idx")
+  @@map("pharmacy_sale_lines")
+}
+
+model PharmacySaleSequence {
+  sequenceDate DateTime @id @map("sequence_date") @db.Date
+  lastNumber   Int      @map("last_number")
+
+  @@map("pharmacy_sale_sequences")
 }

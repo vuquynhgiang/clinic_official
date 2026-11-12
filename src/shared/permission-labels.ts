@@ -9,7 +9,7 @@ export const PERMISSION_GROUPS: Array<{ label: string; items: Array<{ key: Permi
   ] },
   { label: "Khám bệnh", items: [
     { key: "visit.view", label: "Xem phiếu khám" }, { key: "visit.write", label: "Lập, sửa phiếu khám và toa" },
-    { key: "visit.complete", label: "Hoàn thành phiếu (trừ kho)" }, { key: "visit.reopen", label: "Mở lại, hủy phiếu" },
+    { key: "visit.complete", label: "Hoàn thành phiếu khám" }, { key: "visit.reopen", label: "Mở lại, hủy phiếu" },
     { key: "visit.clinical.view", label: "Xem khám và kết luận (chẩn đoán, lý do khám)" }, { key: "paraclinical.view", label: "Xem chỉ định và kết quả cận lâm sàng" },
     { key: "prescription.view", label: "Xem toa thuốc" }, { key: "billing.view", label: "Xem chi phí và thanh toán" },
     { key: "payment.collect", label: "Thu tiền tại quầy" }, { key: "payment.void", label: "Hủy khoản đã thu" },
@@ -19,6 +19,7 @@ export const PERMISSION_GROUPS: Array<{ label: string; items: Array<{ key: Permi
     { key: "catalog.view", label: "Xem danh mục thuốc" }, { key: "catalog.manage", label: "Quản lý danh mục thuốc" },
     { key: "stock.view", label: "Xem tồn kho" }, { key: "stock.cost.view", label: "Xem giá nhập" },
     { key: "stock.receive", label: "Nhập kho" }, { key: "stock.adjust", label: "Kiểm kê, chuyển, xuất kho" },
+    { key: "pharmacy.dispense", label: "Quầy dược: bán thuốc theo toa (xuất kho, thu tiền)" },
   ] },
   { label: "Báo cáo và Trợ lý", items: [
     { key: "report.view", label: "Xem báo cáo" }, { key: "report.create", label: "Tạo, sửa báo cáo và dashboard" },

@@ -6,7 +6,7 @@ import { PrescriptionDomainError, type PrescriptionLineInput } from "../domain/p
 const unitFromPrisma: Record<PrismaMedicineBaseUnit, PrescriptionLineRecord["unitBaseSnapshot"]> = UNIT_LABEL_BY_CODE;
 const statusFromPrisma: Record<PrismaPrescriptionStatus, PrescriptionRecord["status"]> = { DRAFT: "DRAFT", PENDING_DISPENSE: "PENDING_DISPENSE", CONFIRMED: "CONFIRMED", CANCELLED: "CANCELLED" };
 
-const lineInclude = { medicine: { select: { id: true, name: true, active: true } } } satisfies Prisma.PrescriptionLineInclude;
+const lineInclude = { medicine: { select: { id: true, name: true, active: true, prescribingUnit: true } } } satisfies Prisma.PrescriptionLineInclude;
 const prescriptionInclude = { lines: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: lineInclude } } satisfies Prisma.PrescriptionInclude;
 
 type PrismaLine = {
@@ -21,20 +21,39 @@ type PrismaLine = {
   dosePerTime: { toNumber(): number } | null;
   timesPerDay: number | null;
   days: number | null;
+  doseSchedule: unknown;
+  mealRelation: string | null;
+  asNeeded: boolean;
   notes: string;
   createdAt: Date;
-  medicine: { id: string; name: string; active: boolean };
+  medicine: { id: string; name: string; active: boolean; prescribingUnit: string | null };
 };
 
 type PrismaPrescription = Prisma.PrescriptionGetPayload<{ include: typeof prescriptionInclude }>;
 
 function toLine(line: PrismaLine): PrescriptionLineRecord {
-  return { ...line, dosePerTime: line.dosePerTime ? line.dosePerTime.toNumber() : null, unitBaseSnapshot: unitFromPrisma[line.unitBaseSnapshot], lineAmount: line.externalPurchase ? 0 : line.quantityBase * line.unitPriceSnapshot };
+  return { ...line, doseSchedule: (Array.isArray(line.doseSchedule) ? line.doseSchedule : null) as PrescriptionLineRecord["doseSchedule"], quantityUnit: line.medicine.prescribingUnit?.trim() || "Cái", dosePerTime: line.dosePerTime ? line.dosePerTime.toNumber() : null, unitBaseSnapshot: unitFromPrisma[line.unitBaseSnapshot], lineAmount: line.externalPurchase ? 0 : line.quantityBase * line.unitPriceSnapshot };
 }
 
 function toRecord(prescription: PrismaPrescription): PrescriptionRecord {
   const lines = prescription.lines.map(toLine);
   return { id: prescription.id, visitId: prescription.visitId, status: statusFromPrisma[prescription.status], totalAmount: prescription.totalAmount, lines };
+}
+
+
+/**
+ * Phần liều của dòng toa. Có lịch theo buổi thì xóa liều đều (một nguồn duy nhất); gửi liều đều mà không gửi lịch thì xóa lịch cũ.
+ * Thiếu key = giữ nguyên (client cũ), null hoặc rỗng = xóa.
+ */
+function doseData(input: PrescriptionLineInput) {
+  const data: Record<string, unknown> = {};
+  if (input.doseSchedule !== undefined) {
+    if (input.doseSchedule && input.doseSchedule.length > 0) { data.doseSchedule = input.doseSchedule; data.dosePerTime = null; data.timesPerDay = null; }
+    else data.doseSchedule = Prisma.DbNull;
+  } else if ((input.dosePerTime !== undefined && input.dosePerTime !== null) || (input.timesPerDay !== undefined && input.timesPerDay !== null)) data.doseSchedule = Prisma.DbNull;
+  if (input.mealRelation !== undefined) data.mealRelation = input.mealRelation;
+  if (input.asNeeded !== undefined) data.asNeeded = input.asNeeded;
+  return data;
 }
 
 export class PrismaPrescriptionRepository implements PrescriptionRepository {
@@ -79,7 +98,7 @@ export class PrismaPrescriptionRepository implements PrescriptionRepository {
       const medicine = await transaction.medicine.findUnique({ where: { id: input.medicineId } });
       if (!medicine) throw new PrescriptionDomainError("NOT_FOUND", "Không tìm thấy thuốc.");
       if (!medicine.active) throw new PrescriptionDomainError("CONFLICT", "Không thể kê thuốc đã ngừng sử dụng.");
-      const line = await transaction.prescriptionLine.create({ data: { prescriptionId: prescription.id, medicineId: medicine.id, quantityBase: input.quantityBase, unitBaseSnapshot: medicine.unitBase, conversionUnitSnapshot: medicine.conversionUnit, unitPriceSnapshot: input.unitPrice ?? medicine.price, externalPurchase: input.externalPurchase ?? false, dosePerTime: input.dosePerTime ?? null, timesPerDay: input.timesPerDay ?? null, days: input.days ?? null, notes: input.notes } });
+      const line = await transaction.prescriptionLine.create({ data: { prescriptionId: prescription.id, medicineId: medicine.id, quantityBase: input.quantityBase, unitBaseSnapshot: medicine.unitBase, conversionUnitSnapshot: medicine.conversionUnit, unitPriceSnapshot: input.unitPrice ?? medicine.price, externalPurchase: input.externalPurchase ?? false, dosePerTime: input.dosePerTime ?? null, timesPerDay: input.timesPerDay ?? null, days: input.days ?? null, notes: input.notes, ...doseData(input) } as Prisma.PrescriptionLineUncheckedCreateInput });
       await this.refreshTotal(transaction, prescription.id);
       await transaction.auditEvent.create({ data: { actorId, action: "PRESCRIPTION_LINE_CREATED", objectType: "PrescriptionLine", objectId: line.id, metadata: { prescriptionId: prescription.id, medicineId: medicine.id, quantityBase: input.quantityBase } } });
       return this.readAggregate(transaction, prescription.id);
@@ -94,7 +113,7 @@ export class PrismaPrescriptionRepository implements PrescriptionRepository {
       const medicine = await transaction.medicine.findUnique({ where: { id: input.medicineId } });
       if (!medicine) throw new PrescriptionDomainError("NOT_FOUND", "Không tìm thấy thuốc.");
       if (!medicine.active) throw new PrescriptionDomainError("CONFLICT", "Không thể kê thuốc đã ngừng sử dụng.");
-      await transaction.prescriptionLine.update({ where: { id: current.id }, data: { medicineId: medicine.id, quantityBase: input.quantityBase, unitBaseSnapshot: medicine.unitBase, conversionUnitSnapshot: medicine.conversionUnit, unitPriceSnapshot: input.unitPrice ?? medicine.price, ...(input.externalPurchase === undefined ? {} : { externalPurchase: input.externalPurchase }), ...(input.dosePerTime === undefined ? {} : { dosePerTime: input.dosePerTime }), ...(input.timesPerDay === undefined ? {} : { timesPerDay: input.timesPerDay }), ...(input.days === undefined ? {} : { days: input.days }), notes: input.notes } });
+      await transaction.prescriptionLine.update({ where: { id: current.id }, data: { medicineId: medicine.id, quantityBase: input.quantityBase, unitBaseSnapshot: medicine.unitBase, conversionUnitSnapshot: medicine.conversionUnit, unitPriceSnapshot: input.unitPrice ?? medicine.price, ...(input.externalPurchase === undefined ? {} : { externalPurchase: input.externalPurchase }), ...(input.dosePerTime === undefined ? {} : { dosePerTime: input.dosePerTime }), ...(input.timesPerDay === undefined ? {} : { timesPerDay: input.timesPerDay }), ...(input.days === undefined ? {} : { days: input.days }), notes: input.notes, ...doseData(input) } as Prisma.PrescriptionLineUncheckedUpdateInput });
       await this.refreshTotal(transaction, prescription.id);
       await transaction.auditEvent.create({ data: { actorId, action: "PRESCRIPTION_LINE_UPDATED", objectType: "PrescriptionLine", objectId: current.id, metadata: { prescriptionId: prescription.id, medicineId: medicine.id, quantityBase: input.quantityBase } } });
       return this.readAggregate(transaction, prescription.id);

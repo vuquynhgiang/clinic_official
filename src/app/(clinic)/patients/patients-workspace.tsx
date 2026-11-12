@@ -21,16 +21,17 @@ import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import {
-  Alert, Button, Checkbox, Popover, DatePicker, Form, Input, Modal, Select, Space, Table, Tooltip, Typography, Flex,
+  Alert, Button, Checkbox, Popover, DatePicker, Form, Input, Modal, Select, Space, Tooltip, Typography, Flex,
   type TableColumnsType,
 } from "antd";
-import { EditOutlined, PlusOutlined, ControlOutlined, SearchOutlined, WarningOutlined, FileTextOutlined } from "@ant-design/icons";
+import { EditOutlined, PlusOutlined, ControlOutlined, WarningOutlined, FileTextOutlined } from "@ant-design/icons";
 import dayjs, { type Dayjs } from "dayjs";
 import { apiErrorMessage, apiFetch, isUnauthorized } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { BodySiteHistory } from "@/app/components/body-site-history";
 import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/components/std-form-nav";
 import { PatientSuggestions } from "./patient-suggestions";
+import { useHydrated } from "@/app/components/use-hydrated";
 import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
 import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
@@ -117,7 +118,7 @@ export function PatientsWorkspace({
   const can = useCan();
   const router = useRouter();
   const [form] = Form.useForm<FormValues>();
-  const [hydrated, setHydrated] = useState(false);
+  const hydrated = useHydrated();
   const [items, setItems] = useState(initialItems);
   const [submittedSearch, setSubmittedSearch] = useState("");
   const [filters, setFilters] = useState<Record<string, string[]>>({ gender: [], phone: [] });
@@ -134,7 +135,7 @@ export function PatientsWorkspace({
   const [confirmDuplicate, setConfirmDuplicate] = useState(false);
   const [idempotencyKey, setIdempotencyKey] = useState("");
   const [provinces, setProvinces] = useState<{ id: string; name: string }[]>([]);
-  const [wards, setWards] = useState<{ id: string; name: string }[]>([]);
+  const [loadedWards, setLoadedWards] = useState<{ id: string; name: string }[]>([]);
   const [historyPatient, setHistoryPatient] = useState<Patient | null>(null);
   const [historyItems, setHistoryItems] = useState<VisitSummary[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -142,8 +143,6 @@ export function PatientsWorkspace({
   const requestRef = useRef(0);
   const PAGE_SIZE = 10;
   const patientColumns = useTableColumns("thclinic.patients", defaultPatientColumns, { patientCode: 160, fullName: 240, phoneRaw: 160, gender: 130, birth: 160, actions: 140 });
-
-  useEffect(() => { setHydrated(true); }, []);
 
   useEffect(() => {
     void apiFetch<{ items?: { id: string; name: string }[] }>("/api/addresses/provinces").then((result) => {
@@ -160,10 +159,12 @@ export function PatientsWorkspace({
   const watchedHealthId = Form.useWatch("healthId", form) as string | null | undefined;
   const watchedInsurance = Form.useWatch("insuranceNumber", form) as string | null | undefined;
   const [suggestDismissed, setSuggestDismissed] = useState(false);
+  // Chưa chọn tỉnh thì không có xã/phường nào để chọn (suy ra, không setState trong effect).
+  const wards = selectedProvinceId ? loadedWards : [];
   useEffect(() => {
-    if (!selectedProvinceId) { setWards([]); return; }
+    if (!selectedProvinceId) return;
     void apiFetch<{ items?: { id: string; name: string }[] }>(`/api/addresses/provinces/${selectedProvinceId}/wards`).then((result) => {
-      if (result.ok) setWards(result.data.items ?? []);
+      if (result.ok) setLoadedWards(result.data.items ?? []);
     });
   }, [selectedProvinceId]);
 

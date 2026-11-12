@@ -4,9 +4,9 @@ import { PageHeading } from "@/app/components/page-heading";
 import { useEffect, useState } from "react";
 import { Alert, Button, Card, Col, DatePicker, Flex, Form, Input, Row, Select, Space, Tag, Typography } from "antd";
 import { PlusOutlined, DatabaseOutlined } from "@ant-design/icons";
-import dayjs from "dayjs";
+import { Note } from "@/app/components/note";
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 type Location = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
 type Medicine = { id: string; name: string; active: boolean };
@@ -67,7 +67,7 @@ export function StorageManagement() {
   
   return (
     <div style={{ display: "grid", gap: 20 }}>
-      {message && <Alert type="success" title={message} showIcon closable onClose={() => setMessage("")} />}
+      {message && <Note>{message} · <a role="button" onClick={() => setMessage("")}>Đóng</a></Note>}
       {error && <Alert type="error" title={error} showIcon closable onClose={() => setError("")} />}
 
       <div>

@@ -28,5 +28,5 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
   const initialItems = initialView === "product"
     ? initial.items.filter((item): item is ProductStockRecord => item.scope === "product").map((item) => ({ ...item, updatedAt: item.updatedAt.toISOString() }))
     : initial.items.filter((item): item is StockRecord => item.scope === "location").map((item) => ({ ...item, updatedAt: item.updatedAt.toISOString(), lot: { ...item.lot, expiredDate: item.lot.expiredDate?.toISOString() ?? null } }));
-  return <StockManagement initialItems={initialItems} initialView={initialView} initialSearch={initialSearch} initialOpenCard={query.openCard === "1"} initialLocationId={locationId ?? ""} initialTotal={initial.total} initialTotalPages={initial.totalPages} locations={locations} />;
+  return <StockManagement initialItems={initialItems} initialView={initialView} initialSearch={initialSearch} initialOpenCard={query.openCard === "1"} initialLocationId={locationId ?? ""} initialTotal={initial.total} locations={locations} />;
 }

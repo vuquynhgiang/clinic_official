@@ -17,7 +17,7 @@ describe("dựng payload đơn thuốc quốc gia", () => {
     expect(order.payload).toMatchObject({
       loai_don_thuoc: "c", ma_don_thuoc: "510010012345-c", ngay_sinh_benh_nhan: "15/08/1990", gioi_tinh: 3, ma_so_the_bao_hiem_y_te: "0123456789", so_dien_thoai_nguoi_kham_benh: "0987654321",
       hinh_thuc_dieu_tri: 1, ngay_tai_kham: 5, ngay_gio_ke_don: "2026-11-11 08:30:00", signature: null, can_nang: 65,
-      thong_tin_don_thuoc: [{ ma_thuoc: "VD-12345-19", biet_duoc: "Paracetamol 500mg", ten_thuoc: "Hapacol 500", don_vi_tinh: "Viên", so_luong: 1, cach_dung: "Uống 1 Viên × 3 lần/ngày × 5 ngày. Sau ăn" }],
+      thong_tin_don_thuoc: [{ ma_thuoc: "VD-12345-19", biet_duoc: "Paracetamol 500mg", ten_thuoc: "Hapacol 500", don_vi_tinh: "Viên", so_luong: 1, cach_dung: "Uống 1 viên × 3 lần/ngày, trong 5 ngày. Sau ăn" }],
     });
     expect(order.payload).not.toHaveProperty("dot_dung_thuoc");
   });

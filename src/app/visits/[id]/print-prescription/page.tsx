@@ -1,3 +1,4 @@
+import { describeDose } from "@/shared/national-prescription";
 import { notFound, redirect } from "next/navigation";
 import { PrintBrand } from "../../print-header";
 import { getPrintIdentity } from "@/server/settings/application/print-identity";
@@ -61,7 +62,7 @@ export default async function PrescriptionPrintPage({ params }: { params: Promis
               <th>Thuốc</th>
               <th style={{ width: 60 }}>SL</th>
               <th style={{ width: 90 }}>Quy cách</th>
-              <th>Ghi chú</th>
+              <th>Cách dùng</th>
             </tr>
           </thead>
           <tbody>
@@ -71,7 +72,7 @@ export default async function PrescriptionPrintPage({ params }: { params: Promis
                 <td>{line.medicine.name}{line.externalPurchase ? " (mua ngoài)" : ""}</td>
                 <td>{line.quantityBase}</td>
                 <td>{line.unitBaseSnapshot} x {line.conversionUnitSnapshot}</td>
-                <td>{line.notes || ""}</td>
+                <td>{[describeDose(line, line.quantityUnit, null), line.notes].filter(Boolean).join(". ")}</td>
               </tr>
             )) : <tr><td colSpan={5} className="print-empty">Không có thuốc trong toa</td></tr>}
           </tbody>

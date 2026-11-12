@@ -15,6 +15,7 @@ import { createPrescriptionLine } from "@/server/clinical/application/prescripti
 import { createVisit } from "@/server/clinical/application/visit-service";
 import { PrismaRevisitReminderRepository } from "@/server/reminders/adapters/prisma-revisit-reminder-repository";
 import { resetTestDatabase } from "../inventory/test-database";
+import { legacyDeduct } from "./legacy-dispense";
 
 vi.mock("@/server/auth/application/session-guard", () => ({ getCurrentDoctor: vi.fn() }));
 
@@ -65,13 +66,14 @@ const cancel = (visitId: string, reason: unknown = "Nhập nhầm thuốc", key:
 const qty = async (stockId: string) => (await prisma.stockByLocation.findUniqueOrThrow({ where: { id: stockId } })).qtyOnHand;
 
 describe("Hủy phiếu khám đã hoàn thành và hoàn kho", () => {
-  it("hoàn đúng lô và vị trí đã xuất bằng bút toán mới, giữ nguyên bút toán xuất cũ", async () => {
+  it("toa theo quy trình cũ: hoàn đúng lô và vị trí đã xuất bằng bút toán mới, giữ nguyên bút toán xuất cũ", async () => {
     const visit = await newVisit();
     const med = await medicine("Thuốc hủy A", 2000);
     await createPrescriptionLine(visit.id, { medicineId: med.id, quantityBase: 5 }, doctorId, prescriptionRepository);
     const first = await addStock(med.id, "LOT-1", isoDate(20), 3, "LOC-1");
     const second = await addStock(med.id, "LOT-2", isoDate(90), 10, "LOC-2");
     expect((await complete(visit.id)).status).toBe(200);
+    await legacyDeduct(prisma, visit.id, doctorId, [{ stockId: first.stock.id, quantity: 3 }, { stockId: second.stock.id, quantity: 2 }]);
     expect(await qty(first.stock.id)).toBe(0);
     expect(await qty(second.stock.id)).toBe(8);
     const exportedBefore = await prisma.inventoryLedger.findMany({ where: { type: "XUAT" }, orderBy: { performedAt: "asc" } });
@@ -119,24 +121,40 @@ describe("Hủy phiếu khám đã hoàn thành và hoàn kho", () => {
     await createPrescriptionLine(visit.id, { medicineId: med.id, quantityBase: 4 }, doctorId, prescriptionRepository);
     const { stock } = await addStock(med.id, "LOT-I", isoDate(60), 10, "LOC-I");
     await complete(visit.id);
+    await legacyDeduct(prisma, visit.id, doctorId, [{ stockId: stock.id, quantity: 4 }]);
+    expect(await qty(stock.id)).toBe(6);
     expect((await cancel(visit.id, "Sai", "same-key")).status).toBe(200);
     expect((await cancel(visit.id, "Sai", "same-key")).status).toBe(200);
     expect(await qty(stock.id)).toBe(10);
     await expect(prisma.inventoryLedger.count({ where: { type: "NHAP", medicineId: med.id } })).resolves.toBe(1);
   });
 
-  it("hoàn lại đúng từng vị trí khi chọn lô thủ công và vẫn hoàn được khi vị trí đã ngừng dùng", async () => {
+  it("toa cũ: hoàn lại đúng từng vị trí và vẫn hoàn được khi vị trí đã ngừng dùng", async () => {
     const visit = await newVisit();
     const med = await medicine("Thuốc nhiều vị trí");
-    const line = (await createPrescriptionLine(visit.id, { medicineId: med.id, quantityBase: 6 }, doctorId, prescriptionRepository)).lines[0];
+    await createPrescriptionLine(visit.id, { medicineId: med.id, quantityBase: 6 }, doctorId, prescriptionRepository);
     const a = await addStock(med.id, "LOT-A", isoDate(10), 10, "LOC-A");
     const b = await addStock(med.id, "LOT-B", isoDate(90), 10, "LOC-B");
-    expect((await complete(visit.id, "manual", { allocations: [{ lineId: line.id, stockId: a.stock.id, quantityBase: 2 }, { lineId: line.id, stockId: b.stock.id, quantityBase: 4 }] })).status).toBe(200);
+    expect((await complete(visit.id)).status).toBe(200);
+    await legacyDeduct(prisma, visit.id, doctorId, [{ stockId: a.stock.id, quantity: 2 }, { stockId: b.stock.id, quantity: 4 }]);
     expect([await qty(a.stock.id), await qty(b.stock.id)]).toEqual([8, 6]);
 
     await prisma.location.update({ where: { id: b.location.id }, data: { active: false } });
     expect((await cancel(visit.id)).status).toBe(200);
     expect([await qty(a.stock.id), await qty(b.stock.id)]).toEqual([10, 10]);
+  });
+
+  it("toa mới (không trừ kho lúc hoàn thành): hủy phiếu không đụng tới kho", async () => {
+    const visit = await newVisit();
+    const med = await medicine("Thuốc toa mới");
+    await createPrescriptionLine(visit.id, { medicineId: med.id, quantityBase: 3 }, doctorId, prescriptionRepository);
+    const { stock } = await addStock(med.id, "LOT-NEW", isoDate(60), 9, "LOC-NEW");
+    await complete(visit.id);
+    const response = await cancel(visit.id);
+    expect(response.status).toBe(200);
+    expect((await response.json()).item).toMatchObject({ totalRestoredBase: 0, restored: [] });
+    expect(await qty(stock.id)).toBe(9);
+    await expect(prisma.inventoryLedger.count()).resolves.toBe(0);
   });
 
   it("dòng mua ngoài hoặc toa rỗng: hủy được, không có gì để hoàn", async () => {
@@ -150,12 +168,13 @@ describe("Hủy phiếu khám đã hoàn thành và hoàn kho", () => {
     await expect(prisma.inventoryLedger.count()).resolves.toBe(0);
   });
 
-  it("khóa phiếu đã hủy, liệt kê phần đã xuất rồi báo đã hoàn kho", async () => {
+  it("toa cũ: khóa phiếu đã hủy, liệt kê phần đã xuất rồi báo đã hoàn kho", async () => {
     const visit = await newVisit();
     const med = await medicine("Thuốc liệt kê");
     await createPrescriptionLine(visit.id, { medicineId: med.id, quantityBase: 2 }, doctorId, prescriptionRepository);
-    await addStock(med.id, "LOT-L", isoDate(60), 5, "LOC-L");
+    const { stock: legacyStock } = await addStock(med.id, "LOT-L", isoDate(60), 5, "LOC-L");
     await complete(visit.id);
+    await legacyDeduct(prisma, visit.id, doctorId, [{ stockId: legacyStock.id, quantity: 2 }]);
 
     const before = await (await deductionsRoute(new Request("http://localhost/x"), params(visit.id))).json();
     expect(before).toMatchObject({ restored: false, items: [{ medicineName: "Thuốc liệt kê", locationCode: "LOC-L", lotNumber: "LOT-L", quantityBase: 2 }] });

@@ -1,6 +1,7 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { dateToDateOnly } from "@/shared/clinic-date";
 import { PRESCRIPTION_GROUPS, type PrescriptionGroup } from "@/shared/medicine-national";
+import type { DoseSlot } from "@/shared/national-prescription";
 import { buildNationalPrescriptionPayloads, type NationalPrescriptionOrder } from "@/shared/national-prescription-payload";
 import { getNationalRxSettings } from "./settings";
 
@@ -36,7 +37,7 @@ export async function previewNationalPrescriptions(prisma: PrismaClient, visitId
       medicineName: line.medicine.name, group: isGroup(line.medicine.prescriptionGroup) ? line.medicine.prescriptionGroup : "c", registrationNumber: line.medicine.registrationNumber, activeIngredient: line.medicine.activeIngredient,
       strength: line.medicine.strength, prescribingUnit: line.medicine.prescribingUnit, administrationRoute: line.medicine.administrationRoute,
       quantityBase: line.quantityBase,
-      dosePerTime: line.dosePerTime ? line.dosePerTime.toNumber() : null, timesPerDay: line.timesPerDay, days: line.days, notes: line.notes,
+      dosePerTime: line.dosePerTime ? line.dosePerTime.toNumber() : null, timesPerDay: line.timesPerDay, days: line.days, doseSchedule: Array.isArray(line.doseSchedule) ? (line.doseSchedule as unknown as DoseSlot[]) : null, mealRelation: line.mealRelation, asNeeded: line.asNeeded, notes: line.notes,
     })),
   });
   return { enabled: true, signatureStatus: "PENDING", orders };

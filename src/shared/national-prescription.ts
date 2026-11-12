@@ -33,6 +33,71 @@ export function suggestQuantityBase(dosePerTime: number | null | undefined, time
   return Math.max(1, Math.ceil(total - 1e-9));
 }
 
+/** Các buổi uống thuốc khi kê theo lịch (liều khác nhau từng buổi). */
+export const DOSE_SLOTS = [
+  { key: "morning", label: "Sáng" }, { key: "noon", label: "Trưa" }, { key: "afternoon", label: "Chiều" }, { key: "evening", label: "Tối" },
+] as const;
+export type DoseSlotKey = (typeof DOSE_SLOTS)[number]["key"];
+export type DoseSlot = { slot: DoseSlotKey; dose: number };
+export const DOSE_SLOT_KEYS = DOSE_SLOTS.map((slot) => slot.key) as unknown as [DoseSlotKey, ...DoseSlotKey[]];
+const SLOT_LABEL = Object.fromEntries(DOSE_SLOTS.map((slot) => [slot.key, slot.label.toLowerCase()])) as Record<DoseSlotKey, string>;
+
+/** Quan hệ với bữa ăn. */
+export const MEAL_RELATIONS = [
+  { key: "BEFORE", label: "Trước ăn" }, { key: "AFTER", label: "Sau ăn" }, { key: "WITH", label: "Trong bữa ăn" }, { key: "FASTING", label: "Lúc đói" }, { key: "BEDTIME", label: "Trước khi ngủ" },
+] as const;
+export type MealRelationKey = (typeof MEAL_RELATIONS)[number]["key"];
+export const MEAL_RELATION_KEYS = MEAL_RELATIONS.map((item) => item.key) as unknown as [MealRelationKey, ...MealRelationKey[]];
+const MEAL_LABEL = Object.fromEntries(MEAL_RELATIONS.map((item) => [item.key, item.label.toLowerCase()])) as Record<MealRelationKey, string>;
+
+export type DoseLine = {
+  dosePerTime?: number | null; timesPerDay?: number | null; days?: number | null;
+  doseSchedule?: DoseSlot[] | null; mealRelation?: MealRelationKey | string | null; asNeeded?: boolean | null;
+};
+
+const roundDose = (value: number) => Math.round(value * 10000) / 10000;
+
+/** Tổng liều mỗi ngày: theo lịch thì cộng liều các buổi, ngược lại liều mỗi lần × số lần. */
+export function dailyDose(line: DoseLine): number | null {
+  if (line.doseSchedule && line.doseSchedule.length > 0) return roundDose(line.doseSchedule.reduce((sum, slot) => sum + slot.dose, 0));
+  if (!(line.dosePerTime && line.dosePerTime > 0) || !(line.timesPerDay && line.timesPerDay > 0)) return null;
+  return roundDose(line.dosePerTime * line.timesPerDay);
+}
+
+/** Số lượng gợi ý của một dòng toa (làm tròn lên). Dòng "khi cần" không tính được nên trả null để bác sĩ tự nhập. */
+export function suggestQuantityForLine(line: DoseLine): number | null {
+  if (line.asNeeded) return null;
+  const perDay = dailyDose(line);
+  if (perDay === null || !(line.days && line.days > 0)) return null;
+  return Math.max(1, Math.ceil(roundDose(perDay * line.days) - 1e-9));
+}
+
+const fmt = (value: number) => String(value).replace(".", ",");
+
+/**
+ * Câu cách dùng sinh từ liều: "Uống sáng 1 viên, chiều 2 viên, sau ăn, trong 5 ngày" hoặc "Uống 1 viên × 3 lần/ngày, sau ăn, trong 5 ngày".
+ * `route` đứng làm động từ đầu (Uống, Bôi...); thiếu thì dùng "Dùng". Trả chuỗi rỗng khi chưa có liều nào.
+ */
+export function describeDose(line: DoseLine, unit: string | null | undefined, route: string | null | undefined): string {
+  const u = (unit ?? "").trim().toLowerCase();
+  const verb = (route ?? "").trim() || "Dùng";
+  const parts: string[] = [];
+  if (line.doseSchedule && line.doseSchedule.length > 0) {
+    const ordered = DOSE_SLOTS.map((slot) => line.doseSchedule!.find((item) => item.slot === slot.key)).filter((item): item is DoseSlot => Boolean(item));
+    parts.push(`${verb} ${ordered.map((item) => `${SLOT_LABEL[item.slot]} ${fmt(item.dose)}${u ? ` ${u}` : ""}`).join(", ")}`);
+  } else if (line.dosePerTime && line.timesPerDay) {
+    parts.push(`${verb} ${fmt(line.dosePerTime)}${u ? ` ${u}` : ""} × ${line.timesPerDay} lần/ngày`);
+  } else if (line.asNeeded || line.mealRelation) {
+    parts.push(verb);
+  }
+  if (line.asNeeded) parts.push("khi cần");
+  const meal = line.mealRelation ? MEAL_LABEL[line.mealRelation as MealRelationKey] : null;
+  if (meal) parts.push(meal);
+  if (parts.length === 0) return "";
+  if (line.days && !line.asNeeded) parts.push(`trong ${line.days} ngày`);
+  return parts.join(", ");
+}
+
 /** Tách dòng toa theo nhóm kê đơn; thứ tự nhóm cố định c, h, n, y. Nhóm không có dòng thì không xuất hiện. */
 export function splitByPrescriptionGroup<T>(lines: T[], groupOf: (line: T) => PrescriptionGroup): Array<{ group: PrescriptionGroup; lines: T[] }> {
   const order: PrescriptionGroup[] = ["c", "h", "n", "y"];

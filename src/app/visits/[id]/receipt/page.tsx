@@ -5,7 +5,7 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { formatDateOnlyVi, CLINIC_TIME_ZONE } from "@/shared/clinic-date";
-import { visitAmountDue } from "@/shared/visit-amount";
+import { billedPrescriptionAmount, visitAmountDue } from "@/shared/visit-amount";
 import { formatClinicTime } from "@/shared/queue-timing";
 import { PrintQr } from "../../print-qr";
 import { PrintTrigger } from "../print/print-trigger";
@@ -40,9 +40,9 @@ export default async function ReceiptPrintPage({ params, searchParams }: { param
   const patient = await getPatient(visit.patientId, new PrismaPatientRepository(prisma)).catch(() => null);
   const [template, signerNames] = await Promise.all([getPrintTemplate(prisma, "RECEIPT", payment.paidAt), loadSignerNames(prisma, { visitId: id, patientName: patient?.fullName ?? "", printerName: doctor.displayName, cashierId: payment.receivedBy })]);
   const paidUntilNow = actives.filter((item) => item.paidAt <= payment.paidAt && (item.paidAt < payment.paidAt || item.id <= payment.id)).reduce((total, item) => total + item.amount, 0);
-  const prescription = await prisma.prescription.findUnique({ where: { visitId: id }, select: { totalAmount: true } });
+  const prescription = await prisma.prescription.findUnique({ where: { visitId: id }, select: { totalAmount: true, billedWithVisit: true } });
   const paraclinical = await prisma.paraclinicalOrder.findMany({ where: { visitId: id, status: { not: "CANCELLED" } }, orderBy: [{ orderedAt: "asc" }, { id: "asc" }], select: { id: true, serviceName: true, price: true, prepayRequired: true } });
-  const due = visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: prescription?.totalAmount ?? 0, paraclinicalAmount: paraclinical.reduce((total, order) => total + order.price, 0) });
+  const due = visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: billedPrescriptionAmount(prescription), paraclinicalAmount: paraclinical.reduce((total, order) => total + order.price, 0) });
   const prepay = payment.kind === "PARACLINICAL_PREPAY";
   const paidDate = new Intl.DateTimeFormat("en-CA", { timeZone: CLINIC_TIME_ZONE }).format(payment.paidAt);
 

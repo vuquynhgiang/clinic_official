@@ -19,7 +19,7 @@ import { PlusOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutline
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 const { TextArea } = Input;
 
 export type DocumentKind = "COUNT" | "TRANSFER" | "DISPATCH";
@@ -278,7 +278,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
         />
       </div>
 
-      <Modal open={open} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`}</ModalTitle>} onCancel={closeForm} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width="min(940px, calc(100vw - 32px))" centered destroyOnHidden>
+      <Modal open={open} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`}</ModalTitle>} onCancel={closeForm} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width="min(940px, calc(100vw - 32px))" centered destroyOnHidden forceRender>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         
         <SectionTabs nav={nav} items={[{ key: "info", label: "Thông tin phiếu" }, { key: "detail", label: `Chi tiết ${kind === "COUNT" ? "tồn kho" : "thuốc"}` }]} />

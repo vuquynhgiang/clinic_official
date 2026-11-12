@@ -1,8 +1,9 @@
 "use client";
 
-import { Alert, Tag, Typography, type TableColumnsType } from "antd";
+import { Tag, Typography, type TableColumnsType } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import type { EcosystemBranch, EcosystemRead } from "@/server/entitlement/staff-client";
+import { Note } from "@/app/components/note";
 
 const { Text } = Typography;
 
@@ -15,8 +16,8 @@ export function BranchesView({ source, branches, maxBranches, multiBranchEnabled
   ];
   return (
     <div style={{ display: "grid", gap: 12 }}>
-      {source === "disabled" && <Alert type="warning" showIcon title="Chưa kết nối quản trị hệ thống nên chưa có danh sách chi nhánh." />}
-      {source === "unavailable" && <Alert type="warning" showIcon title="Không kết nối được quản trị hệ thống. Thử tải lại sau." />}
+      {source === "disabled" && <Note>Chưa kết nối quản trị hệ thống nên chưa có danh sách chi nhánh.</Note>}
+      {source === "unavailable" && <Note>Không kết nối được quản trị hệ thống. Thử tải lại sau.</Note>}
       {source === "ok" && (
         <Text type="secondary">
           {branches.length} chi nhánh{maxBranches !== null ? ` / tối đa ${maxBranches} theo gói` : ""}

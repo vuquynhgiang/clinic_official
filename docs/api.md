@@ -166,7 +166,7 @@ Body khi tạo hoặc sửa. Ngày có thể gửi bằng field chung `date` ho�
 | GET | `/api/clinical/patients/:id/body-sites` | Lịch sử theo vị trí cơ thể của bệnh nhân; `excludeVisitId` (tùy chọn) bỏ một lượt khám |
 | GET / POST | `/api/clinical/visits/:id/prescription` | Xem toa / thêm dòng `{ medicineId, quantityBase }` |
 | PUT / DELETE | `/api/clinical/visits/:id/prescription/lines/:lineId` | Sửa / xóa dòng |
-| POST | `/api/clinical/visits/:id/prescription/preview` | Kiểm tra tồn và đề xuất FEFO cho các dòng cần trừ kho (không ghi) |
+| POST | `/api/clinical/visits/:id/prescription/preview` | Đề xuất lô FEFO cho các dòng toa (không ghi) |
 | POST | `/api/clinical/visits/:id/reopen` | Mở lại phiếu `CONFIRMED` để chỉnh sửa: hoàn kho bằng bút toán nhập mới, phiếu/toa về `DRAFT`. Header `Idempotency-Key` bắt buộc; body `{ reason }` bắt buộc |
 | POST | `/api/clinical/visits/:id/payment` | Thu tiền tại quầy thu ngân (quyền `payment.collect`). Body `{ method?, amount?, leaveDebt?, note? }`, header `Idempotency-Key` bắt buộc. Bỏ `amount` thì thu đủ phần còn phải thu (backend tính = tiền khám + tiền toa không tính dòng mua ngoài, trừ đã thu). Thu thấp hơn ở lần đầu cần `leaveDebt: true` (ghi nợ phần còn lại); `amount: 0` là ghi nợ toàn bộ (cần `leaveDebt` và `note`, không có `method`); phiếu phải thu 0 đồng chỉ xác nhận `amount: 0`. Các lần thu nợ sau không vượt phần còn nợ. Chỉ phiếu `CONFIRMED`. Trả `{ item, summary: { due, paid, outstanding } }`; 201 khi tạo mới, 200 khi gọi lại cùng khóa, 400 sai số tiền, 409 khi đã thu đủ | **Thu trước cận lâm sàng:** khi cấu hình `BEFORE_PERFORMING` đang chạy (chặng Cận lâm sàng và Thu ngân cùng chạy), thu được cả trên phiếu `DRAFT`: luôn thu đủ phần cận lâm sàng còn thiếu của các chỉ định thu trước (không thu một phần, không ghi nợ), tạo khoản thu loại `PARACLINICAL_PREPAY`; chưa có chỉ định thu trước hoặc đã thu đủ thì 409.
 | GET | `/api/clinical/visits/:id/payment` | Các khoản thu đang hiệu lực của lượt khám kèm `cashierEnabled`, `due`, `paid`, `outstanding` (quyền `payment.collect` hoặc `payment.void`) |
@@ -184,4 +184,15 @@ Body khi tạo hoặc sửa. Ngày có thể gửi bằng field chung `date` ho�
 | POST | `/api/clinical/visits/:id/paraclinical-orders/:orderId/cancel` | Hủy chỉ định chưa có kết quả (quyền `paraclinical.order`). Body `{ reason }` bắt buộc; hủy rồi trả nguyên |
 | POST | `/api/clinical/visits/:id/cancel` | Hủy phiếu `CONFIRMED` và hoàn kho bằng bút toán nhập mới. Header `Idempotency-Key` bắt buộc; body `{ reason }` bắt buộc |
 | GET | `/api/clinical/visits/:id/stock-deductions` | Các lô/vị trí đã xuất của phiếu (`{ items, restored }`) |
-| POST | `/api/clinical/visits/:id/complete` | Hoàn thành phiếu: trừ kho FEFO + chốt `Visit`/toa trong một transaction. Header `Idempotency-Key` bắt buộc; body tùy chọn `{ allocations: [{ lineId, stockId, quantityBase }] }` |
+| POST | `/api/clinical/visits/:id/complete` | Hoàn thành phiếu: chốt `Visit`/toa, cấp mã đơn quốc gia; không trừ kho, không tính tiền thuốc. Header `Idempotency-Key` bắt buộc. |
+
+## Quầy dược (`pharmacy.dispense`)
+
+| Method | Path | Mô tả |
+| --- | --- | --- |
+| GET | `/api/pharmacy/queue` | Phiếu khám đã hoàn thành còn thuốc chưa bán, `search` theo tên/mã bệnh nhân/mã phiếu khám |
+| GET | `/api/pharmacy/visits/:id` | Toa của phiếu: đã kê, đã bán, còn lại từng dòng và lịch sử phiếu bán |
+| POST | `/api/pharmacy/preview` | Xem trước phân bổ FEFO, thành tiền, thiếu tồn cho `{ visitId, items: [{ prescriptionLineId, quantity }] }` |
+| GET | `/api/pharmacy/sales` | Lịch sử phiếu bán thuốc, `search`, `date` (YYYY-MM-DD) |
+| POST | `/api/pharmacy/sales` | Bán thuốc: `{ visitId, items, paymentMethod: CASH|TRANSFER|CARD }`, header `Idempotency-Key` bắt buộc; xuất kho FEFO và ghi thanh toán một transaction |
+| POST | `/api/pharmacy/sales/:id/void` | Hủy phiếu bán `{ reason }`: hoàn kho bằng bút toán nhập mới |

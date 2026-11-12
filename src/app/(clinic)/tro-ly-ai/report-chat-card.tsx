@@ -77,11 +77,11 @@ export function ReportChatCard({ card }: { card: ReportCardData }) {
           ))}
         </div>
       )}
-      {card.chart ? (
+      {card.chart && card.chart.points.length > 0 ? (
         <div style={{ marginTop: 8 }}>
           <ReportChart height={240} chart={{ type: card.chart.type, axis: { key: "axis", label: card.chart.axisLabel, kind: "text" }, value: { key: "value", label: card.chart.valueLabel, kind: "number" }, points: card.chart.points }} />
         </div>
-      ) : card.rows.length === 0 ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có dòng nào phù hợp." /> : (
+      ) : card.rows.length === 0 || card.chart ? <Empty image={Empty.PRESENTED_IMAGE_SIMPLE} description="Không có dữ liệu trong khoảng đã chọn, nên chưa vẽ được biểu đồ." /> : (
         <Table
           className="assistant-minimal-table" size="small" pagination={false} style={{ marginTop: 8 }} scroll={{ x: "max-content" }} rowKey="__rowKey"
           dataSource={card.rows.map((row, index) => ({ ...row, __rowKey: String(index) }))}

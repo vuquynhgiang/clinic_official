@@ -13,6 +13,7 @@ import {
 } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/components/std-form-nav";
+import { useHydrated } from "@/app/components/use-hydrated";
 import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
 import { PaperClipOutlined, PlusOutlined, ScanOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
@@ -20,7 +21,7 @@ import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
 import { useRouter } from "next/navigation";
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 type Option = { id: string; name?: string; code?: string; level?: number; unitBase?: string; purchasePrice?: number; price?: number };
 type ReceiptLine = { medicineId: string; lotNumber: string; expiredDate: string; quantity: string; purchasePrice: string };
@@ -59,13 +60,11 @@ export function ReceiptManagement({ locations, medicines }: { locations: Option[
   const [expandedKeys, setExpandedKeys] = useState<readonly React.Key[]>([]);
   const [submitting, setSubmitting] = useState(false);
   const [loading, setLoading] = useState(false);
-  const [hydrated, setHydrated] = useState(false);
+  const hydrated = useHydrated();
 
   const [form] = Form.useForm();
   const confirm = useConfirm();
   const router = useRouter();
-
-  useEffect(() => { setHydrated(true); }, []);
 
   const load = useCallback(async (targetPage: number, searchValue: string) => {
     setLoading(true);

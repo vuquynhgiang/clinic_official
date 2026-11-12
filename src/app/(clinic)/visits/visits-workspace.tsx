@@ -135,7 +135,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
                 return (
                   <Space size={4}>
                     {canEdit && <Tooltip title="Sửa phiếu nháp"><Button type="text" icon={<EditOutlined />} aria-label={`Sửa phiếu ${r.visitCode ?? ""}`} onClick={(e) => { e.stopPropagation(); openEdit(r); }} /></Tooltip>}
-                    {canComplete && <Tooltip title="Hoàn thành phiếu (trừ kho)"><Button type="text" icon={<CheckCircleOutlined style={{ color: "var(--accent)" }} />} loading={completingRowId === r.id} aria-label={`Hoàn thành phiếu ${r.visitCode ?? ""}`} onClick={(e) => { e.stopPropagation(); void completeFromList(r); }} /></Tooltip>}
+                    {canComplete && <Tooltip title="Hoàn thành phiếu"><Button type="text" icon={<CheckCircleOutlined style={{ color: "var(--accent)" }} />} loading={completingRowId === r.id} aria-label={`Hoàn thành phiếu ${r.visitCode ?? ""}`} onClick={(e) => { e.stopPropagation(); void completeFromList(r); }} /></Tooltip>}
                   </Space>
                 );
               }

@@ -61,6 +61,48 @@ describe("liều có cấu trúc trên dòng toa", () => {
   });
 });
 
+describe("lịch uống theo buổi, bữa ăn, khi cần", () => {
+  it("lưu lịch theo buổi (xóa liều đều), bữa ăn, khi cần; nhập lại liều đều thì xóa lịch; client cũ không xóa nhầm", async () => {
+    const visit = await newVisit();
+    const m = await med("Thuốc lịch", "c");
+    const created = await createPrescriptionLine(visit.id, { medicineId: m.id, quantityBase: 15, doseSchedule: [{ slot: "morning", dose: 1 }, { slot: "evening", dose: 2 }], days: 5, mealRelation: "AFTER" }, doctorId, prescriptions);
+    expect(created.lines[0]).toMatchObject({ doseSchedule: [{ slot: "morning", dose: 1 }, { slot: "evening", dose: 2 }], mealRelation: "AFTER", asNeeded: false, dosePerTime: null, timesPerDay: null, days: 5 });
+    const id = created.lines[0].id;
+    // Client cũ chỉ gửi số lượng + ghi chú: giữ nguyên lịch, bữa ăn.
+    const old = await prescriptions.updateLine(visit.id, id, { medicineId: m.id, quantityBase: 12, notes: "" }, doctorId);
+    expect(old.lines[0]).toMatchObject({ doseSchedule: [{ slot: "morning", dose: 1 }, { slot: "evening", dose: 2 }], mealRelation: "AFTER", quantityBase: 12 });
+    // Nhập liều đều thì lịch bị xóa.
+    const uniform = await prescriptions.updateLine(visit.id, id, { medicineId: m.id, quantityBase: 12, notes: "", dosePerTime: 1, timesPerDay: 3 }, doctorId);
+    expect(uniform.lines[0]).toMatchObject({ doseSchedule: null, dosePerTime: 1, timesPerDay: 3 });
+    // Chia theo buổi lại thì liều đều bị xóa; khi cần và xóa bữa ăn.
+    const again = await prescriptions.updateLine(visit.id, id, { medicineId: m.id, quantityBase: 12, notes: "", doseSchedule: [{ slot: "noon", dose: 1 }], mealRelation: null, asNeeded: true }, doctorId);
+    expect(again.lines[0]).toMatchObject({ doseSchedule: [{ slot: "noon", dose: 1 }], dosePerTime: null, timesPerDay: null, mealRelation: null, asNeeded: true });
+    const cleared = await prescriptions.updateLine(visit.id, id, { medicineId: m.id, quantityBase: 12, notes: "", doseSchedule: null }, doctorId);
+    expect(cleared.lines[0].doseSchedule).toBeNull();
+  });
+
+  it("từ chối lịch lẫn liều đều, buổi trùng, liều sai và quan hệ bữa ăn lạ", async () => {
+    const visit = await newVisit();
+    const m = await med("Thuốc lịch sai", "c");
+    const base = { medicineId: m.id, quantityBase: 1 };
+    await expect(createPrescriptionLine(visit.id, { ...base, doseSchedule: [{ slot: "morning", dose: 1 }], dosePerTime: 1 }, doctorId, prescriptions)).rejects.toThrow(/không dùng cả hai/);
+    await expect(createPrescriptionLine(visit.id, { ...base, doseSchedule: [{ slot: "morning", dose: 1 }, { slot: "morning", dose: 2 }] }, doctorId, prescriptions)).rejects.toThrow(/một lần/);
+    await expect(createPrescriptionLine(visit.id, { ...base, doseSchedule: [{ slot: "morning", dose: 0 }] }, doctorId, prescriptions)).rejects.toThrow(/lớn hơn 0/);
+    await expect(createPrescriptionLine(visit.id, { ...base, mealRelation: "XYZ" }, doctorId, prescriptions)).rejects.toThrow(/bữa ăn/);
+  });
+
+  it("payload quốc gia sinh cách dùng từ lịch và bữa ăn", async () => {
+    const { previewNationalPrescriptions } = await import("@/server/integrations/national-rx/payload");
+    await enable();
+    const visit = await newVisit();
+    const m = await med("Thuốc payload lịch", "c");
+    await prisma.medicine.update({ where: { id: m.id }, data: { registrationNumber: "VD-9-19", activeIngredient: "X", prescribingUnit: "Viên", administrationRoute: "Uống" } });
+    await createPrescriptionLine(visit.id, { medicineId: m.id, quantityBase: 15, doseSchedule: [{ slot: "morning", dose: 1 }, { slot: "afternoon", dose: 2 }], days: 5, mealRelation: "AFTER" }, doctorId, prescriptions);
+    const preview = (await previewNationalPrescriptions(prisma, visit.id))!;
+    expect(preview.orders[0].payload).toMatchObject({ thong_tin_don_thuoc: [{ so_luong: 15, cach_dung: "Uống sáng 1 viên, chiều 2 viên, sau ăn, trong 5 ngày" }] });
+  });
+});
+
 describe("mã đơn thuốc quốc gia khi hoàn thành phiếu", () => {
   it("cờ tắt thì không cấp mã", async () => {
     const visit = await newVisit();

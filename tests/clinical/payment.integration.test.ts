@@ -42,7 +42,7 @@ beforeEach(async () => {
   const patient = await prisma.patient.create({ data: { patientCode: "BN001", fullName: "Bệnh nhân 1" } });
   const visit = await prisma.visit.create({ data: { patientId: patient.id, visitDate: dateOnlyToDate(clinicToday()), createdBy: doctor.id, status: "CONFIRMED", serviceFee: 100_000 } });
   visitId = visit.id;
-  await prisma.prescription.create({ data: { visitId, status: "CONFIRMED", totalAmount: 50_000 } });
+  await prisma.prescription.create({ data: { visitId, status: "CONFIRMED", totalAmount: 50_000, billedWithVisit: true } });
   await prisma.queueTicket.create({ data: { queueDate: dateOnlyToDate(clinicToday()), number: 1, patientId: patient.id, visitId, status: "IN_PROGRESS", createdBy: doctor.id, calledAt: new Date() } });
 });
 afterAll(async () => { await resetTestDatabase(prisma); await disconnectPrisma(); });

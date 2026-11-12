@@ -8,6 +8,7 @@ import { useRouter } from "next/navigation";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
 import { Alert, AutoComplete, Button, Card, Flex, Form, Image, Input, InputNumber, Modal, Select, Space, Tag, Tooltip, Typography, Upload } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { useHydrated } from "@/app/components/use-hydrated";
 import { ModalTitle } from "@/app/components/modal-title";
 import { PlusOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, DeleteOutlined, StarOutlined, UploadOutlined } from "@ant-design/icons";
 import { ADMINISTRATION_ROUTE_SUGGESTIONS, medicineNationalGaps, PRESCRIBING_UNIT_SUGGESTIONS, PRESCRIPTION_GROUP_LABEL, PRESCRIPTION_GROUPS, REGISTRATION_LOOKUP_URL, normalizeRegistrationNumber, isValidRegistrationNumber } from "@/shared/medicine-national";
@@ -16,7 +17,7 @@ import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/
 import { MEDICINE_BASE_UNIT_LABELS, SINGLE_BASE_UNIT, type MedicineBaseUnitLabel } from "@/shared/medicine-units";
 import { useConfirm } from "@/app/confirm";
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 const { TextArea } = Input;
 
 type Medicine = { registrationNumber?: string | null; activeIngredient?: string | null; strength?: string | null; dosageForm?: string | null; prescriptionGroup?: string; prescribingUnit?: string | null; administrationRoute?: string | null; id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: MedicineBaseUnitLabel; description: string | null; imageKey?: string | null; price: number; purchasePrice: number; conversionUnit: number; reorderThreshold: number; active: boolean };
@@ -55,10 +56,8 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   const latestRequestRef = useRef(0);
   const latestSpecificationRequestRef = useRef(0);
   const [form] = Form.useForm();
-  const [hydrated, setHydrated] = useState(false);
+  const hydrated = useHydrated();
   const confirm = useConfirm();
-
-  useEffect(() => { setHydrated(true); }, []);
 
   const unitBaseValue = Form.useWatch("unitBase", form);
   const medicineTypeValue = Form.useWatch("medicineType", form);

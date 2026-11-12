@@ -1,5 +1,6 @@
 "use client";
 
+import { useStickyOffset } from "@/app/components/use-sticky-offset";
 import { useMemo, useState } from "react";
 import { App, AutoComplete, Alert, Button, Checkbox, DatePicker, Dropdown, Flex, Input, InputNumber, Modal, Popconfirm, Segmented, Select, Space, Spin, Transfer, Typography, type TableColumnsType } from "antd";
 import { ArrowLeftOutlined, CheckOutlined, DeleteOutlined, EditOutlined, ExportOutlined, PlayCircleOutlined, PlusOutlined, PushpinOutlined, ReloadOutlined, SaveOutlined } from "@ant-design/icons";
@@ -14,6 +15,7 @@ import { ReportChart } from "./report-chart";
 import { formatValue, PRESETS } from "./report-format";
 import { CLINIC_TIME_ZONE } from "@/shared/clinic-date";
 import { REPORT_TEMPLATES, type ReportDatasetInfo, type ReportFieldInfo, type ReportRunResult, type SavedReportInfo } from "./report-templates";
+import { Note } from "@/app/components/note";
 
 const { Text } = Typography;
 
@@ -232,9 +234,11 @@ export function ReportBuilder({ datasets, initialSource, initialDefinition, init
   // eslint-disable-next-line react-hooks/exhaustive-deps -- cột theo kết quả đang hiển thị và thứ tự sắp xếp đã áp dụng.
   }), [result, draft.orderBy, dataset]);
 
-  const totalsText = result?.totals ? Object.entries(result.totals).map(([key, value]) => `${metricKeys.find((metric) => metric.value === key)?.label ?? key}: ${new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(Number(value ?? 0))}`).join(" · ") : "";
+  // Tổng hợp của báo cáo (vd Tổng Số lượng tồn) hiện dưới dòng thông tin báo cáo, số in đậm.
+  const stickyOffset = useStickyOffset(".settings-top");
+  const totalItems = result?.totals ? Object.entries(result.totals).map(([key, value]) => ({ label: metricKeys.find((metric) => metric.value === key)?.label ?? key, value: new Intl.NumberFormat("vi-VN", { maximumFractionDigits: 2 }).format(Number(value ?? 0)) })) : [];
 
-  if (!dataset) return <Alert type="warning" showIcon title="Bạn chưa có dataset nào để lập báo cáo." />;
+  if (!dataset) return <Note>Bạn chưa có dataset nào để lập báo cáo.</Note>;
 
   const builtState = buildDefinition(draft);
   const filterCount = draft.rules.length + (draft.datePreset ? 1 : 0);
@@ -272,12 +276,18 @@ export function ReportBuilder({ datasets, initialSource, initialDefinition, init
   const reportName = (activeSaved?.name ?? activeTemplate?.label ?? "Báo cáo tùy chỉnh") + (dirty ? " (đã chỉnh sửa)" : "");
   const creator = dirty ? `${currentUserName} (chưa lưu)` : activeSaved ? (activeSaved.ownerName ?? (activeSaved.owned ? currentUserName : "—")) : "Mẫu dựng sẵn của hệ thống";
   const dateTime = (iso: string) => new Intl.DateTimeFormat("vi-VN", { timeZone: CLINIC_TIME_ZONE, dateStyle: "short", timeStyle: "medium" }).format(new Date(iso));
-  const meta: Array<[string, string]> = [
-    ["Người tạo", creator],
-    ...(activeSaved && !dirty ? [["Ngày tạo", dateTime(activeSaved.createdAt)] as [string, string]] : []),
-    ["Người chạy", currentUserName],
-    ...(result ? [["Ngày chạy", dateTime(result.generatedAt)] as [string, string]] : []),
-    ["Nguồn dữ liệu", dataset.label],
+  // Hai dòng thông tin: báo cáo là gì (tên, nguồn, người tạo) và lần chạy này (người chạy, ngày chạy).
+  const metaRows: Array<Array<[string, string]>> = [
+    [
+      ["Tên báo cáo", reportName],
+      ["Nguồn dữ liệu", dataset.label],
+      ["Người tạo", creator],
+      ...(activeSaved && !dirty ? [["Ngày tạo", dateTime(activeSaved.createdAt)] as [string, string]] : []),
+    ],
+    [
+      ["Người chạy", currentUserName],
+      ...(result ? [["Ngày chạy", dateTime(result.generatedAt)] as [string, string]] : []),
+    ],
   ];
 
   const stepTitles = ["Chọn dữ liệu và trường hiển thị", filterCount > 0 ? `Bộ lọc (${filterCount})` : "Bộ lọc", draft.groupBy.length > 0 ? `Nhóm theo và sắp xếp (${draft.groupBy.length})` : "Nhóm theo và sắp xếp", draft.summaries.length > 0 ? `Tổng hợp (${draft.summaries.length})` : "Tổng hợp", draft.chart.type ? "Biểu đồ (đang bật)" : "Biểu đồ"];
@@ -404,8 +414,7 @@ export function ReportBuilder({ datasets, initialSource, initialDefinition, init
 
   return (
     <div style={{ display: "grid", gap: 16 }}>
-      <Flex align="flex-end" justify="space-between" gap={16} wrap>
-        <PageHeading title={reportName} note={result ? `${result.totalRows} dòng · ${result.description}${totalsText ? ` · ${totalsText}` : ""}` : "Chưa có kết quả. Chọn báo cáo hoặc chỉnh sửa rồi chạy."} />
+      <Flex align="flex-end" justify="flex-start" gap={16} wrap>
         <Space wrap>
           <Select
             style={{ minWidth: 240 }} value={sourceValue} onChange={loadSource} aria-label="Loại báo cáo"
@@ -444,11 +453,21 @@ export function ReportBuilder({ datasets, initialSource, initialDefinition, init
         </Space>
       </Flex>
 
-      <dl style={{ display: "flex", flexWrap: "wrap", gap: "4px 24px", margin: 0, fontSize: 13 }}>
-        {meta.map(([label, value]) => (
-          <div key={label} style={{ display: "flex", gap: 6 }}><dt style={{ color: "var(--muted)" }}>{label}:</dt><dd style={{ margin: 0, color: "var(--ink)" }}>{value}</dd></div>
+      <div style={{ display: "grid", gap: 4 }}>
+        {metaRows.map((row, index) => (
+          <dl key={index} style={{ display: "flex", flexWrap: "wrap", gap: "4px 24px", margin: 0, fontSize: 13 }}>
+            {row.map(([label, value]) => (
+              <div key={label} style={{ display: "flex", gap: 6 }}><dt style={{ color: "var(--muted)" }}>{label}:</dt><dd style={{ margin: 0, color: "var(--ink)" }}>{value}</dd></div>
+            ))}
+          </dl>
         ))}
-      </dl>
+        {!result && <Note>Chưa có kết quả. Chọn báo cáo hoặc chỉnh sửa rồi chạy.</Note>}
+      </div>
+      {totalItems.length > 0 && (
+        <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 24px", fontSize: 14 }}>
+          {totalItems.map((item) => <span key={item.label}><span style={{ color: "var(--muted)" }}>{item.label}: </span><strong style={{ color: "var(--ink)" }}>{item.value}</strong></span>)}
+        </div>
+      )}
 
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
 
@@ -470,6 +489,7 @@ export function ReportBuilder({ datasets, initialSource, initialDefinition, init
               pagination={{ current: result.page, pageSize: result.pageSize, total: result.totalRows, showSizeChanger: false, placement: ["bottomCenter"], onChange: (page) => void run(page) }}
               locale={{ emptyText: "Không có dòng nào phù hợp. Thử đổi bộ lọc." }}
               scroll={{ x: "max-content" }}
+              sticky={{ offsetHeader: stickyOffset }}
             />
           )}
         </div>

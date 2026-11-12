@@ -2,7 +2,7 @@ import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { isPrismaErrorCode } from "@/server/shared/domain-error";
 import { allocateDocumentCode } from "@/server/shared/document-code-sequence";
 import { clinicToday, dateOnlyToDate } from "@/shared/clinic-date";
-import { visitAmountDue } from "@/shared/visit-amount";
+import { billedPrescriptionAmount, visitAmountDue } from "@/shared/visit-amount";
 import { sumParaclinicalAmount } from "../application/paraclinical-amount";
 import { PaymentDomainError, type PaymentMethodValue } from "../domain/payment-command";
 
@@ -27,9 +27,9 @@ async function lockVisit(transaction: Prisma.TransactionClient, visitId: string)
 
 /** Tiền phải thu theo visitAmountDue (khám + toa + cận lâm sàng); đã thu = tổng khoản đang hiệu lực. */
 async function summarize(transaction: Prisma.TransactionClient, visitId: string, serviceFee: number): Promise<PaymentSummary & { count: number; regularCount: number }> {
-  const prescription = await transaction.prescription.findUnique({ where: { visitId }, select: { totalAmount: true } });
+  const prescription = await transaction.prescription.findUnique({ where: { visitId }, select: { totalAmount: true, billedWithVisit: true } });
   const sum = await transaction.visitPayment.aggregate({ where: { visitId, status: "PAID" }, _sum: { amount: true }, _count: true });
-  const due = visitAmountDue({ serviceFee, prescriptionAmount: prescription?.totalAmount ?? 0, paraclinicalAmount: await sumParaclinicalAmount(transaction, visitId) });
+  const due = visitAmountDue({ serviceFee, prescriptionAmount: billedPrescriptionAmount(prescription), paraclinicalAmount: await sumParaclinicalAmount(transaction, visitId) });
   const paid = sum._sum.amount ?? 0;
   const regularCount = await transaction.visitPayment.count({ where: { visitId, status: "PAID", kind: "REGULAR" } });
   return { due, paid, outstanding: due - paid, count: sum._count, regularCount };

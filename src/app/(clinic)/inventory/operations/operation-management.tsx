@@ -10,6 +10,7 @@ import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { generateUUID } from "@/app/uuid";
 import { Alert, Button, Card, Col, Flex, Form, Input, InputNumber, Row, Select, Space, Tag, Typography } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { Note } from "@/app/components/note";
 
 const { Text, Title } = Typography;
 const { TextArea } = Input;
@@ -190,7 +191,7 @@ export function OperationManagement({ stockOptions, locations, initialOperations
         </div>
 
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
-        {success && <Alert type="success" title={success} showIcon style={{ marginBottom: 16 }} closable onClose={() => setSuccess("")} />}
+        {success && <Note style={{ marginBottom: 16 }}>{success} · <a role="button" onClick={() => setSuccess("")}>Đóng</a></Note>}
 
         <Form form={form} {...STD_FORM_PROPS} initialValues={{ quantity: 1, action: "TRANSFER" }}>
           <Row gutter={16}>

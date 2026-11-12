@@ -40,7 +40,7 @@ beforeEach(async () => {
   patientId = patient.id;
   const visit = await prisma.visit.create({ data: { patientId, visitDate: dateOnlyToDate(clinicToday()), createdBy: doctorId, status: "DRAFT", serviceFee: 100_000, reasonForVisit: "Đau đầu", symptoms: "Đau nhiều", examFindings: "Mạch nhanh", diagnosis: "Thiếu máu", conclusion: "Theo dõi", recommendation: "Nghỉ ngơi", revisitDate: dateOnlyToDate(clinicToday()) } });
   visitId = visit.id;
-  const prescription = await prisma.prescription.create({ data: { visitId, status: "DRAFT", totalAmount: 50_000 } });
+  const prescription = await prisma.prescription.create({ data: { visitId, status: "DRAFT", totalAmount: 50_000, billedWithVisit: true } });
   const medicine = await prisma.medicine.create({ data: { name: "Paracetamol", unitBase: "BOX", active: true, price: 5000 } });
   await prisma.prescriptionLine.create({ data: { prescriptionId: prescription.id, medicineId: medicine.id, quantityBase: 10, unitBaseSnapshot: "BOX", conversionUnitSnapshot: 1, unitPriceSnapshot: 5000 } });
   const service = await prisma.paraclinicalService.create({ data: { code: "XN", name: "Xét nghiệm máu", price: 120_000 } });

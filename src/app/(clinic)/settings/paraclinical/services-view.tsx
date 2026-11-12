@@ -12,6 +12,7 @@ import { useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { RESULT_LAYOUT_LABEL, RESULT_LAYOUTS, MAX_IMAGES_LIMIT, resolveServicePrint, type ResultLayout, type ServicePrintConfig } from "@/shared/paraclinical-print";
 import { SignersEditor } from "../print/signers-editor";
+import { Note } from "@/app/components/note";
 
 type Service = { id: string; code: string; name: string; price: number; description: string | null; defaultConclusion: string | null; printConfig: unknown; active: boolean };
 const money = (value: number) => `${value.toLocaleString("vi-VN")} đ`;
@@ -64,7 +65,7 @@ export function ParaclinicalServicesView({ active, initial }: { active: boolean;
     { title: "", key: "actions", width: 70, align: "right", render: (_value, service) => <Tooltip title={locked ? READ_ONLY_HINT : "Sửa"}><Button type="text" icon={<EditOutlined />} disabled={locked} aria-label={`Sửa ${service.name}`} onClick={() => openForm(service)} /></Tooltip> },
   ];
 
-  if (!active) return <Alert type="info" showIcon title="Chặng Cận lâm sàng chưa chạy. Bật chặng này trong Thông tin doanh nghiệp (quy trình khám, cần gói có tính năng cận lâm sàng) để quản lý danh mục dịch vụ." />;
+  if (!active) return <Note>Chặng Cận lâm sàng chưa chạy. Bật chặng này trong Thông tin doanh nghiệp (quy trình khám, cần gói có tính năng cận lâm sàng) để quản lý danh mục dịch vụ.</Note>;
 
   return (
     <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 12 }}>

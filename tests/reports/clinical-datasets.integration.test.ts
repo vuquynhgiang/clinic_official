@@ -37,7 +37,7 @@ beforeEach(async () => {
   await mkPatient("BN-4", "Phạm D", {});
   const mkVisit = async (code: string, patientId: string, visitDate: string, status: "DRAFT" | "CONFIRMED" | "CANCELLED", fee: number, rx: number, revisit?: string) => {
     const visit = await prisma.visit.create({ data: { visitCode: code, patientId, visitDate: day(visitDate), status, serviceFee: fee, revisitDate: revisit ? day(revisit) : null, createdBy: doctor.id } });
-    await prisma.prescription.create({ data: { visitId: visit.id, status: status === "CONFIRMED" ? "CONFIRMED" : "DRAFT", totalAmount: rx } as never });
+    await prisma.prescription.create({ data: { visitId: visit.id, status: status === "CONFIRMED" ? "CONFIRMED" : "DRAFT", totalAmount: rx, billedWithVisit: true } as never });
   };
   await mkVisit("PK-1", a.id, "2026-09-10", "CONFIRMED", 100_000, 50_000, "2026-09-25");
   await mkVisit("PK-2", a.id, "2026-09-15", "CONFIRMED", 100_000, 0);

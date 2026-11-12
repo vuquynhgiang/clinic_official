@@ -2,14 +2,14 @@
 import type { MedicineBaseUnitLabel } from "@/shared/medicine-units";
 
 import { PageHeading } from "@/app/components/page-heading";
-import { Fragment, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { Tabs, Button, Tag, Space, Typography, Flex, Alert, Card, Image, Tooltip } from "antd";
 import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { EyeOutlined, MedicineBoxOutlined, CheckCircleOutlined, StopOutlined } from "@ant-design/icons";
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
 type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
 type MedicineSummary = { id: string; barcode: string | null; name: string; unitBase: MedicineBaseUnitLabel; active: boolean; imageKey: string | null };
@@ -25,7 +25,7 @@ function formatNumber(value: number) { return new Intl.NumberFormat("vi-VN").for
 function movementLabel(type: CardEntry["type"], isReversal: boolean, qtyDelta: number) { if (isReversal) return type === "CHUYEN_VI_TRI" ? "Hoàn tác chuyển vị trí" : type === "HUY" ? "Hoàn tác hủy thuốc" : "Hoàn tác trả nhà cung cấp"; return type === "NHAP" ? "Nhập (+)" : type === "XUAT" ? "Xuất (-)" : type === "DIEU_CHINH" ? "Điều chỉnh (+/-)" : type === "CHUYEN_VI_TRI" ? `Chuyển vị trí (${qtyDelta > 0 ? "+" : "-"})` : type === "HUY" ? "Hủy thuốc (-)" : "Trả nhà cung cấp (-)"; }
 function movementColor(type: CardEntry["type"], isReversal: boolean, qtyDelta: number) { if (isReversal || type === "DIEU_CHINH") return "warning"; return qtyDelta > 0 ? "success" : "error"; }
 
-export function StockManagement({ initialItems, initialView = "product", initialSearch = "", initialOpenCard = false, initialLocationId = "", initialTotal, initialTotalPages, locations }: { initialItems: StockItem[]; initialView?: View; initialSearch?: string; initialOpenCard?: boolean; initialLocationId?: string; initialTotal: number; initialTotalPages: number; locations: LocationOption[] }) {
+export function StockManagement({ initialItems, initialView = "product", initialSearch = "", initialOpenCard = false, initialLocationId = "", initialTotal, locations }: { initialItems: StockItem[]; initialView?: View; initialSearch?: string; initialOpenCard?: boolean; initialLocationId?: string; initialTotal: number; locations: LocationOption[] }) {
   const [view, setView] = useState<View>(initialView);
   const [items, setItems] = useState<StockItem[]>(initialItems);
   const [search, setSearch] = useState(initialSearch);
@@ -33,7 +33,6 @@ export function StockManagement({ initialItems, initialView = "product", initial
   const [locationId, setLocationId] = useState(initialLocationId);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(initialTotal);
-  const [totalPages, setTotalPages] = useState(initialTotalPages);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState("");
   
@@ -74,7 +73,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
       if (!response.ok) { setError(body.error?.message ?? "Không thể tải tồn kho."); return; }
       const resolvedTotalPages = Math.max(1, body.totalPages ?? 1);
       if (targetPage > resolvedTotalPages) { await load(targetView, resolvedTotalPages, targetSearch, targetLocationId); return; }
-      setItems(body.items ?? []); setPage(body.page ?? targetPage); setTotal(body.total ?? 0); setTotalPages(resolvedTotalPages); setError("");
+      setItems(body.items ?? []); setPage(body.page ?? targetPage); setTotal(body.total ?? 0); setError("");
     } catch { if (requestId === stockRequestRef.current) setError("Không thể kết nối để tải tồn kho."); }
     finally { if (requestId === stockRequestRef.current) setLoading(false); }
   }

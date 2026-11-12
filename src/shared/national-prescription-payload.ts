@@ -5,7 +5,7 @@
 import { socialInsuranceCode, needsGuardian, GUARDIAN_AGE_LIMIT_MONTHS } from "./patient-identifiers";
 import { isTemporaryRegistration, type PrescriptionGroup } from "./medicine-national";
 import { CLINIC_TIME_ZONE } from "./clinic-date";
-import { splitByPrescriptionGroup, totalDoseAmount } from "./national-prescription";
+import { describeDose, splitByPrescriptionGroup, type DoseSlot } from "./national-prescription";
 
 export type PayloadIssueScope = "patient" | "medicine" | "visit" | "doctor" | "facility";
 /** `short` là nhãn ngắn của mục còn thiếu để hiện gọn dưới bảng ("chẩn đoán ICD-10", "Hapacol: số đăng ký"); `message` là câu đầy đủ. */
@@ -15,7 +15,7 @@ export type PayloadLineInput = {
   medicineName: string; group: PrescriptionGroup; registrationNumber: string | null; activeIngredient: string | null; strength: string | null;
   prescribingUnit: string | null; administrationRoute: string | null;
   quantityBase: number;
-  dosePerTime: number | null; timesPerDay: number | null; days: number | null; notes: string;
+  dosePerTime: number | null; timesPerDay: number | null; days: number | null; doseSchedule?: DoseSlot[] | null; mealRelation?: string | null; asNeeded?: boolean; notes: string;
 };
 
 export type PayloadInput = {
@@ -61,8 +61,7 @@ export function prescribedQuantity(line: Pick<PayloadLineInput, "quantityBase">)
 }
 
 function usageText(line: PayloadLineInput): string {
-  const dose = totalDoseAmount(line.dosePerTime, line.timesPerDay, line.days) === null ? "" : `${[clean(line.administrationRoute), `${line.dosePerTime} ${clean(line.prescribingUnit)}`.trim()].filter(Boolean).join(" ")} × ${line.timesPerDay} lần/ngày × ${line.days} ngày`;
-  return [dose, clean(line.notes)].filter(Boolean).join(". ");
+  return [describeDose(line, line.prescribingUnit, line.administrationRoute), clean(line.notes)].filter(Boolean).join(". ");
 }
 
 export function buildNationalPrescriptionPayloads(input: PayloadInput): NationalPrescriptionOrder[] {

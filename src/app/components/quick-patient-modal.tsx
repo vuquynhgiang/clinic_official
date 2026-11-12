@@ -9,6 +9,7 @@ import { ModalTitle } from "@/app/components/modal-title";
 import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { PatientSuggestions } from "@/app/(clinic)/patients/patient-suggestions";
 import { clinicToday } from "@/shared/clinic-date";
+import { Note } from "@/app/components/note";
 
 export type QuickPatient = { id: string; patientCode: string; fullName: string; phoneRaw: string | null };
 type Candidate = { id: string; patientCode: string; fullName: string; gender: string; phoneRaw: string | null };
@@ -65,7 +66,7 @@ export function QuickPatientModal({ open, initialName, onClose, onDone }: { open
       okText={confirmDuplicate ? "Vẫn tạo hồ sơ mới" : "Tạo hồ sơ"} cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => form.submit()}
       afterOpenChange={(visible) => { if (visible) { reset(); form.setFieldsValue({ fullName: initialName, gender: "Chưa xác định" }); } }}
     >
-      {error && <Alert type={candidates.length > 0 ? "warning" : "error"} showIcon title={error} style={{ marginBottom: 12 }} />}
+      {error && (candidates.length > 0 ? <Note style={{ marginBottom: 12 }}>{error}</Note> : <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />)}
       {candidates.length > 0 && (
         <div style={{ display: "grid", gap: 2, marginBottom: 12 }}>
           {candidates.map((candidate) => (

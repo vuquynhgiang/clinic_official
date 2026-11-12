@@ -140,3 +140,7 @@ Logic phân bổ lô dùng chung giữa xem trước và hoàn thành phiếu, t
 
 - `Medicine.unitBase` mở rộng từ Hộp/Cái thành 13 đơn vị (Hộp, Cái, Viên, Gói, Chai, Lọ, Ống, Tuýp, Vỉ, Ống tiêm, Túi, Miếng, Thang), định nghĩa một chỗ ở `src/shared/medicine-units.ts` (mã Prisma ↔ nhãn). Thêm đơn vị mới = thêm giá trị enum (migration `ALTER TYPE ... ADD VALUE`) và một dòng trong file này.
 - Đơn vị cơ sở chỉ là đơn vị mua/bán của thuốc. Tồn kho, giá bán và dòng toa đếm theo đơn vị nhỏ nhất (giao diện hiển thị "Cái"); hệ số quy đổi chỉ dùng tính giá (giá mua theo đơn vị cơ sở ÷ quy đổi). "Cái" bắt buộc quy đổi bằng 1.
+
+## Xuất kho theo toa: quầy dược
+
+Hoàn thành phiếu khám **không còn trừ kho**. Xuất kho theo toa do **phiếu bán thuốc** tại quầy dược thực hiện (`PrismaPharmacyRepository.createSale`, `src/server/pharmacy/`): phân bổ FEFO bằng `allocateFefo()` cho số lượng bệnh nhân mua, ghi `XUAT` qua `postLedgerEntryInTransaction` và lưu kết quả phân bổ ở `pharmacy_sale_lines.allocations` cùng transaction Serializable. Hủy phiếu bán hoàn kho bằng `NHAP` mới đúng lô/vị trí. Các mô tả "hoàn thành phiếu trừ kho" ở trên chỉ còn đúng cho dữ liệu theo quy trình cũ (hoàn kho khi mở lại/hủy phiếu cũ).
