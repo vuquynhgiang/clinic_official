@@ -28,7 +28,7 @@ export type VisitPageData = {
     prescription: { id: string; status: string; totalAmount: number; billedWithVisit: boolean };
   };
   /** Chỉ có khi được xem nhóm Toa thuốc. */
-  prescriptionLines: Array<{ id: string; medicineId: string; medicineName: string; quantityBase: number; unit: string; conversion: number; unitPrice: number | null; amount: number | null; externalPurchase: boolean; dosePerTime: number | null; timesPerDay: number | null; days: number | null; doseSchedule: Array<{ slot: "morning" | "noon" | "afternoon" | "evening"; dose: number }> | null; mealRelation: string | null; asNeeded: boolean; notes: string }> | null;
+  prescriptionLines: Array<{ id: string; medicineId: string; medicineName: string; quantityBase: number; unit: string; conversion: number; unitPrice: number | null; amount: number | null; externalPurchase: boolean; dosePerTime: number | null; timesPerDay: number | null; days: number | null; doseSchedule: Array<{ slot: "morning" | "noon" | "afternoon" | "evening"; dose: number }> | null; mealRelation: string | null; asNeeded: boolean; notes: string; /** Đường dùng của thuốc (Uống, Tiêm...) để viết cách dùng. */ administrationRoute: string | null }> | null;
   /** Cờ đơn thuốc quốc gia (đã bật và đủ cấu hình): bật thì form toa có nhập liều có cấu trúc. */
   nationalRxEnabled: boolean;
   /** Mã đơn thuốc quốc gia còn hiệu lực của phiếu (có sau khi hoàn thành). Chỉ có khi được xem nhóm Toa thuốc. */
@@ -73,7 +73,7 @@ export async function buildVisitPage(prisma: PrismaClient, doctor: Authenticated
     prescriptionLines: access.prescription && prescription ? lines.map((line) => ({
       id: line.id, medicineId: line.medicineId, medicineName: line.medicine.name, quantityBase: line.quantityBase, unit: line.quantityUnit, conversion: line.conversionUnitSnapshot,
       // Giá và thành tiền của dòng chỉ cho người xem Chi phí; người xem toa (vd. dược sĩ) thấy thuốc và số lượng.
-      unitPrice: access.billing ? line.unitPriceSnapshot : null, amount: access.billing ? line.lineAmount : null, externalPurchase: line.externalPurchase, dosePerTime: line.dosePerTime, timesPerDay: line.timesPerDay, days: line.days, doseSchedule: line.doseSchedule, mealRelation: line.mealRelation, asNeeded: line.asNeeded, notes: line.notes,
+      unitPrice: access.billing ? line.unitPriceSnapshot : null, amount: access.billing ? line.lineAmount : null, externalPurchase: line.externalPurchase, dosePerTime: line.dosePerTime, timesPerDay: line.timesPerDay, days: line.days, doseSchedule: line.doseSchedule, mealRelation: line.mealRelation, asNeeded: line.asNeeded, notes: line.notes, administrationRoute: line.medicine.administrationRoute ?? null,
     })) : null,
     nationalRxEnabled: await isNationalRxEnabled(prisma),
     nationalCodes: access.prescription ? (await prisma.nationalPrescription.findMany({ where: { prescriptionId: safe.prescription.id, status: "ACTIVE" }, orderBy: { groupCode: "asc" }, select: { code: true, groupCode: true } })).map((row) => ({ code: row.code, group: row.groupCode })) : [],

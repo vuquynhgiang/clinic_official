@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { App, Button, Form, Input, InputNumber, Modal, Select, Space, Tabs, Tag, Tooltip, Typography } from "antd";
+import { App, Button, Collapse, Form, Input, InputNumber, Modal, Select, Space, Tabs, Tag, Tooltip, Typography } from "antd";
 import { DeleteOutlined, EyeOutlined, MedicineBoxOutlined, RollbackOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
@@ -130,6 +130,8 @@ function SaleModal({ visitId, onClose, onSold }: { visitId: string | null; onClo
   const [error, setError] = useState("");
   const [saving, setSaving] = useState(false);
   const [key, setKey] = useState("");
+  // Dòng thuốc nào mở/đóng phần vị trí xuất; chưa chọn thì tự mở dòng chưa phân bổ đủ.
+  const [openLines, setOpenLines] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!visitId) return;
@@ -137,7 +139,7 @@ function SaleModal({ visitId, onClose, onSold }: { visitId: string | null; onClo
     void apiFetch<{ item: VisitSaleDetail }>(`/api/pharmacy/visits/${visitId}`).then((response) => {
       if (cancelled) return;
       if (!response.ok) { setError(apiErrorMessage(response, "Không thể tải toa thuốc.")); return; }
-      setDetail(response.data.item); setError(""); setPreview(null); setMethod("CASH"); setKey(generateUUID());
+      setDetail(response.data.item); setOpenLines({}); setError(""); setPreview(null); setMethod("CASH"); setKey(generateUUID());
       setQuantities(Object.fromEntries(response.data.item.lines.map((line) => [line.prescriptionLineId, line.remaining])));
     });
     return () => { cancelled = true; };
@@ -199,19 +201,20 @@ function SaleModal({ visitId, onClose, onSold }: { visitId: string | null; onClo
               { title: "Thành tiền", width: 120, align: "right", render: (_v, line) => money((quantities[line.prescriptionLineId] ?? 0) * line.unitPrice) },
             ]}
           />
-          {shownPreview && shownPreview.lines.map((line) => {
+          {shownPreview && <Collapse size="small" activeKey={shownPreview.lines.filter((line) => openLines[line.prescriptionLineId] ?? allocatedOf(line.prescriptionLineId) !== line.quantity).map((line) => line.prescriptionLineId)} onChange={(keys) => { const open = new Set(Array.isArray(keys) ? keys : [keys]); setOpenLines(Object.fromEntries(shownPreview.lines.map((line) => [line.prescriptionLineId, open.has(line.prescriptionLineId)]))); }} items={shownPreview.lines.map((line) => {
             const rows = manual[line.prescriptionLineId] ?? [];
             const total = allocatedOf(line.prescriptionLineId);
             const byStock = new Map(line.availableCandidates.map((candidate) => [candidate.stockId, candidate]));
             const usedIds = new Set(rows.map((row) => row.stockId));
             const addable = line.availableCandidates.filter((candidate) => !usedIds.has(candidate.stockId));
             const setRows = (next: Array<{ stockId: string; quantity: number }>) => setManual((previous) => ({ ...previous, [line.prescriptionLineId]: next }));
-            return (
-              <div key={line.prescriptionLineId} style={{ display: "grid", gap: 4 }}>
-                <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}>
-                  <Text strong>{line.medicineName}: chọn vị trí và lô xuất</Text>
-                  <Text type={total === line.quantity ? "success" : "danger"} strong>{total}/{line.quantity} {line.unit}</Text>
-                </div>
+            const summary = rows.map((row) => `${byStock.get(row.stockId)?.locationCode ?? "—"} × ${row.quantity}`).join(", ");
+            return {
+              key: line.prescriptionLineId,
+              label: <span style={{ display: "flex", alignItems: "baseline", gap: 8, minWidth: 0 }}><Text strong>{line.medicineName}</Text><Text type="secondary" ellipsis style={{ fontSize: 12, flex: 1, minWidth: 0 }}>Vị trí xuất: {rows.length === 0 ? "chưa chọn" : `${rows.length} vị trí (${summary})`}</Text></span>,
+              extra: <Text type={total === line.quantity ? "success" : "danger"} strong>{total}/{line.quantity} {line.unit}</Text>,
+              children: (
+              <div style={{ display: "grid", gap: 4 }}>
                 {line.shortage > 0 && total < line.quantity && addable.length === 0 && <Note tone="danger">Kho không đủ: thiếu {line.quantity - total} {line.unit}. Giảm số lượng mua hoặc nhập thêm kho.</Note>}
                 <ClinicTable<{ stockId: string; quantity: number }>
                   rowKey="stockId" dataSource={rows} pagination={false} size="small" scroll={{ x: 560 }} locale={{ emptyText: "Chưa chọn lô nào" }}
@@ -232,8 +235,9 @@ function SaleModal({ visitId, onClose, onSold }: { visitId: string | null; onClo
                   />
                 )}
               </div>
-            );
-          })}
+              ),
+            };
+          })} />}
           <Form {...STD_FORM_PROPS} style={{ marginTop: 4 }}>
             <Form.Item label="Hình thức thanh toán" required>
               <Select value={method} onChange={setMethod} options={(Object.keys(METHOD_LABEL) as Method[]).map((value) => ({ value, label: METHOD_LABEL[value] }))} />

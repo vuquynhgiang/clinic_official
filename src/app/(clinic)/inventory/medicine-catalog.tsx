@@ -1,5 +1,6 @@
 "use client";
 
+import { CONDITION_INFO, STORAGE_CONDITIONS } from "@/shared/storage-rules";
 import { useCan } from "@/app/components/permissions";
 import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -20,7 +21,7 @@ import { useConfirm } from "@/app/confirm";
 const { Text } = Typography;
 const { TextArea } = Input;
 
-type Medicine = { registrationNumber?: string | null; activeIngredient?: string | null; strength?: string | null; dosageForm?: string | null; prescriptionGroup?: string; prescribingUnit?: string | null; administrationRoute?: string | null; id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: MedicineBaseUnitLabel; description: string | null; imageKey?: string | null; price: number; purchasePrice: number; conversionUnit: number; reorderThreshold: number; active: boolean };
+type Medicine = { registrationNumber?: string | null; activeIngredient?: string | null; strength?: string | null; dosageForm?: string | null; prescriptionGroup?: string; prescribingUnit?: string | null; administrationRoute?: string | null; storageCondition?: string; id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: MedicineBaseUnitLabel; description: string | null; imageKey?: string | null; price: number; purchasePrice: number; conversionUnit: number; reorderThreshold: number; active: boolean };
 type MedicineSpecification = { id: string; medicineId: string; barcode: string | null; unitBase: Medicine["unitBase"]; conversionUnit: number; effectiveFrom: string; effectiveTo: string | null };
 type MedicineImage = { id: string; isDefault: boolean; url: string; thumbnailUrl: string; size?: number };
 type PendingImage = { file: File; previewUrl: string };
@@ -104,7 +105,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     setImages([]); setPendingFiles([]); setPendingDeleteIds([]); setPendingDefaultId(null);
     setSpecifications([]); 
     form.resetFields();
-    form.setFieldsValue({ medicineType: "Thuốc uống", unitBase: "Hộp", conversionUnit: 1, purchasePrice: 0, price: 0, reorderThreshold: 0, prescriptionGroup: "c" });
+    form.setFieldsValue({ medicineType: "Thuốc uống", unitBase: "Hộp", conversionUnit: 1, purchasePrice: 0, price: 0, reorderThreshold: 0, prescriptionGroup: "c", storageCondition: "NORMAL" });
     setSaleTouched(false); 
     setError(""); 
     formNav.setActive("general"); setModalOpen(true);
@@ -135,7 +136,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
       conversionUnit: item.conversionUnit, 
       reorderThreshold: item.reorderThreshold,
       registrationNumber: item.registrationNumber ?? "", activeIngredient: item.activeIngredient ?? "", strength: item.strength ?? "", dosageForm: item.dosageForm ?? "",
-      prescriptionGroup: item.prescriptionGroup ?? "c", prescribingUnit: item.prescribingUnit ?? "", administrationRoute: item.administrationRoute ?? "",
+      prescriptionGroup: item.prescriptionGroup ?? "c", prescribingUnit: item.prescribingUnit ?? "", administrationRoute: item.administrationRoute ?? "", storageCondition: item.storageCondition ?? "NORMAL",
     }); 
     setSaleTouched(true); 
     setError(""); 
@@ -178,7 +179,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
         reorderThreshold: Number(values.reorderThreshold),
         registrationNumber: values.registrationNumber ? normalizeRegistrationNumber(values.registrationNumber) : null,
         activeIngredient: values.activeIngredient || null, strength: values.strength || null, dosageForm: values.dosageForm || null,
-        prescriptionGroup: values.prescriptionGroup ?? "c", prescribingUnit: values.prescribingUnit || null, administrationRoute: values.administrationRoute || null,
+        prescriptionGroup: values.prescriptionGroup ?? "c", prescribingUnit: values.prescribingUnit || null, administrationRoute: values.administrationRoute || null, storageCondition: values.storageCondition ?? "NORMAL",
       };
       
       const response = await fetch("/api/medicines", { method: editingId ? "PATCH" : "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(editingId ? { ...payload, id: editingId } : payload) });
@@ -375,6 +376,9 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           </Form.Item>
           <Form.Item name="reorderThreshold" label="Ngưỡng tồn" rules={[{ required: true }]}>
             <InputNumber min={0} step={1} style={{ width: "100%" }} />
+          </Form.Item>
+          <Form.Item name="storageCondition" label="Điều kiện bảo quản" extra="Quyết định thuốc được nhập vào khu kho nào (GPP).">
+            <Select options={STORAGE_CONDITIONS.map((condition) => ({ value: condition, label: CONDITION_INFO[condition].label }))} />
           </Form.Item>
             {editingId && <Form.Item label={`Hình ảnh thuốc (${images.length - pendingDeleteIds.length + pendingFiles.length}/4)`}><Space wrap align="start">{images.filter((image) => !pendingDeleteIds.includes(image.id)).map((image) => <Card key={image.id} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} src={image.thumbnailUrl} preview={{ src: image.url }} alt="Ảnh thuốc" /><Flex justify="space-between" align="center" style={{ marginTop: 6 }}><Tooltip title="Đặt làm ảnh mặc định"><Button size="small" type={(pendingDefaultId === image.id || (!pendingDefaultId && image.isDefault)) ? "primary" : "text"} icon={<StarOutlined />} onClick={() => setDefaultImage(image.id)} aria-label="Đặt ảnh mặc định" /></Tooltip><Tooltip title="Xóa ảnh khi lưu"><Button size="small" danger type="text" icon={<DeleteOutlined />} onClick={() => void deleteImage(image.id)} aria-label="Xóa ảnh" /></Tooltip></Flex></Card>)}{pendingFiles.map((pending, index) => <Card key={`${pending.file.name}-${index}`} size="small" style={{ width: 120 }} styles={{ body: { padding: 8 } }}><Image width={102} height={80} style={{ objectFit: "cover", borderRadius: 6 }} preview src={pending.previewUrl} alt={`Ảnh mới ${pending.file.name}`} /><Text ellipsis style={{ display: "block", marginTop: 4 }}>{pending.file.name}</Text><Text type="secondary" style={{ fontSize: 11 }}>Chờ lưu</Text></Card>)}{images.length - pendingDeleteIds.length + pendingFiles.length < 4 && <Upload accept="image/jpeg,image/png,image/webp" showUploadList={false} beforeUpload={(file) => { void uploadImage(file as File).catch((uploadError: Error) => setError(uploadError.message)); return false; }}><Button icon={<PlusOutlined />}>Thêm ảnh</Button></Upload>}</Space><Text type="secondary" style={{ display: "block", marginTop: 6 }}>Thay đổi ảnh chỉ được lưu khi bấm “Lưu thuốc”. Tối đa 4 ảnh · JPG, PNG, WebP · mỗi ảnh tối đa 5 MB</Text></Form.Item>}
 

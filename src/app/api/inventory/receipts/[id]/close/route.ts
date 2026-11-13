@@ -1,3 +1,4 @@
+import { InventoryDomainError } from "@/server/inventory/domain/ledger-command";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { finalizeInventoryReceipt } from "@/server/inventory/application/close-inventory-receipt";
 import { PrismaInventoryReceiptRepository } from "@/server/inventory/adapters/prisma-inventory-receipt-repository";
@@ -7,7 +8,7 @@ import { domainErrorResponse, internalErrorResponse } from "@/server/shared/doma
 import { guardRoute } from "@/server/authz/guards";
 
 export const runtime = "nodejs";
-function failure(error: unknown) { if (error instanceof InventoryReceiptDomainError) return domainErrorResponse(error); return internalErrorResponse("inventory_receipt_close_unhandled_error", error, "Không thể đóng phiếu nhập kho."); }
+function failure(error: unknown) { if (error instanceof InventoryReceiptDomainError || error instanceof InventoryDomainError) return domainErrorResponse(error); return internalErrorResponse("inventory_receipt_close_unhandled_error", error, "Không thể đóng phiếu nhập kho."); }
 async function postHandler(request: Request, context: { params: Promise<{ id: string }> }) {
   try {
     const doctor = await getCurrentDoctor();

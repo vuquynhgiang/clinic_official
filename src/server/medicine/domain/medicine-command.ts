@@ -1,3 +1,4 @@
+import { STORAGE_CONDITIONS } from "@/shared/storage-rules";
 import { z } from "zod";
 import { MEDICINE_BASE_UNIT_LABELS } from "@/shared/medicine-units";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
@@ -42,6 +43,7 @@ export const MedicineInputSchema = z.object({
   prescriptionGroup: z.enum(PRESCRIPTION_GROUPS, { message: "Nhóm kê đơn không hợp lệ." }).optional(),
   prescribingUnit: nationalText("Đơn vị kê đơn", 50),
   administrationRoute: nationalText("Đường dùng", 100),
+  storageCondition: z.enum(STORAGE_CONDITIONS, { message: "Điều kiện bảo quản không hợp lệ." }).optional(),
 }).superRefine((value, context) => {
   if (value.unitBase === "Cái" && value.conversionUnit !== 1) {
     context.addIssue({ code: z.ZodIssueCode.custom, path: ["conversionUnit"], message: "Đơn vị cơ sở Cái phải có đơn vị quy đổi bằng 1." });

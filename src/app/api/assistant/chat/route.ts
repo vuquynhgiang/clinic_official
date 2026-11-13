@@ -10,6 +10,7 @@ import { AssistantDomainError } from "@/server/assistant/domain/permissions";
 import { domainErrorResponse } from "@/server/shared/domain-error";
 import type { AssistantCard } from "@/server/assistant/domain/assistant-types";
 import { guardRoute } from "@/server/authz/guards";
+import { getCreditLimit, getUsageSummary, recordUsage } from "@/server/assistant/application/usage-service";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
@@ -36,6 +37,10 @@ async function postHandler(request: Request): Promise<Response> {
     if (error instanceof LlmConfigurationError) return jsonError(503, "ASSISTANT_NOT_CONFIGURED", "Trợ lý AI chưa được cấu hình khóa mô hình.");
     throw error;
   }
+  // Hết credit trong tháng thì chặn trước khi ghi câu hỏi hay gọi mô hình; lượt đang chạy dở thì được chạy hết.
+  const creditLimit = await getCreditLimit(getPrismaClient());
+  const usageBefore = await getUsageSummary(getPrismaClient(), doctor.id, creditLimit);
+  if (usageBefore.exhausted) return Response.json({ error: { code: "CREDITS_EXHAUSTED", message: "Bạn đã dùng hết credit Trợ lý AI của tháng này." }, usage: usageBefore }, { status: 429 });
   const context = { actor: await assistantActorFor(doctor), prisma: getPrismaClient(), now: new Date(), conversationId: crypto.randomUUID() };
   const uploads = parsed.data.uploadIds.length > 0 ? await context.prisma.assistantUpload.findMany({ where: { id: { in: parsed.data.uploadIds }, doctorId: doctor.id }, select: { fileName: true } }) : [];
   const attachmentNames = uploads.map((upload) => upload.fileName);
@@ -66,8 +71,9 @@ async function postHandler(request: Request): Promise<Response> {
       };
       emit({ type: "conversation", id: conversation.id, title: conversation.title });
       try {
-        await runChat({ llm, context, request: parsed.data, emit, signal: abort.signal, timeoutMs: (Number(process.env.ASSISTANT_TURN_TIMEOUT_SECONDS) || 120) * 1000, maxIterations: Number(process.env.ASSISTANT_MAX_TOOL_ITERATIONS) || undefined });
+        await runChat({ llm, context, request: parsed.data, emit, signal: abort.signal, timeoutMs: (Number(process.env.ASSISTANT_TURN_TIMEOUT_SECONDS) || 120) * 1000, maxIterations: Number(process.env.ASSISTANT_MAX_TOOL_ITERATIONS) || undefined, onUsage: (usage) => recordUsage(context.prisma, { doctorId: doctor.id, conversationId: conversation.id, ...usage }) });
       } finally {
+        try { emit({ type: "usage", summary: await getUsageSummary(context.prisma, doctor.id, creditLimit) }); } catch { /* số dư sẽ tự cập nhật ở lần tải sau */ }
         try { await appendMessages(context, conversation.id, [{ role: "assistant", text: reply.text, cards: reply.cards, error: reply.error }]); } catch (error) { console.error("assistant_conversation_save_failed", { errorName: error instanceof Error ? error.name : "UnknownError" }); }
         request.signal.removeEventListener("abort", stopChat);
         if (!closed) { closed = true; try { controller.close(); } catch { /* stream đã đóng */ } }

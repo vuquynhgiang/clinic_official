@@ -1,5 +1,6 @@
 "use client";
 
+import { locationSelectOptions, type LocationOption } from "@/shared/location-option";
 import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { useCan } from "@/app/components/permissions";
 import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
@@ -27,7 +28,6 @@ export type OperationStockOption = {
   location: { id: string; code: string; warehouse: string; shelfCode: string; level: number };
 };
 
-type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number };
 type Action = "TRANSFER" | "DISPOSE" | "SUPPLIER_RETURN";
 type Operation = { id: string; operationType: "TRANSFER" | "DISPOSE" | "SUPPLIER_RETURN" | "CORRECTION"; idempotencyKey: string; reason: string; performedBy: string; performedByName: string; correctsOperationId: string | null; createdAt: string; ledgerCount: number };
 type Props = { stockOptions: OperationStockOption[]; locations: LocationOption[]; initialOperations: Operation[] };
@@ -218,11 +218,7 @@ export function OperationManagement({ stockOptions, locations, initialOperations
             {action === "TRANSFER" && (
               <Col span={24}>
                 <Form.Item name="destinationId" label="Vị trí đích" rules={[{ required: true, message: "Chọn vị trí đích" }]} validateStatus={destinationConflict ? "error" : ""} help={destinationConflict ? "Vị trí đích phải khác vị trí nguồn" : ""}>
-                  <Select placeholder="Chọn vị trí đích" onChange={invalidateReview} optionFilterProp="children" showSearch>
-                    {locations.map((item) => (
-                      <Option key={item.id} value={item.id}>Tầng {item.level} · {item.code}</Option>
-                    ))}
-                  </Select>
+                  <Select placeholder="Chọn vị trí đích" onChange={invalidateReview} showSearch={{ optionFilterProp: "label" }} options={locationSelectOptions(locations)} />
                 </Form.Item>
               </Col>
             )}

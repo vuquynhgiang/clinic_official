@@ -1,15 +1,14 @@
 import type { Metadata } from "next";
 import { requirePagePermission } from "@/server/authz/guards";
-import { ORGANIZATION_PERMISSIONS } from "@/shared/navigation";
-import { getEntitlementState } from "@/server/entitlement/entitlement-client";
-import { fetchEcosystemBranches } from "@/server/entitlement/staff-client";
+import { getPrismaClient } from "@/server/db/prisma";
+import { PrismaWarehouseRepository } from "@/server/warehouse/prisma-warehouse-repository";
 import { BranchesView } from "./branches-view";
 
 export const metadata: Metadata = { title: "Chi nhánh" };
 
 export default async function BranchesPage() {
-  const doctor = await requirePagePermission(ORGANIZATION_PERMISSIONS);
+  const doctor = await requirePagePermission("org.view");
   if (!doctor) return null;
-  const [branches, state] = await Promise.all([fetchEcosystemBranches(), getEntitlementState()]);
-  return <BranchesView source={branches.source} branches={branches.source === "ok" ? branches.data : []} maxBranches={state.entitlement?.quotas.max_branches ?? null} multiBranchEnabled={state.entitlement?.flags.ALLOW_MULTI_BRANCH === true} />;
+  const branches = await new PrismaWarehouseRepository(getPrismaClient()).listBranches();
+  return <BranchesView initial={branches.map((branch) => ({ id: branch.id, code: branch.code, name: branch.name, address: branch.address, phone: branch.phone, active: branch.active, warehouseCount: branch.warehouseCount }))} />;
 }

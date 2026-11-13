@@ -1,3 +1,4 @@
+import { InventoryDomainError } from "@/server/inventory/domain/ledger-command";
 import { assistantActorFor } from "@/server/authz/assistant-actor";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
@@ -21,7 +22,7 @@ async function postHandler(request: Request, { params }: { params: Promise<{ kin
     const result = await confirmPendingDocument({ actor: await assistantActorFor(doctor), prisma: getPrismaClient(), now: new Date() }, kind, id, key);
     return Response.json(result, { status: result.replayed ? 200 : 201 });
   } catch (error) {
-    if (error instanceof AssistantDomainError || error instanceof InventoryDocumentDomainError || error instanceof InventoryReceiptDomainError) return domainErrorResponse(error);
+    if (error instanceof AssistantDomainError || error instanceof InventoryDocumentDomainError || error instanceof InventoryReceiptDomainError || error instanceof InventoryDomainError) return domainErrorResponse(error);
     return internalErrorResponse("assistant_pending_document_confirm_unhandled_error", error, "Không thể duyệt phiếu.");
   }
 }

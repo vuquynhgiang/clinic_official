@@ -23,6 +23,8 @@ export type SettingsView = {
   /** Chỉ loại hình CLINIC có cấu hình quy trình (nhà thuốc giai đoạn 1 có một quy trình cố định). */
   /** Thời điểm thu tiền cận lâm sàng; chỉ có nghĩa khi chặng Cận lâm sàng và chặng Thu ngân cùng chạy. */
   paraclinicalPayTiming: PayTiming;
+  /** Credit Trợ lý AI mỗi tài khoản mỗi tháng; null = không giới hạn. */
+  assistantMonthlyCredits: number | null;
   workflow: (WorkflowSetting & { effectiveStages: Stages; presets: Record<WorkflowPreset, { stages: Stages; express: boolean }>; rules: { required: string[]; forbidden: string[] } }) | null;
   updatedAt: string | null;
 };
@@ -31,6 +33,7 @@ const stagesSchema = z.object(Object.fromEntries(WORKFLOW_STAGES.map((stage) => 
 const UpdateSchema = z.object({
   businessName: z.string().trim().max(NAME_MAX, `Tên tối đa ${NAME_MAX} ký tự.`).nullable().optional(),
   paraclinicalPayTiming: z.enum(PAY_TIMINGS, { message: "Thời điểm thu tiền không hợp lệ." }).optional(),
+  assistantMonthlyCredits: z.number({ message: "Credit phải là số." }).int("Credit phải là số nguyên.").min(0, "Credit không được âm.").max(10_000_000, "Credit tối đa 10.000.000.").nullable().optional(),
   workflow: z.object({ preset: z.enum(WORKFLOW_PRESETS).optional(), stages: stagesSchema.optional(), express: z.boolean().optional() }).strict()
     .refine((value) => Boolean(value.preset) !== Boolean(value.stages), { message: "Chọn một mẫu quy trình hoặc đặt từng chặng, không cả hai." }).optional(),
 }).strict();
@@ -39,7 +42,7 @@ const businessTypeOf = (state: EntitlementState): BusinessType => state.entitlem
 /** Bật được chặng Cận lâm sàng: phòng khám chưa nối Ecosystem (không có gói để hạn chế) hoặc gói bật rõ ALLOW_SUBCLINICAL. Gói đã nối mà không bật cờ thì không. */
 const paraclinicalOf = (state: EntitlementState): boolean => state.source === "disabled" || state.entitlement?.flags[PARACLINICAL_FLAG] === true;
 
-type Row = { businessName: string | null; paraclinicalPayTiming: string; workflowPreset: string; workflowExpress: boolean; stages: Prisma.JsonValue; updatedAt: Date };
+type Row = { businessName: string | null; paraclinicalPayTiming: string; assistantMonthlyCredits: number | null; workflowPreset: string; workflowExpress: boolean; stages: Prisma.JsonValue; updatedAt: Date };
 
 function currentWorkflow(row: Row | null, type: BusinessType, paraclinical: boolean): WorkflowSetting {
   if (!row) return { preset: DEFAULT_PRESET, ...presetWorkflow(type, DEFAULT_PRESET, paraclinical) };
@@ -69,7 +72,7 @@ function toView(row: Row | null, state: EntitlementState): SettingsView {
   return {
     businessName: row?.businessName ?? null, businessType: type,
     subscription: entitlement ? { status: entitlement.status, validUntil: entitlement.validUntil } : null,
-    paraclinicalAvailable: paraclinical, paraclinicalPayTiming: (row?.paraclinicalPayTiming as PayTiming | undefined) ?? "AT_END", workflow, updatedAt: row?.updatedAt.toISOString() ?? null,
+    paraclinicalAvailable: paraclinical, paraclinicalPayTiming: (row?.paraclinicalPayTiming as PayTiming | undefined) ?? "AT_END", assistantMonthlyCredits: row?.assistantMonthlyCredits ?? null, workflow, updatedAt: row?.updatedAt.toISOString() ?? null,
   };
 }
 
@@ -85,7 +88,7 @@ export async function updateSettings(prisma: PrismaClient, actorId: string, stat
   const type = businessTypeOf(state);
   const paraclinical = paraclinicalOf(state);
   const row = await prisma.tenantSettings.findUnique({ where: { id: 1 } });
-  const before = { businessName: row?.businessName ?? null, paraclinicalPayTiming: ((row?.paraclinicalPayTiming as PayTiming | undefined) ?? "AT_END"), workflow: type === "CLINIC" ? currentWorkflow(row, type, paraclinical) : null };
+  const before = { businessName: row?.businessName ?? null, assistantMonthlyCredits: row?.assistantMonthlyCredits ?? null, paraclinicalPayTiming: ((row?.paraclinicalPayTiming as PayTiming | undefined) ?? "AT_END"), workflow: type === "CLINIC" ? currentWorkflow(row, type, paraclinical) : null };
 
   let nextName = before.businessName;
   if (input.businessName !== undefined) nextName = input.businessName === null || input.businessName === "" ? null : input.businessName;
@@ -107,17 +110,19 @@ export async function updateSettings(prisma: PrismaClient, actorId: string, stat
 
   const nextTiming: PayTiming = input.paraclinicalPayTiming ?? before.paraclinicalPayTiming;
   const changedTiming = nextTiming !== before.paraclinicalPayTiming;
+  const nextCredits = input.assistantMonthlyCredits === undefined ? before.assistantMonthlyCredits : input.assistantMonthlyCredits;
+  const changedCredits = nextCredits !== before.assistantMonthlyCredits;
   const changedName = nextName !== before.businessName;
   const changedWorkflow = type === "CLINIC" && !sameWorkflow(nextWorkflow, before.workflow!);
-  if (row && !changedName && !changedWorkflow && !changedTiming) return toView(row, state);
+  if (row && !changedName && !changedWorkflow && !changedTiming && !changedCredits) return toView(row, state);
 
   const saved = await prisma.$transaction(async (transaction) => {
-    const data = { businessName: nextName, paraclinicalPayTiming: nextTiming, workflowPreset: nextWorkflow.preset, workflowExpress: nextWorkflow.express, stages: nextWorkflow.stages as unknown as Prisma.InputJsonValue, updatedBy: actorId };
+    const data = { businessName: nextName, paraclinicalPayTiming: nextTiming, assistantMonthlyCredits: nextCredits, workflowPreset: nextWorkflow.preset, workflowExpress: nextWorkflow.express, stages: nextWorkflow.stages as unknown as Prisma.InputJsonValue, updatedBy: actorId };
     const result = await transaction.tenantSettings.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
     await transaction.auditEvent.create({
       data: {
         actorId, action: "settings.update", objectType: "tenant_settings", objectId: "1",
-        metadata: { ...(changedName ? { businessName: { from: before.businessName, to: nextName } } : {}), ...(changedWorkflow ? { workflow: { from: before.workflow, to: nextWorkflow } } : {}), ...(changedTiming ? { paraclinicalPayTiming: { from: before.paraclinicalPayTiming, to: nextTiming } } : {}), initial: !row } as unknown as Prisma.InputJsonValue,
+        metadata: { ...(changedName ? { businessName: { from: before.businessName, to: nextName } } : {}), ...(changedWorkflow ? { workflow: { from: before.workflow, to: nextWorkflow } } : {}), ...(changedTiming ? { paraclinicalPayTiming: { from: before.paraclinicalPayTiming, to: nextTiming } } : {}), ...(changedCredits ? { assistantMonthlyCredits: { from: before.assistantMonthlyCredits, to: nextCredits } } : {}), initial: !row } as unknown as Prisma.InputJsonValue,
       },
     });
     return result;

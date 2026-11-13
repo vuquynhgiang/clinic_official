@@ -23,7 +23,7 @@ export type PrescriptionLineRecord = {
   days: number | null;
   notes: string;
   createdAt: Date;
-  medicine: { id: string; name: string; active: boolean };
+  medicine: { id: string; name: string; active: boolean; administrationRoute?: string | null };
 };
 
 export type PrescriptionRecord = {

@@ -55,12 +55,24 @@ describe("Inventory receipt API", () => {
     expect((await closeReceipt(new Request("http://localhost/api/inventory/receipts/not-authenticated/close", { method: "POST", body: JSON.stringify({ action: "CLOSE" }) }), { params: Promise.resolve({ id: randomUUID() }) })).status).toBe(401);
   });
 
+  it("GET trả truy vết người tạo, người cập nhật gần nhất và sắp xếp theo cột", async () => {
+    await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload()) }));
+    await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload()) }));
+    const list = async (query: string) => (await (await listReceipts(new Request(`http://localhost/api/inventory/receipts${query}`))).json()) as { items: Array<{ receiptCode: string; trace: { createdBy: string | null; createdAt: string | null; updatedBy: string | null; updatedAt: string | null } }> };
+    const asc = await list("?sort=receiptCode&dir=asc");
+    expect(asc.items.map((item) => item.receiptCode)).toEqual([...asc.items.map((item) => item.receiptCode)].sort());
+    expect((await list("?sort=receiptCode&dir=desc")).items[0]!.receiptCode).toBe(asc.items[asc.items.length - 1]!.receiptCode);
+    // Trường sắp xếp lạ bị bỏ qua (về mặc định) thay vì làm lỗi.
+    expect((await listReceipts(new Request("http://localhost/api/inventory/receipts?sort=hack;drop&dir=asc"))).status).toBe(200);
+    expect(asc.items[0]!.trace).toMatchObject({ createdBy: expect.any(String), createdAt: expect.any(String), updatedBy: expect.any(String), updatedAt: expect.any(String) });
+  });
+
   it("GET trả danh sách phiếu cùng detail lồng và mã phiếu kế tiếp", async () => {
     await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload()) }));
     const response = await listReceipts(new Request(`http://localhost/api/inventory/receipts?date=${new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Ho_Chi_Minh" }).format(new Date())}`));
     const body = await response.json() as { items: unknown[]; nextReceiptCode: string };
     expect(response.status).toBe(200);
-    expect(body.items[0] as Record<string, unknown>).toMatchObject({ location: { id: locationId }, lines: [{ medicine: { name: expect.any(String) } }] });
+    expect(body.items[0] as Record<string, unknown>).toMatchObject({ lines: [{ medicine: { name: expect.any(String) }, allocations: [{ locationId, quantity: expect.any(Number), location: { id: locationId } }] }] });
     expect(body.nextReceiptCode).toMatch(/^NK\d{6}-002$/);
   });
 

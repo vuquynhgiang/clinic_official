@@ -845,6 +845,10 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 .std-form .ant-row:not(.ant-form-item-row) { display: block; margin-inline: 0 !important; row-gap: 0 !important; }
 .std-form .ant-col:not(.ant-form-item-label):not(.ant-form-item-control) { max-width: 100%; flex: 0 0 100%; padding-inline: 0 !important; }
 .std-form .ant-form-item-control { min-width: 0; }
+/* Hai ô cùng một dòng trong form chuẩn (vd. Mã phiếu và Ngày nhập kho): nhãn hẹp hơn để vừa nửa chiều ngang. */
+.std-form .std-pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 28px; }
+.std-form .std-pair .ant-form-item-label { flex: 0 0 120px !important; max-width: 120px; }
+@media (max-width: 767px) { .std-form .std-pair { grid-template-columns: minmax(0, 1fr); } }
 .std-form-scroll { position: relative; max-height: calc(100vh - 230px); overflow-y: auto; padding-right: 12px; }
 .std-form-scroll-tabs { max-height: calc(100vh - 290px); }
 .std-form-scroll > div[aria-label]:first-child { height: 0; }

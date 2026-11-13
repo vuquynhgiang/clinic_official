@@ -1,5 +1,6 @@
 "use client";
 
+import { locationSelectOptions, type LocationOption } from "@/shared/location-option";
 import { useCan } from "@/app/components/permissions";
 import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
@@ -26,7 +27,7 @@ export type DocumentKind = "COUNT" | "TRANSFER" | "DISPATCH";
 export type StockOption = { id: string; locationId: string; medicineId: string; lotId: string; qtyOnHand: number; medicine: { id: string; name: string; unitBase: string }; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: { id: string; code: string; level: number } };
 export type DocumentLine = { id: string; locationId?: string; sourceLocationId?: string; destinationLocationId?: string; medicineId: string; lotId: string; expectedQty?: number; actualQty?: number; quantity: number; medicine: { id: string; name: string; unitBase: string }; lot: { id: string; lotNumber: string; expiredDate: string | null }; location?: { id: string; code: string; level: number }; sourceLocation?: { id: string; code: string; level: number }; destinationLocation?: { id: string; code: string; level: number } };
 export type DocumentItem = { id: string; code: string; date: string; reason: string; status: "DRAFT" | "CONFIRMED" | "CLOSED" | "CANCELLED"; dispatchType?: "HUY" | "TRA_NHA_CUNG_CAP"; supplierName?: string | null; lines: DocumentLine[] };
-export type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
+export type { LocationOption };
 
 const statusLabels = { DRAFT: "Nháp", CONFIRMED: "Đã xác nhận", CLOSED: "Đã khóa", CANCELLED: "Đã hủy" } as const;
 const statusColors = { DRAFT: "warning", CONFIRMED: "green", CLOSED: "default", CANCELLED: "error" } as const;
@@ -316,11 +317,10 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
             <Space>
             {kind === "TRANSFER" && (
               <Form.Item name="destinationId" noStyle>
-                <Select placeholder="Chọn vị trí đích" style={{ width: 200 }} onChange={(val) => {
+                <Select placeholder="Chọn vị trí đích" style={{ width: 320 }} showSearch={{ optionFilterProp: "label" }} options={locationSelectOptions(locations)} onChange={(val) => {
                   setDestinationId(val);
                   setDraftLines((current) => current.map((line) => ({ ...line, destinationLocationId: val || undefined, destinationLocation: locations.find((l) => l.id === val) })));
                 }}>
-                  {locations.map((loc) => <Select.Option key={loc.id} value={loc.id}>Tầng {loc.level} · {loc.code}</Select.Option>)}
                 </Select>
               </Form.Item>
             )}

@@ -6,7 +6,7 @@ import { PrescriptionDomainError, type PrescriptionLineInput } from "../domain/p
 const unitFromPrisma: Record<PrismaMedicineBaseUnit, PrescriptionLineRecord["unitBaseSnapshot"]> = UNIT_LABEL_BY_CODE;
 const statusFromPrisma: Record<PrismaPrescriptionStatus, PrescriptionRecord["status"]> = { DRAFT: "DRAFT", PENDING_DISPENSE: "PENDING_DISPENSE", CONFIRMED: "CONFIRMED", CANCELLED: "CANCELLED" };
 
-const lineInclude = { medicine: { select: { id: true, name: true, active: true, prescribingUnit: true } } } satisfies Prisma.PrescriptionLineInclude;
+const lineInclude = { medicine: { select: { id: true, name: true, active: true, prescribingUnit: true, administrationRoute: true } } } satisfies Prisma.PrescriptionLineInclude;
 const prescriptionInclude = { lines: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: lineInclude } } satisfies Prisma.PrescriptionInclude;
 
 type PrismaLine = {
@@ -26,7 +26,7 @@ type PrismaLine = {
   asNeeded: boolean;
   notes: string;
   createdAt: Date;
-  medicine: { id: string; name: string; active: boolean; prescribingUnit: string | null };
+  medicine: { id: string; name: string; active: boolean; prescribingUnit: string | null; administrationRoute: string | null };
 };
 
 type PrismaPrescription = Prisma.PrescriptionGetPayload<{ include: typeof prescriptionInclude }>;

@@ -167,3 +167,17 @@ Id nhân sự (`tenant_users`) bên EcosystemClinic mà tài khoản gắn với
 ## doctor_accounts.roles, is_owner, roles_synced_at
 
 Vai trò hiệu lực (mảng mã vai trò Ecosystem, không gồm OWNER), cờ chủ phòng khám và thời điểm đồng bộ gần nhất. Tài khoản đã liên kết (`external_subject`): bản chụp từ Ecosystem, ghi đè mỗi lần đồng bộ; tài khoản chỉ ở TH Clinic: chủ chọn tay. Quyền được tính từ vai trò, **không** lưu. Migration đặt `is_owner = true` cho mọi tài khoản đang có để giữ hành vi toàn quyền cũ (xem rbac-spec.md).
+
+## Chi nhánh, kho và cây kho (GPP)
+
+- `branches` (chủ phòng khám tự khai báo trong TH Clinic, độc lập danh sách chi nhánh của quản trị hệ thống) → `warehouses` → `storage_nodes` (`kind` = `ZONE` | `AISLE` | `SHELF` | `LEVEL`, tự tham chiếu qua `parent_id`) → `locations` (vị trí/ô, lá của cây; `level_node_id` + `position_code` duy nhất trong tầng).
+- `locations.warehouse`/`shelf_code`/`level` là bản chép tên kho, mã kệ, số tầng để màn tồn kho hiện có đọc nhanh; nguồn sự thật là cây. Vị trí cũ được migration gắn vào chi nhánh `CN-01`, khu `KV-01` (GENERAL), dãy `D1`, giữ nguyên id và mã nên ledger/tồn không đổi.
+- `storage_nodes.zone_type` (chỉ khu vực): `GENERAL` (15-30°C), `COOL` (8-15°C), `COLD` (2-8°C), `QUARANTINE`, `RETURNED`, `RECALL`, `CONTROLLED`, `TOXIC`. Điều kiện bảo quản và quyền xuất bán suy ra từ loại khu ở `src/shared/storage-rules.ts`, không lưu cột riêng.
+- `medicines.storage_condition` (`NORMAL`/`COOL`/`COLD`): điều kiện bảo quản theo nhãn thuốc.
+- `storage_climate_logs`: nhật ký nhiệt độ, độ ẩm theo kho hoặc khu vực; đạt/không đạt suy ra lúc đọc (độ ẩm tối đa 75%).
+- Quy tắc trong `postLedgerEntryInTransaction`: không XUAT từ khu `QUARANTINE`/`RETURNED`/`RECALL` (FEFO cũng loại các khu này); NHAP/CHUYEN_VI_TRI vào khu nhiệt độ chỉ nhận thuốc đúng điều kiện bảo quản (khu biệt trữ/trả về/thu hồi nhận mọi thuốc). Bước reverse/hoàn kho không qua hàm này nên không bị chặn.
+- API (`org.view` đọc, `org.manage` ghi; nhật ký nhiệt độ cho cả `stock.view`/`stock.adjust`): `/api/settings/branches`, `/api/settings/warehouses`, `/api/settings/warehouses/:id` (cây), `.../nodes`, `.../nodes/:nodeId`, `.../positions/:positionId`, `.../climate`. UI: Cấu hình hệ thống → Tổ chức → tab Chi nhánh và Kho.
+
+## Phân bổ vị trí của phiếu nhập
+
+`inventory_receipts` không còn `location_id`. `inventory_receipt_line_allocations` (`line_id`, `location_id`, `quantity > 0`, unique theo `(line_id, location_id)`, xóa theo dòng) là nguồn sự thật về vị trí nhận hàng của từng dòng; xem `docs/inventory-flows.md`.

@@ -1,3 +1,4 @@
+import { loadReceiptTrace, receiptLinesInclude } from "@/server/inventory/adapters/prisma-inventory-receipt-repository";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { createHash, randomUUID } from "node:crypto";
@@ -43,16 +44,20 @@ async function getHandler(request: Request) {
     const textWhere = search ? { OR: [
       { receiptCode: { contains: search, mode: "insensitive" as const } },
       { notes: { contains: search, mode: "insensitive" as const } },
-      { location: { code: { contains: search, mode: "insensitive" as const } } },
+      { lines: { some: { allocations: { some: { location: { code: { contains: search, mode: "insensitive" as const } } } } } } },
       { lines: { some: { medicine: { name: { contains: search, mode: "insensitive" as const } } } } },
     ] } : undefined;
+    // Sắp xếp theo cột (danh sách trắng); mặc định mới tạo trước.
+    const sortField = ["receiptCode", "receiptDate", "status", "createdAt", "updatedAt"].includes(params.get("sort") ?? "") ? (params.get("sort") as string) : "createdAt";
+    const orderBy = [{ [sortField]: params.get("dir") === "asc" ? "asc" : "desc" }] as Array<Record<string, "asc" | "desc">>;
     const where = { ...(textWhere ?? {}), ...(statuses.length > 0 ? { status: { in: statuses } } : {}) };
     const [items, total, nextCode] = await Promise.all([
-      db.inventoryReceipt.findMany({ where, include: { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } }, attachments: { select: { id: true, fileName: true }, orderBy: { createdAt: "asc" } } }, orderBy: [{ createdAt: "desc" }, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
+      db.inventoryReceipt.findMany({ where, include: { lines: receiptLinesInclude, attachments: { select: { id: true, fileName: true }, orderBy: { createdAt: "asc" } } }, orderBy: [...orderBy, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
       db.inventoryReceipt.count({ where }),
       previewDocumentCode(db, "RECEIPT", date),
     ]);
-    return Response.json({ items, page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), nextReceiptCode: nextCode });
+    const traces = await loadReceiptTrace(db, items.map((item) => item.id));
+    return Response.json({ items: items.map((item) => ({ ...item, trace: traces.get(item.id) ?? { createdBy: null, createdAt: null, updatedBy: null, updatedAt: null } })), page, pageSize, total, totalPages: Math.max(1, Math.ceil(total / pageSize)), nextReceiptCode: nextCode });
   } catch (error) {
     return internalErrorResponse("inventory_receipt_list_unhandled_error", error, "Không thể tải danh sách phiếu nhập kho.");
   }
@@ -67,11 +72,12 @@ async function postHandler(request: Request) {
     let input;
     try { input = parseInventoryReceiptInput(body); } catch (error) { return error instanceof InventoryReceiptInputError ? errorResponse("VALIDATION_ERROR", error.message, 400) : errorResponse("VALIDATION_ERROR", "Dữ liệu phiếu nhập không hợp lệ.", 400); }
     const db = getPrismaClient();
-    const [location, medicines] = await Promise.all([
-      db.location.findFirst({ where: { id: input.locationId, active: true }, select: { id: true } }),
+    const locationIds = [...new Set(input.lines.flatMap((line) => line.allocations.map((item) => item.locationId)))];
+    const [activeLocations, medicines] = await Promise.all([
+      locationIds.length > 0 ? db.location.count({ where: { id: { in: locationIds }, active: true } }) : Promise.resolve(0),
       db.medicine.findMany({ where: { id: { in: input.lines.map((line) => line.medicineId) }, active: true }, select: { id: true } }),
     ]);
-    if (!location) return errorResponse("INVALID_LOCATION", "Vị trí không tồn tại hoặc đã ngưng sử dụng.", 400);
+    if (activeLocations !== locationIds.length) return errorResponse("INVALID_LOCATION", "Vị trí không tồn tại hoặc đã ngưng sử dụng.", 400);
     if (new Set(medicines.map((medicine) => medicine.id)).size !== new Set(input.lines.map((line) => line.medicineId)).size) return errorResponse("INVALID_MEDICINE", "Detail chỉ được chọn thuốc đang sử dụng.", 400);
     const createIdempotencyKey = request.headers.get("Idempotency-Key")?.trim() || randomUUID();
     if (createIdempotencyKey.length > 100) return errorResponse("VALIDATION_ERROR", "Idempotency key tạo phiếu quá dài.", 400);

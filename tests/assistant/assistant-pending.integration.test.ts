@@ -39,9 +39,9 @@ beforeEach(async () => {
   const lot = await prisma.lot.create({ data: { medicineId: medicine.id, lotNumber: "LOT-A", expiredDate: new Date("2030-01-01") } });
   await prisma.stockByLocation.create({ data: { locationId: location.id, medicineId: medicine.id, lotId: lot.id, qtyOnHand: 20 } });
   const receipt = await prisma.inventoryReceipt.create({
-    data: { receiptCode: "NK081126-001", locationId: location.id, status: "DRAFT", notes: "Giao buổi sáng", lines: { create: [
-      { medicineId: medicine.id, lotNumber: "L1", expiredDate: new Date("2031-01-01"), quantity: 10, purchasePrice: 1000 },
-      { medicineId: medicine.id, lotNumber: "L2", expiredDate: new Date("2031-06-01"), quantity: 5, purchasePrice: 2000 },
+    data: { receiptCode: "NK081126-001", status: "DRAFT", notes: "Giao buổi sáng", lines: { create: [
+      { medicineId: medicine.id, lotNumber: "L1", expiredDate: new Date("2031-01-01"), quantity: 10, purchasePrice: 1000, allocations: { create: [{ locationId: location.id, quantity: 10 }] } },
+      { medicineId: medicine.id, lotNumber: "L2", expiredDate: new Date("2031-06-01"), quantity: 5, purchasePrice: 2000, allocations: { create: [{ locationId: location.id, quantity: 5 }] } },
     ] } },
   });
   const dispatch = await prisma.inventoryDispatchDocument.create({
@@ -78,7 +78,8 @@ describe("Danh sách và chi tiết phiếu chờ", () => {
   it("chi tiết từng loại phiếu: thông tin chung, dòng hàng, mã sản phẩm và tổng tiền", async () => {
     const receipt = await getPendingDocumentDetail(ctx(), "RECEIPT", ids.receipt);
     expect(receipt).toMatchObject({ code: "NK081126-001", totalAmount: 20000 });
-    expect(receipt.meta).toEqual(expect.arrayContaining([{ label: "Vị trí nhập", value: "Kệ A · Tầng 1 (KHO-01-KE-A-T01)" }, { label: "Ghi chú", value: "Giao buổi sáng" }]));
+    expect(receipt.meta).toEqual([{ label: "Ghi chú", value: "Giao buổi sáng" }]);
+    expect(receipt.rows.map((row) => row.location).sort()).toEqual(["Kệ A · Tầng 1 (KHO-01-KE-A-T01) × 10", "Kệ A · Tầng 1 (KHO-01-KE-A-T01) × 5"]);
     expect(receipt.rows).toHaveLength(2);
     expect(receipt.rows[0]).toMatchObject({ code: "8934567890123", medicine: "Paracetamol 500mg", amount: expect.any(Number) });
     const dispatch = await getPendingDocumentDetail(ctx(), "dispatch", ids.dispatch);

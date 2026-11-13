@@ -72,6 +72,11 @@ export async function resetTestDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.stockByLocation.deleteMany();
   await prisma.lot.deleteMany();
   await prisma.medicineSpecification.deleteMany();
+  await prisma.storageClimateLog.deleteMany();
   await prisma.location.deleteMany();
+  // Cây kho tự tham chiếu (ON DELETE RESTRICT): xóa từ tầng lá lên khu vực.
+  for (const kind of ["LEVEL", "SHELF", "AISLE", "ZONE"]) await prisma.storageNode.deleteMany({ where: { kind } });
+  await prisma.warehouse.deleteMany();
+  await prisma.branch.deleteMany();
   await prisma.medicine.deleteMany();
 }

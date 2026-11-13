@@ -78,14 +78,14 @@ export async function getPendingDocumentDetail(ctx: ToolContext, kindText: strin
   const lotText = (lot: { lotNumber: string; expiredDate: Date | null }) => `${lot.lotNumber}${lot.expiredDate ? ` · HSD ${formatDateOnlyVi(dateToDateOnly(lot.expiredDate))}` : ""}`;
 
   if (kind === "RECEIPT") {
-    const row = await prisma.inventoryReceipt.findUnique({ where: { id }, include: { location: true, lines: { include: { medicine: { select: { name: true, barcode: true } } }, orderBy: { id: "asc" } } } });
+    const row = await prisma.inventoryReceipt.findUnique({ where: { id }, include: { lines: { include: { medicine: { select: { name: true, barcode: true } }, allocations: { include: { location: { select: { code: true, shelfCode: true, level: true } } } } }, orderBy: { id: "asc" } } } });
     if (!row) throw notFound();
     const total = row.lines.reduce((sum, line) => sum + line.quantity * line.purchasePrice, 0);
-    const columns: PendingDocumentDetail["columns"] = [{ key: "code", label: "Mã SP" }, { key: "medicine", label: "Thuốc" }, { key: "lot", label: "Lô" }, { key: "expiry", label: "Hạn dùng" }, { key: "quantity", label: "SL", align: "right" }, ...(showCost ? [{ key: "price", label: "Giá mua", align: "right" as const }, { key: "amount", label: "Thành tiền", align: "right" as const }] : [])];
+    const columns: PendingDocumentDetail["columns"] = [{ key: "code", label: "Mã SP" }, { key: "medicine", label: "Thuốc" }, { key: "lot", label: "Lô" }, { key: "expiry", label: "Hạn dùng" }, { key: "location", label: "Vị trí" }, { key: "quantity", label: "SL", align: "right" }, ...(showCost ? [{ key: "price", label: "Giá mua", align: "right" as const }, { key: "amount", label: "Thành tiền", align: "right" as const }] : [])];
     return {
       kind, id, code: row.receiptCode, date: dateToDateOnly(row.receiptDate), status: statusOf(row.status), totalAmount: showCost ? total : null,
-      meta: [{ label: "Vị trí nhập", value: shelfLabel(row.location) }, ...(row.notes ? [{ label: "Ghi chú", value: row.notes }] : [])],
-      columns, rows: row.lines.map((line) => ({ code: line.medicine.barcode, medicine: line.medicine.name, lot: line.lotNumber, expiry: formatDateOnlyVi(dateToDateOnly(line.expiredDate)), quantity: line.quantity, ...(showCost ? { price: line.purchasePrice, amount: line.quantity * line.purchasePrice } : {}) })),
+      meta: row.notes ? [{ label: "Ghi chú", value: row.notes }] : [],
+      columns, rows: row.lines.map((line) => ({ code: line.medicine.barcode, medicine: line.medicine.name, lot: line.lotNumber, expiry: formatDateOnlyVi(dateToDateOnly(line.expiredDate)), location: line.allocations.length === 0 ? "Chưa chia vị trí" : line.allocations.map((item) => `${shelfLabel(item.location)} × ${item.quantity}`).join("; "), quantity: line.quantity, ...(showCost ? { price: line.purchasePrice, amount: line.quantity * line.purchasePrice } : {}) })),
     };
   }
   if (kind === "DISPATCH") {

@@ -1,13 +1,13 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
-import { Alert, App, Button, Input, InputNumber, Modal, Popconfirm, Space, Typography } from "antd";
+import { Alert, App, Button, Input, InputNumber, Modal, Popconfirm, Select, Space, Typography, type TableColumnsType } from "antd";
 import { DeleteOutlined } from "@ant-design/icons";
 import { fetchWithRefresh } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import type { VisitPageData } from "@/server/clinical/application/visit-page";
-import { suggestQuantityForLine } from "@/shared/national-prescription";
-import { DoseCell } from "./dose-cell";
+import { useTableColumns } from "@/app/table-preferences";
+import { DOSE_SLOTS, MEAL_RELATIONS, describeDose, suggestQuantityForLine, type DoseSlot, type DoseSlotKey } from "@/shared/national-prescription";
 import { MedicinePickerModal, type MedicineOption } from "./medicine-picker-modal";
 
 const { Text } = Typography;
@@ -26,8 +26,22 @@ function summarizeMissing(shorts: string[]): string {
 }
 const GROUP_NAME: Record<string, string> = { c: "thường", h: "hướng thần/tiền chất", n: "gây nghiện", y: "y học cổ truyền" };
 
+/** Cột bảng toa: khi sửa, liều tách theo buổi (nhân số ngày ra số lượng); sau khi lưu thì gộp thành một cột "Cách dùng" dạng câu. Độ rộng cột kéo chỉnh được và nhớ theo trình duyệt. */
+const COLUMN_KEYS = ["medicine", "usage", "morning", "noon", "afternoon", "evening", "days", "meal", "quantity", "notes", "actions"] as const;
+type ColumnKey = (typeof COLUMN_KEYS)[number];
+const COLUMN_LABEL: Record<ColumnKey, string> = { medicine: "Thuốc", usage: "Cách dùng", morning: "Sáng", noon: "Trưa", afternoon: "Chiều", evening: "Tối", days: "Số ngày", meal: "Thời điểm", quantity: "Số lượng", notes: "Ghi chú", actions: "" };
+const COLUMN_WIDTH: Record<ColumnKey, number> = { medicine: 190, usage: 380, morning: 70, noon: 70, afternoon: 70, evening: 70, days: 86, meal: 135, quantity: 130, notes: 170, actions: 56 };
+/** Toa cũ kê "liều × số lần/ngày" thì hiển thị tạm vào các buổi: 1 lần = sáng; 2 = sáng, chiều; 3 = sáng, trưa, chiều; 4 = cả bốn buổi. */
+const LEGACY_SLOTS: Record<number, DoseSlotKey[]> = { 1: ["morning"], 2: ["morning", "afternoon"], 3: ["morning", "noon", "afternoon"], 4: ["morning", "noon", "afternoon", "evening"] };
+function scheduleOf(line: { doseSchedule: DoseSlot[] | null; dosePerTime: number | null; timesPerDay: number | null }): DoseSlot[] {
+  if (line.doseSchedule && line.doseSchedule.length > 0) return line.doseSchedule;
+  const slots = line.dosePerTime && line.timesPerDay ? LEGACY_SLOTS[line.timesPerDay] : undefined;
+  return slots && line.dosePerTime ? slots.map((slot) => ({ slot, dose: line.dosePerTime as number })) : [];
+}
+const fmtDose = (value: number) => String(value).replace(".", ",");
+
 export type PageLine = NonNullable<VisitPageData["prescriptionLines"]>[number];
-type ApiLine = { id: string; medicineId: string; medicine: { name: string }; quantityBase: number; unitBaseSnapshot: string; quantityUnit: string; conversionUnitSnapshot: number; unitPriceSnapshot: number; lineAmount: number; externalPurchase: boolean; dosePerTime: number | null; timesPerDay: number | null; days: number | null; doseSchedule: PageLine["doseSchedule"]; mealRelation: string | null; asNeeded: boolean; notes: string };
+type ApiLine = { id: string; medicineId: string; medicine: { name: string; administrationRoute?: string | null }; quantityBase: number; unitBaseSnapshot: string; quantityUnit: string; conversionUnitSnapshot: number; unitPriceSnapshot: number; lineAmount: number; externalPurchase: boolean; dosePerTime: number | null; timesPerDay: number | null; days: number | null; doseSchedule: PageLine["doseSchedule"]; mealRelation: string | null; asNeeded: boolean; notes: string };
 
 async function readError(response: Response, fallback: string): Promise<string> {
   const body = await response.json().catch(() => null);
@@ -47,7 +61,7 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
 
   // Sẵn sàng gửi: dựng lại từ server mỗi khi toa hoặc mã đơn đổi. Server là nguồn sự thật nên client không tự kiểm tra lại.
   const shownOrders = nationalRxEnabled && lines.length > 0 ? orders : [];
-  const readinessKey = useMemo(() => JSON.stringify([lines.map((line) => [line.id, line.quantityBase, line.notes, line.dosePerTime, line.timesPerDay, line.days]), nationalCodes.map((item) => item.code), editing]), [lines, nationalCodes, editing]);
+  const readinessKey = useMemo(() => JSON.stringify([lines.map((line) => [line.id, line.quantityBase, line.notes, line.dosePerTime, line.timesPerDay, line.days, line.doseSchedule, line.mealRelation]), nationalCodes.map((item) => item.code), editing]), [lines, nationalCodes, editing]);
   useEffect(() => {
     if (!nationalRxEnabled || !visitId || lines.length === 0) return;
     let cancelled = false;
@@ -61,7 +75,7 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
 
   const fromApi = (items: ApiLine[]): PageLine[] => items.map((line) => ({
     id: line.id, medicineId: line.medicineId, medicineName: line.medicine.name, quantityBase: line.quantityBase, unit: line.quantityUnit, conversion: line.conversionUnitSnapshot,
-    unitPrice: showPrice ? line.unitPriceSnapshot : null, amount: showPrice ? line.lineAmount : null, externalPurchase: line.externalPurchase, dosePerTime: line.dosePerTime, timesPerDay: line.timesPerDay, days: line.days, doseSchedule: line.doseSchedule, mealRelation: line.mealRelation, asNeeded: line.asNeeded, notes: line.notes,
+    unitPrice: showPrice ? line.unitPriceSnapshot : null, amount: showPrice ? line.lineAmount : null, externalPurchase: line.externalPurchase, dosePerTime: line.dosePerTime, timesPerDay: line.timesPerDay, days: line.days, doseSchedule: line.doseSchedule, mealRelation: line.mealRelation, asNeeded: line.asNeeded, notes: line.notes, administrationRoute: line.medicine.administrationRoute ?? null,
   }));
 
   async function call(path: string, method: "POST" | "PUT" | "DELETE", body: unknown, fallback: string, id: string | null): Promise<boolean> {
@@ -77,17 +91,64 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
 
   const update = (line: PageLine, patch: Partial<Pick<PageLine, "quantityBase" | "notes" | "externalPurchase" | "unitPrice" | "dosePerTime" | "timesPerDay" | "days" | "doseSchedule" | "mealRelation" | "asNeeded">>) => {
     const next = { ...line, ...patch };
-    // Một nguồn liều: có lịch theo buổi thì bỏ liều đều, nhập lại liều đều thì bỏ lịch.
-    if (patch.doseSchedule && patch.doseSchedule.length > 0) { next.dosePerTime = null; next.timesPerDay = null; }
-    else if (patch.dosePerTime != null || patch.timesPerDay != null) next.doseSchedule = null;
-    // Sửa liều, lịch hoặc số ngày mà đủ thông tin thì số lượng tự bằng tổng liều × ngày (làm tròn lên); sau đó vẫn sửa tay số lượng được. Dòng "khi cần" không tự tính.
-    const touchedDose = ["dosePerTime", "timesPerDay", "days", "doseSchedule", "asNeeded"].some((key) => key in patch);
+    // Một nguồn liều: lịch theo buổi; đặt lịch thì bỏ liều đều cũ.
+    if ("doseSchedule" in patch) { next.dosePerTime = null; next.timesPerDay = null; }
+    // Sửa lịch hoặc số ngày mà đủ thông tin thì số lượng tự bằng tổng liều các buổi × ngày (làm tròn lên); sau đó vẫn sửa tay số lượng được.
+    const touchedDose = ["days", "doseSchedule"].some((key) => key in patch);
+    if (touchedDose) next.asNeeded = false;
     if (touchedDose && !("quantityBase" in patch)) {
       const computed = suggestQuantityForLine(next);
       if (computed !== null) next.quantityBase = computed;
     }
     return call(`/lines/${line.id}`, "PUT", { medicineId: line.medicineId, quantityBase: next.quantityBase, notes: next.notes, externalPurchase: next.externalPurchase, dosePerTime: next.dosePerTime, timesPerDay: next.timesPerDay, days: next.days, doseSchedule: next.doseSchedule && next.doseSchedule.length > 0 ? next.doseSchedule : null, mealRelation: next.mealRelation, asNeeded: next.asNeeded, ...(next.unitPrice !== null ? { unitPrice: next.unitPrice } : {}) }, "Không thể sửa dòng toa.", line.id);
   };
+
+  const prefs = useTableColumns<ColumnKey>("thclinic.prescription", COLUMN_KEYS, COLUMN_WIDTH);
+  const EDIT_ONLY: readonly ColumnKey[] = ["morning", "noon", "afternoon", "evening", "days", "meal", "actions"];
+  const shownKeys = COLUMN_KEYS.filter((key) => (key === "usage" ? !editing : editing || !EDIT_ONLY.includes(key)));
+  const tableWidth = shownKeys.reduce((sum, key) => sum + prefs.widths[key], 0);
+  const header = (key: ColumnKey) => (
+    <span className="clinic-table-header-label">{COLUMN_LABEL[key]}<span className="clinic-table-column-resizer" role="separator" tabIndex={0} aria-label={`Điều chỉnh độ rộng cột ${COLUMN_LABEL[key]}`} onPointerDown={(event) => prefs.startResize(event, key)} onKeyDown={(event) => prefs.handleResizeKeyDown(event, key)} /></span>
+  );
+  const wholeNumber = (line: PageLine, key: "days", label: string) => editing
+    ? <InputNumber key={`${line.id}-${key}-${line[key] ?? ""}`} variant="underlined" min={1} precision={0} defaultValue={line[key] ?? undefined} disabled={busyId === line.id} style={{ width: "100%" }} aria-label={`${label} ${line.medicineName}`}
+        onBlur={(event) => { const raw = event.target.value.replace(/\D/g, ""); const value = raw === "" ? null : Number(raw); if (value !== line[key] && (value === null || value > 0)) void update(line, { [key]: value }); }} />
+    : line[key] ?? "—";
+  const slotCell = (line: PageLine, slot: DoseSlotKey, label: string) => {
+    const current = scheduleOf(line);
+    const dose = current.find((item) => item.slot === slot)?.dose;
+    if (!editing) return dose !== undefined ? fmtDose(dose) : "—";
+    return (
+      <InputNumber key={`${line.id}-${slot}-${dose ?? ""}-${current.length}`} variant="underlined" min={0} defaultValue={dose} formatter={(value) => String(value ?? "").replace(".", ",")} parser={(value) => (value ?? "").replace(",", ".").replace(/[^\d.]/g, "") as unknown as number} disabled={busyId === line.id} style={{ width: "100%" }} aria-label={`Liều buổi ${label.toLowerCase()} ${line.medicineName}`}
+        onBlur={(event) => {
+          const raw = event.target.value.trim().replace(",", ".");
+          const value = raw === "" ? 0 : Math.round(Number(raw) * 100) / 100;
+          if (Number.isNaN(value) || value < 0 || value === (dose ?? 0)) return;
+          const next = DOSE_SLOTS.flatMap((item) => { const d = item.key === slot ? value : current.find((entry) => entry.slot === item.key)?.dose ?? 0; return d > 0 ? [{ slot: item.key, dose: d }] : []; });
+          void update(line, next.length > 0 ? { doseSchedule: next } : { doseSchedule: null, dosePerTime: null, timesPerDay: null });
+        }} />
+    );
+  };
+  const render: Record<ColumnKey, (line: PageLine) => React.ReactNode> = {
+    medicine: (line) => line.medicineName,
+    usage: (line) => describeDose(line, line.unit, line.administrationRoute) || "—",
+    morning: (line) => slotCell(line, "morning", "Sáng"), noon: (line) => slotCell(line, "noon", "Trưa"), afternoon: (line) => slotCell(line, "afternoon", "Chiều"), evening: (line) => slotCell(line, "evening", "Tối"),
+    days: (line) => wholeNumber(line, "days", "Số ngày"),
+    meal: (line) => editing
+      ? <Select size="small" variant="underlined" allowClear placeholder="Trước/sau ăn" style={{ width: "100%" }} disabled={busyId === line.id} value={line.mealRelation ?? undefined} aria-label={`Thời điểm dùng ${line.medicineName}`} options={MEAL_RELATIONS.map((item) => ({ value: item.key, label: item.label }))} onChange={(value) => void update(line, { mealRelation: value ?? null })} />
+      : MEAL_RELATIONS.find((item) => item.key === line.mealRelation)?.label ?? "—",
+    quantity: (line) => editing
+      ? <Space size={4}><InputNumber key={`${line.id}-qty-${line.quantityBase}`} variant="underlined" min={1} precision={0} defaultValue={line.quantityBase} disabled={busyId === line.id} style={{ width: 64 }} aria-label={`Số lượng ${line.medicineName}`} onBlur={(event) => { const value = Number(event.target.value.replace(/\D/g, "")); if (value >= 1 && value !== line.quantityBase) void update(line, { quantityBase: value }); }} /><Text type="secondary">{line.unit}</Text></Space>
+      : `${line.quantityBase} ${line.unit}`,
+    notes: (line) => editing
+      ? <Input variant="underlined" maxLength={500} defaultValue={line.notes} placeholder="Ghi chú" disabled={busyId === line.id} onBlur={(event) => { if (event.target.value.trim() !== line.notes) void update(line, { notes: event.target.value.trim() }); }} />
+      : line.notes || "—",
+    actions: (line) => (
+      <Popconfirm title="Xóa thuốc khỏi toa?" okText="Xóa" cancelText="Đóng" okButtonProps={{ danger: true }} onConfirm={() => void call(`/lines/${line.id}`, "DELETE", undefined, "Không thể xóa dòng toa.", line.id)}>
+        <Button type="text" danger icon={<DeleteOutlined />} aria-label={`Xóa ${line.medicineName}`} disabled={busyId === line.id} />
+      </Popconfirm>),
+  };
+  const columns: TableColumnsType<PageLine> = shownKeys.map((key) => ({ key, title: key === "actions" ? "" : header(key), width: prefs.widths[key], align: key === "actions" ? "right" : undefined, render: (_value: unknown, line: PageLine) => render[key](line) }));
 
   async function addMedicines(medicines: MedicineOption[]) {
     for (const medicine of medicines) {
@@ -101,29 +162,13 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
 
 
   return (
-    <div style={{ display: "grid", gap: 10 }}>
+    <div style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10 }}>
       <Modal open={jsonOrder !== null} onCancel={() => setJsonOrder(null)} footer={null} width={720} title={jsonOrder ? `Nội dung gửi, đơn loại ${jsonOrder.group}` : ""}>
         <Text type="secondary">Chỉ xem trước, chưa gửi lên hệ thống quốc gia. Chữ ký số (signature) sẽ được thêm khi gửi.</Text>
         <pre style={{ maxHeight: 460, overflow: "auto", marginTop: 8, fontSize: 12 }}>{jsonOrder ? JSON.stringify(jsonOrder.payload, null, 2) : ""}</pre>
       </Modal>
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
-      <ClinicTable<PageLine>
-        dataSource={lines} rowKey="id" pagination={false} size="small" scroll={{ x: nationalRxEnabled ? 900 : 640 }} locale={{ emptyText: "Chưa kê thuốc." }}
-        columns={[
-          { title: "Thuốc", render: (_value, line) => line.medicineName },
-          { title: "Số lượng", width: 150, render: (_value, line) => editing
-            ? <Space size={4}><InputNumber key={`${line.id}-qty-${line.quantityBase}`} variant="underlined" min={1} precision={0} defaultValue={line.quantityBase} disabled={busyId === line.id} style={{ width: 64 }} onBlur={(event) => { const value = Number(event.target.value.replace(/\D/g, "")); if (value >= 1 && value !== line.quantityBase) void update(line, { quantityBase: value }); }} /><Text type="secondary">{line.unit}</Text></Space>
-            : `${line.quantityBase} ${line.unit}` },
-          ...(nationalRxEnabled ? [{ title: "Liều dùng", width: 300, render: (_value: unknown, line: PageLine) => <DoseCell line={line} editing={editing} busy={busyId === line.id} onChange={(patch) => void update(line, patch)} /> }] : []),
-          { title: "Ghi chú", render: (_value, line) => editing
-            ? <Input variant="underlined" maxLength={500} defaultValue={line.notes} placeholder="Cách dùng, liều dùng" disabled={busyId === line.id} onBlur={(event) => { if (event.target.value.trim() !== line.notes) void update(line, { notes: event.target.value.trim() }); }} />
-            : line.notes || "—" },
-          ...(editing ? [{ title: "", width: 56, align: "right" as const, render: (_value: unknown, line: PageLine) => (
-            <Popconfirm title="Xóa thuốc khỏi toa?" okText="Xóa" cancelText="Đóng" okButtonProps={{ danger: true }} onConfirm={() => void call(`/lines/${line.id}`, "DELETE", undefined, "Không thể xóa dòng toa.", line.id)}>
-              <Button type="text" danger icon={<DeleteOutlined />} aria-label={`Xóa ${line.medicineName}`} disabled={busyId === line.id} />
-            </Popconfirm>) }] : []),
-        ]}
-      />
+      <ClinicTable<PageLine> dataSource={lines} rowKey="id" pagination={false} size="small" scroll={{ x: tableWidth }} locale={{ emptyText: "Chưa kê thuốc." }} columns={columns} />
       <div style={{ display: "grid", gap: 2, fontSize: 13 }}>
         {blockers.length > 0 && <Text type="secondary">Chưa kê được đơn thuốc quốc gia: {blockers.join(" ")} <a href={patientId ? `/patients?patientId=${patientId}` : "/patients"}>Mở hồ sơ bệnh nhân</a></Text>}
         {nationalCodes.length > 0 && <Text type="secondary">Mã đơn thuốc quốc gia: {nationalCodes.map((item, index) => <span key={item.code}>{index > 0 ? "; " : ""}đơn loại {item.group} <Text copyable strong>{item.code}</Text></span>)}</Text>}

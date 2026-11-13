@@ -1,3 +1,4 @@
+import { InventoryDomainError } from "@/server/inventory/domain/ledger-command";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { postInventoryOperation } from "@/server/inventory/application/inventory-operation-service";
@@ -37,7 +38,7 @@ async function postHandler(request: Request): Promise<Response> {
     const result = await postInventoryOperation(input, doctor.id, new PrismaInventoryOperationRepository(getPrismaClient()));
     return Response.json(serializeResult(result), { status: result.replayed ? 200 : 201 });
   } catch (error) {
-    if (error instanceof InventoryOperationDomainError) return domainErrorResponse(error);
+    if (error instanceof InventoryOperationDomainError || error instanceof InventoryDomainError) return domainErrorResponse(error);
     return internalErrorResponse("inventory_operation_unhandled_error", error, "Không thể ghi nhận xử lý kho.");
   }
 }

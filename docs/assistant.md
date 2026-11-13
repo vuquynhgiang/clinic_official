@@ -98,3 +98,9 @@ Xem phần cuối `.env.example`. Chat chỉ chạy khi `ASSISTANT_ENABLED=true`
 - **Duyệt** = xác nhận phiếu nháp qua đúng service nghiệp vụ hiện có (`finalizeInventoryReceipt` cho phiếu nhập, `PrismaInventoryDocumentRepository.confirm` cho kiểm kê/chuyển/xuất), nên ledger, kiểm tồn và idempotency giữ nguyên. Chỉ xảy ra khi người dùng bấm nút (có hỏi lại); LLM **không có công cụ nào** để duyệt. Mỗi lần duyệt ghi audit `assistant.document.confirm`; cần quyền `document.confirm`.
 - Mở lại hội thoại cũ: phiếu đã được duyệt hoặc hủy ở nơi khác hiện nhãn "Đã duyệt"/"Đã xử lý", không còn nút Duyệt.
 
+
+## Credit và hạn mức theo tài khoản
+
+- Mỗi lượt gọi LLM ghi `assistant_usages` (token vào/ra thật mô hình trả về). Credit không lưu mà suy ra: `(token vào + 4 × token ra) / 1000` (`src/shared/assistant-credits.ts`).
+- Hạn mức do chủ phòng khám đặt ở Cấu hình hệ thống → Thông tin doanh nghiệp → "Credit Trợ lý AI" (`tenant_settings.assistant_monthly_credits`, quyền `org.manage`): mỗi tài khoản của doanh nghiệp được chừng đó credit mỗi tháng. Để trống = không giới hạn (vẫn ghi lượng dùng). Không đọc quota từ Ecosystem. Chu kỳ theo tháng giờ phòng khám, làm mới mùng 1.
+- `POST /api/assistant/chat` trả 429 `CREDITS_EXHAUSTED` (kèm `usage`) khi đã hết; lượt đang chạy dở được chạy hết nên có thể vượt hạn mức nhẹ. Luồng SSE kết thúc bằng sự kiện `usage`. `GET /api/assistant/usage` trả số dư của chính người đang đăng nhập. UI hiện dòng "Còn X/Y credit · làm mới dd/mm/yyyy" dưới ô nhập.

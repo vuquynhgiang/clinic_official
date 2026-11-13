@@ -1,3 +1,4 @@
+import type { AssistantUsageSummary } from "@/shared/assistant-credits";
 import { z } from "zod";
 import { clinicToday } from "@/shared/clinic-date";
 import type { AssistantCard, ToolContext } from "../domain/assistant-types";
@@ -28,6 +29,7 @@ export type AssistantEvent =
   | { type: "tool_call"; name: string; label: string }
   | { type: "card"; card: AssistantCard }
   | { type: "error"; message: string }
+  | { type: "usage"; summary: AssistantUsageSummary }
   | { type: "done" };
 
 export function buildSystemPrompt(displayName: string, now: Date): string {
@@ -67,10 +69,12 @@ export type RunChatOptions = {
   timeoutMs?: number;
   /** Hủy từ bên ngoài (vd. người dùng đóng tab): dừng vòng lặp, không gọi thêm LLM hay tool. */
   signal?: AbortSignal;
+  /** Gọi sau mỗi lượt LLM có số token để ghi nhận credit đã dùng. */
+  onUsage?: (usage: { provider: string; inputTokens: number; outputTokens: number }) => Promise<void>;
 };
 
 /** Vòng lặp LLM + tool calling. Tool chạy ở backend (kiểm quyền, audit); LLM không có cách ghi dữ liệu. */
-export async function runChat({ llm, context, request, emit, maxIterations = DEFAULT_MAX_TOOL_ITERATIONS, timeoutMs = DEFAULT_TURN_TIMEOUT_MS, signal }: RunChatOptions): Promise<void> {
+export async function runChat({ llm, context, request, emit, maxIterations = DEFAULT_MAX_TOOL_ITERATIONS, timeoutMs = DEFAULT_TURN_TIMEOUT_MS, signal, onUsage }: RunChatOptions): Promise<void> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   const onExternalAbort = () => controller.abort();
@@ -89,6 +93,7 @@ export async function runChat({ llm, context, request, emit, maxIterations = DEF
       stopIfAborted();
       const turn = await llm.generate({ system, messages, tools, signal: controller.signal });
       console.info("assistant_llm_turn", { provider: llm.name, iteration, inputTokens: turn.usage?.inputTokens, outputTokens: turn.usage?.outputTokens });
+      if (turn.usage && onUsage) await onUsage({ provider: llm.name, ...turn.usage }).catch((error) => console.error("assistant_usage_record_failed", { errorName: error instanceof Error ? error.name : "UnknownError", errorMessage: error instanceof Error ? error.message.slice(-300) : undefined }));
       if (turn.toolCalls.length === 0) {
         emit({ type: "text", text: turn.text.trim() || "Mình chưa có câu trả lời phù hợp, bạn thử hỏi lại cụ thể hơn nhé." });
         emit({ type: "done" });

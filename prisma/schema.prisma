@@ -73,6 +73,7 @@ model DoctorAccount {
   inventoryAlertAcknowledgements InventoryAlertAcknowledgement[]
   assistantUploads AssistantUpload[]
   assistantDrafts  AssistantDraft[]
+  assistantUsages  AssistantUsage[]
   assistantConversations AssistantConversation[]
 
   @@map("doctor_accounts")
@@ -542,6 +543,8 @@ model Medicine {
   purchasePrice    Int      @default(0) @map("purchase_price")
   conversionUnit   Int      @default(1) @map("conversion_unit")
   reorderThreshold Int      @default(0) @map("reorder_threshold")
+  /// Điều kiện bảo quản theo nhãn thuốc (GPP): NORMAL (15-30°C), COOL (8-15°C), COLD (2-8°C). Quyết định thuốc được nhập vào khu nào.
+  storageCondition String   @default("NORMAL") @map("storage_condition") @db.VarChar(10)
   active           Boolean  @default(true)
   createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
@@ -605,13 +608,21 @@ model Location {
 
   ledgerEntries InventoryLedger[]
   stockRows     StockByLocation[]
-  receipts InventoryReceipt[]
+  receiptAllocations InventoryReceiptLineAllocation[]
   countLines InventoryCountLine[]
   transferSourceLines InventoryTransferLine[] @relation("TransferSourceLocation")
   transferDestinationLines InventoryTransferLine[] @relation("TransferDestinationLocation")
   dispatchLines InventoryDispatchLine[]
 
-  @@unique([warehouse, shelfCode, level], map: "locations_warehouse_shelf_level_key")
+  /// Vị trí (ô) là lá của cây kho: thuộc một tầng (`levelNodeId`). Các cột `warehouse`/`shelfCode`/`level` là bản chép tên kho, mã kệ, số tầng để màn tồn kho hiện có đọc nhanh.
+  warehouseId   String? @map("warehouse_id") @db.Uuid
+  levelNodeId   String? @map("level_node_id") @db.Uuid
+  positionCode  String? @map("position_code") @db.VarChar(30)
+  warehouseRef  Warehouse?   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  levelNode     StorageNode? @relation(fields: [levelNodeId], references: [id], onDelete: Restrict)
+
+  @@unique([levelNodeId, positionCode], map: "locations_level_position_key")
+  @@index([warehouseId], map: "locations_warehouse_id_idx")
 
   @@map("locations")
 }
@@ -620,14 +631,12 @@ model InventoryReceipt {
   id          String                 @id @default(uuid()) @db.Uuid
   receiptCode String                 @unique @map("receipt_code") @db.VarChar(100)
   receiptDate DateTime               @default(now()) @map("receipt_date") @db.Date
-  locationId  String                 @map("location_id") @db.Uuid
   notes       String?                @db.Text
   status      InventoryReceiptStatus @default(DRAFT)
   createIdempotencyKey String?       @unique @map("create_idempotency_key") @db.VarChar(100)
   createRequestHash    String?       @map("create_request_hash") @db.Char(64)
   createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
-  location    Location               @relation(fields: [locationId], references: [id], onDelete: Restrict)
   lines       InventoryReceiptLine[]
   attachments InventoryReceiptAttachment[]
   @@map("inventory_receipts")
@@ -668,7 +677,23 @@ model InventoryReceiptLine {
   purchasePrice Int @map("purchase_price")
   receipt InventoryReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
   medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  /// Vị trí nhận hàng của dòng: một dòng có thể chia vào nhiều vị trí. Nháp cho phép chưa chia đủ (tổng ≤ số lượng); xác nhận bắt buộc tổng = số lượng.
+  allocations InventoryReceiptLineAllocation[]
   @@map("inventory_receipt_lines")
+}
+
+model InventoryReceiptLineAllocation {
+  id         String @id @default(uuid()) @db.Uuid
+  lineId     String @map("line_id") @db.Uuid
+  locationId String @map("location_id") @db.Uuid
+  quantity   Int
+
+  line     InventoryReceiptLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
+  location Location             @relation(fields: [locationId], references: [id], onDelete: Restrict)
+
+  @@unique([lineId, locationId], map: "inventory_receipt_line_allocations_line_location_key")
+  @@index([locationId], map: "inventory_receipt_line_allocations_location_idx")
+  @@map("inventory_receipt_line_allocations")
 }
 
 model Lot {
@@ -1054,6 +1079,8 @@ model TenantSettings {
   workflowExpress Boolean  @default(true) @map("workflow_express")
   /// Thời điểm thu tiền cận lâm sàng: AT_END (mặc định, thu một lần ở cuối) hoặc BEFORE_PERFORMING (thu trước khi thực hiện). Chỉ áp cho chỉ định tạo sau khi đổi.
   paraclinicalPayTiming String @default("AT_END") @map("paraclinical_pay_timing") @db.VarChar(20)
+  /// Credit Trợ lý AI mỗi tài khoản được dùng mỗi tháng (áp chung cho mọi tài khoản của doanh nghiệp); null = không giới hạn. Xem src/shared/assistant-credits.ts.
+  assistantMonthlyCredits Int? @map("assistant_monthly_credits")
   stages          Json
   updatedBy       String?  @map("updated_by") @db.Uuid
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -1349,4 +1376,99 @@ model PharmacySaleSequence {
   lastNumber   Int      @map("last_number")
 
   @@map("pharmacy_sale_sequences")
+}
+
+
+/// Chi nhánh do chủ phòng khám tự khai báo trong TH Clinic (độc lập với danh sách chi nhánh bên quản trị hệ thống).
+model Branch {
+  id        String   @id @default(uuid()) @db.Uuid
+  code      String   @unique @db.VarChar(20)
+  name      String   @db.VarChar(200)
+  address   String?  @db.VarChar(500)
+  phone     String?  @db.VarChar(30)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  warehouses Warehouse[]
+
+  @@map("branches")
+}
+
+/// Kho thuộc một chi nhánh. Cây bên trong: khu vực → dãy → kệ → tầng (`StorageNode`), rồi vị trí (`Location`).
+model Warehouse {
+  id        String   @id @default(uuid()) @db.Uuid
+  branchId  String   @map("branch_id") @db.Uuid
+  code      String   @unique @db.VarChar(30)
+  name      String   @db.VarChar(200)
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  branch      Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  nodes       StorageNode[]
+  locations   Location[]
+  climateLogs StorageClimateLog[]
+
+  @@index([branchId], map: "warehouses_branch_id_idx")
+  @@map("warehouses")
+}
+
+/// Nút cây kho: kind = ZONE | AISLE | SHELF | LEVEL. Khu vực (ZONE) mang `zoneType` (GENERAL, COOL, COLD, QUARANTINE, RETURNED, RECALL, CONTROLLED, TOXIC): điều kiện bảo quản và quyền xuất bán suy ra từ đây, không lưu riêng.
+model StorageNode {
+  id          String   @id @default(uuid()) @db.Uuid
+  warehouseId String   @map("warehouse_id") @db.Uuid
+  parentId    String?  @map("parent_id") @db.Uuid
+  kind        String   @db.VarChar(10)
+  code        String   @db.VarChar(30)
+  name        String?  @db.VarChar(200)
+  zoneType    String?  @map("zone_type") @db.VarChar(15)
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  warehouse   Warehouse     @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  parent      StorageNode?  @relation("StorageNodeTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children    StorageNode[] @relation("StorageNodeTree")
+  positions   Location[]
+  climateLogs StorageClimateLog[]
+
+  @@unique([warehouseId, parentId, code], map: "storage_nodes_parent_code_key")
+  @@index([warehouseId, kind], map: "storage_nodes_warehouse_kind_idx")
+  @@map("storage_nodes")
+}
+
+/// Nhật ký nhiệt độ, độ ẩm của kho hoặc một khu vực (GPP). Ngưỡng đạt/không đạt suy ra từ loại khu vực lúc đọc.
+model StorageClimateLog {
+  id            String   @id @default(uuid()) @db.Uuid
+  warehouseId   String   @map("warehouse_id") @db.Uuid
+  zoneId        String?  @map("zone_id") @db.Uuid
+  measuredAt    DateTime @map("measured_at") @db.Timestamptz(6)
+  temperatureC  Decimal? @map("temperature_c") @db.Decimal(4, 1)
+  humidityPct   Int?     @map("humidity_pct")
+  note          String?  @db.VarChar(500)
+  recordedById  String   @map("recorded_by_id") @db.Uuid
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  warehouse Warehouse   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  zone      StorageNode? @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+
+  @@index([warehouseId, measuredAt], map: "storage_climate_logs_warehouse_time_idx")
+  @@map("storage_climate_logs")
+}
+
+/// Token thật mô hình trả về ở mỗi lượt gọi LLM của Trợ lý AI. Credit (và số còn lại trong tháng) suy ra từ đây lúc đọc, xem src/shared/assistant-credits.ts.
+model AssistantUsage {
+  id             String   @id @default(uuid()) @db.Uuid
+  doctorId       String   @map("doctor_id") @db.Uuid
+  conversationId String?  @map("conversation_id") @db.Uuid
+  provider       String   @db.VarChar(100)
+  inputTokens    Int      @map("input_tokens")
+  outputTokens   Int      @map("output_tokens")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  doctor DoctorAccount @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  @@index([doctorId, createdAt], map: "assistant_usages_doctor_created_idx")
+  @@map("assistant_usages")
 }

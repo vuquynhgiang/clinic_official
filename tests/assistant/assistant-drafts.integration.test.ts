@@ -140,8 +140,8 @@ describe("Phiếu nhập nháp từ lời người dùng", () => {
     // Mô phỏng lần xác nhận trước đã tạo phiếu nháp theo khóa của nháp rồi lỗi trước khi ghi kho.
     const payload = draft.payload as ReceiptDraftPayload;
     const orphan = await new PrismaInventoryReceiptRepository(prisma).createDraftReceipt(doctor.id, {
-      receiptDate: new Date(`${payload.receiptDate}T00:00:00.000Z`), locationId: location.id, notes: null,
-      lines: payload.lines.map((line) => ({ medicineId: line.medicineId as string, lotNumber: "LOT-OLD", expiredDate: new Date(`${FUTURE}T00:00:00.000Z`), quantity: line.quantity, purchasePrice: 1000 })),
+      receiptDate: new Date(`${payload.receiptDate}T00:00:00.000Z`), notes: null,
+      lines: payload.lines.map((line) => ({ medicineId: line.medicineId as string, lotNumber: "LOT-OLD", expiredDate: new Date(`${FUTURE}T00:00:00.000Z`), quantity: line.quantity, purchasePrice: 1000, allocations: [{ locationId: location.id, quantity: line.quantity }] })),
     }, `assistant-draft:${draft.id}`, "hash-cu-khac");
     expect(orphan.item.status).toBe("DRAFT");
 

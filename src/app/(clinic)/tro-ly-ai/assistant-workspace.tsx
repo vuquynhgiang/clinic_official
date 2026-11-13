@@ -2,9 +2,11 @@
 
 import Image from "next/image";
 import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Alert, Button, Drawer, Empty, Flex, Input, Popconfirm, Skeleton, Spin, Table, Tooltip, Typography } from "antd";
-import { ArrowRightOutlined, ArrowUpOutlined, CloseCircleFilled, DeleteOutlined, PaperClipOutlined } from "@ant-design/icons";
+import { Alert, Button, Drawer, Dropdown, Empty, Flex, Input, Popconfirm, Progress, Skeleton, Spin, Table, Tooltip, Typography } from "antd";
+import { ArrowRightOutlined, ArrowUpOutlined, CloseCircleFilled, DeleteOutlined, PaperClipOutlined, PlusOutlined } from "@ant-design/icons";
 import type { DraftView } from "@/server/assistant/domain/draft-types";
+import type { AssistantUsageSummary } from "@/shared/assistant-credits";
+import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { DraftCard } from "./draft-card";
 import { PendingDocumentsCard } from "./pending-documents-card";
 import { ReportChatCard, type ReportCardData } from "./report-chat-card";
@@ -25,7 +27,7 @@ type Attachment = { id: string; fileName: string };
 const MAX_ATTACHMENTS = 3;
 type SuggestionsResponse = { displayName: string; categories: { key: string; label: string }[]; suggestions: Suggestion[] };
 type ConversationSummary = { id: string; title: string; updatedAt: string };
-type ChatEvent = { type: "conversation"; id: string; title: string } | { type: "text"; text: string } | { type: "tool_call"; name: string; label: string } | { type: "card"; card: Card } | { type: "error"; message: string } | { type: "done" };
+type ChatEvent = { type: "conversation"; id: string; title: string } | { type: "text"; text: string } | { type: "tool_call"; name: string; label: string } | { type: "card"; card: Card } | { type: "error"; message: string } | { type: "usage"; summary: AssistantUsageSummary } | { type: "done" };
 type Message = { id: number; role: "user" | "assistant"; text: string; cards: Card[]; working: string | null; error: string | null; attachments?: string[] };
 
 const MAX_HISTORY = 20;
@@ -33,6 +35,36 @@ let nextId = 1;
 
 async function readError(response: Response, fallback: string): Promise<string> {
   try { return ((await response.json()) as { error?: { message?: string } }).error?.message ?? fallback; } catch { return fallback; }
+}
+
+const fmtCredits = (value: number) => value.toLocaleString("vi-VN", { maximumFractionDigits: 1 });
+
+/** Vòng tiến trình % hạn mức đã dùng cạnh nút gửi: 0% đầu tháng, 100% khi hết. Gói không giới hạn thì giữ 0%. */
+function CreditRing({ usage }: { usage: AssistantUsageSummary | null }) {
+  if (!usage) return null;
+  const percent = usage.limit === null ? 0 : usage.limit > 0 ? Math.min(100, Math.round((usage.used / usage.limit) * 100)) : 100;
+  const tip = usage.limit === null ? `Không giới hạn · đã dùng ${fmtCredits(usage.used)} credit tháng này` : `Đã dùng ${fmtCredits(usage.used)}/${fmtCredits(usage.limit)} credit · làm mới ${formatDateOnlyVi(usage.resetsOn)}`;
+  return (
+    <Tooltip title={tip}>
+      <span className="assistant-ring" role="img" aria-label={`Đã dùng ${percent}% hạn mức. ${tip}`}>
+        <span className="assistant-ring-text">{percent}%</span>
+        <Progress type="circle" percent={percent} size={26} strokeWidth={12} showInfo={false} status={usage.exhausted ? "exception" : "normal"} strokeColor={usage.exhausted ? undefined : "var(--primary)"} railColor="var(--line)" />
+      </span>
+    </Tooltip>
+  );
+}
+
+/** Phần "Hạn mức còn lại" trong menu +: tiêu đề bên trái, vòng % đã dùng bên phải cùng dòng; gói có hạn mức thì thêm dòng chi tiết còn lại/làm mới. */
+function CreditQuota({ usage }: { usage: AssistantUsageSummary | null }) {
+  return (
+    <div style={{ display: "grid", gap: 2 }}>
+      <Flex justify="space-between" align="center" gap={8}>
+        <Text strong style={{ fontSize: 12 }}>Hạn mức còn lại</Text>
+        <CreditRing usage={usage} />
+      </Flex>
+      {usage && usage.limit !== null ? <Text type="secondary" style={{ fontSize: 12 }}>{usage.exhausted ? "Đã hết credit · " : ""}Làm mới {formatDateOnlyVi(usage.resetsOn)}</Text> : null}
+    </div>
+  );
 }
 
 function ResultCard({ card }: { card: Card }) {
@@ -72,6 +104,8 @@ export function AssistantWorkspace({ tasksPanel, taskCount = 0, chatEnabled = tr
   const [messages, setMessages] = useState<Message[]>([]);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
+  const [usage, setUsage] = useState<AssistantUsageSummary | null>(null);
+  const [plusOpen, setPlusOpen] = useState(false);
   const [attachments, setAttachments] = useState<Attachment[]>([]);
   const [uploading, setUploading] = useState(false);
   const [attachError, setAttachError] = useState("");
@@ -98,8 +132,36 @@ export function AssistantWorkspace({ tasksPanel, taskCount = 0, chatEnabled = tr
   }, []);
 
   useEffect(() => { if (chatEnabled) void loadSuggestions(); }, [chatEnabled, loadSuggestions]);
+  useEffect(() => {
+    if (!chatEnabled) return;
+    void fetch("/api/assistant/usage").then((response) => (response.ok ? response.json() : null)).then((body: { usage?: AssistantUsageSummary } | null) => { if (body?.usage) setUsage(body.usage); }).catch(() => undefined);
+  }, [chatEnabled]);
   useEffect(() => () => abortRef.current?.abort(), []);
-  useEffect(() => { bottomRef.current?.scrollIntoView({ behavior: "smooth", block: "end" }); }, [messages]);
+  // Luôn cuộn xuống cuối khi có tin mới; chừa chỗ cho ô nhập dính đáy để câu trả lời không bị che.
+  const scrollToBottom = useCallback((smooth: boolean) => {
+    const end = bottomRef.current;
+    if (!end) return;
+    const composerHeight = document.querySelector<HTMLElement>(".assistant-thread .assistant-composer")?.offsetHeight ?? 0;
+    end.style.scrollMarginBottom = `${composerHeight + 46}px`;
+    end.scrollIntoView({ behavior: smooth ? "smooth" : "auto", block: "end" });
+  }, []);
+  useEffect(() => { scrollToBottom(true); }, [messages, scrollToBottom]);
+  // Thẻ biểu đồ/bảng đổi chiều cao sau khi vẽ: trong lúc trợ lý đang trả lời (và ngay sau đó) tiếp tục bám đáy.
+  const followRef = useRef(false);
+  const messagesRef = useRef<HTMLDivElement>(null);
+  const hasMessages = messages.length > 0;
+  useEffect(() => {
+    if (busy) { followRef.current = true; return; }
+    const timer = window.setTimeout(() => { followRef.current = false; }, 2500);
+    return () => window.clearTimeout(timer);
+  }, [busy]);
+  useEffect(() => {
+    const list = messagesRef.current;
+    if (!list || typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => { if (followRef.current) scrollToBottom(false); });
+    observer.observe(list);
+    return () => observer.disconnect();
+  }, [hasMessages, scrollToBottom]);
 
   const patchAssistant = useCallback((id: number, update: (message: Message) => Message) => {
     setMessages((current) => current.map((message) => (message.id === id ? update(message) : message)));
@@ -134,6 +196,10 @@ export function AssistantWorkspace({ tasksPanel, taskCount = 0, chatEnabled = tr
     abortRef.current = controller;
     try {
       const response = await fetch("/api/assistant/chat", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ message: content, history, uploadIds: sentAttachments.map((item) => item.id), conversationId: conversationId ?? undefined }), signal: controller.signal });
+      if (response.status === 429) {
+        const body = (await response.clone().json().catch(() => null)) as { error?: { code?: string }; usage?: AssistantUsageSummary } | null;
+        if (body?.error?.code === "CREDITS_EXHAUSTED" && body.usage) setUsage(body.usage);
+      }
       if (!response.ok || !response.body) throw new Error(await readError(response, "Không thể gửi tin nhắn."));
       const reader = response.body.getReader();
       const decoder = new TextDecoder();
@@ -143,6 +209,7 @@ export function AssistantWorkspace({ tasksPanel, taskCount = 0, chatEnabled = tr
         else if (event.type === "tool_call") patchAssistant(assistantId, (m) => ({ ...m, working: `Đang chạy: ${event.label}...` }));
         else if (event.type === "card") patchAssistant(assistantId, (m) => ({ ...m, cards: [...m.cards, event.card] }));
         else if (event.type === "text") patchAssistant(assistantId, (m) => ({ ...m, text: event.text, working: null }));
+        else if (event.type === "usage") setUsage(event.summary);
         else if (event.type === "error") patchAssistant(assistantId, (m) => ({ ...m, error: event.message, working: null }));
         else patchAssistant(assistantId, (m) => ({ ...m, working: null }));
       };
@@ -280,9 +347,19 @@ export function AssistantWorkspace({ tasksPanel, taskCount = 0, chatEnabled = tr
       ) : null}
       <div className="assistant-input-row">
         <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple hidden onChange={(event) => void attach(event.target.files)} />
-        <Tooltip title="Đính kèm ảnh chứng từ"><Button className="assistant-attach" shape="circle" icon={<PaperClipOutlined />} aria-label="Đính kèm ảnh chứng từ" loading={uploading} disabled={busy || attachments.length >= MAX_ATTACHMENTS} onClick={() => fileRef.current?.click()} /></Tooltip>
+        <Dropdown
+          trigger={["click"]} placement="bottomLeft" open={plusOpen} onOpenChange={setPlusOpen}
+          popupRender={() => (
+            <div className="assistant-plus-menu">
+              <button type="button" className="assistant-plus-item" disabled={busy || uploading || attachments.length >= MAX_ATTACHMENTS} onClick={() => { setPlusOpen(false); fileRef.current?.click(); }}><PaperClipOutlined aria-hidden /> Đính kèm ảnh chứng từ</button>
+              <div className="assistant-plus-quota"><CreditQuota usage={usage} /></div>
+            </div>
+          )}
+        >
+          <Button className="assistant-attach" shape="circle" icon={<PlusOutlined />} aria-label="Thêm: đính kèm ảnh chứng từ, hạn mức còn lại" loading={uploading} />
+        </Dropdown>
         <Input.TextArea variant="borderless" ref={textRef as never} value={input} onChange={(event) => onInputChange(event.target.value)} onKeyDown={onKeyDown} autoSize={{ minRows: 1, maxRows: 6 }} maxLength={4000} placeholder="Hỏi về tồn kho, báo cáo, hoặc gõ / để chọn lệnh..." aria-label="Nội dung cần hỏi" disabled={busy} />
-        <Tooltip title="Gửi"><Button className="assistant-send" type="primary" shape="circle" icon={<ArrowUpOutlined />} aria-label="Gửi" loading={busy} disabled={!input.trim() || uploading} onClick={() => void send(input)} /></Tooltip>
+        <Tooltip title="Gửi"><Button className="assistant-send" type="primary" shape="circle" icon={<ArrowUpOutlined />} aria-label="Gửi" loading={busy} disabled={!input.trim() || uploading || usage?.exhausted === true} onClick={() => void send(input)} /></Tooltip>
       </div>
       {attachError ? <Text type="danger" style={{ display: "block", marginTop: 6, fontSize: 12 }}>{attachError}</Text> : null}
     </div>
@@ -360,7 +437,7 @@ export function AssistantWorkspace({ tasksPanel, taskCount = 0, chatEnabled = tr
         </div>
       ) : (
         <div className="assistant-thread">
-          <div className="assistant-messages">
+          <div className="assistant-messages" ref={messagesRef}>
             {messages.map((message) => (
               <div key={message.id} className={`assistant-message assistant-message-${message.role}`}>
                 {message.text ? <div className="assistant-bubble"><Text style={{ whiteSpace: "pre-wrap" }}>{message.text}</Text>{message.attachments?.length ? <div style={{ marginTop: 4 }}><PaperClipOutlined aria-hidden /> <Text type="secondary" style={{ fontSize: 12 }}>{message.attachments.join(", ")}</Text></div> : null}</div> : null}
@@ -393,6 +470,14 @@ export function AssistantWorkspace({ tasksPanel, taskCount = 0, chatEnabled = tr
         .assistant-input-row { display: flex; align-items: center; gap: 8px; }
         .assistant-input-row textarea { flex: 1; padding: 8px 4px !important; }
         .assistant-attach.ant-btn { flex: none; width: 36px; height: 36px; border: 0; background: transparent; color: var(--muted); box-shadow: none; }
+        .assistant-ring { display: inline-flex; flex: none; align-items: center; gap: 6px; margin-inline: 4px; }
+        .assistant-ring-text { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
+        .assistant-plus-menu { width: 280px; border: 1px solid var(--line); border-radius: 12px; background: var(--surface); box-shadow: var(--shadow-md); padding: 6px; }
+        .assistant-plus-item { display: flex; align-items: center; gap: 8px; width: 100%; border: 0; border-radius: 8px; background: transparent; color: var(--ink); cursor: pointer; padding: 8px 10px; text-align: left; font: inherit; }
+        .assistant-plus-item:hover:not(:disabled) { background: var(--muted-surface); }
+        .assistant-plus-item:disabled { color: var(--muted); cursor: not-allowed; }
+        .assistant-plus-quota { display: grid; gap: 6px; border-top: 1px solid var(--line); margin-top: 6px; padding: 10px 10px 6px; }
+        .assistant-attach.ant-btn:focus, .assistant-attach.ant-btn:active, .assistant-attach.ant-btn.ant-dropdown-open { border: 0 !important; outline: none !important; box-shadow: none !important; background: var(--muted-surface) !important; color: var(--primary) !important; }
         .assistant-attach.ant-btn:hover:not(:disabled) { background: var(--muted-surface); color: var(--primary); }
         .assistant-send.ant-btn, .assistant-attach.ant-btn { border-radius: 50% !important; }
         .assistant-send.ant-btn { flex: none; width: 36px; height: 36px; border: 0; background: color-mix(in srgb, var(--primary) 78%, var(--surface)); color: white; box-shadow: none; }

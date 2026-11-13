@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Alert, App, Button, Flex, Input, Switch, Tag, Tooltip, Typography, Select } from "antd";
+import { Alert, App, Button, Flex, Input, InputNumber, Switch, Tag, Tooltip, Typography, Select } from "antd";
 import { SaveOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { useWriteLocked } from "@/app/components/permissions";
@@ -14,7 +14,7 @@ const { Text } = Typography;
 
 type Workflow = { preset: StoredPreset; express: boolean; stages: Stages; effectiveStages: Stages; presets: Record<string, { stages: Stages; express: boolean }>; rules: { required: string[]; forbidden: string[] } };
 type NationalRx = { enabled: boolean; facilityInsuranceCode: string; facilityLinkCode: string; ready: boolean; doctors: Array<{ id: string; displayName: string; ready: boolean }>; dataGaps: { medicines: number; patientsWithoutBirthDate: number; minorsWithoutGuardian: number } };
-type Settings = { nationalRx: NationalRx; businessName: string | null; businessType: "CLINIC" | "PHARMACY"; subscription: { status: string | null; validUntil: string | null } | null; paraclinicalAvailable: boolean; paraclinicalPayTiming: "AT_END" | "BEFORE_PERFORMING"; workflow: Workflow | null; updatedAt: string | null };
+type Settings = { nationalRx: NationalRx; businessName: string | null; businessType: "CLINIC" | "PHARMACY"; subscription: { status: string | null; validUntil: string | null } | null; paraclinicalAvailable: boolean; paraclinicalPayTiming: "AT_END" | "BEFORE_PERFORMING"; assistantMonthlyCredits: number | null; workflow: Workflow | null; updatedAt: string | null };
 
 const TYPE_LABEL = { CLINIC: "Phòng khám", PHARMACY: "Nhà thuốc" } as const;
 const STATUS_LABEL: Record<string, string> = { TRIAL: "Dùng thử", ACTIVE: "Đang hoạt động", GRACE_PERIOD: "Trong thời gian gia hạn", SUSPENDED: "Tạm ngưng (chỉ xem)", ARCHIVED: "Đã lưu trữ (chỉ xem)" };
@@ -35,6 +35,7 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
   const [stages, setStages] = useState<Stages | null>(initial.workflow?.stages ?? null);
   const [express, setExpress] = useState(initial.workflow?.express ?? true);
   const [payTiming, setPayTiming] = useState(initial.paraclinicalPayTiming);
+  const [credits, setCredits] = useState<number | null>(initial.assistantMonthlyCredits);
   const [insuranceCode, setInsuranceCode] = useState(initial.nationalRx.facilityInsuranceCode);
   const [linkCode, setLinkCode] = useState(initial.nationalRx.facilityLinkCode);
   const [nationalEnabled, setNationalEnabled] = useState(initial.nationalRx.enabled);
@@ -43,7 +44,7 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
 
   const workflow = settings.workflow;
   const nationalDirty = insuranceCode.trim() !== settings.nationalRx.facilityInsuranceCode || linkCode.trim() !== settings.nationalRx.facilityLinkCode || nationalEnabled !== settings.nationalRx.enabled;
-  const dirty = nationalDirty || name.trim() !== (settings.businessName ?? "") || payTiming !== settings.paraclinicalPayTiming || (workflow !== null && (preset !== workflow.preset || express !== workflow.express || WORKFLOW_STAGES.some((stage) => stages?.[stage] !== workflow.stages[stage])));
+  const dirty = nationalDirty || credits !== settings.assistantMonthlyCredits || name.trim() !== (settings.businessName ?? "") || payTiming !== settings.paraclinicalPayTiming || (workflow !== null && (preset !== workflow.preset || express !== workflow.express || WORKFLOW_STAGES.some((stage) => stages?.[stage] !== workflow.stages[stage])));
 
   function choosePreset(next: StoredPreset) {
     if (!workflow || next === "CUSTOM") return;
@@ -53,11 +54,11 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
 
   async function save() {
     setSaving(true); setError("");
-    const body = { businessName: name.trim() || null, ...(nationalDirty ? { nationalRx: { enabled: nationalEnabled, facilityInsuranceCode: insuranceCode.trim(), facilityLinkCode: linkCode.trim() } } : {}), ...(payTiming !== settings.paraclinicalPayTiming ? { paraclinicalPayTiming: payTiming } : {}), ...(workflow && stages ? { workflow: preset === "CUSTOM" ? { stages, express } : { preset } } : {}) };
+    const body = { businessName: name.trim() || null, ...(credits !== settings.assistantMonthlyCredits ? { assistantMonthlyCredits: credits } : {}), ...(nationalDirty ? { nationalRx: { enabled: nationalEnabled, facilityInsuranceCode: insuranceCode.trim(), facilityLinkCode: linkCode.trim() } } : {}), ...(payTiming !== settings.paraclinicalPayTiming ? { paraclinicalPayTiming: payTiming } : {}), ...(workflow && stages ? { workflow: preset === "CUSTOM" ? { stages, express } : { preset } } : {}) };
     const response = await apiFetch<Settings>("/api/settings", { method: "PUT", body });
     setSaving(false);
     if (!response.ok) { setError(apiErrorMessage(response, "Không thể lưu cấu hình.")); return; }
-    setSettings(response.data); setName(response.data.businessName ?? ""); setPayTiming(response.data.paraclinicalPayTiming);
+    setSettings(response.data); setCredits(response.data.assistantMonthlyCredits); setName(response.data.businessName ?? ""); setPayTiming(response.data.paraclinicalPayTiming);
     setInsuranceCode(response.data.nationalRx.facilityInsuranceCode); setLinkCode(response.data.nationalRx.facilityLinkCode); setNationalEnabled(response.data.nationalRx.enabled);
     if (response.data.workflow) { setPreset(response.data.workflow.preset); setStages(response.data.workflow.stages); setExpress(response.data.workflow.express); }
     message.success("Đã lưu cấu hình.");
@@ -75,6 +76,13 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
         <div style={row}>
           <label htmlFor="settings-name">Tên</label>
           <Input id="settings-name" value={name} onChange={(event) => setName(event.target.value)} maxLength={200} placeholder="Tên phòng khám" disabled={nameLocked} style={{ maxWidth: 420 }} />
+        </div>
+        <div style={row}>
+          <label htmlFor="settings-assistant-credits">Credit Trợ lý AI</label>
+          <span>
+            <InputNumber id="settings-assistant-credits" value={credits} onChange={(value) => setCredits(value === null ? null : Math.floor(Number(value)))} min={0} max={10000000} precision={0} placeholder="Không giới hạn" disabled={nameLocked} style={{ width: 160 }} />
+            <Text type="secondary" style={{ fontSize: 12, marginLeft: 8 }}>Mỗi tài khoản mỗi tháng; để trống là không giới hạn.</Text>
+          </span>
         </div>
         {settings.businessType === "CLINIC" && (
           <>

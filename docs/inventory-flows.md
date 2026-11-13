@@ -148,3 +148,16 @@ Không còn trang riêng. Chuông thông báo trên shell hiển thị cảnh b�
 ## Quầy dược (xuất kho theo toa)
 
 Màn `/pharmacy` (quyền `pharmacy.dispense`): tab "Chờ xuất thuốc" liệt kê phiếu khám đã hoàn thành còn thuốc chưa bán; bấm "Bán thuốc" để nhập số lượng mua từng dòng, xem trước lô FEFO và thu tiền cùng lúc. Tab "Phiếu đã bán" xem chi tiết và hủy phiếu (hoàn kho, bắt buộc lý do). Chi tiết ở `docs/clinical.md`, mục "Quầy dược".
+
+## Chọn vị trí theo cây kho
+
+Mọi ô chọn vị trí ở màn kho (phiếu nhập, nhập từ ảnh OCR, chuyển kho, tồn kho, xử lý kho) lấy từ `loadLocationOptions` (`src/server/inventory/adapters/location-options.ts`) và hiển thị bằng `locationLabel`/`locationSelectOptions` (`src/shared/location-option.ts`): nhóm theo "Chi nhánh › Kho", nhãn "mã vị trí · loại khu vực". Vị trí cũ chưa gắn cây thì giữ nhãn "Tầng N · mã". Quy tắc GPP (khu biệt trữ/trả về/thu hồi không xuất bán, khu nhiệt độ chỉ nhận thuốc đúng điều kiện bảo quản) chặn ở `postLedgerEntryInTransaction` và các route phiếu kho trả `400 VALIDATION_ERROR` kèm lý do; xuất Hủy/Trả nhà cung cấp từ khu biệt trữ vẫn được phép.
+
+## Phiếu nhập: một dòng chia nhiều vị trí
+
+- Vị trí không còn ở đầu phiếu. Mỗi dòng phiếu (`inventory_receipt_lines`) có các phân bổ (`inventory_receipt_line_allocations`: vị trí + số lượng, duy nhất theo cặp dòng-vị trí). Phiếu cũ được migration chuyển thành mỗi dòng một phân bổ tại vị trí đầu phiếu cũ (ledger, tồn không đổi).
+- Nháp được lưu khi chưa chia đủ (tổng phân bổ ≤ số lượng dòng). Xác nhận bắt buộc tổng = số lượng của mọi dòng, mỗi phân bổ là một bút toán `NHAP` tại vị trí đó (khóa idempotency `receipt:<id>:line:<allocationId>`), cùng một transaction nên một dòng lỗi thì không ghi dòng nào. Quy tắc GPP ở `postLedgerEntryInTransaction` áp cho từng phân bổ.
+- API `POST/PATCH /api/inventory/receipts`: `lines[].allocations = [{ locationId, quantity }]`. `locationId` ở đầu body vẫn nhận như tiện lợi (OCR, trợ lý AI): dòng nào không nêu `allocations` thì xếp toàn bộ vào vị trí đó. Phản hồi trả `lines[].allocations[]` kèm `location`.
+- Giao diện (Nhập kho → Thêm/Sửa phiếu): view "Theo thuốc" (mở rộng từng dòng để chia vị trí) và "Theo vị trí" (gom theo vị trí, thêm/bỏ thuốc và số lượng) cùng sửa một dữ liệu; "vị trí mặc định" điền sẵn cho thuốc mới thêm.
+
+Danh sách phiếu nhập: `GET /api/inventory/receipts?sort=receiptCode|receiptDate|status|createdAt|updatedAt&dir=asc|desc` (trường lạ về mặc định createdAt giảm dần). Mỗi phiếu kèm `trace { createdBy, createdAt, updatedBy, updatedAt }` suy ra từ audit (`INVENTORY_RECEIPT_CREATED/UPDATED/CONFIRMED/CLOSED`), không lưu cột riêng. Giao diện: sắp xếp, kéo mép đổi độ rộng và ẩn/hiện cột (lưu theo trình duyệt).

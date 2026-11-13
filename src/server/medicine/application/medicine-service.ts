@@ -19,6 +19,7 @@ export type MedicineRecord = {
   prescriptionGroup: string;
   prescribingUnit: string | null;
   administrationRoute: string | null;
+  storageCondition: string;
   active: boolean;
   createdAt: Date;
   updatedAt: Date;

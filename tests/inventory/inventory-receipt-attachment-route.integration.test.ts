@@ -34,8 +34,7 @@ function uploadRequest(file: File | null) {
 beforeEach(async () => {
   await resetTestDatabase(prisma);
   const doctor = await prisma.doctorAccount.create({ data: { username: `doctor-${randomUUID()}`, displayName: "Bác sĩ test", passwordHash: "hash" } });
-  const location = await prisma.location.create({ data: { code: `LOC-${randomUUID()}`, warehouse: "Kho chính", storageType: "KE", level: 1 } });
-  const receipt = await prisma.inventoryReceipt.create({ data: { receiptCode: `NK-${randomUUID()}`, locationId: location.id } });
+  const receipt = await prisma.inventoryReceipt.create({ data: { receiptCode: `NK-${randomUUID()}` } });
   receiptId = receipt.id;
   mockedDoctor.mockResolvedValue({ id: doctor.id, username: doctor.username, displayName: doctor.displayName, sessionId: "test-session" });
 });

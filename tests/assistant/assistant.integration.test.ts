@@ -60,7 +60,7 @@ async function seed() {
   const ledger = (type: "NHAP" | "XUAT", qtyDelta: number) => prisma.inventoryLedger.create({ data: { type, locationId: location.id, medicineId: medicine.id, lotId: lot.id, qtyDelta, idempotencyKey: randomUUID(), requestHash: "a".repeat(64), performedBy: "Bác sĩ test" } });
   await ledger("NHAP", 10);
   await ledger("XUAT", -3);
-  await prisma.inventoryReceipt.create({ data: { receiptCode: "NK010199-001", locationId: location.id, status: "DRAFT" } });
+  await prisma.inventoryReceipt.create({ data: { receiptCode: "NK010199-001", status: "DRAFT" } });
   return { location };
 }
 

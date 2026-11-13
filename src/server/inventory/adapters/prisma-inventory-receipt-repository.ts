@@ -8,14 +8,26 @@ import type { InventoryReceiptInput } from "../application/inventory-receipt-inp
 import { clinicTodayDate } from "@/shared/clinic-date";
 import { allocateDocumentCode } from "@/server/shared/document-code-sequence";
 
-const receiptInclude = { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } } } as const;
+const locationSelect = { id: true, code: true, level: true, warehouse: true, shelfCode: true, active: true } as const;
+/** Dòng kèm thuốc và các phân bổ vị trí; dùng chung cho tạo, sửa và danh sách. */
+export const receiptLinesInclude = { include: { medicine: { select: { name: true, unitBase: true } }, allocations: { include: { location: { select: locationSelect } }, orderBy: { id: "asc" as const } } }, orderBy: { id: "asc" as const } } as const;
+const receiptInclude = { lines: receiptLinesInclude } as const;
+const linesCreate = (lines: InventoryReceiptInput["lines"]) => lines.map(({ allocations, ...line }) => ({ ...line, allocations: { create: allocations } }));
+
+/** Vị trí của mọi phân bổ phải tồn tại và đang hoạt động. */
+async function assertLocationsActive(tx: Prisma.TransactionClient, lines: InventoryReceiptInput["lines"]) {
+  const ids = [...new Set(lines.flatMap((line) => line.allocations.map((item) => item.locationId)))];
+  if (ids.length === 0) return;
+  const found = await tx.location.count({ where: { id: { in: ids }, active: true } });
+  if (found !== ids.length) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Vị trí không tồn tại hoặc đã ngưng sử dụng.");
+}
 
 export class PrismaInventoryReceiptRepository implements InventoryReceiptRepository, UpdateInventoryReceiptRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
   async closeReceipt(receiptId: string, actorId: string, action: ReceiptFinalizeAction): Promise<CloseReceiptResult> {
     return this.prisma.$transaction(async (tx) => {
-      const receipt = await tx.inventoryReceipt.findUnique({ where: { id: receiptId }, include: { location: true, lines: true } });
+      const receipt = await tx.inventoryReceipt.findUnique({ where: { id: receiptId }, include: { lines: { include: { allocations: { include: { location: { select: { code: true, active: true } } } } } } } });
       if (!receipt) throw new InventoryReceiptDomainError("NOT_FOUND", "Không tìm thấy phiếu nhập kho.");
       const idempotencyPrefix = `receipt:${receipt.id}:line:`;
       const existingLedgers = await tx.inventoryLedger.findMany({ where: { idempotencyKey: { startsWith: idempotencyPrefix } }, select: { id: true } });
@@ -32,12 +44,12 @@ export class PrismaInventoryReceiptRepository implements InventoryReceiptReposit
         await tx.auditEvent.create({ data: { actorId, action: "INVENTORY_RECEIPT_CLOSED", objectType: "InventoryReceipt", objectId: receipt.id, metadata: { receiptCode: receipt.receiptCode, inventoryRecorded: false } } });
         return { receiptId: receipt.id, status: "CLOSED", ledgerIds: [], replayed: false };
       }
-      if (!receipt.location.active) throw new InventoryReceiptDomainError("CONFLICT", "Không thể đóng phiếu tại vị trí đã ngưng sử dụng.");
       if (receipt.lines.length === 0) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Phiếu phải có ít nhất một detail thuốc.");
         const uniqueLineKeys = new Set<string>();
       const medicineIds = receipt.lines.map((line) => line.medicineId);
-      const medicines = await tx.medicine.findMany({ where: { id: { in: medicineIds } }, select: { id: true, active: true } });
+      const medicines = await tx.medicine.findMany({ where: { id: { in: medicineIds } }, select: { id: true, active: true, name: true } });
       const medicineById = new Map(medicines.map((medicine) => [medicine.id, medicine]));
+      const medicineNameById = new Map(medicines.map((medicine) => [medicine.id, medicine.name]));
       const ledgerIds: string[] = [];
       for (const line of receipt.lines) {
         const medicine = medicineById.get(line.medicineId);
@@ -48,9 +60,15 @@ export class PrismaInventoryReceiptRepository implements InventoryReceiptReposit
         uniqueLineKeys.add(lineKey);
         const lot = await tx.lot.findFirst({ where: { medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: line.expiredDate } });
         const resolvedLot = lot ?? await tx.lot.create({ data: { medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: line.expiredDate, firstReceivedDate: receipt.receiptDate } });
-        const command: LedgerCommand = { type: "NHAP", locationId: receipt.locationId, medicineId: line.medicineId, lotId: resolvedLot.id, qtyDelta: line.quantity, idempotencyKey: `${idempotencyPrefix}${line.id}`, performedBy: actorId };
-        const ledger = await postLedgerEntryInTransaction(tx, command, fingerprintLedgerCommand(command));
-        ledgerIds.push(ledger.ledger.id);
+        // Xác nhận chỉ khi dòng đã chia đủ vị trí: mỗi phân bổ là một bút toán NHAP tại vị trí đó.
+        const allocated = line.allocations.reduce((sum, item) => sum + item.quantity, 0);
+        if (allocated !== line.quantity) throw new InventoryReceiptDomainError("VALIDATION_ERROR", `Dòng "${medicineNameById.get(line.medicineId) ?? "thuốc"}" mới chia ${allocated}/${line.quantity} vào vị trí. Chia đủ số lượng trước khi xác nhận.`);
+        for (const allocation of line.allocations) {
+          if (!allocation.location.active) throw new InventoryReceiptDomainError("CONFLICT", `Không thể nhập vào vị trí ${allocation.location.code} đã ngưng sử dụng.`);
+          const command: LedgerCommand = { type: "NHAP", locationId: allocation.locationId, medicineId: line.medicineId, lotId: resolvedLot.id, qtyDelta: allocation.quantity, idempotencyKey: `${idempotencyPrefix}${allocation.id}`, performedBy: actorId };
+          const ledger = await postLedgerEntryInTransaction(tx, command, fingerprintLedgerCommand(command));
+          ledgerIds.push(ledger.ledger.id);
+        }
       }
       await tx.inventoryReceipt.update({ where: { id: receipt.id }, data: { status: "CONFIRMED" } });
       await tx.auditEvent.create({ data: { actorId, action: "INVENTORY_RECEIPT_CONFIRMED", objectType: "InventoryReceipt", objectId: receipt.id, metadata: { receiptCode: receipt.receiptCode, lineCount: receipt.lines.length, ledgerIds, inventoryRecorded: true } } });
@@ -66,8 +84,9 @@ export class PrismaInventoryReceiptRepository implements InventoryReceiptReposit
         if (existing.createRequestHash !== createRequestHash) throw new InventoryReceiptDomainError("CONFLICT", "Idempotency key đã được dùng cho một phiếu nhập khác.");
         return { item: existing, replayed: true };
       }
+      await assertLocationsActive(tx, input.lines);
       const receiptCode = await allocateDocumentCode(tx, "RECEIPT", input.receiptDate);
-      const item = await tx.inventoryReceipt.create({ data: { receiptCode, receiptDate: input.receiptDate, locationId: input.locationId, notes: input.notes, createIdempotencyKey, createRequestHash, lines: { create: input.lines } }, include: receiptInclude });
+      const item = await tx.inventoryReceipt.create({ data: { receiptCode, receiptDate: input.receiptDate, notes: input.notes, createIdempotencyKey, createRequestHash, lines: { create: linesCreate(input.lines) } }, include: receiptInclude });
       await tx.auditEvent.create({ data: { actorId, action: "INVENTORY_RECEIPT_CREATED", objectType: "InventoryReceipt", objectId: item.id, metadata: { receiptCode: item.receiptCode, lineCount: input.lines.length } } });
       return { item, replayed: false };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
@@ -78,24 +97,43 @@ export class PrismaInventoryReceiptRepository implements InventoryReceiptReposit
       const receipt = await tx.inventoryReceipt.findUnique({ where: { id: receiptId }, select: { id: true, receiptCode: true, status: true } });
       if (!receipt) throw new InventoryReceiptDomainError("NOT_FOUND", "Không tìm thấy phiếu nhập kho.");
       if (receipt.status !== "DRAFT") throw new InventoryReceiptDomainError("CONFLICT", "Chỉ phiếu Nháp mới được sửa.");
-      const [location, medicines] = await Promise.all([
-        tx.location.findFirst({ where: { id: input.locationId, active: true }, select: { id: true } }),
-        tx.medicine.findMany({ where: { id: { in: input.lines.map((line) => line.medicineId) }, active: true }, select: { id: true } }),
-      ]);
-      if (!location) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Vị trí không tồn tại hoặc đã ngưng sử dụng.");
+      const medicines = await tx.medicine.findMany({ where: { id: { in: input.lines.map((line) => line.medicineId) }, active: true }, select: { id: true } });
+      await assertLocationsActive(tx, input.lines);
       if (new Set(medicines.map((medicine) => medicine.id)).size !== new Set(input.lines.map((line) => line.medicineId)).size) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Detail chỉ được chọn thuốc đang sử dụng.");
       const updated = await tx.inventoryReceipt.update({
         where: { id: receiptId },
         data: {
           receiptDate: input.receiptDate,
-          locationId: input.locationId,
           notes: input.notes,
-          lines: { deleteMany: {}, create: input.lines },
+          lines: { deleteMany: {}, create: linesCreate(input.lines) },
         },
-        include: { location: true, lines: { include: { medicine: { select: { name: true, unitBase: true } } } } },
+        include: receiptInclude,
       });
       await tx.auditEvent.create({ data: { actorId, action: "INVENTORY_RECEIPT_UPDATED", objectType: "InventoryReceipt", objectId: receiptId, metadata: { receiptCode: receipt.receiptCode, lineCount: input.lines.length } } });
       return updated;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
+}
+
+export type ReceiptTrace = { createdBy: string | null; createdAt: string | null; updatedBy: string | null; updatedAt: string | null };
+
+/**
+ * Truy vết người tạo và người cập nhật gần nhất của phiếu nhập, suy ra từ nhật ký audit (không lưu cột riêng để khỏi lệch nguồn):
+ * tạo = sự kiện CREATED đầu tiên, cập nhật gần nhất = sự kiện mới nhất (sửa nháp, xác nhận hoặc đóng).
+ */
+export async function loadReceiptTrace(db: Pick<PrismaClient, "auditEvent">, receiptIds: string[]): Promise<Map<string, ReceiptTrace>> {
+  const result = new Map<string, ReceiptTrace>();
+  if (receiptIds.length === 0) return result;
+  const events = await db.auditEvent.findMany({
+    where: { objectType: "InventoryReceipt", objectId: { in: receiptIds }, action: { in: ["INVENTORY_RECEIPT_CREATED", "INVENTORY_RECEIPT_UPDATED", "INVENTORY_RECEIPT_CONFIRMED", "INVENTORY_RECEIPT_CLOSED"] } },
+    orderBy: { createdAt: "asc" }, select: { objectId: true, action: true, createdAt: true, actor: { select: { displayName: true } } },
+  });
+  for (const event of events) {
+    if (!event.objectId) continue;
+    const current = result.get(event.objectId) ?? { createdBy: null, createdAt: null, updatedBy: null, updatedAt: null };
+    if (event.action === "INVENTORY_RECEIPT_CREATED" && current.createdAt === null) { current.createdBy = event.actor?.displayName ?? null; current.createdAt = event.createdAt.toISOString(); }
+    current.updatedBy = event.actor?.displayName ?? null; current.updatedAt = event.createdAt.toISOString();
+    result.set(event.objectId, current);
+  }
+  return result;
 }

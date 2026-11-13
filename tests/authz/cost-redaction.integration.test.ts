@@ -22,7 +22,7 @@ beforeEach(async () => {
   doctorId = (await prisma.doctorAccount.create({ data: { username: `d-${randomUUID()}`, displayName: "D", passwordHash: "h" } })).id;
   medicineId = (await prisma.medicine.create({ data: { name: "Paracetamol 500mg", unitBase: "BOX", conversionUnit: 10, price: 12_000, purchasePrice: 5_000 } })).id;
   const location = await prisma.location.create({ data: { code: "KE-1", warehouse: "Kho", shelfCode: "A", level: 1, storageType: "KE", active: true } });
-  await prisma.inventoryReceipt.create({ data: { receiptCode: `NK${randomUUID().slice(0, 6)}`, receiptDate: new Date("2026-11-01T00:00:00.000Z"), locationId: location.id, lines: { create: { medicineId, lotNumber: "L1", expiredDate: new Date("2030-01-01T00:00:00.000Z"), quantity: 10, purchasePrice: 5_000 } } } });
+  await prisma.inventoryReceipt.create({ data: { receiptCode: `NK${randomUUID().slice(0, 6)}`, receiptDate: new Date("2026-11-01T00:00:00.000Z"), lines: { create: { medicineId, lotNumber: "L1", expiredDate: new Date("2030-01-01T00:00:00.000Z"), quantity: 10, purchasePrice: 5_000, allocations: { create: [{ locationId: location.id, quantity: 10 }] } } } } });
   vi.stubEnv("RBAC_MODE", "enforce");
 });
 afterEach(() => vi.unstubAllEnvs());

@@ -1,3 +1,4 @@
+import { loadLocationOptions } from "@/server/inventory/adapters/location-options";
 import type { Metadata } from "next";
 import { requirePagePermission } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
@@ -23,7 +24,7 @@ export default async function StockPage({ searchParams }: { searchParams: Promis
   const repository = new PrismaInventoryStockRepository(prisma);
   const [initial, locations] = await Promise.all([
     listStock({ view: initialView, search: initialSearch, medicineId, lotId, locationId }, repository),
-    prisma.location.findMany({ orderBy: [{ warehouse: "asc" }, { shelfCode: "asc" }, { level: "asc" }], select: { id: true, code: true, warehouse: true, shelfCode: true, level: true, active: true } }),
+    loadLocationOptions(prisma, {}),
   ]);
   const initialItems = initialView === "product"
     ? initial.items.filter((item): item is ProductStockRecord => item.scope === "product").map((item) => ({ ...item, updatedAt: item.updatedAt.toISOString() }))

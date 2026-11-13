@@ -460,7 +460,7 @@ export function PatientsWorkspace({
         )}
 
         <SectionTabs nav={nav} items={[{ key: "info", label: "Thông tin bệnh nhân" }, { key: "ids", label: "Định danh và bảo hiểm" }, { key: "guardian", label: "Người giám hộ" }]} />
-        <Form form={form} {...STD_FORM_PROPS} onFinish={onFinish} disabled={saving}>
+        <Form form={form} {...STD_FORM_PROPS} initialValues={editing ? patientToFormValues(editing) : { gender: "Chưa xác định" }} onFinish={onFinish} disabled={saving}>
           <SectionScroll nav={nav}>
           <SectionAnchor nav={nav} id="info" title="Thông tin bệnh nhân" first />
             <div>
@@ -487,7 +487,7 @@ export function PatientsWorkspace({
                   />
                 </Form.Item>
               )}
-              <Form.Item label="Giới tính" name="gender" initialValue="Chưa xác định">
+              <Form.Item label="Giới tính" name="gender">
                 <Select options={[{ value: "Nam" }, { value: "Nữ" }, { value: "Khác" }, { value: "Chưa xác định" }]} />
               </Form.Item>
 

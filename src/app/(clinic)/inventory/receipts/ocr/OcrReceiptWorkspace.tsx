@@ -1,4 +1,5 @@
 "use client";
+import { locationSelectOptions, type LocationOption } from "@/shared/location-option";
 import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { MEDICINE_BASE_UNIT_LABELS, type MedicineBaseUnitLabel } from "@/shared/medicine-units";
 
@@ -21,7 +22,6 @@ import { Note } from "@/app/components/note";
 const { Text } = Typography;
 
 type MedicineOption = { id: string; name: string; unitBase: MedicineBaseUnitLabel; conversionUnit: number; purchasePrice: number; price: number };
-type LocationOption = { id: string; code: string; level: number };
 type MatchState = "high" | "review" | "confirmed" | "none";
 type Warning = "AMOUNT_MISMATCH" | "LOT_QUANTITY_MISMATCH" | "MISSING_LOT" | "MISSING_EXPIRY" | "EXPIRED" | "NEEDS_REVIEW";
 
@@ -239,7 +239,7 @@ export default function OcrReceiptWorkspace({ locations, medicines: initialMedic
           </Upload>
           {proposal && <>
             <DatePicker value={dayjs(receiptDate)} format="DD/MM/YYYY" allowClear={false} onChange={(date) => date && setReceiptDate(date.format("YYYY-MM-DD"))} aria-label="Ngày nhập kho" />
-            <Select value={locationId} onChange={setLocationId} style={{ width: 130 }} options={locations.map((location) => ({ value: location.id, label: `Tầng ${location.level}` }))} aria-label="Vị trí kệ" />
+            <Select value={locationId} onChange={setLocationId} style={{ width: 320 }} showSearch={{ optionFilterProp: "label" }} options={locationSelectOptions(locations)} aria-label="Vị trí nhập" />
             {proposal.providerName && <Tag>{proposal.providerName}</Tag>}
             <Tooltip title={proposal.fallbacks.length > 0 ? "Engine ưu tiên bị lỗi nên đã dùng engine dự phòng" : "Engine đã đọc hóa đơn này"}><Tag color={proposal.fallbacks.length > 0 ? "warning" : "default"}>{proposal.engine}</Tag></Tooltip>
             <Tag>{included.length}/{rows.length} dòng nhập</Tag>

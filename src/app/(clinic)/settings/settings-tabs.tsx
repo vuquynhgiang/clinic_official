@@ -11,6 +11,7 @@ type Tab = { href: string; label: string; permission: Permission; needsParaclini
 const ORGANIZATION_TABS: Tab[] = [
   { href: "/settings", label: "Thông tin doanh nghiệp", permission: "org.view" },
   { href: "/settings/branches", label: "Chi nhánh", permission: "org.view" },
+  { href: "/settings/warehouses", label: "Kho", permission: "org.view" },
   { href: "/settings/staff", label: "Nhân viên", permission: "staff.view" },
   { href: "/settings/roles", label: "Vai trò", permission: "org.view" },
   { href: "/settings/print", label: "Mẫu in", permission: "print.manage" },

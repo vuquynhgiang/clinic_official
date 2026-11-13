@@ -1,16 +1,20 @@
 import { clinicTodayDate, dateOnlyToDate, isDateOnly } from "@/shared/clinic-date";
 
+/** Một phần của dòng nhập được xếp vào một vị trí. */
+export type ReceiptAllocationInput = { locationId: string; quantity: number };
+
 export type InventoryReceiptLineInput = {
   medicineId: string;
   lotNumber: string;
   expiredDate: Date;
   quantity: number;
   purchasePrice: number;
+  /** Chia dòng vào các vị trí. Nháp cho phép chưa chia đủ (tổng ≤ số lượng); xác nhận phiếu bắt buộc tổng = số lượng. */
+  allocations: ReceiptAllocationInput[];
 };
 
 export type InventoryReceiptInput = {
   receiptDate: Date;
-  locationId: string;
   notes: string | null;
   lines: InventoryReceiptLineInput[];
 };
@@ -39,13 +43,29 @@ function parseInteger(value: unknown, field: string, minimum: number): number {
   return value;
 }
 
+function parseAllocations(raw: unknown, quantity: number, defaultLocationId: string): ReceiptAllocationInput[] {
+  if (raw === undefined || raw === null) return defaultLocationId ? [{ locationId: defaultLocationId, quantity }] : [];
+  if (!Array.isArray(raw)) throw new InventoryReceiptInputError("Phân bổ vị trí không hợp lệ.");
+  const seen = new Set<string>();
+  const allocations = raw.map((item) => {
+    if (!isRecord(item) || typeof item.locationId !== "string" || !item.locationId.trim()) throw new InventoryReceiptInputError("Mỗi phân bổ cần chọn vị trí.");
+    const locationId = item.locationId.trim();
+    if (seen.has(locationId)) throw new InventoryReceiptInputError("Không chọn trùng một vị trí trong cùng một dòng.");
+    seen.add(locationId);
+    return { locationId, quantity: parseInteger(item.quantity, "Số lượng phân bổ", 1) };
+  });
+  if (allocations.reduce((sum, item) => sum + item.quantity, 0) > quantity) throw new InventoryReceiptInputError("Tổng số lượng chia vào các vị trí không được vượt số lượng của dòng.");
+  return allocations;
+}
+
 export function parseInventoryReceiptInput(input: unknown): InventoryReceiptInput {
   if (!isRecord(input)) throw new InventoryReceiptInputError("Dữ liệu phiếu nhập không hợp lệ.");
   const receiptDateValue = input.receiptDate;
   const receiptDate = receiptDateValue === undefined ? clinicTodayDate() : parseDateOnly(receiptDateValue);
-  const locationId = typeof input.locationId === "string" ? input.locationId.trim() : "";
+  // `locationId` ở đầu phiếu chỉ là tiện lợi (OCR, trợ lý AI): dòng nào không nêu phân bổ thì xếp toàn bộ vào vị trí này.
+  const defaultLocationId = typeof input.locationId === "string" ? input.locationId.trim() : "";
   const rawLines = input.lines;
-  if (!receiptDate || !locationId || !Array.isArray(rawLines) || rawLines.length === 0) throw new InventoryReceiptInputError("Cần ngày nhập, vị trí và ít nhất một detail thuốc.");
+  if (!receiptDate || !Array.isArray(rawLines) || rawLines.length === 0) throw new InventoryReceiptInputError("Cần ngày nhập và ít nhất một detail thuốc.");
 
   const today = clinicTodayDate();
   const lines = rawLines.map((rawLine) => {
@@ -56,13 +76,8 @@ export function parseInventoryReceiptInput(input: unknown): InventoryReceiptInpu
     if (!medicineId || lotNumber.length > 100 || !expiredDate) throw new InventoryReceiptInputError("Mỗi detail cần thuốc, số lô và hạn dùng hợp lệ.");
     if (expiredDate < today) throw new InventoryReceiptInputError("Hạn dùng phải là ngày hợp lệ và không được ở quá khứ.");
     const purchasePrice = parseInteger(rawLine.purchasePrice, "Giá mua", 0);
-    return {
-      medicineId,
-      lotNumber,
-      expiredDate,
-      quantity: parseInteger(rawLine.quantity, "Số lượng", 1),
-      purchasePrice,
-    };
+    const quantity = parseInteger(rawLine.quantity, "Số lượng", 1);
+    return { medicineId, lotNumber, expiredDate, quantity, purchasePrice, allocations: parseAllocations(rawLine.allocations, quantity, defaultLocationId) };
   });
 
   if (lines.some((line) => line.expiredDate < receiptDate)) throw new InventoryReceiptInputError("Hạn dùng phải từ ngày nhập kho trở đi.");
@@ -73,5 +88,5 @@ export function parseInventoryReceiptInput(input: unknown): InventoryReceiptInpu
     uniqueLineKeys.add(key);
   }
 
-  return { receiptDate, locationId, notes: typeof input.notes === "string" && input.notes.trim() ? input.notes.trim() : null, lines };
+  return { receiptDate, notes: typeof input.notes === "string" && input.notes.trim() ? input.notes.trim() : null, lines };
 }

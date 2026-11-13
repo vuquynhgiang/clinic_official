@@ -27,10 +27,10 @@ async function putHandler(request: Request): Promise<Response> {
   if (!doctor) return unauthorized();
   const body = await request.json().catch(() => null);
   // Cổng chung chỉ cần một trong hai quyền; từng phần của yêu cầu cần đúng quyền của phần đó (tên: org.manage, quy trình: workflow.manage).
-  const { nationalRx, ...settingsBody } = (body ?? {}) as { nationalRx?: unknown; businessName?: unknown; workflow?: unknown; paraclinicalPayTiming?: unknown };
+  const { nationalRx, ...settingsBody } = (body ?? {}) as { nationalRx?: unknown; businessName?: unknown; workflow?: unknown; paraclinicalPayTiming?: unknown; assistantMonthlyCredits?: unknown };
   const parts = settingsBody;
   // Mã bảo hiểm, mã liên thông cơ sở và công tắc đơn thuốc quốc gia thuộc thông tin doanh nghiệp nên cùng quyền sửa tên.
-  if ((nationalRx !== undefined && !(await canNow(doctor, "org.manage"))) || (parts.businessName !== undefined && !(await canNow(doctor, "org.manage"))) || ((parts.workflow !== undefined || parts.paraclinicalPayTiming !== undefined) && !(await canNow(doctor, "workflow.manage")))) return forbiddenResponse("DENIED_ROLE");
+  if ((nationalRx !== undefined && !(await canNow(doctor, "org.manage"))) || ((parts.businessName !== undefined || parts.assistantMonthlyCredits !== undefined) && !(await canNow(doctor, "org.manage"))) || ((parts.workflow !== undefined || parts.paraclinicalPayTiming !== undefined) && !(await canNow(doctor, "workflow.manage")))) return forbiddenResponse("DENIED_ROLE");
   try {
     // Phần đơn thuốc quốc gia kiểm tra trước (dễ sai nhất) để nếu hợp lệ thì phần còn lại mới được lưu.
     if (nationalRx !== undefined) await saveNationalRxSettings(getPrismaClient(), nationalRx, doctor.id);

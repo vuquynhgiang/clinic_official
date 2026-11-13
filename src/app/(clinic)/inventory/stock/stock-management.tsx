@@ -1,4 +1,5 @@
 "use client";
+import { locationLabel, type LocationOption } from "@/shared/location-option";
 import type { MedicineBaseUnitLabel } from "@/shared/medicine-units";
 
 import { PageHeading } from "@/app/components/page-heading";
@@ -11,12 +12,13 @@ import { EyeOutlined, MedicineBoxOutlined, CheckCircleOutlined, StopOutlined } f
 
 const { Text } = Typography;
 
-type LocationOption = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
 type MedicineSummary = { id: string; barcode: string | null; name: string; unitBase: MedicineBaseUnitLabel; active: boolean; imageKey: string | null };
 type ProductStockItem = { scope: "product"; id: string; medicineId: string; qtyOnHand: number; updatedAt: string; medicine: MedicineSummary; status: { medicineActive: boolean } };
-type LocationStockItem = { scope: "location"; id: string; medicineId: string; lotId: string; locationId: string; qtyOnHand: number; updatedAt: string; medicine: MedicineSummary; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: LocationOption; status: { medicineActive: boolean; locationActive: boolean } };
+/** Vị trí của một dòng tồn (bản rút gọn). */
+type StockLocation = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
+type LocationStockItem = { scope: "location"; id: string; medicineId: string; lotId: string; locationId: string; qtyOnHand: number; updatedAt: string; medicine: MedicineSummary; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: StockLocation; status: { medicineActive: boolean; locationActive: boolean } };
 type StockItem = ProductStockItem | LocationStockItem;
-type CardEntry = { id: string; type: "NHAP" | "XUAT" | "DIEU_CHINH" | "CHUYEN_VI_TRI" | "HUY" | "TRA_NHA_CUNG_CAP"; medicineId: string; lotId: string; locationId: string; qtyDelta: number; reason: string | null; isReversal: boolean; performedBy: string; performedAt: string; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: LocationOption };
+type CardEntry = { id: string; type: "NHAP" | "XUAT" | "DIEU_CHINH" | "CHUYEN_VI_TRI" | "HUY" | "TRA_NHA_CUNG_CAP"; medicineId: string; lotId: string; locationId: string; qtyDelta: number; reason: string | null; isReversal: boolean; performedBy: string; performedAt: string; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: StockLocation };
 type StockCard = { scope: "product" | "location"; stock: StockItem; items: CardEntry[]; page: number; pageSize: number; total: number; totalPages: number };
 type View = "product" | "location";
 
@@ -48,7 +50,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
   // Thanh tìm kiếm chung (icon cạnh chuông). Vị trí chỉ chọn một: chọn thêm mục mới thì thay mục cũ.
   const searchConfig = useMemo<SearchConfig>(() => ({
     placeholder: view === "product" ? "Tên thuốc" : "Thuốc, số lô, tầng",
-    groups: view === "location" ? [{ key: "location", options: locations.map((loc) => ({ value: loc.id, label: `Tầng ${loc.level} · ${loc.code}${loc.active ? "" : " (Ngừng)"}` })) }] : [],
+    groups: view === "location" ? [{ key: "location", options: locations.map((loc) => ({ value: loc.id, label: `${loc.warehouse} › ${locationLabel(loc)}` })) }] : [],
     state: { query: submittedSearch, filters: { location: locationId ? [locationId] : [] } },
     onChange: (next) => {
       const picked = next.filters.location ?? [];

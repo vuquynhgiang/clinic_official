@@ -1,3 +1,4 @@
+import { InventoryDomainError } from "@/server/inventory/domain/ledger-command";
 import { parseStatusParam } from "@/shared/query-list";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
@@ -6,7 +7,7 @@ import { InventoryDocumentDomainError, parseInventoryDocumentInput, type Documen
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 
 function errorResponse(error: unknown, fallback: string) {
-  if (error instanceof InventoryDocumentDomainError) return domainErrorResponse(error);
+  if (error instanceof InventoryDocumentDomainError || error instanceof InventoryDomainError) return domainErrorResponse(error);
   return internalErrorResponse("inventory_document_unhandled_error", error, fallback);
 }
 

@@ -1,3 +1,4 @@
+import { InventoryDomainError } from "@/server/inventory/domain/ledger-command";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { InventoryReceiptInputError, parseInventoryReceiptInput } from "@/server/inventory/application/inventory-receipt-input";
@@ -11,7 +12,7 @@ export const runtime = "nodejs";
 
 function failure(error: unknown) {
   if (error instanceof InventoryReceiptInputError) return Response.json({ error: { code: "VALIDATION_ERROR", message: error.message } }, { status: 400 });
-  if (error instanceof InventoryReceiptDomainError) return domainErrorResponse(error);
+  if (error instanceof InventoryReceiptDomainError || error instanceof InventoryDomainError) return domainErrorResponse(error);
   return internalErrorResponse("inventory_receipt_update_unhandled_error", error, "Không thể sửa phiếu nhập kho.");
 }
 
