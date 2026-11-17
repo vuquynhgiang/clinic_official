@@ -11,8 +11,12 @@ import { allocateDocumentCode } from "@/server/shared/document-code-sequence";
 const locationSelect = { id: true, code: true, level: true, warehouse: true, shelfCode: true, active: true } as const;
 /** Dòng kèm thuốc và các phân bổ vị trí; dùng chung cho tạo, sửa và danh sách. */
 export const receiptLinesInclude = { include: { medicine: { select: { name: true, unitBase: true } }, allocations: { include: { location: { select: locationSelect } }, orderBy: { id: "asc" as const } } }, orderBy: { id: "asc" as const } } as const;
-const receiptInclude = { lines: receiptLinesInclude } as const;
+const receiptInclude = { supplier: { select: { id: true, name: true } }, lines: receiptLinesInclude } as const;
 const linesCreate = (lines: InventoryReceiptInput["lines"]) => lines.map(({ allocations, ...line }) => ({ ...line, allocations: { create: allocations } }));
+
+async function assertSupplierExists(tx: Prisma.TransactionClient, supplierId: string | null) {
+  if (supplierId && !(await tx.supplier.findUnique({ where: { id: supplierId }, select: { id: true } }))) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Nhà cung cấp không tồn tại.");
+}
 
 /** Vị trí của mọi phân bổ phải tồn tại và đang hoạt động. */
 async function assertLocationsActive(tx: Prisma.TransactionClient, lines: InventoryReceiptInput["lines"]) {
@@ -85,8 +89,9 @@ export class PrismaInventoryReceiptRepository implements InventoryReceiptReposit
         return { item: existing, replayed: true };
       }
       await assertLocationsActive(tx, input.lines);
+      await assertSupplierExists(tx, input.supplierId);
       const receiptCode = await allocateDocumentCode(tx, "RECEIPT", input.receiptDate);
-      const item = await tx.inventoryReceipt.create({ data: { receiptCode, receiptDate: input.receiptDate, notes: input.notes, createIdempotencyKey, createRequestHash, lines: { create: linesCreate(input.lines) } }, include: receiptInclude });
+      const item = await tx.inventoryReceipt.create({ data: { receiptCode, receiptDate: input.receiptDate, notes: input.notes, supplierId: input.supplierId, createIdempotencyKey, createRequestHash, lines: { create: linesCreate(input.lines) } }, include: receiptInclude });
       await tx.auditEvent.create({ data: { actorId, action: "INVENTORY_RECEIPT_CREATED", objectType: "InventoryReceipt", objectId: item.id, metadata: { receiptCode: item.receiptCode, lineCount: input.lines.length } } });
       return { item, replayed: false };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.ReadCommitted });
@@ -99,12 +104,14 @@ export class PrismaInventoryReceiptRepository implements InventoryReceiptReposit
       if (receipt.status !== "DRAFT") throw new InventoryReceiptDomainError("CONFLICT", "Chỉ phiếu Nháp mới được sửa.");
       const medicines = await tx.medicine.findMany({ where: { id: { in: input.lines.map((line) => line.medicineId) }, active: true }, select: { id: true } });
       await assertLocationsActive(tx, input.lines);
+      await assertSupplierExists(tx, input.supplierId);
       if (new Set(medicines.map((medicine) => medicine.id)).size !== new Set(input.lines.map((line) => line.medicineId)).size) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Detail chỉ được chọn thuốc đang sử dụng.");
       const updated = await tx.inventoryReceipt.update({
         where: { id: receiptId },
         data: {
           receiptDate: input.receiptDate,
           notes: input.notes,
+          supplierId: input.supplierId,
           lines: { deleteMany: {}, create: linesCreate(input.lines) },
         },
         include: receiptInclude,

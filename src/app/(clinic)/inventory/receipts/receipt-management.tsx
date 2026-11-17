@@ -35,17 +35,18 @@ const LINE_COLUMN_KEYS = ["medicine", "quantity", "unit", "lot", "expiry", "pric
 type LineColumnKey = (typeof LINE_COLUMN_KEYS)[number];
 const LINE_LABEL: Record<LineColumnKey, string> = { medicine: "Thuốc", quantity: "Số lượng", unit: "Đơn vị tính", lot: "Số lô", expiry: "Hạn dùng", price: "Đơn giá", amount: "Trị giá" };
 const LINE_WIDTH: Record<LineColumnKey, number> = { medicine: 190, quantity: 100, unit: 110, lot: 110, expiry: 140, price: 110, amount: 110 };
-const LIST_COLUMN_KEYS = ["receiptCode", "receiptDate", "location", "notes", "createdBy", "updatedBy", "status", "actions"] as const;
+const LIST_COLUMN_KEYS = ["receiptCode", "receiptDate", "supplier", "location", "notes", "createdBy", "updatedBy", "status", "actions"] as const;
 type ListColumnKey = (typeof LIST_COLUMN_KEYS)[number];
-const LIST_LABEL: Record<ListColumnKey, string> = { receiptCode: "Mã phiếu", receiptDate: "Ngày nhập", location: "Vị trí", notes: "Ghi chú", createdBy: "Người tạo", updatedBy: "Cập nhật gần nhất", status: "Trạng thái", actions: "Thao tác" };
-const LIST_WIDTH: Record<ListColumnKey, number> = { receiptCode: 150, receiptDate: 120, location: 190, notes: 160, createdBy: 150, updatedBy: 160, status: 120, actions: 120 };
+const LIST_LABEL: Record<ListColumnKey, string> = { receiptCode: "Mã phiếu", receiptDate: "Ngày nhập", supplier: "Nhà cung cấp", location: "Vị trí", notes: "Ghi chú", createdBy: "Người tạo", updatedBy: "Cập nhật gần nhất", status: "Trạng thái", actions: "Thao tác" };
+const LIST_WIDTH: Record<ListColumnKey, number> = { receiptCode: 150, receiptDate: 120, supplier: 170, location: 190, notes: 160, createdBy: 150, updatedBy: 160, status: 120, actions: 120 };
 /** Cột danh sách → trường sắp xếp phía server. */
 const LIST_SORT_FIELD: Partial<Record<ListColumnKey, string>> = { receiptCode: "receiptCode", receiptDate: "receiptDate", status: "status", createdBy: "createdAt", updatedBy: "updatedAt" };
+type Supplier = { id: string; name: string; taxCode: string | null; phone: string | null; address: string | null };
 type Trace = { createdBy: string | null; createdAt: string | null; updatedBy: string | null; updatedAt: string | null };
 const dateTime = (iso: string | null) => iso ? new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" }).format(new Date(iso)) : "";
 const traceText = (who: string | null, at: string | null) => who || at ? <span className="cell-stack"><span>{who ?? "—"}</span><Text type="secondary" style={{ fontSize: 12 }}>{dateTime(at)}</Text></span> : "—";
 type ReceiptLine = { medicineId: string; lotNumber: string; expiredDate: string; quantity: string; purchasePrice: string; allocations: Allocation[] };
-type ReceiptItem = { id: string; receiptCode: string; receiptDate: string; notes?: string | null; status: "DRAFT" | "CONFIRMED" | "CLOSED"; attachments?: Array<{ id: string; fileName: string }>; trace: Trace; lines: Array<{ id: string; medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePrice: number; medicine: { name: string; unitBase: string }; allocations: Array<{ id: string; locationId: string; quantity: number; location: { id: string; code: string } }> }> };
+type ReceiptItem = { id: string; receiptCode: string; receiptDate: string; notes?: string | null; status: "DRAFT" | "CONFIRMED" | "CLOSED"; attachments?: Array<{ id: string; fileName: string }>; supplier: { id: string; name: string } | null; trace: Trace; lines: Array<{ id: string; medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePrice: number; medicine: { name: string; unitBase: string }; allocations: Array<{ id: string; locationId: string; quantity: number; location: { id: string; code: string } }> }> };
 
 function lotNumberForDate(value: string) { const [year, month, day] = value.split("-"); return `${day ?? ""}${month ?? ""}${year ?? ""}`; }
 function dateForInput(value: string) { return value.slice(0, 10); }
@@ -123,7 +124,7 @@ function LocationView({ lines, locations, medicines, extraLocationIds, onExtraCh
   );
 }
 
-export function ReceiptManagement({ locations, medicines }: { locations: LocationOption[]; medicines: Option[] }) {
+export function ReceiptManagement({ locations, medicines, suppliers: initialSuppliers }: { locations: LocationOption[]; medicines: Option[]; suppliers: Supplier[] }) {
   const nav = useSectionNav(["info", "detail"]);
   const can = useCan();
   const [items, setItems] = useState<ReceiptItem[]>([]);
@@ -151,6 +152,12 @@ export function ReceiptManagement({ locations, medicines }: { locations: Locatio
   const [view, setView] = useState<"medicine" | "location">("medicine");
   // Vị trí mặc định cho dòng mới thêm; view theo vị trí còn có thể mở thêm vị trí trống để chọn thuốc vào.
   const [trace, setTrace] = useState<Trace | null>(null);
+  const [suppliers, setSuppliers] = useState<Supplier[]>(initialSuppliers);
+  const [supplierOpen, setSupplierOpen] = useState(false);
+  const [supplierDropdownOpen, setSupplierDropdownOpen] = useState(false);
+  const [supplierSaving, setSupplierSaving] = useState(false);
+  const [supplierError, setSupplierError] = useState("");
+  const [supplierForm] = Form.useForm<{ name: string; taxCode?: string; phone?: string; address?: string }>();
   const [sort, setSort] = useState<{ field: string; dir: "asc" | "desc" } | null>(null);
   const sortRef = useRef<{ field: string; dir: "asc" | "desc" } | null>(null);
   const lineColumns = useTableColumns<LineColumnKey>("thclinic.receipt-lines", LINE_COLUMN_KEYS, LINE_WIDTH);
@@ -205,7 +212,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Locatio
     nav.setActive("info");
     createKeyRef.current = generateUUID();
     setEditingId(null); setError(""); setLines([]); setSelectedLineIndexes([]); setView("medicine"); setExtraLocationIds([]); setLineOpen({}); setTrace(null);
-    form.resetFields(); form.setFieldsValue({ receiptDate: dayjs(clinicToday()), notes: "", defaultLocationId: locations.length === 1 ? locations[0]!.id : undefined });
+    form.resetFields(); form.setFieldsValue({ receiptDate: dayjs(clinicToday()), notes: "", supplierId: undefined, defaultLocationId: locations.length === 1 ? locations[0]!.id : undefined });
     void loadNextCode(clinicToday());
     setOpen(true);
   }
@@ -214,7 +221,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Locatio
     createKeyRef.current = null; setEditingId(item.id); setError(""); setCode(item.receiptCode);
     setLines(item.lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: dateForInput(line.expiredDate), quantity: String(line.quantity), purchasePrice: String(line.purchasePrice), allocations: line.allocations.map((allocation) => ({ locationId: allocation.locationId, quantity: allocation.quantity })) })));
     setSelectedLineIndexes([]); setView("medicine"); setExtraLocationIds([]); setLineOpen({}); setTrace(item.trace);
-    form.setFieldsValue({ receiptDate: dayjs(item.receiptDate), notes: item.notes ?? "", defaultLocationId: undefined });
+    form.setFieldsValue({ receiptDate: dayjs(item.receiptDate), notes: item.notes ?? "", supplierId: item.supplier?.id, defaultLocationId: undefined });
     setOpen(true);
   }
 
@@ -241,6 +248,19 @@ export function ReceiptManagement({ locations, medicines }: { locations: Locatio
     } finally { setClosingId(null); }
   }
 
+  /** Tạo nhanh nhà cung cấp rồi chọn luôn cho phiếu; trùng tên thì dùng lại nhà cung cấp đã có. */
+  async function saveSupplier() {
+    const values = await supplierForm.validateFields();
+    setSupplierSaving(true); setSupplierError("");
+    const result = await apiFetch<{ item: Supplier; existing: boolean }>("/api/inventory/suppliers", { body: { name: values.name, taxCode: values.taxCode ?? "", phone: values.phone ?? "", address: values.address ?? "" } });
+    setSupplierSaving(false);
+    if (!result.ok) { setSupplierError(apiErrorMessage(result, "Không thể tạo nhà cung cấp.")); return; }
+    const created = result.data.item;
+    setSuppliers((current) => current.some((item) => item.id === created.id) ? current : [...current, created].sort((a, b) => a.name.localeCompare(b.name, "vi")));
+    form.setFieldsValue({ supplierId: created.id });
+    setSupplierOpen(false);
+  }
+
   async function submit() {
     if (submitting) return;
     try {
@@ -250,6 +270,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Locatio
       const payload = {
         receiptDate: values.receiptDate.format("YYYY-MM-DD"),
         notes: values.notes,
+        supplierId: values.supplierId ?? null,
         lines: lines.map((line) => ({ ...line, allocations: line.allocations.filter((item) => item.locationId && item.quantity > 0), lotNumber: line.lotNumber || lotNumberForDate(values.receiptDate.format("YYYY-MM-DD")), quantity: Number(line.quantity), purchasePrice: Number(line.purchasePrice) }))
       };
       const result = await apiFetch(editingId ? `/api/inventory/receipts/${editingId}` : "/api/inventory/receipts", { method: editingId ? "PATCH" : "POST", body: payload, idempotencyKey: !editingId ? createKeyRef.current ?? undefined : undefined });
@@ -277,6 +298,7 @@ export function ReceiptManagement({ locations, medicines }: { locations: Locatio
   const listRender: Record<ListColumnKey, (r: ReceiptItem) => React.ReactNode> = {
     receiptCode: (r) => <Text strong>{r.receiptCode}</Text>,
     receiptDate: (r) => formatDateOnlyVi(r.receiptDate),
+    supplier: (r) => r.supplier?.name ?? <Text type="secondary">—</Text>,
     location: (r) => locationSummary(r),
     notes: (r) => r.notes ?? "",
     createdBy: (r) => traceText(r.trace.createdBy, r.trace.createdAt),
@@ -380,6 +402,20 @@ export function ReceiptManagement({ locations, medicines }: { locations: Locatio
             <Form.Item label="Mã phiếu"><Input value={code} disabled placeholder={editingId ? "" : "Hệ thống tự cấp"} /></Form.Item>
             <Form.Item name="receiptDate" label="Ngày nhập kho" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} onChange={(d) => { if (!editingId && d) void loadNextCode(d.format("YYYY-MM-DD")); }} /></Form.Item>
           </div>
+          <Form.Item name="supplierId" label="Nhà cung cấp" extra="Không bắt buộc. Mỗi phiếu chọn tối đa một nhà cung cấp; chưa có trong danh sách thì tạo nhanh.">
+            <Select
+              allowClear placeholder="Chọn nhà cung cấp" showSearch={{ optionFilterProp: "label" }} open={supplierDropdownOpen} onOpenChange={setSupplierDropdownOpen}
+              options={suppliers.map((supplier) => ({ value: supplier.id, label: supplier.taxCode ? `${supplier.name} · MST ${supplier.taxCode}` : supplier.name }))}
+              popupRender={(menu) => (
+                <>
+                  {menu}
+                  <div style={{ borderTop: "1px solid var(--line)", padding: "6px 12px" }}>
+                    <a role="button" onClick={() => { setSupplierDropdownOpen(false); setSupplierError(""); supplierForm.resetFields(); setSupplierOpen(true); }}>+ Thêm mới</a>
+                  </div>
+                </>
+              )}
+            />
+          </Form.Item>
           <Form.Item name="defaultLocationId" label="Vị trí nhập mặc định" extra="Không bắt buộc. Thuốc thêm mới tự xếp vào vị trí này; bỏ trống thì chia vị trí cho từng thuốc sau.">
             <Select allowClear placeholder="Chọn vị trí" showSearch={{ optionFilterProp: "label" }} options={locationSelectOptions(locations)} />
           </Form.Item>
@@ -430,6 +466,16 @@ export function ReceiptManagement({ locations, medicines }: { locations: Locatio
           </Flex>
         </div>
         </SectionScroll>
+      </Modal>}
+
+      {hydrated && <Modal open={supplierOpen} title={<ModalTitle icon={<PlusOutlined />}>Thêm nhà cung cấp</ModalTitle>} onCancel={() => setSupplierOpen(false)} onOk={() => void saveSupplier()} confirmLoading={supplierSaving} okText="Lưu" cancelText="Đóng" width={560} centered destroyOnHidden>
+        {supplierError && <Alert type="error" title={supplierError} showIcon style={{ marginBottom: 12 }} />}
+        <Form form={supplierForm} {...STD_FORM_PROPS}>
+          <Form.Item name="name" label="Tên nhà cung cấp" rules={[{ required: true, message: "Nhập tên nhà cung cấp." }]}><Input maxLength={200} autoFocus /></Form.Item>
+          <Form.Item name="taxCode" label="Mã số thuế"><Input maxLength={20} /></Form.Item>
+          <Form.Item name="phone" label="Điện thoại"><Input maxLength={30} /></Form.Item>
+          <Form.Item name="address" label="Địa chỉ"><Input maxLength={500} /></Form.Item>
+        </Form>
       </Modal>}
 
       {hydrated && <Modal open={pickerOpen} title={<ModalTitle icon={<SearchOutlined />}>Chọn thuốc đang sử dụng</ModalTitle>} onCancel={() => setPickerOpen(false)} onOk={confirmPicker} okText="OK" width="min(800px, calc(100vw - 32px))" destroyOnHidden mask={{ closable: false }} styles={{ body: { maxWidth: "100%", overflowX: "hidden" } }}>

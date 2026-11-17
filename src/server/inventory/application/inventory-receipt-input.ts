@@ -16,6 +16,8 @@ export type InventoryReceiptLineInput = {
 export type InventoryReceiptInput = {
   receiptDate: Date;
   notes: string | null;
+  /** Nhà cung cấp của phiếu (một phiếu tối đa một); null = chưa chọn. */
+  supplierId: string | null;
   lines: InventoryReceiptLineInput[];
 };
 
@@ -88,5 +90,7 @@ export function parseInventoryReceiptInput(input: unknown): InventoryReceiptInpu
     uniqueLineKeys.add(key);
   }
 
-  return { receiptDate, notes: typeof input.notes === "string" && input.notes.trim() ? input.notes.trim() : null, lines };
+  const supplierId = typeof input.supplierId === "string" && input.supplierId.trim() ? input.supplierId.trim() : null;
+  if (supplierId && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(supplierId)) throw new InventoryReceiptInputError("Nhà cung cấp không hợp lệ.");
+  return { receiptDate, supplierId, notes: typeof input.notes === "string" && input.notes.trim() ? input.notes.trim() : null, lines };
 }

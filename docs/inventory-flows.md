@@ -161,3 +161,10 @@ Mọi ô chọn vị trí ở màn kho (phiếu nhập, nhập từ ảnh OCR, c
 - Giao diện (Nhập kho → Thêm/Sửa phiếu): view "Theo thuốc" (mở rộng từng dòng để chia vị trí) và "Theo vị trí" (gom theo vị trí, thêm/bỏ thuốc và số lượng) cùng sửa một dữ liệu; "vị trí mặc định" điền sẵn cho thuốc mới thêm.
 
 Danh sách phiếu nhập: `GET /api/inventory/receipts?sort=receiptCode|receiptDate|status|createdAt|updatedAt&dir=asc|desc` (trường lạ về mặc định createdAt giảm dần). Mỗi phiếu kèm `trace { createdBy, createdAt, updatedBy, updatedAt }` suy ra từ audit (`INVENTORY_RECEIPT_CREATED/UPDATED/CONFIRMED/CLOSED`), không lưu cột riêng. Giao diện: sắp xếp, kéo mép đổi độ rộng và ẩn/hiện cột (lưu theo trình duyệt).
+
+## Nhà cung cấp của phiếu nhập
+
+- Danh mục `suppliers` (tên, mã số thuế, điện thoại, địa chỉ; tên duy nhất không phân biệt hoa thường). `inventory_receipts.supplier_id` không bắt buộc: **một phiếu tối đa một nhà cung cấp**, đổi được khi phiếu còn Nháp.
+- `GET /api/inventory/suppliers?search=` (`stock.view`); `POST /api/inventory/suppliers` (`stock.receive`) tạo nhanh, trùng tên thì trả bản đã có kèm `existing: true` (200). `POST/PATCH /api/inventory/receipts` nhận `supplierId`; phản hồi và danh sách trả `supplier { id, name }`; tìm kiếm theo tên nhà cung cấp.
+- Giao diện: ô "Nhà cung cấp" trong Thông tin phiếu, mục "+ Thêm mới" ở cuối danh sách chọn mở popup tạo nhanh và chọn luôn cho phiếu; cột "Nhà cung cấp" trong danh sách phiếu (ẩn/hiện được).
+- Không nhầm với "cơ sở cung ứng" của đơn thuốc quốc gia: đó là nơi bán cho bệnh nhân (cơ sở của mình), không phải nhà cung cấp mình mua hàng về.

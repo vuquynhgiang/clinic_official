@@ -465,6 +465,9 @@ model VisitAttachment {
   /// Tệp kết quả cận lâm sàng gắn với một chỉ định; trống là tệp đính kèm chung của phiếu khám.
   orderId        String?  @map("order_id") @db.Uuid
 
+  /// Ảnh kết quả có được đưa lên phiếu in hay không (người thực hiện chọn trong số ảnh đã chụp); mặc định in.
+  printSelected  Boolean  @default(true) @map("print_selected")
+
   visit          Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
   order          ParaclinicalOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
 
@@ -632,11 +635,14 @@ model InventoryReceipt {
   receiptCode String                 @unique @map("receipt_code") @db.VarChar(100)
   receiptDate DateTime               @default(now()) @map("receipt_date") @db.Date
   notes       String?                @db.Text
+  /// Nhà cung cấp của phiếu (một phiếu tối đa một nhà cung cấp, không bắt buộc).
+  supplierId  String?                @map("supplier_id") @db.Uuid
   status      InventoryReceiptStatus @default(DRAFT)
   createIdempotencyKey String?       @unique @map("create_idempotency_key") @db.VarChar(100)
   createRequestHash    String?       @map("create_request_hash") @db.Char(64)
   createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
+  supplier    Supplier?              @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   lines       InventoryReceiptLine[]
   attachments InventoryReceiptAttachment[]
   @@map("inventory_receipts")
@@ -1471,4 +1477,19 @@ model AssistantUsage {
 
   @@index([doctorId, createdAt], map: "assistant_usages_doctor_created_idx")
   @@map("assistant_usages")
+}
+
+/// Danh mục nhà cung cấp (nơi mua hàng về). Chọn ở phiếu nhập; không nhầm với "cơ sở cung ứng" của đơn thuốc quốc gia (là nơi bán cho bệnh nhân).
+model Supplier {
+  id        String   @id @default(uuid()) @db.Uuid
+  name      String   @db.VarChar(200)
+  taxCode   String?  @map("tax_code") @db.VarChar(20)
+  phone     String?  @db.VarChar(30)
+  address   String?  @db.VarChar(500)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  receipts InventoryReceipt[]
+
+  @@map("suppliers")
 }

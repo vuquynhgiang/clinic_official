@@ -10,7 +10,7 @@ import { ClinicLetterhead, signDateLine } from "../../../print-header";
 import { getPrintIdentity } from "@/server/settings/application/print-identity";
 import { getPrintTemplate } from "@/server/settings/application/print-templates";
 import { buildPrintValues, loadSignerNames, visitIssuedAt } from "@/server/clinical/application/print-data";
-import { resolveServicePrint } from "@/shared/paraclinical-print";
+import { resolveServicePrint, effectiveImagesPerRow } from "@/shared/paraclinical-print";
 import { getPatient } from "@/server/clinical/application/patient-service";
 import { PrismaPatientRepository } from "@/server/clinical/adapters/prisma-patient-repository";
 import { PrintPatientBlock, PrintSheet, PrintSignatures } from "../../../print-blocks";
@@ -40,7 +40,7 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
     select: {
       serviceId: true, serviceName: true, clinicalNote: true, resultDescription: true, resultText: true, resultedAt: true, resultedBy: true,
       visit: { select: { visitCode: true, visitDate: true, patientId: true } },
-      attachments: { orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, contentType: true } },
+      attachments: { orderBy: { createdAt: "asc" }, select: { id: true, fileName: true, contentType: true, printSelected: true } },
     },
   });
   if (!order) notFound();
@@ -54,11 +54,15 @@ export default async function ResultPrintPage({ params }: { params: Promise<{ id
   const print = resolveServicePrint(service?.printConfig);
   const signers = print.signers ?? template.signers;
   // Mỗi dịch vụ có thể giới hạn số ảnh in và chọn bố cục; chỉ văn bản thì không in ảnh và tệp.
-  const allImages = order.attachments.filter((file) => file.contentType.startsWith("image/"));
+  const allImages = order.attachments.filter((file) => file.contentType.startsWith("image/") && file.printSelected);
   const images = print.layout === "TEXT_ONLY" ? [] : allImages.slice(0, print.maxImages ?? allImages.length);
   const others = print.layout === "TEXT_ONLY" ? [] : order.attachments.filter((file) => !file.contentType.startsWith("image/"));
+  // Số cột do cấu hình dịch vụ; chiều cao tối đa của ảnh co theo số hàng để vẫn vừa khung (hai cột: ô cao 276px; ảnh bên dưới: tối đa 320px).
+  const cols = effectiveImagesPerRow(print, images.length);
+  const rows = Math.max(1, Math.ceil(images.length / cols));
+  const maxHeight = print.layout === "TWO_COLUMN" ? Math.floor(272 / rows) : cols === 1 ? 320 : cols === 2 ? 240 : 170;
   const imageGrid = (
-    <div className={`print-result-images${images.length > 1 ? " print-result-images-multi" : ""}`}>
+    <div className={`print-result-images print-fit-${print.imageFit.toLowerCase()}`} style={{ gridTemplateColumns: `repeat(${cols}, minmax(0, 1fr))`, ["--print-img-max" as string]: `${maxHeight}px` }}>
       {images.map((file) => (
         // eslint-disable-next-line @next/next/no-img-element -- ảnh kết quả từ API riêng, không qua trình tối ưu ảnh của Next
         <img key={file.id} src={`/api/clinical/visits/${id}/attachments/${file.id}`} alt={file.fileName} className="print-ultrasound-img" />

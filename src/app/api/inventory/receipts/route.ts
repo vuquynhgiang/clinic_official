@@ -44,6 +44,7 @@ async function getHandler(request: Request) {
     const textWhere = search ? { OR: [
       { receiptCode: { contains: search, mode: "insensitive" as const } },
       { notes: { contains: search, mode: "insensitive" as const } },
+      { supplier: { name: { contains: search, mode: "insensitive" as const } } },
       { lines: { some: { allocations: { some: { location: { code: { contains: search, mode: "insensitive" as const } } } } } } },
       { lines: { some: { medicine: { name: { contains: search, mode: "insensitive" as const } } } } },
     ] } : undefined;
@@ -52,7 +53,7 @@ async function getHandler(request: Request) {
     const orderBy = [{ [sortField]: params.get("dir") === "asc" ? "asc" : "desc" }] as Array<Record<string, "asc" | "desc">>;
     const where = { ...(textWhere ?? {}), ...(statuses.length > 0 ? { status: { in: statuses } } : {}) };
     const [items, total, nextCode] = await Promise.all([
-      db.inventoryReceipt.findMany({ where, include: { lines: receiptLinesInclude, attachments: { select: { id: true, fileName: true }, orderBy: { createdAt: "asc" } } }, orderBy: [...orderBy, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
+      db.inventoryReceipt.findMany({ where, include: { supplier: { select: { id: true, name: true } }, lines: receiptLinesInclude, attachments: { select: { id: true, fileName: true }, orderBy: { createdAt: "asc" } } }, orderBy: [...orderBy, { id: "desc" }], skip: (page - 1) * pageSize, take: pageSize }),
       db.inventoryReceipt.count({ where }),
       previewDocumentCode(db, "RECEIPT", date),
     ]);

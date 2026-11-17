@@ -47,5 +47,26 @@ async function deleteHandler(_request: Request, context: { params: Promise<{ id:
   }
 }
 
+/** Chọn ảnh kết quả nào đưa lên phiếu in. Chỉ áp cho tệp của chỉ định, khi lượt khám còn nháp, bởi người có quyền thực hiện. */
+async function patchHandler(request: Request, context: { params: Promise<{ id: string; attachmentId: string }> }) {
+  try {
+    const doctor = await getCurrentDoctor();
+    if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
+    const { id, attachmentId } = await context.params;
+    const body = await request.json().catch(() => null);
+    if (typeof body?.printSelected !== "boolean") return Response.json({ error: { code: "VALIDATION_ERROR", message: "Thiếu printSelected." } }, { status: 400 });
+    const prisma = getPrismaClient();
+    const item = await prisma.visitAttachment.findFirst({ where: { id: attachmentId, visitId: id }, select: { id: true, orderId: true, visit: { select: { status: true } } } });
+    if (!item || !item.orderId) return Response.json({ error: { code: "NOT_FOUND", message: "Không tìm thấy tệp kết quả." } }, { status: 404 });
+    if (!await canNow(doctor, "paraclinical.perform")) return forbiddenResponse("DENIED_ROLE");
+    if (item.visit.status !== "DRAFT") return Response.json({ error: { code: "CONFLICT", message: "Lượt khám đã hoàn thành, không đổi lựa chọn ảnh in." } }, { status: 409 });
+    await prisma.visitAttachment.update({ where: { id: attachmentId }, data: { printSelected: body.printSelected } });
+    return Response.json({ ok: true });
+  } catch (error) {
+    return internalErrorResponse("visit_attachment_patch_unhandled_error", error, "Không thể cập nhật tệp đính kèm.");
+  }
+}
+
 export const GET = guardRoute("visit.view", getHandler);
 export const DELETE = guardRoute(["visit.write", "paraclinical.perform"], deleteHandler, { any: true });
+export const PATCH = guardRoute("paraclinical.perform", patchHandler);

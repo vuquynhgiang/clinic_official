@@ -10,7 +10,7 @@ import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/
 import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { useWriteLocked } from "@/app/components/permissions";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
-import { RESULT_LAYOUT_LABEL, RESULT_LAYOUTS, MAX_IMAGES_LIMIT, resolveServicePrint, type ResultLayout, type ServicePrintConfig } from "@/shared/paraclinical-print";
+import { RESULT_LAYOUT_LABEL, RESULT_LAYOUTS, MAX_IMAGES_LIMIT, IMAGE_FITS, IMAGE_FIT_LABEL, MAX_IMAGES_PER_ROW, type ImageFit, resolveServicePrint, type ResultLayout, type ServicePrintConfig } from "@/shared/paraclinical-print";
 import { SignersEditor } from "../print/signers-editor";
 import { Note } from "@/app/components/note";
 
@@ -45,7 +45,7 @@ export function ParaclinicalServicesView({ active, initial }: { active: boolean;
   async function submit() {
     const values = await form.validateFields();
     // Cấu hình mặc định thì không lưu gì (null) để dịch vụ theo mẫu chung.
-    const isDefault = print.layout === "TWO_COLUMN" && !print.title.trim() && print.maxImages === null && print.signers === null;
+    const isDefault = print.layout === "TWO_COLUMN" && !print.title.trim() && print.maxImages === null && print.signers === null && print.imagesPerRow === null && print.imageFit === "CONTAIN";
     const printConfig = isDefault ? null : { ...print, title: print.title.trim() };
     setSaving(true); setError("");
     const response = editing === "new"
@@ -107,6 +107,16 @@ export function ParaclinicalServicesView({ active, initial }: { active: boolean;
             <Form.Item label="Số ảnh in tối đa" extra={`Trống là in hết, tối đa ${MAX_IMAGES_LIMIT}.`}>
               <InputNumber style={{ width: 160 }} min={1} max={MAX_IMAGES_LIMIT} precision={0} value={print.maxImages} onChange={(value) => setPrint((previous) => ({ ...previous, maxImages: value === null ? null : Number(value) }))} />
             </Form.Item>
+          )}
+          {print.layout !== "TEXT_ONLY" && (
+            <>
+              <Form.Item label="Số ảnh mỗi hàng" extra="Tự động: 1 ảnh in một cột, từ 2 ảnh trở lên in hai cột.">
+                <Select<number | null> style={{ width: 200 }} value={print.imagesPerRow} onChange={(imagesPerRow) => setPrint((previous) => ({ ...previous, imagesPerRow }))} options={[{ value: null, label: "Tự động" }, ...Array.from({ length: MAX_IMAGES_PER_ROW }, (_, index) => ({ value: index + 1, label: `${index + 1} ảnh` }))]} />
+              </Form.Item>
+              <Form.Item label="Khung ảnh">
+                <Select<ImageFit> style={{ width: 280 }} value={print.imageFit} onChange={(imageFit) => setPrint((previous) => ({ ...previous, imageFit }))} options={IMAGE_FITS.map((fit) => ({ value: fit, label: IMAGE_FIT_LABEL[fit] }))} />
+              </Form.Item>
+            </>
           )}
           <Form.Item label="Người ký">
             <div style={{ display: "grid", gap: 6 }}>

@@ -14,7 +14,7 @@ import { POST as startRoute } from "@/app/api/clinical/visits/[id]/paraclinical-
 import { POST as resultRoute } from "@/app/api/clinical/visits/[id]/paraclinical-orders/[orderId]/result/route";
 import { POST as cancelOrderRoute } from "@/app/api/clinical/visits/[id]/paraclinical-orders/[orderId]/cancel/route";
 import { GET as listAttachmentsRoute, POST as uploadRoute } from "@/app/api/clinical/visits/[id]/attachments/route";
-import { DELETE as deleteAttachmentRoute } from "@/app/api/clinical/visits/[id]/attachments/[attachmentId]/route";
+import { DELETE as deleteAttachmentRoute, PATCH as patchAttachmentRoute } from "@/app/api/clinical/visits/[id]/attachments/[attachmentId]/route";
 import { GET as listQueueRoute } from "@/app/api/clinical/queue/route";
 import { POST as reorderQueueRoute } from "@/app/api/clinical/queue/reorder/route";
 import { GET as technicianQueueRoute } from "@/app/api/clinical/paraclinical/queue/route";
@@ -284,6 +284,22 @@ describe("quyền và tệp kết quả", () => {
     as(["RECEPTIONIST"]);
     expect((await result(created.id)).status).toBe(403);
     expect((await upload(created.id)).status).toBe(403);
+  });
+  it("chọn ảnh kết quả nào đưa lên phiếu in: mặc định in, bỏ chọn được, tệp chung của phiếu và phiếu đã hoàn thành bị từ chối", async () => {
+    const svc = await service();
+    const created = await orderOf(await order(svc.id));
+    const item = (await (await upload(created.id)).json()).item as { id: string; printSelected: boolean };
+    expect(item.printSelected).toBe(true);
+    const patch = (printSelected: unknown, attachmentId = item.id) => patchAttachmentRoute(json({ printSelected }), { params: Promise.resolve({ id: visitId, attachmentId }) });
+    expect((await patch("x")).status).toBe(400);
+    expect((await patch(false)).status).toBe(200);
+    const listed = (await (await listAttachmentsRoute(new Request("http://localhost/x"), ctx(visitId))).json()).items as Array<{ id: string; printSelected: boolean }>;
+    expect(listed.find((row) => row.id === item.id)?.printSelected).toBe(false);
+    const general = (await (await upload()).json()).item as { id: string };
+    expect((await patch(false, general.id)).status).toBe(404);
+    await result(created.id);
+    await completeRoute(json({}, randomUUID()), ctx(visitId));
+    expect((await patch(true)).status).toBe(409);
   });
   it("tải tệp vào chỉ định đã hủy, chỉ định của phiếu khác hoặc phiếu đã hoàn thành bị từ chối", async () => {
     const svc = await service();

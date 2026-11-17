@@ -791,8 +791,8 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 .vp-panel { display: grid; gap: 14px; padding-top: 4px; }
 
 .print-result-images { display: grid; gap: 4px; justify-items: center; }
-.print-result-images-multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.print-result-images-multi .print-ultrasound-img { max-height: 130px; }
+.print-result-images .print-ultrasound-img { max-height: var(--print-img-max, 276px); }
+.print-result-images.print-fit-cover .print-ultrasound-img { width: 100%; height: auto; max-height: none; aspect-ratio: 4 / 3; object-fit: cover; }
 .print-result-files { margin-top: 6px; font-size: 12px; color: var(--muted); }
 /* Bảng rộng trong phiếu khám cuộn ngang bên trong thẻ, không đẩy cả trang tràn ngang. */
 .visit-page, .vp-top, .vp-panel, .vp-card-as-group, .vp-group { min-width: 0; max-width: 100%; }
@@ -816,8 +816,6 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 .print-doc-title { margin: 0 0 14px; text-align: center; font-size: 18px; font-weight: 700; letter-spacing: .02em; color: var(--ink); }
 .print-result-text { min-height: 120px; padding: 10px; border: 1px solid var(--ink); white-space: pre-wrap; line-height: 1.25; }
 .print-result-below { margin-top: 8px; }
-.print-result-below .print-result-images-multi { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-.print-result-below .print-ultrasound-img { max-height: 320px; }
 .print-sheet { position: relative; }
 .print-qr { position: absolute; top: 0; right: 0; width: 72px; height: 72px; background: #fff; }
 .print-qr svg { display: block; width: 100%; height: 100%; }

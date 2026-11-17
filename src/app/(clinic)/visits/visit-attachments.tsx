@@ -6,7 +6,7 @@ import { DeleteOutlined, FileTextOutlined, UploadOutlined } from "@ant-design/ic
 import { fetchWithRefresh } from "@/app/api-client";
 
 const { Text } = Typography;
-const MAX_FILES = 10;
+const MAX_FILES = 30;
 type VisitFile = { id: string; orderId: string | null; fileName: string; contentType: string; url: string; thumbnailUrl: string };
 
 /** Ảnh và tệp đính kèm chung của phiếu (tệp kết quả cận lâm sàng hiện ở nhóm Cận lâm sàng). Chế độ sửa cho tải lên và xóa. */

@@ -8,7 +8,7 @@ import { visitAccessFor } from "@/server/authz/visit-access";
 
 export const runtime = "nodejs";
 const MAX_SIZE = 10 * 1024 * 1024;
-const MAX_COUNT = 10;
+const MAX_COUNT = 30;
 const ALLOWED_TYPES = new Set(["image/jpeg", "image/png", "image/webp", "application/pdf"]);
 
 function attachmentUrls(visitId: string, item: { id: string; thumbnailKey: string | null }) {
@@ -23,7 +23,7 @@ async function getHandler(_request: Request, context: { params: Promise<{ id: st
     const { id } = await context.params;
     // Tệp chung của phiếu thuộc nhóm Khám & kết luận; tệp kết quả gắn với chỉ định thuộc nhóm Cận lâm sàng.
     const access = await visitAccessFor(doctor, "GET /api/clinical/visits/:id/attachments");
-    const items = await getPrismaClient().visitAttachment.findMany({ where: { visitId: id, ...(access.clinical && access.paraclinical ? {} : access.clinical ? { orderId: null } : access.paraclinical ? { orderId: { not: null } } : { id: "00000000-0000-0000-0000-000000000000" }) }, orderBy: { createdAt: "asc" }, select: { id: true, orderId: true, fileName: true, contentType: true, size: true, createdAt: true, thumbnailKey: true } });
+    const items = await getPrismaClient().visitAttachment.findMany({ where: { visitId: id, ...(access.clinical && access.paraclinical ? {} : access.clinical ? { orderId: null } : access.paraclinical ? { orderId: { not: null } } : { id: "00000000-0000-0000-0000-000000000000" }) }, orderBy: { createdAt: "asc" }, select: { id: true, orderId: true, fileName: true, contentType: true, size: true, createdAt: true, thumbnailKey: true, printSelected: true } });
     return Response.json({ items: items.map((item) => ({ ...item, createdAt: item.createdAt.toISOString(), ...attachmentUrls(id, item) })) });
   } catch (error) {
     return internalErrorResponse("visit_attachments_list_unhandled_error", error, "Không thể tải danh sách tệp đính kèm.");
@@ -63,7 +63,7 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
     const thumbnailKey = thumbnail ? thumbnailStorageKey(storageKey) : null;
     if (thumbnail && thumbnailKey) await storage.put({ key: thumbnailKey, body: thumbnail.body, contentType: thumbnail.contentType });
     const item = await prisma.visitAttachment.create({ data: { visitId: id, orderId, storageKey, thumbnailKey, fileName: file.name.slice(0, 255), contentType: file.type, size: file.size, uploadedBy: doctor.id } });
-    return Response.json({ item: { id: item.id, orderId: item.orderId, fileName: item.fileName, contentType: item.contentType, size: item.size, createdAt: item.createdAt.toISOString(), ...attachmentUrls(id, item) } }, { status: 201 });
+    return Response.json({ item: { id: item.id, orderId: item.orderId, fileName: item.fileName, contentType: item.contentType, size: item.size, printSelected: item.printSelected, createdAt: item.createdAt.toISOString(), ...attachmentUrls(id, item) } }, { status: 201 });
   } catch (error) {
     return internalErrorResponse("visit_attachments_create_unhandled_error", error, "Không thể tải tệp đính kèm lên.");
   }
