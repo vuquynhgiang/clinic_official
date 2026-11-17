@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, App, Button, Input, InputNumber, Modal, Popconfirm, Select, Space, Typography, type TableColumnsType } from "antd";
 import { DeleteOutlined } from "@ant-design/icons";
 import { fetchWithRefresh } from "@/app/api-client";
@@ -56,6 +56,10 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
   const { message } = App.useApp();
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  // Lưu tự động khi rời ô: các lần lưu xếp hàng và luôn tính trên toa mới nhất, nên bấm Tab sang ô kế tiếp rồi nhập tiếp không làm mất hay ghi đè giá trị ô trước.
+  const latestLines = useRef(lines);
+  useEffect(() => { latestLines.current = lines; }, [lines]);
+  const saveQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [orders, setOrders] = useState<ReadinessOrder[]>([]);
   const [jsonOrder, setJsonOrder] = useState<ReadinessOrder | null>(null);
 
@@ -83,13 +87,26 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
     try {
       const response = await fetchWithRefresh(`/api/clinical/visits/${visitId}/prescription${path}`, { method, headers: { "content-type": "application/json" }, body: body === undefined ? undefined : JSON.stringify(body) });
       if (!response.ok) throw new Error(await readError(response, fallback));
-      onLinesChange(fromApi(((await response.json()).item.lines ?? []) as ApiLine[]));
+      const saved = fromApi(((await response.json()).item.lines ?? []) as ApiLine[]);
+      latestLines.current = saved;
+      onLinesChange(saved);
       return true;
     } catch (caught) { setError(caught instanceof Error ? caught.message : fallback); return false; }
     finally { setBusyId(null); }
   }
 
-  const update = (line: PageLine, patch: Partial<Pick<PageLine, "quantityBase" | "notes" | "externalPurchase" | "unitPrice" | "dosePerTime" | "timesPerDay" | "days" | "doseSchedule" | "mealRelation" | "asNeeded">>) => {
+  type LinePatch = Partial<Pick<PageLine, "quantityBase" | "notes" | "externalPurchase" | "unitPrice" | "dosePerTime" | "timesPerDay" | "days" | "doseSchedule" | "mealRelation" | "asNeeded">>;
+  const update = (line: PageLine, patch: LinePatch | ((fresh: PageLine) => LinePatch | null)): Promise<boolean> => {
+    const run = async () => {
+      const fresh = latestLines.current.find((item) => item.id === line.id) ?? line;
+      const resolved = typeof patch === "function" ? patch(fresh) : patch;
+      return resolved ? save(fresh, resolved) : true;
+    };
+    const result = saveQueue.current.then(run, run);
+    saveQueue.current = result.catch(() => undefined);
+    return result;
+  };
+  const save = (line: PageLine, patch: LinePatch) => {
     const next = { ...line, ...patch };
     // Một nguồn liều: lịch theo buổi; đặt lịch thì bỏ liều đều cũ.
     if ("doseSchedule" in patch) { next.dosePerTime = null; next.timesPerDay = null; }
@@ -111,21 +128,24 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
     <span className="clinic-table-header-label">{COLUMN_LABEL[key]}<span className="clinic-table-column-resizer" role="separator" tabIndex={0} aria-label={`Điều chỉnh độ rộng cột ${COLUMN_LABEL[key]}`} onPointerDown={(event) => prefs.startResize(event, key)} onKeyDown={(event) => prefs.handleResizeKeyDown(event, key)} /></span>
   );
   const wholeNumber = (line: PageLine, key: "days", label: string) => editing
-    ? <InputNumber key={`${line.id}-${key}-${line[key] ?? ""}`} variant="underlined" min={1} precision={0} defaultValue={line[key] ?? undefined} disabled={busyId === line.id} style={{ width: "100%" }} aria-label={`${label} ${line.medicineName}`}
+    ? <InputNumber key={`${line.id}-${key}-${line[key] ?? ""}`} variant="underlined" min={1} precision={0} defaultValue={line[key] ?? undefined} style={{ width: "100%" }} aria-label={`${label} ${line.medicineName}`}
         onBlur={(event) => { const raw = event.target.value.replace(/\D/g, ""); const value = raw === "" ? null : Number(raw); if (value !== line[key] && (value === null || value > 0)) void update(line, { [key]: value }); }} />
     : line[key] ?? "—";
   const slotCell = (line: PageLine, slot: DoseSlotKey, label: string) => {
-    const current = scheduleOf(line);
-    const dose = current.find((item) => item.slot === slot)?.dose;
+    const dose = scheduleOf(line).find((item) => item.slot === slot)?.dose;
     if (!editing) return dose !== undefined ? fmtDose(dose) : "—";
     return (
-      <InputNumber key={`${line.id}-${slot}-${dose ?? ""}-${current.length}`} variant="underlined" min={0} defaultValue={dose} formatter={(value) => String(value ?? "").replace(".", ",")} parser={(value) => (value ?? "").replace(",", ".").replace(/[^\d.]/g, "") as unknown as number} disabled={busyId === line.id} style={{ width: "100%" }} aria-label={`Liều buổi ${label.toLowerCase()} ${line.medicineName}`}
+      <InputNumber key={`${line.id}-${slot}-${dose ?? ""}`} variant="underlined" min={0} defaultValue={dose} formatter={(value) => String(value ?? "").replace(".", ",")} parser={(value) => (value ?? "").replace(",", ".").replace(/[^\d.]/g, "") as unknown as number} style={{ width: "100%" }} aria-label={`Liều buổi ${label.toLowerCase()} ${line.medicineName}`}
         onBlur={(event) => {
           const raw = event.target.value.trim().replace(",", ".");
           const value = raw === "" ? 0 : Math.round(Number(raw) * 100) / 100;
-          if (Number.isNaN(value) || value < 0 || value === (dose ?? 0)) return;
-          const next = DOSE_SLOTS.flatMap((item) => { const d = item.key === slot ? value : current.find((entry) => entry.slot === item.key)?.dose ?? 0; return d > 0 ? [{ slot: item.key, dose: d }] : []; });
-          void update(line, next.length > 0 ? { doseSchedule: next } : { doseSchedule: null, dosePerTime: null, timesPerDay: null });
+          if (Number.isNaN(value) || value < 0) return;
+          void update(line, (fresh) => {
+            const current = scheduleOf(fresh);
+            if (value === (current.find((item) => item.slot === slot)?.dose ?? 0)) return null;
+            const next = DOSE_SLOTS.flatMap((item) => { const d = item.key === slot ? value : current.find((entry) => entry.slot === item.key)?.dose ?? 0; return d > 0 ? [{ slot: item.key, dose: d }] : []; });
+            return next.length > 0 ? { doseSchedule: next } : { doseSchedule: null, dosePerTime: null, timesPerDay: null };
+          });
         }} />
     );
   };
@@ -138,10 +158,10 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
       ? <Select size="small" variant="underlined" allowClear placeholder="Trước/sau ăn" style={{ width: "100%" }} disabled={busyId === line.id} value={line.mealRelation ?? undefined} aria-label={`Thời điểm dùng ${line.medicineName}`} options={MEAL_RELATIONS.map((item) => ({ value: item.key, label: item.label }))} onChange={(value) => void update(line, { mealRelation: value ?? null })} />
       : MEAL_RELATIONS.find((item) => item.key === line.mealRelation)?.label ?? "—",
     quantity: (line) => editing
-      ? <Space size={4}><InputNumber key={`${line.id}-qty-${line.quantityBase}`} variant="underlined" min={1} precision={0} defaultValue={line.quantityBase} disabled={busyId === line.id} style={{ width: 64 }} aria-label={`Số lượng ${line.medicineName}`} onBlur={(event) => { const value = Number(event.target.value.replace(/\D/g, "")); if (value >= 1 && value !== line.quantityBase) void update(line, { quantityBase: value }); }} /><Text type="secondary">{line.unit}</Text></Space>
+      ? <Space size={4}><InputNumber key={`${line.id}-qty-${line.quantityBase}`} variant="underlined" min={1} precision={0} defaultValue={line.quantityBase} style={{ width: 64 }} aria-label={`Số lượng ${line.medicineName}`} onBlur={(event) => { const value = Number(event.target.value.replace(/\D/g, "")); if (value >= 1 && value !== line.quantityBase) void update(line, { quantityBase: value }); }} /><Text type="secondary">{line.unit}</Text></Space>
       : `${line.quantityBase} ${line.unit}`,
     notes: (line) => editing
-      ? <Input variant="underlined" maxLength={500} defaultValue={line.notes} placeholder="Ghi chú" disabled={busyId === line.id} onBlur={(event) => { if (event.target.value.trim() !== line.notes) void update(line, { notes: event.target.value.trim() }); }} />
+      ? <Input variant="underlined" maxLength={500} defaultValue={line.notes} placeholder="Ghi chú" onBlur={(event) => { if (event.target.value.trim() !== line.notes) void update(line, { notes: event.target.value.trim() }); }} />
       : line.notes || "—",
     actions: (line) => (
       <Popconfirm title="Xóa thuốc khỏi toa?" okText="Xóa" cancelText="Đóng" okButtonProps={{ danger: true }} onConfirm={() => void call(`/lines/${line.id}`, "DELETE", undefined, "Không thể xóa dòng toa.", line.id)}>

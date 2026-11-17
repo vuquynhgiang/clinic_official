@@ -192,7 +192,7 @@ export function WaitingRoomWorkspace() {
       <Tabs
         activeKey={view} onChange={(key) => setView(key as "board" | "list")}
         items={[{ key: "board", label: "Bảng" }, { key: "list", label: "Danh sách" }]}
-        tabBarExtraContent={<Button type="primary" icon={<PlusOutlined />} disabled={subscriptionReadOnly} title={subscriptionReadOnly ? READ_ONLY_HINT : undefined} onClick={() => { setPatientId(undefined); setPatientOptions([]); setFormError(""); setModalOpen(true); }}>Lấy số</Button>}
+        tabBarExtraContent={<button type="button" className="gcal-pill gcal-pill-primary gcal-create" disabled={subscriptionReadOnly} title={subscriptionReadOnly ? READ_ONLY_HINT : undefined} onClick={() => { setPatientId(undefined); setPatientOptions([]); setFormError(""); setModalOpen(true); }}><PlusOutlined /> Lấy số</button>}
       />
       <div style={{ marginBottom: 12 }}>
         <span style={{ color: "var(--muted)" }}>Đang chờ <strong style={{ color: "var(--ink)" }}>{count("WAITING")}</strong> · Đang khám <strong style={{ color: "var(--ink)" }}>{count("IN_PROGRESS")}</strong> · {paraclinicalEnabled && <>Cận lâm sàng <strong style={{ color: "var(--ink)" }}>{count("IN_PARACLINICAL")}</strong> · </>}{cashierEnabled && <>Chờ thu ngân <strong style={{ color: "var(--ink)" }}>{count("AWAITING_PAYMENT")}</strong> · </>}Xong <strong style={{ color: "var(--ink)" }}>{count("DONE")}</strong></span>

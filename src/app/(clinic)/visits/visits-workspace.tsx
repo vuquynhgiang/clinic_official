@@ -108,7 +108,7 @@ export function VisitsWorkspace({ initialItems, initialTotal, initialTotalPages,
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <PageHeading title="Danh sách lượt khám" note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo mã hồ sơ, tên hoặc SĐT; lọc theo trạng thái, thời gian và tái khám." />
           <Space>
-            <Button type="primary" icon={<PlusOutlined />} onClick={openCreate} disabled={!can("visit.write")} title={can("visit.write") ? undefined : READ_ONLY_HINT}>Lượt khám mới</Button>
+            <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate} disabled={!can("visit.write")} title={can("visit.write") ? undefined : READ_ONLY_HINT}><PlusOutlined /> Lượt khám mới</button>
           </Space>
         </Flex>
 
