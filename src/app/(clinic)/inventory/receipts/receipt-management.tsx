@@ -151,7 +151,6 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
   const [loading, setLoading] = useState(false);
   const [view, setView] = useState<"medicine" | "location">("medicine");
   // Vị trí mặc định cho dòng mới thêm; view theo vị trí còn có thể mở thêm vị trí trống để chọn thuốc vào.
-  const [trace, setTrace] = useState<Trace | null>(null);
   const [suppliers, setSuppliers] = useState<Supplier[]>(initialSuppliers);
   const [supplierOpen, setSupplierOpen] = useState(false);
   const [supplierDropdownOpen, setSupplierDropdownOpen] = useState(false);
@@ -211,7 +210,7 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
   function openCreate() {
     nav.setActive("info");
     createKeyRef.current = generateUUID();
-    setEditingId(null); setError(""); setLines([]); setSelectedLineIndexes([]); setView("medicine"); setExtraLocationIds([]); setLineOpen({}); setTrace(null);
+    setEditingId(null); setError(""); setLines([]); setSelectedLineIndexes([]); setView("medicine"); setExtraLocationIds([]); setLineOpen({});
     form.resetFields(); form.setFieldsValue({ receiptDate: dayjs(clinicToday()), notes: "", supplierId: undefined, defaultLocationId: locations.length === 1 ? locations[0]!.id : undefined });
     void loadNextCode(clinicToday());
     setOpen(true);
@@ -220,7 +219,7 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
   function openEdit(item: ReceiptItem) {
     createKeyRef.current = null; setEditingId(item.id); setError(""); setCode(item.receiptCode);
     setLines(item.lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: dateForInput(line.expiredDate), quantity: String(line.quantity), purchasePrice: String(line.purchasePrice), allocations: line.allocations.map((allocation) => ({ locationId: allocation.locationId, quantity: allocation.quantity })) })));
-    setSelectedLineIndexes([]); setView("medicine"); setExtraLocationIds([]); setLineOpen({}); setTrace(item.trace);
+    setSelectedLineIndexes([]); setView("medicine"); setExtraLocationIds([]); setLineOpen({});
     form.setFieldsValue({ receiptDate: dayjs(item.receiptDate), notes: item.notes ?? "", supplierId: item.supplier?.id, defaultLocationId: undefined });
     setOpen(true);
   }
@@ -402,7 +401,7 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
             <Form.Item label="Mã phiếu"><Input value={code} disabled placeholder={editingId ? "" : "Hệ thống tự cấp"} /></Form.Item>
             <Form.Item name="receiptDate" label="Ngày nhập kho" rules={[{ required: true }]}><DatePicker format="DD/MM/YYYY" style={{ width: "100%" }} onChange={(d) => { if (!editingId && d) void loadNextCode(d.format("YYYY-MM-DD")); }} /></Form.Item>
           </div>
-          <Form.Item name="supplierId" label="Nhà cung cấp" extra="Không bắt buộc. Mỗi phiếu chọn tối đa một nhà cung cấp; chưa có trong danh sách thì tạo nhanh.">
+          <Form.Item name="supplierId" label="Nhà cung cấp">
             <Select
               allowClear placeholder="Chọn nhà cung cấp" showSearch={{ optionFilterProp: "label" }} open={supplierDropdownOpen} onOpenChange={setSupplierDropdownOpen}
               options={suppliers.map((supplier) => ({ value: supplier.id, label: supplier.taxCode ? `${supplier.name} · MST ${supplier.taxCode}` : supplier.name }))}
@@ -416,28 +415,20 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
               )}
             />
           </Form.Item>
-          <Form.Item name="defaultLocationId" label="Vị trí nhập mặc định" extra="Không bắt buộc. Thuốc thêm mới tự xếp vào vị trí này; bỏ trống thì chia vị trí cho từng thuốc sau.">
+          <Form.Item name="defaultLocationId" label="Vị trí nhập mặc định">
             <Select allowClear placeholder="Chọn vị trí" showSearch={{ optionFilterProp: "label" }} options={locationSelectOptions(locations)} />
           </Form.Item>
           <Form.Item name="notes" label="Ghi chú nhập"><Input placeholder="Nhập ghi chú nếu có" /></Form.Item>
-          {editingId && trace && (
-            <div className="std-pair">
-              <Form.Item label="Người tạo"><Text>{trace.createdBy ?? "—"}{trace.createdAt ? ` · ${dateTime(trace.createdAt)}` : ""}</Text></Form.Item>
-              <Form.Item label="Cập nhật gần nhất"><Text>{trace.updatedBy ?? "—"}{trace.updatedAt ? ` · ${dateTime(trace.updatedAt)}` : ""}</Text></Form.Item>
-            </div>
-          )}
         </Form>
         <div style={{ display: "flex", alignItems: "flex-end", justifyContent: "space-between", gap: 12, marginTop: 18 }}>
           <SectionAnchor nav={nav} id="detail" title="Chi tiết thuốc nhập" style={{ flex: 1, margin: 0 }} />
-          <Space>
+          <Space wrap>
+            {defaultLocationId && lines.some((line) => remainingQty(line) > 0) && <Button onClick={() => setLines((current) => fillRemaining(current, defaultLocationId))}>Xếp phần chưa chia vào vị trí mặc định</Button>}
+            <Segmented value={view} onChange={(value) => setView(value as "medicine" | "location")} options={[{ value: "medicine", icon: <Tooltip title="Xem theo thuốc"><AppstoreOutlined aria-label="Xem theo thuốc" /></Tooltip> }, { value: "location", icon: <Tooltip title="Xem theo vị trí"><EnvironmentOutlined aria-label="Xem theo vị trí" /></Tooltip> }]} />
             {view === "medicine" && selectedLineIndexes.length > 0 && <Button danger onClick={removeSelectedLines} icon={<DeleteOutlined />}>Xóa thuốc</Button>}
-            <Button type="primary" onClick={openPicker} icon={<PlusOutlined />}>Thêm thuốc</Button>
+            <Button onClick={openPicker} icon={<PlusOutlined />}>Thêm thuốc</Button>
           </Space>
         </div>
-        <Flex gap={12} align="center" wrap style={{ marginTop: 8 }}>
-          <Segmented value={view} onChange={(value) => setView(value as "medicine" | "location")} options={[{ value: "medicine", icon: <Tooltip title="Xem theo thuốc"><AppstoreOutlined aria-label="Xem theo thuốc" /></Tooltip> }, { value: "location", icon: <Tooltip title="Xem theo vị trí"><EnvironmentOutlined aria-label="Xem theo vị trí" /></Tooltip> }]} />
-          {defaultLocationId && lines.some((line) => remainingQty(line) > 0) && <Button size="small" onClick={() => setLines((current) => fillRemaining(current, defaultLocationId))}>Xếp phần chưa chia vào vị trí mặc định</Button>}
-        </Flex>
         <div className="std-form" style={{ marginTop: 6 }}>
           {view === "medicine" ? (
             <ClinicTable

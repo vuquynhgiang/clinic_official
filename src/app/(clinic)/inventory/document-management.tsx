@@ -324,7 +324,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
                 </Select>
               </Form.Item>
             )}
-            <Button type="primary" onClick={openDetailPicker} icon={<PlusOutlined />}>Thêm thuốc</Button>
+            <Button onClick={openDetailPicker} icon={<PlusOutlined />}>Thêm thuốc</Button>
           </Space>
           </div>
           <div style={{ marginTop: 8 }}>
