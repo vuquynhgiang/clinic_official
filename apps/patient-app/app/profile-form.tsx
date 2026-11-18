@@ -5,6 +5,7 @@ import { Button, Chip, Field, Hint, Screen, AppText } from "@/components/ui";
 import { DateField } from "@/components/date-time-field";
 import { GENDER_LABEL } from "@/lib/format";
 import type { Profile } from "@/lib/patient-api";
+import { RELATIVES_ENABLED } from "@/lib/features";
 import { useSession } from "@/lib/session";
 import { errorMessage } from "@/lib/use-load";
 
@@ -40,6 +41,9 @@ export default function ProfileForm() {
       router.back();
     } catch (caught) { setError(errorMessage(caught)); } finally { setBusy(false); }
   }
+
+  // Chưa hỗ trợ tạo hồ sơ người thân (tính năng đang tắt): chỉ sửa được hồ sơ đã có.
+  if (!existing && !RELATIVES_ENABLED) return <Screen title="Thông tin hồ sơ"><Hint>Tạm thời chưa hỗ trợ khai báo hồ sơ người thân.</Hint></Screen>;
 
   return (
     <Screen title="Thông tin hồ sơ">

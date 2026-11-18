@@ -3,6 +3,7 @@ import { router } from "expo-router";
 import { Ionicons } from "@expo/vector-icons";
 import { AppText, Button, Card, Screen } from "@/components/ui";
 import { GENDER_LABEL, formatDate, formatPhone, profileTitle } from "@/lib/format";
+import { RELATIVES_ENABLED } from "@/lib/features";
 import { useSession } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
 
@@ -39,7 +40,7 @@ export default function Profiles() {
           </Card>
         );
       })}
-      <Button kind="secondary" label="Thêm người thân" onPress={() => router.push("/profile-form")} icon={<Ionicons name="add" size={18} color={colors.text} />} />
+      {RELATIVES_ENABLED ? <Button kind="secondary" label="Thêm người thân" onPress={() => router.push("/profile-form")} icon={<Ionicons name="add" size={18} color={colors.text} />} /> : null}
       <AppText kind="small" style={{ textAlign: "center" }}>TH Health · phiên bản 0.1.0</AppText>
     </Screen>
   );

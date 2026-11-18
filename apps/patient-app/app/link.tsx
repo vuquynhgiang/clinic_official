@@ -2,6 +2,7 @@ import { useState } from "react";
 import { View } from "react-native";
 import { router } from "expo-router";
 import { AppText, Button, Card, Chip, Empty, Field, Hint, Loading, Screen } from "@/components/ui";
+import { RELATIVES_ENABLED } from "@/lib/features";
 import { profileTitle } from "@/lib/format";
 import type { Candidate } from "@/lib/patient-api";
 import { useSession } from "@/lib/session";
@@ -43,7 +44,7 @@ export default function LinkCandidates() {
       {loading && !data ? <Loading /> : null}
       {error ? <Hint tone="danger">{error}</Hint> : null}
       {!loading && list.length === 0 ? <Empty title={linked ? "Đã xác nhận" : "Không có hồ sơ cần xác nhận"} hint={linked ? "Lịch sử khám và toa thuốc sẽ hiện sau khi phòng khám đồng bộ, thường trong vài phút." : undefined} /> : null}
-      {list.length > 0 ? <Hint>Đây là các hồ sơ ở phòng khám dùng cùng số điện thoại với bạn. Tên được che bớt; chỉ khi bạn xác nhận mới xem được lịch sử.</Hint> : null}
+      {list.length > 0 ? <Hint>{RELATIVES_ENABLED ? "Đây là các hồ sơ ở phòng khám dùng cùng số điện thoại với bạn. Tên được che bớt; chỉ khi bạn xác nhận mới xem được lịch sử." : "Đây là các hồ sơ ở phòng khám dùng cùng số điện thoại với bạn. Tên được che bớt. Chỉ chọn \"Đây là tôi\" nếu đó là hồ sơ của chính bạn; hồ sơ của người khác thì chọn \"Không phải\"."}</Hint> : null}
       {list.map((candidate) => {
         const key = keyOf(candidate);
         const working = busy === key;
@@ -66,7 +67,7 @@ export default function LinkCandidates() {
               <View style={{ gap: 8, paddingTop: 8 }}>
                 <Button label="Đây là tôi" onPress={() => void answer(candidate, "SELF")} loading={working} />
                 <View style={{ flexDirection: "row", gap: 8 }}>
-                  <View style={{ flex: 1 }}><Button kind="secondary" label="Người thân" onPress={() => { setOpen(key); setDependentId(null); setNewName(""); }} disabled={working} /></View>
+                  {RELATIVES_ENABLED ? <View style={{ flex: 1 }}><Button kind="secondary" label="Người thân" onPress={() => { setOpen(key); setDependentId(null); setNewName(""); }} disabled={working} /></View> : null}
                   <View style={{ flex: 1 }}><Button kind="secondary" label="Không phải" onPress={() => void answer(candidate, "NONE")} disabled={working} /></View>
                 </View>
               </View>

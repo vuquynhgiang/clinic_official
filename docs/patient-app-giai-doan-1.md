@@ -63,6 +63,8 @@ Thêm vào monorepo đó:
 
 ## 4. Luồng nghiệp vụ
 
+> **Cập nhật 18/11/2026: tính năng người thân đang TẮT.** Chưa có cách chắc chắn để người thân tự đồng ý chia sẻ hồ sơ của họ (mục 14), nên app ẩn nút "Người thân" khi xác nhận hồ sơ và nút "Thêm người thân" ở Quản lý hồ sơ (`apps/patient-app/lib/features.ts`, `RELATIVES_ENABLED = false`), và `patient-api` từ chối với mã `RELATIVES_DISABLED` (403) các lời gọi trả lời `DEPENDENT` và tạo hồ sơ người thân, trừ khi đặt `PATIENT_RELATIVES_ENABLED=true`. Chỉ còn "Đây là tôi" và "Không phải". Hồ sơ người thân đã tạo từ trước (nếu có) không bị xóa. Các bước 3 và 4 dưới đây về "Người thân" chỉ áp dụng khi bật lại.
+
 ### 4.1 Bệnh nhân đăng ký và nhận hồ sơ
 1. Nhập số điện thoại, nhận OTP, xác thực. Tạo tài khoản (nếu chưa có) và hồ sơ "Bản thân".
 2. patient-api tìm trong chỉ mục các hồ sơ phòng khám có băm số điện thoại trùng.
@@ -239,6 +241,8 @@ Số điện thoại băm bằng **HMAC với khóa bí mật phía máy chủ**
 5. **Phòng khám thử nghiệm đầu tiên** và thời điểm mong muốn.
 
 ## 14. Việc cần xem lại: xác minh người nhận hồ sơ và người thân (chưa quyết, chưa làm)
+
+**Quyết định 18/11/2026: tạm tắt hẳn tính năng người thân** (ở cả app và `patient-api`) cho tới khi có giải pháp triệt để để người thân tự đồng ý; xem khung trích dẫn ở mục 4.1.
 
 Ghi lại từ thảo luận ngày 17/11/2026 để xem sau.
 
