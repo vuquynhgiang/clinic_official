@@ -1,10 +1,18 @@
 import type { KeyValueStore } from "./kv";
 import type { PatientApi, Profile } from "./patient-api";
 import { loadPlans, loadSettings } from "./reminder-store";
-import { planNotices, type Notice, type PlanInput, type VisitInput } from "./reminders";
+import { loadStopped } from "./rx-status";
+import { planNotices, type Notice, type PlanInput, type ReminderSettings, type VisitInput } from "./reminders";
 
 /** Cổng tới hệ điều hành: xin quyền và thay toàn bộ lịch thông báo (tách ra để kiểm thử không cần thiết bị). */
-export type Scheduler = { supported: boolean; hasPermission(): Promise<boolean>; replace(notices: Notice[]): Promise<void> };
+export type Scheduler = {
+  supported: boolean;
+  hasPermission(): Promise<boolean>;
+  /** Thay toàn bộ lịch. Các lần "nhắc lại" đang chờ được giữ nguyên, trừ khi `dropSnoozed` (tắt thông báo hoặc mất quyền). */
+  replace(notices: Notice[], options?: { dropSnoozed?: boolean }): Promise<void>;
+  /** Cập nhật nút trên thông báo theo cài đặt hiện tại (vd nhãn "Nhắc lại sau N phút"). */
+  prepare?(settings: ReminderSettings): Promise<void>;
+};
 
 const ownerName = (profile: Profile) => (profile.relation === "SELF" ? null : profile.fullName);
 
@@ -28,13 +36,15 @@ export async function syncReminders(args: { patient: PatientApi; profiles: Profi
   const { scheduler } = args;
   if (!scheduler.supported) return { scheduled: 0, permission: false, next: null };
   const settings = await loadSettings(args.store);
+  await scheduler.prepare?.(settings);
   // Tắt thông báo ngoài màn hình thì xóa hết lịch đã đặt và không lên lịch gì.
-  if (!settings.notifications) { await scheduler.replace([]); return { scheduled: 0, permission: await scheduler.hasPermission(), next: null }; }
+  if (!settings.notifications) { await scheduler.replace([], { dropSnoozed: true }); return { scheduled: 0, permission: await scheduler.hasPermission(), next: null }; }
   const permission = await scheduler.hasPermission();
-  if (!permission) { await scheduler.replace([]); return { scheduled: 0, permission: false, next: null }; }
+  if (!permission) { await scheduler.replace([], { dropSnoozed: true }); return { scheduled: 0, permission: false, next: null }; }
   const { prescriptions, visits } = await collect(args.patient, args.profiles);
   const plans = await loadPlans(args.store, prescriptions.map((item) => item.id));
-  const notices = planNotices({ now: args.now ?? new Date(), prescriptions, plans, visits, settings });
+  const stopped = await loadStopped(args.store, prescriptions.map((item) => item.id));
+  const notices = planNotices({ now: args.now ?? new Date(), prescriptions, plans, stopped, visits, settings });
   await scheduler.replace(notices);
   return { scheduled: notices.length, permission: true, next: notices[0] ?? null };
 }

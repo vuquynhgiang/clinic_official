@@ -2,7 +2,7 @@ import { useEffect } from "react";
 import { AppState } from "react-native";
 import { Redirect, Tabs } from "expo-router";
 import { Loading } from "@/components/ui";
-import { initNotifications, nativeScheduler } from "@/lib/notifications";
+import { initNotifications, listenDoseActions, nativeScheduler, requestPermission } from "@/lib/notifications";
 import { syncReminders } from "@/lib/reminder-sync";
 import { useSession } from "@/lib/session";
 import { deviceStore } from "@/lib/storage";
@@ -19,9 +19,11 @@ export default function AppTabs() {
   useEffect(() => {
     if (status !== "signedIn" || profiles.length === 0) return;
     const run = () => { void syncReminders({ patient, profiles, store: deviceStore, scheduler: nativeScheduler }).catch(() => undefined); };
-    void initNotifications().then(run).catch(() => undefined);
+    // Nhắc uống thuốc mặc định bật nên xin quyền thông báo ngay lần đầu vào app (hỏi một lần; bị từ chối thì lịch nhắc để trống).
+    void initNotifications().then(() => requestPermission()).then(run).catch(() => undefined);
     const subscription = AppState.addEventListener("change", (state) => { if (state === "active") run(); });
-    return () => subscription.remove();
+    const stopListening = listenDoseActions(deviceStore);
+    return () => { subscription.remove(); stopListening(); };
   }, [status, patient, profiles]);
   if (status === "loading") return <Loading />;
   if (status === "signedOut") return <Redirect href="/login" />;

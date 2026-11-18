@@ -126,8 +126,30 @@ describe("gửi sự kiện", () => {
     const line = (rxEvent.payload.lines as Array<Record<string, unknown>>)[0];
     expect(line).toMatchObject({ medicineName: "Paracetamol 500mg", activeIngredient: "Paracetamol", strength: "500mg", quantity: 6, unit: "Viên", days: 2, mealRelation: "AFTER", usage: "Uống sáng 1 viên, tối 2 viên, sau ăn, trong 2 ngày" });
     const everything = JSON.stringify(fake.events());
-    for (const secret of ["LÝ DO NỘI BỘ", "TRIỆU CHỨNG NỘI BỘ", "KHÁM NỘI BỘ", "serviceFee", "price"]) expect(everything).not.toContain(secret);
+    for (const secret of ["LÝ DO NỘI BỘ", "TRIỆU CHỨNG NỘI BỘ", "KHÁM NỘI BỘ"]) expect(everything).not.toContain(secret);
     expect(await outbox()).toHaveLength(0);
+  });
+
+  it("sự kiện khám kèm cận lâm sàng (tên và kết quả, không gồm chỉ định đã hủy hay ghi chú của bác sĩ) và chi phí đúng công thức phải thu", async () => {
+    const { visit } = await draftVisit();
+    const service = await prisma.paraclinicalService.create({ data: { code: "SA01", name: "Siêu âm khớp gối", price: 150000 } });
+    const order = (name: string, price: number, extra: Record<string, unknown>) => prisma.paraclinicalOrder.create({ data: { visitId: visit.id, serviceId: service.id, serviceCode: "SA01", serviceName: name, price, orderedBy: doctorId, idempotencyKey: `cls-${++seq}`, ...extra } });
+    await order("Siêu âm khớp gối", 150000, { status: "RESULTED", startedBy: doctorId, startedAt: new Date(), resultedBy: doctorId, resultedAt: new Date(), resultDescription: "Tràn dịch ít", resultText: "Tràn dịch khớp gối nhẹ", clinicalNote: "GHI CHÚ CHỈ ĐỊNH NỘI BỘ" });
+    await order("Chụp X-quang", 80000, { status: "RESULTED", startedBy: doctorId, startedAt: new Date(), resultedBy: doctorId, resultedAt: new Date(), resultText: "Không thấy tổn thương xương" });
+    await order("Xét nghiệm đã hủy", 999000, { status: "CANCELLED", cancelReason: "Hủy", cancelledBy: doctorId, cancelledAt: new Date() });
+    await setPatientAppEnabled(prisma, true);
+    await link();
+    expect((await post(completeRoute, visit.id)).status).toBe(200);
+    const fake = fakeClient();
+    await runPatientAppSync(prisma, fake.client);
+    const payload = fake.events().find((event) => event.type === "VISIT")!.payload;
+    expect(payload.paraclinical).toEqual([
+      { name: "Siêu âm khớp gối", status: "RESULTED", price: 150000, description: "Tràn dịch ít", result: "Tràn dịch khớp gối nhẹ" },
+      { name: "Chụp X-quang", status: "RESULTED", price: 80000, description: null, result: "Không thấy tổn thương xương" },
+    ]);
+    expect(payload.bill).toEqual({ serviceFee: 50000, paraclinicalAmount: 230000, prescriptionAmount: 0, total: 280000 });
+    const everything = JSON.stringify(fake.events());
+    for (const secret of ["GHI CHÚ CHỈ ĐỊNH NỘI BỘ", "Xét nghiệm đã hủy"]) expect(everything).not.toContain(secret);
   });
 
   it("nhiều thay đổi liên tiếp của một phiếu chỉ gửi MỘT lần với trạng thái hiện tại; version = mã dòng lớn nhất; mở lại thì gửi bản rút lại", async () => {

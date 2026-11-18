@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { describeDose, type DoseSlot } from "@/shared/national-prescription";
+import { billedPrescriptionAmount, visitAmountDue } from "@/shared/visit-amount";
 
 /** Sự kiện gửi sang patient-api (xem docs/patient-app-giai-doan-1.md mục 6). `status`: CONFIRMED hoặc RETRACTED với khám/toa; ACTIVE hoặc VOID với phiếu bán. */
 export type PatientEvent = {
@@ -18,8 +19,9 @@ const dateOnly = (value: Date) => value.toISOString().slice(0, 10);
 
 /**
  * Dựng sự kiện khám và toa từ trạng thái HIỆN TẠI của phiếu khám: phiếu đã hoàn thành thì gửi nội dung, phiếu đã mở lại hoặc hủy thì gửi
- * bản rút lại (app ẩn khỏi lịch sử). Không bao giờ gửi ghi chú nội bộ, lý do khám, triệu chứng, khám thực thể, giá hay thông tin nhân viên
- * ngoài tên bác sĩ. Trả mảng rỗng khi phiếu không còn tồn tại.
+ * bản rút lại (app ẩn khỏi lịch sử). Sự kiện khám gồm chẩn đoán, kết luận, dặn dò, cận lâm sàng (tên, kết quả khi đã có) và chi phí của phiếu
+ * (phí khám, tiền cận lâm sàng, tiền toa theo quy trình cũ, tổng phải thu, cùng công thức `visitAmountDue`). Không bao giờ gửi ghi chú nội bộ,
+ * lý do khám, triệu chứng, khám thực thể, ghi chú chỉ định của bác sĩ hay thông tin nhân viên ngoài tên bác sĩ. Trả mảng rỗng khi phiếu không còn tồn tại.
  */
 export async function buildVisitEvents(prisma: PrismaClient, visitId: string, version: number, clinicName: string | null): Promise<PatientEvent[]> {
   const visit = await prisma.visit.findUnique({
@@ -27,16 +29,24 @@ export async function buildVisitEvents(prisma: PrismaClient, visitId: string, ve
     include: {
       diagnoses: { orderBy: { position: "asc" }, select: { icdCode: true, icdName: true } },
       prescription: { include: { lines: { orderBy: [{ createdAt: "asc" }, { id: "asc" }], include: { medicine: true } } } },
+      paraclinicalOrders: { where: { status: { not: "CANCELLED" } }, orderBy: [{ orderedAt: "asc" }, { id: "asc" }], select: { serviceName: true, price: true, status: true, resultDescription: true, resultText: true } },
     },
   });
   if (!visit) return [];
   const confirmed = visit.status === "CONFIRMED";
   const occurredAt = visit.createdAt.toISOString();
   const doctor = confirmed ? await prisma.doctorAccount.findUnique({ where: { id: visit.createdBy }, select: { displayName: true } }) : null;
+  const paraclinical = visit.paraclinicalOrders.map((order) => ({
+    name: order.serviceName, status: order.status, price: order.price,
+    description: order.status === "RESULTED" ? order.resultDescription : null, result: order.status === "RESULTED" ? order.resultText : null,
+  }));
+  const paraclinicalAmount = visit.paraclinicalOrders.reduce((total, order) => total + order.price, 0);
+  const prescriptionAmount = billedPrescriptionAmount(visit.prescription);
+  const bill = { serviceFee: visit.serviceFee, paraclinicalAmount, prescriptionAmount, total: visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount, paraclinicalAmount }) };
   const events: PatientEvent[] = [{
     type: "VISIT", externalId: visit.id, externalPatientId: visit.patientId, version, occurredAt, status: confirmed ? "CONFIRMED" : "RETRACTED",
     payload: confirmed
-      ? { schema: SCHEMA, visitCode: visit.visitCode, visitDate: dateOnly(visit.visitDate), clinicName, doctorName: doctor?.displayName ?? null, diagnosis: visit.diagnosis, diagnoses: visit.diagnoses, conclusion: visit.conclusion, recommendation: visit.recommendation, revisitDate: visit.revisitDate ? dateOnly(visit.revisitDate) : null }
+      ? { schema: SCHEMA, visitCode: visit.visitCode, visitDate: dateOnly(visit.visitDate), clinicName, doctorName: doctor?.displayName ?? null, diagnosis: visit.diagnosis, diagnoses: visit.diagnoses, conclusion: visit.conclusion, recommendation: visit.recommendation, revisitDate: visit.revisitDate ? dateOnly(visit.revisitDate) : null, paraclinical, bill }
       : { schema: SCHEMA },
   }];
   const prescription = visit.prescription;

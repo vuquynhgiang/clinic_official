@@ -57,11 +57,12 @@ export function filterVisits(visits: VisitItem[], filter: VisitFilter): VisitIte
 }
 
 /** Số liệu cho các thẻ đầu trang: tổng số lần khám, trong tháng này, có hẹn tái khám, số đơn vị. */
-export function visitCounters(visits: VisitItem[], now: Date) {
-  const monthStart = todayLocal(new Date(now.getFullYear(), now.getMonth(), 1));
+/** `totalCost`: tổng tiền phải thu (`bill.total`) của các lần khám đã có thông tin chi phí; null khi chưa lần khám nào có (sự kiện gửi trước khi có chi phí). */
+export function visitCounters(visits: VisitItem[]) {
+  const billed = visits.filter((visit) => visit.payload.bill);
   return {
     total: visits.length,
-    thisMonth: visits.filter((visit) => dateOf(visit) >= monthStart).length,
+    totalCost: billed.length > 0 ? billed.reduce((sum, visit) => sum + (visit.payload.bill?.total ?? 0), 0) : null,
     withRevisit: visits.filter((visit) => !!visit.payload.revisitDate).length,
     clinics: clinicsOf(visits).length,
   };
@@ -117,12 +118,12 @@ export function filterPrescriptions(items: PrescriptionItem[], filter: Prescript
   });
 }
 
-export function prescriptionCounters(items: PrescriptionItem[], now: Date) {
+export function prescriptionCounters(items: PrescriptionItem[], now: Date, stopped: ReadonlySet<string> = new Set()) {
   const monthStart = todayLocal(new Date(now.getFullYear(), now.getMonth(), 1));
   return {
     total: items.length,
     thisMonth: items.filter((item) => rxDate(item) >= monthStart).length,
-    active: items.filter((item) => isRxActive(item, now)).length,
+    active: items.filter((item) => !stopped.has(item.id) && isRxActive(item, now)).length,
     clinics: new Set(items.map(rxClinic).filter(Boolean)).size,
   };
 }

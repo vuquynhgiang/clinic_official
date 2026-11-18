@@ -44,7 +44,9 @@ describe("filterVisits", () => {
     expect(sheetFilterCount({ ...EMPTY_VISIT_FILTER, query: "x", range: presetRange("30D", now), clinics: ["A"] })).toBe(2);
   });
   it("số liệu các thẻ đầu trang", () => {
-    expect(visitCounters(list, now)).toEqual({ total: 3, thisMonth: 1, withRevisit: 1, clinics: 2 });
+    expect(visitCounters(list)).toEqual({ total: 3, totalCost: null, withRevisit: 1, clinics: 2 });
+    const bill = (total: number) => ({ serviceFee: total, paraclinicalAmount: 0, prescriptionAmount: 0, total });
+    expect(visitCounters([visit("a", "2026-11-01", { bill: bill(50000) }), visit("b", "2026-11-02", { bill: bill(230000) }), visit("c", "2026-11-03")]).totalCost).toBe(280000);
   });
 });
 
@@ -89,5 +91,9 @@ describe("lọc và đếm toa thuốc", () => {
   });
   it("số liệu các thẻ đầu trang", () => {
     expect(prescriptionCounters(items, now)).toEqual({ total: 3, thisMonth: 1, active: 1, clinics: 2 });
+  });
+  it("toa đã báo dừng dùng không tính là đang dùng", () => {
+    const active = items.find((item) => isRxActive(item, now))!;
+    expect(prescriptionCounters(items, now, new Set([active.id])).active).toBe(0);
   });
 });

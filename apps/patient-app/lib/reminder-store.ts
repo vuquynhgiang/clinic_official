@@ -1,5 +1,5 @@
 import type { KeyValueStore } from "./kv";
-import { DEFAULT_REVISIT, DEFAULT_SETTINGS, isValidTime, MAX_REVISIT_DAYS, type PrescriptionPlan, type ReminderSettings, type SlotTimes } from "./reminders";
+import { DEFAULT_REVISIT, DEFAULT_SETTINGS, DEFAULT_SNOOZE_MINUTES, isValidTime, MAX_REVISIT_DAYS, SNOOZE_OPTIONS, type PrescriptionPlan, type ReminderSettings, type SlotTimes } from "./reminders";
 
 const SETTINGS_KEY = "thhealth.reminders";
 const planKey = (prescriptionId: string) => `thhealth.reminder-plan.${prescriptionId}`;
@@ -11,7 +11,7 @@ function parse<T>(raw: string | null): T | null {
 
 type SavedSettings = {
   notifications?: boolean;
-  medication?: { enabled?: boolean; times?: Partial<SlotTimes> };
+  medication?: { enabled?: boolean; times?: Partial<SlotTimes>; snoozeMinutes?: number };
   revisit?: boolean | { enabled?: boolean; daysBefore?: number; time?: string }; // cấu trúc cũ chỉ có cờ true/false
   times?: Partial<SlotTimes>; // cấu trúc cũ (cờ showMedicineNames cũ được bỏ qua vì thông báo luôn ghi tên thuốc)
 };
@@ -26,7 +26,7 @@ export async function loadSettings(store: KeyValueStore): Promise<ReminderSettin
   const days = savedRevisit?.daysBefore;
   return {
     notifications: saved?.notifications !== false,
-    medication: { enabled: saved?.medication?.enabled !== false, times },
+    medication: { enabled: saved?.medication?.enabled !== false, times, snoozeMinutes: (SNOOZE_OPTIONS as readonly number[]).includes(saved?.medication?.snoozeMinutes as number) ? (saved?.medication?.snoozeMinutes as number) : DEFAULT_SNOOZE_MINUTES },
     revisit: {
       enabled: savedRevisit ? savedRevisit.enabled !== false : saved?.revisit !== false,
       daysBefore: typeof days === "number" && Number.isInteger(days) && days >= 0 && days <= MAX_REVISIT_DAYS ? days : DEFAULT_REVISIT.daysBefore,

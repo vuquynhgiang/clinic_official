@@ -7,7 +7,7 @@ import { nativeScheduler, remindersSupported, requestPermission } from "@/lib/no
 import { useOverview } from "@/lib/overview";
 import { loadSettings, saveSettings } from "@/lib/reminder-store";
 import { syncReminders } from "@/lib/reminder-sync";
-import { DEFAULT_SETTINGS, MAX_REVISIT_DAYS, REVISIT_OFFSETS, SLOTS, type ReminderSettings } from "@/lib/reminders";
+import { DEFAULT_SETTINGS, MAX_REVISIT_DAYS, REVISIT_OFFSETS, SLOTS, SNOOZE_OPTIONS, type ReminderSettings } from "@/lib/reminders";
 import { useSession } from "@/lib/session";
 import { deviceStore } from "@/lib/storage";
 import { useTheme } from "@/lib/theme";
@@ -68,6 +68,10 @@ export function ReminderSettingsCard() {
             {SLOTS.map((slot) => (
               <TimeField key={slot.key} label={`Giờ nhắc buổi ${slot.label}`} value={medication.times[slot.key]} onChange={(time) => void apply({ ...settings, medication: { ...medication, times: { ...medication.times, [slot.key]: time } } })} />
             ))}
+            <AppText kind="label">Nút "Nhắc lại" hẹn lại sau</AppText>
+            <SingleSelectDropdown label="Nhắc lại sau" value={String(medication.snoozeMinutes)} onSelect={(value) => void apply({ ...settings, medication: { ...medication, snoozeMinutes: Number(value) } })}
+              options={SNOOZE_OPTIONS.map((minutes) => ({ value: String(minutes), label: minutes === 60 ? "1 giờ" : `${minutes} phút` }))} />
+            <Hint>Thông báo uống thuốc có nút "Đã uống" và "Nhắc lại sau {medication.snoozeMinutes} phút" (giữ hoặc vuốt xuống thông báo để thấy nút).</Hint>
           </>
         ) : null}
       </Card>

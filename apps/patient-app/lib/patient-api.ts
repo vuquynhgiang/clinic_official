@@ -14,7 +14,10 @@ export type RxLine = {
   /** Liều có cấu trúc, để sinh nhắc uống thuốc. Toa cũ chưa có các trường này thì đều là undefined/null. */
   dosePerTime?: number | null; timesPerDay?: number | null; days?: number | null; doseSchedule?: Array<{ slot: DoseSlotKey; dose: number }> | null; mealRelation?: MealRelation | string | null; asNeeded?: boolean | null;
 };
-export type VisitPayload = { visitCode: string | null; visitDate: string; clinicName: string | null; doctorName: string | null; diagnosis: string; diagnoses: Array<{ icdCode: string; icdName: string }>; conclusion: string; recommendation: string; revisitDate: string | null };
+/** Cận lâm sàng của lần khám (kết quả có khi đã ghi) và chi phí của phiếu; sự kiện đồng bộ trước khi có hai phần này thì thiếu cả hai. */
+export type VisitParaclinical = { name: string; status: string; price: number; description: string | null; result: string | null };
+export type VisitBill = { serviceFee: number; paraclinicalAmount: number; prescriptionAmount: number; total: number };
+export type VisitPayload = { visitCode: string | null; visitDate: string; clinicName: string | null; doctorName: string | null; diagnosis: string; diagnoses: Array<{ icdCode: string; icdName: string }>; conclusion: string; recommendation: string; revisitDate: string | null; paraclinical?: VisitParaclinical[]; bill?: VisitBill };
 export type PrescriptionPayload = { visitCode: string | null; visitDate: string; clinicName: string | null; nationalCodes: string[]; lines: RxLine[] };
 export type PurchasePayload = { saleCode: string; soldAt: string; clinicName: string | null; lines: Array<{ medicineName: string; quantity: number; unit: string }> };
 export type TimelineItem =

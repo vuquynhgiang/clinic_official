@@ -82,11 +82,12 @@ Lý do cần bước xác nhận: một số điện thoại thường dùng chu
 
 ### 4.3 Nhắc uống thuốc
 **Đã triển khai ở M5 (khác với dự kiến ở dưới):**
-- Bật nhắc **riêng từng toa** (công tắc ở màn chi tiết toa, mặc định tắt) và chọn bắt đầu "Ngày kê toa" hoặc "Hôm nay"; chỉ lúc bật mới xin quyền thông báo.
+- Nhắc **riêng từng toa**, **mặc định bật và bắt đầu từ ngày kê toa** (từ 18/11/2026; công tắc và lựa chọn bắt đầu "Ngày kê toa"/"Hôm nay" ở khối Nhắc uống thuốc dưới danh sách thuốc của màn chi tiết toa). Bệnh nhân tắt từng toa thì giữ lựa chọn tắt; toa đã dừng dùng thì không nhắc. Vì mặc định bật nên app xin quyền thông báo ngay lần đầu vào app.
 - Toa kê "N lần/ngày" (chưa chia buổi) vẫn sinh nhắc: gán buổi theo thông lệ (1 lần: sáng; 2: sáng, tối; 3: sáng, chiều, tối; 4: cả bốn buổi), liều lấy nguyên từ toa. Dòng thiếu liều, thiếu số ngày hoặc dùng khi cần thì không sinh nhắc.
 - Trước ăn nhắc sớm 30 phút, sau ăn muộn 30 phút. Nhắc tái khám: 08:00 ngày trước ngày hẹn, tắt/bật ở Cài đặt.
 - Lịch nhắc được tính lại mỗi lần mở app, quay lại app và khi đổi cài đặt; thông báo đã lên lịch vẫn chạy khi mất mạng. iOS giữ tối đa 64 thông báo nên chỉ lên lịch 60 lần gần nhất (các lần xa hơn được bù khi mở app lại).
 - Giờ nhắc theo giờ của máy; đăng xuất xóa toàn bộ thông báo đã lên lịch.
+- **Trạng thái toa (18/11/2026):** Đang dùng (còn trong số ngày dùng), Đã dùng xong (hết số ngày), Dừng dùng (bệnh nhân bấm ở chi tiết toa, bấm Dùng lại để hoàn tác). Dừng dùng tắt luôn nhắc uống thuốc của toa; Dùng lại không tự bật nhắc lại. Trạng thái Dừng dùng chỉ lưu trên máy này, không đồng bộ lên phòng khám hay máy khác.
 - Chưa có: đánh dấu đã uống, tab "Hôm nay", nhắc khi hết thuốc.
 
 **Dự kiến ban đầu:**
@@ -116,11 +117,11 @@ Số điện thoại băm bằng **HMAC với khóa bí mật phía máy chủ**
 
 ## 6. Nội dung các sự kiện từ TH Clinic
 
-- **VISIT** (khi phiếu khám chuyển CONFIRMED): ngày khám, tên phòng khám và chi nhánh, bác sĩ, chẩn đoán (văn bản và ICD-10), kết luận, ngày hẹn tái khám.
+- **VISIT** (khi phiếu khám chuyển CONFIRMED): ngày khám, tên phòng khám và chi nhánh, bác sĩ, chẩn đoán (văn bản và ICD-10), kết luận, dặn dò, ngày hẹn tái khám. **Từ 18/11/2026 gửi thêm** `paraclinical` (chỉ định cận lâm sàng chưa hủy: tên, giá, mô tả và kết luận của kết quả) và `bill` (phí khám, tiền cận lâm sàng, tiền toa theo quy trình cũ, tổng phải thu, cùng công thức `visitAmountDue`). Thuốc mua tại quầy dược vẫn tách riêng (PURCHASE), không nằm trong `bill`. Sự kiện gửi trước ngày này thiếu hai trường trên: app hiện "Chưa có thông tin chi phí" cho tới khi phiếu được gửi lại (đẩy bù hoặc hoàn thành lại).
 - **PRESCRIPTION** (cùng lúc): các dòng toa: tên thuốc, hoạt chất, liều theo buổi, quan hệ bữa ăn, số ngày, số lượng, đơn vị, cách dùng, mã đơn thuốc quốc gia.
 - **PURCHASE** (khi quầy dược bán thuốc): mã phiếu bán, ngày giờ, đơn vị bán, từng dòng thuốc, số lượng, đơn vị. **Tiền chưa đưa vào giai đoạn 1.**
 - **PURCHASE_VOID** (khi hủy phiếu bán): đánh dấu phiếu mua đã hủy.
-- Không gửi ghi chú nội bộ, giá vốn, hình ảnh cận lâm sàng, thông tin nhân viên ngoài tên bác sĩ.
+- Không gửi ghi chú nội bộ, giá vốn, ghi chú chỉ định của bác sĩ, hình ảnh cận lâm sàng, thông tin nhân viên ngoài tên bác sĩ.
 
 ## 7. API
 
@@ -161,7 +162,7 @@ Số điện thoại băm bằng **HMAC với khóa bí mật phía máy chủ**
 - **Khóa theo hồ sơ phòng khám, không theo liên kết:** nhiều tài khoản cùng liên kết một hồ sơ thì chỉ lưu một bản; ai xem được do liên kết còn hiệu lực và đồng ý đúng phạm vi quyết định lúc đọc. Thu hồi liên kết cuối cùng thì **xóa dữ liệu đã nhận**; liên kết lại thì phòng khám đẩy bù.
 - **Đẩy bù:** khi TH Clinic nhận một liên kết mới (hoặc liên kết lại), mọi phiếu khám đã chốt và mọi phiếu bán của hồ sơ đó được xếp vào hàng đợi.
 - **Mã hóa:** nội dung sự kiện mã hóa AES-256-GCM khi lưu, gắn (tenant, loại, mã đối tượng) làm dữ liệu xác thực; khóa ở biến `EVENT_ENCRYPTION_KEY`.
-- **Không gửi:** lý do khám, triệu chứng, khám thực thể, ghi chú nội bộ, giá, tiền, hình thức thanh toán, thông tin nhân viên ngoài tên bác sĩ.
+- **Không gửi:** lý do khám, triệu chứng, khám thực thể, ghi chú nội bộ, hình thức thanh toán, thông tin nhân viên ngoài tên bác sĩ. (Giá và tiền phiếu khám được gửi từ 18/11/2026, xem mục 6; trước đó là không gửi.)
 - **Lỗi:** mất mạng hoặc gói tắt thì giữ nguyên hàng đợi và thử lại lượt sau; dữ liệu bị từ chối quá 5 lần thì bỏ để không chặn hàng đợi.
 - **API app:** `GET /patient/timeline?profileId=&limit=&before=`, `GET /patient/prescriptions/:id`, `GET /patient/clinics`.
 

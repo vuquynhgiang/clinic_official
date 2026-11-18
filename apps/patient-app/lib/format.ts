@@ -46,3 +46,15 @@ export const profileTitle = (profile: { relation: "SELF" | "DEPENDENT"; fullName
 export function formatTime(value: Date): string {
   return `${two(value.getHours())}:${two(value.getMinutes())}`;
 }
+
+/** Số tiền đồng, ngăn cách hàng nghìn kiểu Việt Nam: 280000 thành "280.000 đ". */
+export const formatMoney = (value: number): string => `${Math.round(value).toLocaleString("vi-VN")} đ`;
+
+/** Số tiền rút gọn cho ô hẹp: 950 → "950", 280000 → "280k", 1250000 → "1,3tr", 2500000000 → "2,5 tỷ". */
+export function formatMoneyShort(value: number): string {
+  const trim = (n: number) => String(Math.round(n * 10) / 10).replace(".", ",");
+  if (value >= 1e9) return `${trim(value / 1e9)} tỷ`;
+  if (value >= 1e6) return `${trim(value / 1e6)}tr`;
+  if (value >= 1e3) return `${Math.round(value / 1e3)}k`;
+  return String(Math.round(value));
+}

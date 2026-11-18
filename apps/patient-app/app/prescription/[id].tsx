@@ -1,15 +1,19 @@
 import { useCallback, useEffect, useState } from "react";
-import { Switch, View } from "react-native";
+import { Switch, Text, TouchableOpacity, View } from "react-native";
+import { CirclePause, Play } from "lucide-react-native";
 import { useLocalSearchParams } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
-import { AppText, Card, Chip, Hint, Loading, Screen } from "@/components/ui";
+import { GroupTitle } from "@/components/flat-ui";
+import { Chip, confirmAction, Hint, Loading, Screen, Tag } from "@/components/ui";
+import { FONT } from "@/lib/fonts";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { nativeScheduler, remindersSupported, requestPermission } from "@/lib/notifications";
 import type { TimelineItem } from "@/lib/patient-api";
 import { loadPlan, loadSettings, savePlan } from "@/lib/reminder-store";
 import { syncReminders } from "@/lib/reminder-sync";
-import { DEFAULT_SETTINGS, doseTimes, prescriptionNotices, todayLocal, type PrescriptionPlan, type ReminderSettings } from "@/lib/reminders";
+import { DEFAULT_SETTINGS, doseTimes, prescriptionNotices, resolvePlan, todayLocal, type PrescriptionPlan, type ReminderSettings } from "@/lib/reminders";
 import { useOverview } from "@/lib/overview";
+import { loadStopped, RX_STATUS_LABEL, rxStatus, setStopped, type RxStatus } from "@/lib/rx-status";
 import { useSession } from "@/lib/session";
 import { deviceStore } from "@/lib/storage";
 import { useTheme } from "@/lib/theme";
@@ -20,8 +24,8 @@ const groupCode = (code: string) => code.replace(/(.{5})(.{5})(.*)/, "$1 $2 $3")
 
 type Rx = Extract<TimelineItem, { type: "PRESCRIPTION" }>;
 
-/** Bật nhắc uống thuốc cho riêng toa này: chọn ngày bắt đầu đợt dùng thuốc, xem trước lần nhắc kế tiếp. */
-function ReminderCard({ item }: { item: Rx }) {
+/** Nhóm "Nhắc uống thuốc" của riêng toa này: công tắc ở góc phải tiêu đề, chọn ngày bắt đầu đợt dùng thuốc, xem trước lần nhắc kế tiếp. Toa đã dừng dùng thì không cho bật. */
+function ReminderSection({ item, stopped }: { item: Rx; stopped: boolean }) {
   const { patient, profile, profiles } = useSession();
   const { colors } = useTheme();
   const { reload: reloadOverview } = useOverview();
@@ -45,74 +49,132 @@ function ReminderCard({ item }: { item: Rx }) {
     finally { setBusy(false); }
   }, [item.id, patient, profiles, reloadOverview]);
 
-  if (!possible) return (
-    <Card><AppText kind="heading">Nhắc uống thuốc</AppText><Hint>Toa này chưa có liều và số ngày dùng rõ ràng nên không tạo được nhắc. Hãy hỏi bác sĩ hoặc dược sĩ.</Hint></Card>
-  );
-  const start = plan?.startDate ?? visitDate;
+  if (stopped) return <><GroupTitle title="Nhắc uống thuốc" /><Hint>Toa này đã dừng dùng nên nhắc uống thuốc được tắt. Bấm "Dùng lại toa này" ở cuối trang nếu bạn dùng tiếp.</Hint></>;
+  if (!possible) return <><GroupTitle title="Nhắc uống thuốc" /><Hint>Toa này chưa có liều và số ngày dùng rõ ràng nên không tạo được nhắc. Hãy hỏi bác sĩ hoặc dược sĩ.</Hint></>;
+  const resolved = resolvePlan({ payload: item.payload }, plan, false, new Date());
+  const start = resolved.startDate;
   const owner = profile && profile.relation !== "SELF" ? profile.fullName : null;
-  const upcoming = plan?.enabled ? prescriptionNotices({ id: item.id, profileId: profile?.id ?? "", profileName: owner, payload: item.payload }, plan, settings, new Date()) : [];
+  const upcoming = resolved.enabled ? prescriptionNotices({ id: item.id, profileId: profile?.id ?? "", profileName: owner, payload: item.payload }, resolved, settings, new Date()) : [];
   const today = todayLocal(new Date());
   return (
-    <Card>
-      <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 12 }}>
-        <View style={{ flex: 1 }}><AppText kind="heading">Nhắc uống thuốc</AppText></View>
-        <Switch trackColor={{ true: colors.primary }} value={plan?.enabled === true} disabled={busy || !remindersSupported} onValueChange={(on) => void apply({ enabled: on, startDate: start })} accessibilityLabel="Nhắc uống thuốc" />
-      </View>
+    <>
+      <GroupTitle title="Nhắc uống thuốc" right={<Switch trackColor={{ true: colors.primary }} value={resolved.enabled} disabled={busy || !remindersSupported} onValueChange={(on) => void apply({ enabled: on, startDate: start })} accessibilityLabel="Nhắc uống thuốc" />} />
       {!remindersSupported ? <Hint>Nhắc uống thuốc chỉ chạy trên ứng dụng cài trên điện thoại.</Hint> : null}
-      {plan?.enabled ? (
-        <>
-          <AppText kind="label">Bắt đầu từ</AppText>
-          <View style={{ flexDirection: "row", gap: 8 }}>
-            <Chip label="Ngày kê toa" active={plan.startDate === visitDate} onPress={() => void apply({ enabled: true, startDate: visitDate })} />
-            <Chip label="Hôm nay" active={plan.startDate === today && visitDate !== today} onPress={() => void apply({ enabled: true, startDate: today })} />
+      {resolved.enabled ? (
+        <View style={{ gap: 10 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+            <Text style={{ fontSize: 13, fontFamily: FONT.regular, color: colors.muted }}>Bắt đầu từ</Text>
+            <Chip label="Ngày kê toa" active={resolved.startDate === visitDate} onPress={() => void apply({ enabled: true, startDate: visitDate })} />
+            <Chip label="Hôm nay" active={resolved.startDate === today && visitDate !== today} onPress={() => void apply({ enabled: true, startDate: today })} />
           </View>
           <Hint>{upcoming.length > 0 ? `Còn ${upcoming.length} lần nhắc. Lần kế tiếp: ${formatDateTime(upcoming[0].at.toISOString())}.` : "Không còn lần nhắc nào sắp tới. Nếu bạn mua thuốc muộn, chọn \"Hôm nay\"."}</Hint>
-        </>
+        </View>
       ) : <Hint>Bật để nhận thông báo đúng giờ từng buổi uống. Chỉnh giờ trong menu: Cài đặt, Hẹn giờ.</Hint>}
-      {plan?.enabled && !settings.medication.enabled ? <Hint>Nhắc uống thuốc đang tắt chung trong Cài đặt, Hẹn giờ nên chưa có thông báo nào.</Hint> : null}
+      {resolved.enabled && !settings.medication.enabled ? <Hint>Nhắc uống thuốc đang tắt chung trong Cài đặt, Hẹn giờ nên chưa có thông báo nào.</Hint> : null}
       {message ? <Hint tone="danger">{message}</Hint> : null}
-    </Card>
+    </>
   );
 }
 
-/** Chi tiết một toa: từng thuốc, cách dùng, số lượng, và mã QR để xuất trình khi mua thuốc. */
+/** Nút Dừng dùng (có xác nhận) hoặc Dùng lại ở cuối màn, cùng kiểu nút Đăng xuất ở menu. Dừng dùng tắt luôn nhắc uống thuốc của toa này. */
+function StatusAction({ status, onChange }: { status: RxStatus; onChange: (stopped: boolean) => Promise<void> }) {
+  const { colors } = useTheme();
+  const [busy, setBusy] = useState(false);
+  if (status === "DONE") return <Hint>Đã hết số ngày dùng ghi trên toa.</Hint>;
+  const stop = status === "ACTIVE";
+  const tint = stop ? colors.dangerTint : colors.primaryTint;
+  const ink = stop ? colors.danger : colors.primaryDark;
+  async function change() {
+    if (stop && !(await confirmAction("Dừng dùng toa thuốc này?", "Toa được đánh dấu là dừng dùng và các nhắc uống thuốc của toa sẽ tắt. Bạn có thể bấm Dùng lại bất cứ lúc nào.", "Dừng dùng"))) return;
+    setBusy(true);
+    try { await onChange(stop); } finally { setBusy(false); }
+  }
+  return (
+    <TouchableOpacity activeOpacity={0.8} disabled={busy} onPress={() => void change()} accessibilityRole="button" accessibilityLabel={stop ? "Dừng dùng toa này" : "Dùng lại toa này"}
+      style={{ flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 8, height: 48, borderRadius: 24, backgroundColor: tint, marginTop: 24, opacity: busy ? 0.5 : 1 }}>
+      {stop ? <CirclePause size={18} color={ink} /> : <Play size={18} color={ink} />}
+      <Text style={{ fontFamily: FONT.semibold, fontSize: 15, color: ink }}>{stop ? "Dừng dùng toa này" : "Dùng lại toa này"}</Text>
+    </TouchableOpacity>
+  );
+}
+
+/** Chi tiết một toa, dựng phẳng như Home: đầu toa (ngày, đơn vị, mã phiếu khám, trạng thái), danh sách thuốc, nhắc uống thuốc và mã QR để xuất trình khi mua thuốc. */
 export default function PrescriptionDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
-  const { patient } = useSession();
+  const { patient, profiles } = useSession();
   const { colors } = useTheme();
+  const { reload: reloadOverview } = useOverview();
   const { data, error, loading } = useLoad(() => patient.prescription(String(id)), [id]);
+  const [stopped, setStoppedState] = useState(false);
+  useEffect(() => { void loadStopped(deviceStore, [String(id)]).then((set) => setStoppedState(set.has(String(id)))); }, [id]);
+
+  /** Lưu trạng thái dừng/dùng lại rồi tính lại lịch thông báo (toa dừng dùng không được nhắc). */
+  async function changeStopped(next: boolean) {
+    await setStopped(deviceStore, String(id), next);
+    setStoppedState(next);
+    await syncReminders({ patient, profiles, store: deviceStore, scheduler: nativeScheduler });
+    void reloadOverview("refresh");
+  }
 
   if (loading && !data) return <Screen title="Toa thuốc"><Loading /></Screen>;
   if (!data) return <Screen title="Toa thuốc"><Hint tone="danger">{error ?? "Không tìm thấy toa thuốc."}</Hint></Screen>;
   const p = data.payload;
+  const date = p.visitDate || data.occurredAt.slice(0, 10);
+  const [, month, day] = date.split("-");
+  const status = rxStatus(data, new Date(), stopped);
+  const divider = { borderBottomWidth: 1, borderBottomColor: colors.border };
   return (
     <Screen title="Toa thuốc">
-      <View style={{ gap: 2 }}>
-        <AppText kind="title">Toa ngày {formatDate(p.visitDate || data.occurredAt)}</AppText>
-        {data.clinicName ? <AppText kind="muted">{data.clinicName}</AppText> : null}
+      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
+        <View style={{ width: 56, height: 60, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: `${colors.primary}1F` }}>
+          <Text style={{ fontSize: 22, fontFamily: FONT.bold, color: colors.primary }}>{day}</Text>
+          <Text style={{ fontSize: 11, fontFamily: FONT.semibold, color: colors.primary }}>thg {Number(month)}</Text>
+        </View>
+        <View style={{ flex: 1, gap: 2 }}>
+          <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
+            <Text style={{ flex: 1, fontSize: 18, fontFamily: FONT.bold, color: colors.text }}>{p.visitCode ?? `Toa ngày ${formatDate(date)}`}</Text>
+            {status ? <Tag label={RX_STATUS_LABEL[status]} tone={status === "ACTIVE" ? "primary" : status === "STOPPED" ? "danger" : "neutral"} /> : null}
+          </View>
+          <Text numberOfLines={1} style={{ fontSize: 13, fontFamily: FONT.regular, color: colors.muted }}>{data.clinicName ?? p.clinicName ?? "Phòng khám"}</Text>
+          {p.visitCode ? <Text style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>Toa ngày {formatDate(date)}</Text> : null}
+        </View>
       </View>
+
+      <GroupTitle title={`Thuốc trong toa (${p.lines.length})`} />
       {p.lines.map((line, index) => (
-        <Card key={index}>
-          <AppText kind="heading">{line.medicineName}</AppText>
-          {line.activeIngredient ? <AppText kind="small">{[line.activeIngredient, line.strength].filter(Boolean).join(" · ")}</AppText> : null}
-          {line.usage ? <AppText kind="body">{line.usage}</AppText> : <AppText kind="muted">Chưa có hướng dẫn liều, hỏi bác sĩ hoặc dược sĩ.</AppText>}
-          <AppText kind="muted">Số lượng: {line.quantity} {line.unit.toLowerCase()}</AppText>
-          {line.notes ? <AppText kind="muted">Ghi chú: {line.notes}</AppText> : null}
-        </Card>
+        <View key={index} style={[{ flexDirection: "row", gap: 12, paddingVertical: 12 }, divider]}>
+          <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: `${colors.primary}1F` }}>
+            <Text style={{ fontSize: 13, fontFamily: FONT.bold, color: colors.primary }}>{index + 1}</Text>
+          </View>
+          <View style={{ flex: 1, gap: 3 }}>
+            <Text style={{ fontSize: 15, fontFamily: FONT.bold, color: colors.text }}>{line.medicineName}</Text>
+            {line.activeIngredient ? <Text style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>{[line.activeIngredient, line.strength].filter(Boolean).join(" · ")}</Text> : null}
+            <Text style={{ fontSize: 14, lineHeight: 20, fontFamily: FONT.regular, color: line.usage ? colors.text : colors.muted }}>{line.usage || "Chưa có hướng dẫn liều, hỏi bác sĩ hoặc dược sĩ."}</Text>
+            {line.notes ? <Text style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>Ghi chú: {line.notes}</Text> : null}
+          </View>
+          <View style={{ alignItems: "flex-end" }}>
+            <Text style={{ fontSize: 17, fontFamily: FONT.bold, color: colors.primaryDark }}>{line.quantity.toLocaleString("vi-VN")}</Text>
+            <Text style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>{line.unit.toLowerCase()}</Text>
+          </View>
+        </View>
       ))}
-      <ReminderCard item={data} />
+
+      <ReminderSection key={String(stopped)} item={data} stopped={stopped} />
+
       {p.nationalCodes.length > 0 ? (
-        <Card>
-          <AppText kind="heading">Mã đơn thuốc quốc gia</AppText>
+        <>
+          <GroupTitle title="Mã đơn thuốc quốc gia" />
           <Hint>Đưa mã này cho nhà thuốc khi mua thuốc theo toa.</Hint>
           {p.nationalCodes.map((code) => (
             <View key={code} style={{ alignItems: "center", gap: 8, paddingVertical: 8 }}>
-              <View style={{ backgroundColor: "#FFFFFF", padding: 10, borderRadius: 8 }}><QRCode value={code} size={160} /></View>
-              <AppText kind="mono" selectable style={{ letterSpacing: 1, fontSize: 16 }}>{groupCode(code)}</AppText>
+              <View style={{ backgroundColor: "#FFFFFF", padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}><QRCode value={code} size={168} /></View>
+              <Text selectable style={{ letterSpacing: 1, fontSize: 16, fontFamily: FONT.mono, color: colors.primaryDark }}>{groupCode(code)}</Text>
             </View>
           ))}
-        </Card>
+        </>
       ) : null}
+
+      {status ? <StatusAction status={status} onChange={changeStopped} /> : null}
     </Screen>
   );
 }

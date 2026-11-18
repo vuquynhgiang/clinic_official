@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formatDate, formatDateTime, formatPhone, isValidPhone, parseBirthDate, profileTitle } from "./format";
+import { formatDate, formatDateTime, formatMoney, formatMoneyShort, formatPhone, isValidPhone, parseBirthDate, profileTitle } from "./format";
 
 describe("định dạng tiếng Việt", () => {
   it("ngày lịch giữ nguyên, thời điểm đổi sang giờ Việt Nam (có thể sang ngày kế)", () => {
@@ -28,5 +28,18 @@ describe("định dạng tiếng Việt", () => {
     expect(profileTitle({ relation: "SELF", fullName: "  An " })).toBe("An");
     expect(profileTitle({ relation: "SELF", fullName: "" })).toBe("Bản thân");
     expect(profileTitle({ relation: "DEPENDENT", fullName: "" })).toBe("Người thân");
+  });
+});
+
+describe("formatMoney", () => {
+  it("ngăn cách hàng nghìn bằng dấu chấm và thêm đ", () => {
+    expect(formatMoney(280000).replace(/\u00a0/g, " ")).toBe("280.000 đ");
+    expect(formatMoney(0)).toBe("0 đ");
+  });
+});
+
+describe("formatMoneyShort", () => {
+  it("rút gọn theo nghìn, triệu, tỷ", () => {
+    expect([0, 950, 280000, 1250000, 2500000000].map(formatMoneyShort)).toEqual(["0", "950", "280k", "1,3tr", "2,5 tỷ"]);
   });
 });

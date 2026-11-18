@@ -5,6 +5,7 @@ import { AlarmClock, Building2, CalendarClock, ClipboardList, FileText, Pill, Us
 import { BarChart } from "@/components/bar-chart";
 import { GroupTitle, CounterStrip } from "@/components/flat-ui";
 import { TAB_BAR_CLEARANCE } from "@/components/floating-tab-bar";
+import { DoseStepper } from "@/components/dose-stepper";
 import { HomeBanner } from "@/components/home-banner";
 import { ProgressSteps, PromptCard } from "@/components/prompt-card";
 import { Hint, Loading } from "@/components/ui";
@@ -19,19 +20,19 @@ import { useTheme } from "@/lib/theme";
 export default function Home() {
   const { colors } = useTheme();
   const { profile } = useSession();
-  const { data, error, loading, refreshing, reload } = useOverview();
+  const { data, error, loading, refreshing, reload, markDose } = useOverview();
   // Quay lại từ màn xác nhận hoặc màn toa thì làm mới (mà không nhấp nháy).
   const focused = useRef(false);
-  useFocusEffect(useCallback(() => { if (focused.current) void reload("refresh"); else focused.current = true; }, [reload]));
+  useFocusEffect(useCallback(() => { if (focused.current) void reload("quiet"); else focused.current = true; }, [reload]));
 
   const name = profile?.fullName.trim() ?? "";
   const tint = `${colors.primary}1F`;
   const divider = { borderBottomWidth: 1, borderBottomColor: colors.border };
-  const quick: Array<{ key: string; label: string; Icon: LucideIcon; go: () => void }> = [
-    { key: "records", label: "Hồ sơ bệnh", Icon: FileText, go: () => router.navigate("/(app)/records") },
-    { key: "rx", label: "Toa thuốc", Icon: Pill, go: () => router.navigate("/(app)/prescriptions") },
-    { key: "timer", label: "Hẹn giờ", Icon: AlarmClock, go: () => router.push("/reminders") },
-    { key: "clinics", label: "Đơn vị", Icon: Building2, go: () => router.push("/clinics") },
+  const quick: Array<{ key: string; label: string; Icon: LucideIcon; color: string; go: () => void }> = [
+    { key: "records", label: "Hồ sơ sức khoẻ", Icon: FileText, color: colors.primary, go: () => router.navigate("/(app)/records") },
+    { key: "rx", label: "Toa thuốc", Icon: Pill, color: colors.purple, go: () => router.navigate("/(app)/prescriptions") },
+    { key: "timer", label: "Hẹn giờ", Icon: AlarmClock, color: colors.warning, go: () => router.push("/reminders") },
+    { key: "clinics", label: "Đơn vị", Icon: Building2, color: colors.primaryDark, go: () => router.push("/clinics") },
   ];
 
   return (
@@ -40,7 +41,7 @@ export default function Home() {
         <HomeBanner name={name} />
         <View style={{ paddingHorizontal: 16, gap: 4 }}>
           <CounterStrip counters={[
-            { key: "today", Icon: Pill, label: "Uống thuốc", value: data ? data.today.length : "—", color: colors.primary, onPress: () => router.navigate("/(app)/prescriptions") },
+            { key: "today", Icon: Pill, label: "Uống thuốc", value: data ? data.today.filter((dose) => !data.taken.has(dose.id)).length : "—", color: colors.primary, onPress: () => router.navigate("/(app)/prescriptions") },
             { key: "revisit", Icon: CalendarClock, label: "Tái khám", value: data ? data.revisits.length : "—", color: colors.warning },
             { key: "rx", Icon: ClipboardList, label: "Toa thuốc", value: data ? data.totalPrescriptions : "—", color: colors.primaryDark, onPress: () => router.navigate("/(app)/prescriptions") },
             { key: "visits", Icon: FileText, label: "Lần khám", value: data ? data.totalVisits : "—", color: colors.muted, onPress: () => router.navigate("/(app)/records") },
@@ -48,9 +49,9 @@ export default function Home() {
           {error ? <Hint tone="danger">{error}</Hint> : null}
 
           <View style={{ flexDirection: "row", justifyContent: "space-between", paddingTop: 16, paddingBottom: 4 }}>
-            {quick.map(({ key, label, Icon, go }) => (
+            {quick.map(({ key, label, Icon, color, go }) => (
               <Pressable key={key} onPress={go} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => ({ flex: 1, alignItems: "center", gap: 6, opacity: pressed ? 0.85 : 1 })}>
-                <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: tint }}><Icon size={22} color={colors.primary} /></View>
+                <View style={{ width: 52, height: 52, borderRadius: 26, alignItems: "center", justifyContent: "center", backgroundColor: `${color}22` }}><Icon size={22} color={color} /></View>
                 <Text numberOfLines={1} style={{ fontSize: 12, fontFamily: FONT.semibold, color: colors.text }}>{label}</Text>
               </Pressable>
             ))}
@@ -68,19 +69,8 @@ export default function Home() {
 
           {data ? (
             <>
-              <GroupTitle title={`Uống thuốc hôm nay (${data.today.length})`} />
-              {data.today.length === 0 ? <Text style={{ fontSize: 13, paddingVertical: 6, fontFamily: FONT.regular, color: colors.muted }}>{!data.medicationOn ? "Nhắc uống thuốc đang tắt (menu, Cài đặt, Hẹn giờ và Thông báo)." : data.anyEnabled ? "Không còn lần uống thuốc nào trong hôm nay." : "Bạn chưa bật nhắc uống thuốc. Mở một toa thuốc để bật nhắc."}</Text> : null}
-              {data.today.map((notice) => (
-                <View key={notice.id} style={[{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10 }, divider]}>
-                  <View style={{ minWidth: 56, height: 44, borderRadius: 12, alignItems: "center", justifyContent: "center", paddingHorizontal: 8, backgroundColor: tint }}>
-                    <Text style={{ fontSize: 15, fontFamily: FONT.mono, color: colors.primaryDark }}>{formatTime(notice.at)}</Text>
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text numberOfLines={1} style={{ fontSize: 15, fontFamily: FONT.bold, color: colors.text }}>{notice.title.replace("Đến giờ uống thuốc ", "Uống thuốc ")}</Text>
-                    <Text numberOfLines={2} style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted, marginTop: 2 }}>{notice.body}</Text>
-                  </View>
-                </View>
-              ))}
+              <GroupTitle title={`Uống thuốc hôm nay (${data.today.filter((dose) => data.taken.has(dose.id)).length}/${data.today.length} buổi)`} />
+              {data.today.length === 0 ? <Text style={{ fontSize: 13, paddingVertical: 6, fontFamily: FONT.regular, color: colors.muted }}>Hôm nay không có buổi uống thuốc nào.</Text> : <DoseStepper doses={data.today} taken={data.taken} onToggle={markDose} onOpen={() => router.navigate("/(app)/prescriptions")} />}
 
               <GroupTitle title={`Lịch hẹn tái khám sắp tới (${data.revisits.length})`} />
               {data.revisits.length === 0 ? <Text style={{ fontSize: 13, paddingVertical: 6, fontFamily: FONT.regular, color: colors.muted }}>Chưa có lịch hẹn tái khám.</Text> : null}

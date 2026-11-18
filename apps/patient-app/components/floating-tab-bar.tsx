@@ -11,9 +11,9 @@ type Props = {
   navigateToTab: (routeKey: string) => void;
 };
 
-/** Thứ tự theo yêu cầu: Hồ sơ bệnh, Home, Toa thuốc. Chỉ icon, không hiện tên. */
+/** Thứ tự theo yêu cầu: Hồ sơ sức khoẻ, Home, Toa thuốc. Chỉ icon, không hiện tên. */
 export const TABS: Array<{ name: string; label: string; Icon: LucideIcon }> = [
-  { name: "records", label: "Hồ sơ bệnh", Icon: FileText },
+  { name: "records", label: "Hồ sơ sức khoẻ", Icon: FileText },
   { name: "index", label: "Home", Icon: House },
   { name: "prescriptions", label: "Toa thuốc", Icon: Pill },
 ];

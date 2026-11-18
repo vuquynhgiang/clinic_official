@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, doseTimes, planNotices, prescriptionNotices, revisitNotice, MAX_SCHEDULED, type PlanInput } from "./reminders";
+import { DEFAULT_SETTINGS, doseTimes, dosesOnDay, medicationNotices, trackingPlan, planNotices, prescriptionNotices, resolvePlan, revisitNotice, MAX_SCHEDULED, type PlanInput } from "./reminders";
 import type { RxLine } from "./patient-api";
 
 const line = (extra: Partial<RxLine>): RxLine => ({ medicineName: "Thuốc A", activeIngredient: null, strength: null, quantity: 6, unit: "Viên", usage: "", notes: "", ...extra });
@@ -42,17 +42,18 @@ describe("prescriptionNotices", () => {
     const notices = prescriptionNotices(rx([line({ days: 3, dosePerTime: 1, timesPerDay: 1 })]), plan("2026-12-30"), DEFAULT_SETTINGS, at(2026, 12, 29));
     expect(notices.map((item) => item.at)).toEqual([at(2026, 12, 30, 7), at(2026, 12, 31, 7), at(2027, 1, 1, 7)]);
   });
-  it("trước ăn nhắc sớm 30 phút, sau ăn nhắc muộn 30 phút", () => {
+  it("trước/sau ăn chỉ ghi chú cạnh thuốc, không dời giờ nhắc", () => {
     const before = prescriptionNotices(rx([line({ days: 1, dosePerTime: 1, timesPerDay: 1, mealRelation: "BEFORE" })]), plan(), DEFAULT_SETTINGS, at(2026, 11, 12));
     const after = prescriptionNotices(rx([line({ days: 1, dosePerTime: 1, timesPerDay: 1, mealRelation: "AFTER" })]), plan(), DEFAULT_SETTINGS, at(2026, 11, 12));
-    expect(before[0].at).toEqual(at(2026, 11, 13, 6, 30));
-    expect(after[0].at).toEqual(at(2026, 11, 13, 7, 30));
+    expect(before[0].at).toEqual(at(2026, 11, 13, 7));
+    expect(after[0].at).toEqual(at(2026, 11, 13, 7));
+    expect(before[0].body).toContain("trước ăn");
     expect(after[0].body).toContain("sau ăn");
   });
   it("gộp nhiều thuốc cùng buổi vào một thông báo và luôn ghi tên thuốc, liều nguyên từ toa", () => {
     const notices = prescriptionNotices(rx([line({ medicineName: "Thuốc A", unit: "Viên", days: 1, doseSchedule: [{ slot: "morning", dose: 1.5 }] }), line({ medicineName: "Thuốc B", unit: "Cái", days: 1, dosePerTime: 2, timesPerDay: 1 })]), plan(), DEFAULT_SETTINGS, at(2026, 11, 12));
     expect(notices).toHaveLength(1);
-    expect(notices[0].body).toContain("Thuốc A: 1,5 viên");
+    expect(notices[0].body).toContain("Toa 13/11/2026 · Thuốc A: 1,5 viên");
     expect(notices[0].body).toContain("Thuốc B: 2 cái");
   });
   it("tên người thân hiện trong tiêu đề; giờ từng buổi theo cài đặt", () => {
@@ -63,6 +64,49 @@ describe("prescriptionNotices", () => {
   });
   it("chưa bật nhắc cho toa thì không có thông báo nào", () => {
     expect(prescriptionNotices(rx([line({ days: 1, dosePerTime: 1, timesPerDay: 1 })]), { enabled: false, startDate: "2026-11-13" }, DEFAULT_SETTINGS, at(2026, 11, 12))).toEqual([]);
+  });
+});
+
+describe("gộp theo buổi giữa nhiều toa", () => {
+  const entry = (id: string, code: string | null, lines: RxLine[], profileId = "p1") => ({ input: { ...rx(lines, id), profileId, payload: { ...rx(lines, id).payload, visitCode: code } }, plan: plan() });
+  it("nhiều toa cùng buổi vào một thông báo, mỗi dòng ghi mã toa; trước/sau ăn không làm tách giờ", () => {
+    const result = medicationNotices([
+      entry("rx1", "PK121126-003", [line({ medicineName: "Allopurinol", days: 1, dosePerTime: 1, timesPerDay: 2, mealRelation: "AFTER" })]),
+      entry("rx2", "PK111126-001", [line({ medicineName: "Arcoxia", days: 1, dosePerTime: 1, timesPerDay: 2, mealRelation: "FASTING" })]),
+    ], DEFAULT_SETTINGS, at(2026, 11, 12));
+    expect(result.map((item) => item.at)).toEqual([at(2026, 11, 13, 7), at(2026, 11, 13, 20)]);
+    expect(result[1].lines).toEqual(["PK121126-003 · Allopurinol: 1 viên (sau ăn)", "PK111126-001 · Arcoxia: 1 viên (lúc đói)"]);
+    expect(result[1].body).toBe(result[1].lines!.join("\n"));
+    expect(new Set(result.map((item) => item.id)).size).toBe(2);
+  });
+  it("hồ sơ khác nhau không gộp vào nhau", () => {
+    const result = medicationNotices([
+      entry("rx1", "PK1", [line({ days: 1, dosePerTime: 1, timesPerDay: 1 })], "p1"),
+      entry("rx2", "PK2", [line({ days: 1, dosePerTime: 1, timesPerDay: 1 })], "p2"),
+    ], DEFAULT_SETTINGS, at(2026, 11, 12));
+    expect(result).toHaveLength(2);
+  });
+  it("toa tắt nhắc không góp vào thông báo", () => {
+    const off = { ...entry("rx2", "PK2", [line({ medicineName: "B", days: 1, dosePerTime: 1, timesPerDay: 1 })]), plan: { enabled: false, startDate: "2026-11-13" } };
+    const result = medicationNotices([entry("rx1", "PK1", [line({ medicineName: "A", days: 1, dosePerTime: 1, timesPerDay: 1 })]), off], DEFAULT_SETTINGS, at(2026, 11, 12));
+    expect(result).toHaveLength(1);
+    expect(result[0].body).not.toContain("PK2");
+  });
+});
+
+describe("dosesOnDay (tick đã uống)", () => {
+  const input = rx([line({ medicineName: "A", days: 2, dosePerTime: 1, timesPerDay: 2 })]);
+  it("liệt kê cả buổi đã qua của ngày đó, cùng id với thông báo cùng buổi", () => {
+    const doses = dosesOnDay([{ input, plan: plan() }], DEFAULT_SETTINGS, "2026-11-13");
+    expect(doses.map((item) => item.at)).toEqual([at(2026, 11, 13, 7), at(2026, 11, 13, 20)]);
+    const future = medicationNotices([{ input, plan: plan() }], DEFAULT_SETTINGS, at(2026, 11, 12));
+    expect(doses.map((item) => item.id)).toEqual(future.slice(0, 2).map((item) => item.id));
+    expect(dosesOnDay([{ input, plan: plan() }], DEFAULT_SETTINGS, "2026-11-20")).toEqual([]);
+  });
+  it("không phụ thuộc công tắc nhắc; toa đã dừng dùng thì không có liều", () => {
+    const off = { ...DEFAULT_SETTINGS, medication: { ...DEFAULT_SETTINGS.medication, enabled: false } };
+    expect(dosesOnDay([{ input, plan: trackingPlan(input, { enabled: false, startDate: "2026-11-13" }, false, at(2026, 11, 13)) }], off, "2026-11-13")).toHaveLength(2);
+    expect(dosesOnDay([{ input, plan: trackingPlan(input, undefined, true, at(2026, 11, 13)) }], DEFAULT_SETTINGS, "2026-11-13")).toEqual([]);
   });
 });
 
@@ -101,6 +145,20 @@ describe("planNotices", () => {
     const result = planNotices({ now: at(2026, 11, 12), prescriptions: [input], plans: { rx1: plan() }, visits: [], settings: DEFAULT_SETTINGS });
     expect(result).toHaveLength(MAX_SCHEDULED);
     expect(result[0].at).toEqual(at(2026, 11, 13, 7));
+  });
+  it("toa chưa chọn gì thì mặc định bật nhắc và bắt đầu từ ngày kê toa", () => {
+    const input = rx([line({ days: 3, dosePerTime: 1, timesPerDay: 1 })]);
+    const result = planNotices({ now: at(2026, 11, 12), prescriptions: [input], plans: {}, visits: [], settings: DEFAULT_SETTINGS });
+    expect(result.map((notice) => notice.at)).toEqual([at(2026, 11, 13, 7), at(2026, 11, 14, 7), at(2026, 11, 15, 7)]);
+    expect(resolvePlan(input, undefined, false, at(2026, 11, 12))).toEqual({ enabled: true, startDate: "2026-11-13" });
+  });
+  it("toa đã dừng dùng thì không nhắc, kể cả khi chưa từng chọn bật tắt", () => {
+    const input = rx([line({ days: 3, dosePerTime: 1, timesPerDay: 1 })]);
+    expect(planNotices({ now: at(2026, 11, 12), prescriptions: [input], plans: {}, stopped: new Set(["rx1"]), visits: [], settings: DEFAULT_SETTINGS })).toEqual([]);
+  });
+  it("bệnh nhân đã tắt nhắc toa thì giữ lựa chọn tắt", () => {
+    const input = rx([line({ days: 3, dosePerTime: 1, timesPerDay: 1 })]);
+    expect(planNotices({ now: at(2026, 11, 12), prescriptions: [input], plans: { rx1: { enabled: false, startDate: "2026-11-13" } }, visits: [], settings: DEFAULT_SETTINGS })).toEqual([]);
   });
   it("tắt nhắc tái khám thì không có thông báo tái khám", () => {
     const visit = { id: "v1", profileId: "p1", profileName: null, payload: { visitCode: null, visitDate: "2026-11-13", clinicName: null, doctorName: null, diagnosis: "", diagnoses: [], conclusion: "", recommendation: "", revisitDate: "2026-11-20" } };
