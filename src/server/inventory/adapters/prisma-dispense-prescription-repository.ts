@@ -1,3 +1,4 @@
+import { enqueuePatientAppChange } from "@/server/patient-app/outbox";
 import { createHash } from "node:crypto";
 import { clinicToday } from "@/shared/clinic-date";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
@@ -69,6 +70,7 @@ export class PrismaDispensePrescriptionRepository implements DispensePrescriptio
       if (completed.count !== 1) throw new DispensePrescriptionDomainError("CONFLICT", "Lượt khám không còn ở trạng thái nháp để hoàn thành.");
       await transaction.prescriptionDispenseRequest.create({ data: { idempotencyKey, visitId, prescriptionId: prescription.id, clinicDate, result: { completed: true } as unknown as Prisma.InputJsonValue } });
       await transaction.auditEvent.create({ data: { actorId, action: "VISIT_COMPLETED", objectType: "Visit", objectId: visitId, metadata: { visitId, prescriptionId: prescription.id, lineCount: prescription.lines.length } } });
+      await enqueueVisitChange(transaction, visitId);
       const nationalCodes = await issueNationalPrescriptionCodes(transaction, prescription.id, prescription.lines);
       if (nationalCodes.length > 0) await transaction.auditEvent.create({ data: { actorId, action: "NATIONAL_PRESCRIPTION_CODES_ISSUED", objectType: "Prescription", objectId: prescription.id, metadata: { visitId, prescriptionId: prescription.id, codes: nationalCodes } } });
 
@@ -162,6 +164,7 @@ export class PrismaDispensePrescriptionRepository implements DispensePrescriptio
       // Kho (quy trình cũ) đã được hoàn nên toa trở thành toa mới: về sau chỉ bán thuốc qua quầy dược, tiền toa không còn nằm trong phiếu khám.
       await transaction.prescription.update({ where: { id: prescription.id }, data: { status: mode === "CANCEL" ? "CANCELLED" : "DRAFT", billedWithVisit: false } });
 
+      await enqueueVisitChange(transaction, visitId);
       const voidedCodes = await voidNationalPrescriptionCodes(transaction, prescription.id);
       if (voidedCodes.length > 0) await transaction.auditEvent.create({ data: { actorId, action: "NATIONAL_PRESCRIPTION_CODES_VOIDED", objectType: "Prescription", objectId: prescription.id, metadata: { visitId, prescriptionId: prescription.id, codes: voidedCodes, mode } } });
 
@@ -174,4 +177,10 @@ export class PrismaDispensePrescriptionRepository implements DispensePrescriptio
       return result;
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
+}
+
+/** Báo cho hàng đợi app bệnh nhân rằng phiếu khám (và toa của nó) vừa hoàn thành, mở lại hoặc hủy. Cùng transaction với nghiệp vụ gốc. */
+async function enqueueVisitChange(transaction: Prisma.TransactionClient, visitId: string): Promise<void> {
+  const visit = await transaction.visit.findUnique({ where: { id: visitId }, select: { patientId: true } });
+  if (visit) await enqueuePatientAppChange(transaction, visit.patientId, "VISIT", visitId);
 }

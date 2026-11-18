@@ -1,6 +1,6 @@
 # App bệnh nhân: thiết kế giai đoạn 1 (chỉ xem và nhắc)
 
-Trạng thái: **đề xuất, chưa triển khai**. Tài liệu này chốt phạm vi, kiến trúc, mô hình dữ liệu, API và các bước làm cho giai đoạn 1 của app dành cho bệnh nhân, để bệnh nhân quản lý toa thuốc của mình và người thân, biết mình đã khám hay mua thuốc ở những đơn vị nào.
+Trạng thái: **đang triển khai**: M0 (khung patient-api, khóa dịch vụ, cờ gói), M1 (tài khoản, OTP SMS, phiên, hồ sơ) và M2 (chỉ mục khớp, liên kết, đồng ý) M3 (đẩy lịch sử khám, toa, mua thuốc) và M4 (app Expo cho bệnh nhân, `apps/patient-app`) đã xong ở `apps/patient-api` trong monorepo Ecosystem; các mốc còn lại xem mục 12. Tài liệu này chốt phạm vi, kiến trúc, mô hình dữ liệu, API và các bước làm cho giai đoạn 1 của app dành cho bệnh nhân, để bệnh nhân quản lý toa thuốc của mình và người thân, biết mình đã khám hay mua thuốc ở những đơn vị nào.
 
 ## 1. Quyết định đã chốt
 
@@ -11,6 +11,7 @@ Trạng thái: **đề xuất, chưa triển khai**. Tài liệu này chốt ph�
 | 3 | Giai đoạn 1 chỉ **xem và nhắc**. Chưa có đặt thuốc, thanh toán, đặt lịch, tư vấn từ xa. |
 | 4 | Dữ liệu trong app **thuộc về bệnh nhân**: họ xem, thu hồi quyền, xóa tài khoản. Phòng khám chỉ nhận phần bệnh nhân cho phép. |
 | 5 | Chiều ngược lại: khi phòng khám nhập số điện thoại của người đã có app, hệ thống **gợi ý đồng bộ**, nhưng chỉ lấy thông tin **sau khi bệnh nhân đồng ý**. |
+| 6 | OTP gửi bằng **SMS** (qua cổng `SmsSender` thay được nhà cung cấp; cục bộ in mã ra log). OTP chỉ dùng ở bước đăng ký/đăng nhập, phiên giữ 60 ngày để giảm chi phí tin nhắn. |
 
 ## 2. Phạm vi giai đoạn 1
 
@@ -80,10 +81,19 @@ Lý do cần bước xác nhận: một số điện thoại thường dùng chu
 6. Ghi nhật ký (audit) ở cả hai phía; giới hạn số yêu cầu mỗi phòng khám mỗi phút để chống dò.
 
 ### 4.3 Nhắc uống thuốc
+**Đã triển khai ở M5 (khác với dự kiến ở dưới):**
+- Bật nhắc **riêng từng toa** (công tắc ở màn chi tiết toa, mặc định tắt) và chọn bắt đầu "Ngày kê toa" hoặc "Hôm nay"; chỉ lúc bật mới xin quyền thông báo.
+- Toa kê "N lần/ngày" (chưa chia buổi) vẫn sinh nhắc: gán buổi theo thông lệ (1 lần: sáng; 2: sáng, tối; 3: sáng, chiều, tối; 4: cả bốn buổi), liều lấy nguyên từ toa. Dòng thiếu liều, thiếu số ngày hoặc dùng khi cần thì không sinh nhắc.
+- Trước ăn nhắc sớm 30 phút, sau ăn muộn 30 phút. Nhắc tái khám: 08:00 ngày trước ngày hẹn, tắt/bật ở Cài đặt.
+- Lịch nhắc được tính lại mỗi lần mở app, quay lại app và khi đổi cài đặt; thông báo đã lên lịch vẫn chạy khi mất mạng. iOS giữ tối đa 64 thông báo nên chỉ lên lịch 60 lần gần nhất (các lần xa hơn được bù khi mở app lại).
+- Giờ nhắc theo giờ của máy; đăng xuất xóa toàn bộ thông báo đã lên lịch.
+- Chưa có: đánh dấu đã uống, tab "Hôm nay", nhắc khi hết thuốc.
+
+**Dự kiến ban đầu:**
 - Sinh từ toa đã đồng bộ: mỗi buổi có liều trong lịch thì nhắc vào giờ buổi đó. Mặc định Sáng 07:00, Trưa 12:00, Chiều 17:00, Tối 20:00; bệnh nhân chỉnh giờ cho từng buổi. Quan hệ bữa ăn (trước/sau ăn) điều chỉnh giờ nhắc và hiện trong nội dung nhắc.
 - Số ngày kết thúc theo `days` của dòng toa. Ngày bắt đầu mặc định là ngày kê toa, bệnh nhân đổi được ("Bắt đầu từ hôm nay").
 - Nhắc tái khám lấy từ ngày hẹn của lần khám.
-- Nội dung thông báo trên màn hình khóa mặc định **không ghi tên thuốc** ("Đến giờ uống thuốc buổi sáng của Bé An"); bật hiện tên thuốc là tùy chọn của bệnh nhân.
+- Nội dung thông báo **luôn ghi tên thuốc và liều** ("Đến giờ uống thuốc buổi sáng của Bé An: Betaserc 24mg 1 viên"). Quyết định ngày 18/11/2026, thay cho dự kiến ban đầu là mặc định ẩn tên thuốc và cho bệnh nhân tự bật.
 - Nhắc chỉ lấy đúng từ toa đã chốt, không tự suy diễn liều. Dòng toa không có liều cấu trúc thì chỉ hiện trong danh sách toa, không sinh nhắc.
 
 ## 5. Mô hình dữ liệu (`patient-api`, database riêng)
@@ -138,7 +148,31 @@ Số điện thoại băm bằng **HMAC với khóa bí mật phía máy chủ**
 - Thu hồi liên kết: dừng đẩy sự kiện mới cho hồ sơ đó; dữ liệu phòng khám giữ nguyên.
 - Ghi audit cho mọi yêu cầu lấy thông tin và thay đổi liên kết.
 
+### Đã triển khai ở M2 (khác với dự kiến ban đầu)
+- **Chỉ mục khớp không dùng hàng đợi (outbox):** là trạng thái dựng lại được từ bảng bệnh nhân, nên TH Clinic đẩy theo con trỏ `(updated_at, id)` của hồ sơ; chạy lại bao nhiêu lần cũng được. Hàng đợi outbox chỉ cần ở M3 cho sự kiện khám/toa/bán thuốc.
+- **patient-api tự băm số điện thoại và che tên:** TH Clinic gửi số đã chuẩn hóa qua HTTPS, patient-api băm HMAC rồi bỏ số thô; tên lưu dạng che ("N*** V*** A***"), kèm năm sinh.
+- **Kích hoạt đồng bộ:** nút "Đồng bộ ngay" ở Cấu hình hệ thống, App bệnh nhân (chỉ chủ phòng khám bật/tắt); và tự đồng bộ nền (`after()` của Next.js, tối thiểu 30 giây một lần) sau khi thêm hoặc sửa hồ sơ bệnh nhân. Chưa có bộ lập lịch định kỳ: liên kết mới từ app chỉ về khi có một trong hai kích hoạt trên.
+- **Một hồ sơ phòng khám có thể được nhiều tài khoản app liên kết** (cha mẹ và ông bà cùng quản lý một bé); mỗi tài khoản xác nhận riêng và thu hồi riêng.
+- Kéo liên kết bằng con trỏ số nguyên (`GET /service/patient-links?cursor=`), thứ tự theo thay đổi.
+
+### Đã triển khai ở M3 (khác với dự kiến ban đầu)
+- **Hàng đợi chỉ lưu "đối tượng nào vừa đổi"** (`patient_app_outbox`, ghi cùng transaction với hoàn thành/mở lại/hủy phiếu khám, bán và hủy phiếu bán thuốc), không lưu nội dung. Nội dung dựng lúc gửi từ **trạng thái hiện tại**, nên nhiều thay đổi liên tiếp chỉ gửi một lần và luôn mới nhất. `version` = mã dòng lớn nhất của đối tượng, tăng dần, patient-api bỏ bản cũ đến muộn.
+- **Trạng thái thay cho sự kiện riêng:** phiếu khám/toa có `CONFIRMED` hoặc `RETRACTED` (mở lại hay hủy phiếu thì app ẩn khỏi lịch sử); phiếu bán có `ACTIVE` hoặc `VOID` (không có sự kiện `PURCHASE_VOID` riêng). Patient-api chỉ giữ bản mới nhất của mỗi đối tượng (duy nhất theo tenant, loại, mã đối tượng).
+- **Khóa theo hồ sơ phòng khám, không theo liên kết:** nhiều tài khoản cùng liên kết một hồ sơ thì chỉ lưu một bản; ai xem được do liên kết còn hiệu lực và đồng ý đúng phạm vi quyết định lúc đọc. Thu hồi liên kết cuối cùng thì **xóa dữ liệu đã nhận**; liên kết lại thì phòng khám đẩy bù.
+- **Đẩy bù:** khi TH Clinic nhận một liên kết mới (hoặc liên kết lại), mọi phiếu khám đã chốt và mọi phiếu bán của hồ sơ đó được xếp vào hàng đợi.
+- **Mã hóa:** nội dung sự kiện mã hóa AES-256-GCM khi lưu, gắn (tenant, loại, mã đối tượng) làm dữ liệu xác thực; khóa ở biến `EVENT_ENCRYPTION_KEY`.
+- **Không gửi:** lý do khám, triệu chứng, khám thực thể, ghi chú nội bộ, giá, tiền, hình thức thanh toán, thông tin nhân viên ngoài tên bác sĩ.
+- **Lỗi:** mất mạng hoặc gói tắt thì giữ nguyên hàng đợi và thử lại lượt sau; dữ liệu bị từ chối quá 5 lần thì bỏ để không chặn hàng đợi.
+- **API app:** `GET /patient/timeline?profileId=&limit=&before=`, `GET /patient/prescriptions/:id`, `GET /patient/clinics`.
+
+### Đã triển khai ở M4
+- App **TH Health** (tên tạm, chưa chốt thương hiệu) ở `apps/patient-app`: gói Expo riêng cùng phiên bản với `apps/mobile`, gọi patient-api. Màn hình: đăng nhập OTP, tab Lịch sử, Toa thuốc, Đơn vị, Cài đặt; chi tiết toa kèm mã QR đơn thuốc quốc gia; xác nhận hồ sơ gợi ý (Đây là tôi, Người thân, Không phải); chọn, thêm, sửa hồ sơ; ngừng chia sẻ với từng đơn vị.
+- Client tự làm mới phiên (refresh token xoay vòng, một lần làm mới dùng chung); phiên lưu ở Keychain/Keystore; mất mạng khi mở app thì vẫn vào được.
+- Chưa có: tab "Hôm nay", xóa tài khoản, thông báo đẩy, màn hình tái khám riêng. Bản chạy trên điện thoại thật chưa thử (chỉ thử bằng bản web).
+
 ## 9. Màn hình app
+
+**Điều hướng đã làm (thay cho danh sách bên dưới):** thanh tab nổi chỉ có icon theo kiểu app TH Clinic (`apps/mobile/components/shared/custom-tab-bar.tsx`): bong bóng tab đang chọn trượt theo tab, bấm bong bóng thì thanh thu thành bong bóng kéo thả được. Ba mục theo thứ tự: Hồ sơ bệnh (dựng giống phần Hồ sơ bệnh trong màn Hồ sơ bệnh nhân của app TH Clinic: đầu trang là hồ sơ đang xem, bấm để đổi; dưới là dải thẻ chỉ số bấm được (Lần khám, Tháng này, Có tái khám, Đơn vị), ô tìm kiếm kèm nút Bộ lọc (bảng trượt từ dưới lên: Đơn vị và Bác sĩ chọn nhiều, Thời gian chọn nhanh hoặc chọn khoảng ngày trên lịch, chỉ lần khám có hẹn tái khám), các bộ lọc đang bật hiện thành chip bấm để bỏ, và danh sách các lần khám bấm để mở rộng), Home (dựng giống Home của app TH Clinic: banner chào gõ chữ, dải thẻ chỉ số, bốn lối tắt, lời mời xác nhận hồ sơ, rồi các nhóm uống thuốc hôm nay, tái khám sắp tới, toa gần nhất và biểu đồ lần khám 6 tháng), Toa thuốc (cùng bố cục với Hồ sơ bệnh: thẻ chỉ số Toa thuốc, Tháng này, Đang dùng, Đơn vị; tìm kiếm; bộ lọc đơn vị, thời gian, có mã đơn thuốc quốc gia). Đầu mỗi tab có chuông thông báo (hồ sơ chờ xác nhận, lần uống thuốc còn lại hôm nay, tái khám trong 3 ngày) và logo mở menu trượt từ bên phải: nhóm Tài khoản (Quản lý hồ sơ gồm thông tin tài khoản, Quản lý đơn vị là các phòng khám đã liên kết), nhóm Cài đặt (Hẹn giờ gồm hai nhóm: Nhắc uống thuốc (bật thì chọn giờ sáng, trưa, chiều, tối) và Nhắc tái khám (bật thì chọn trong danh sách thả xuống: cùng ngày hẹn, trước 1, 2, 3 ngày, 1 tuần hoặc Tùy chỉnh nhập số ngày từ 0 đến 90, và giờ nhắc; đã quá giờ nhắc thì không nhắc nữa); công tắc Thông báo trong menu bật/tắt mọi thông báo ngoài màn hình; Chế độ tối), và Đăng xuất. Các màn con (Hẹn giờ, Quản lý đơn vị, Quản lý hồ sơ, Sửa hồ sơ, Xác nhận hồ sơ, Chi tiết toa) có thanh trên cùng kiểu TH Clinic: mũi tên quay lại không kèm chữ và tiêu đề; vuốt từ mép trái (iOS) quay về màn trước. **Lịch sử mua thuốc (PURCHASE) hiện chưa có chỗ hiển thị nào** vì dòng thời gian gộp cũ đã bỏ; dữ liệu vẫn được đồng bộ về `patient-api`. Cần quyết định đặt ở đâu (mục riêng trong Toa thuốc hoặc trong Hồ sơ bệnh).
 
 1. Đăng nhập: số điện thoại, OTP.
 2. Chọn hồ sơ: bản thân và người thân; thêm người thân.
@@ -147,7 +181,7 @@ Số điện thoại băm bằng **HMAC với khóa bí mật phía máy chủ**
 5. Toa thuốc: danh sách và chi tiết, QR mã đơn thuốc.
 6. Lịch sử: dòng thời gian khám và mua thuốc, lọc theo hồ sơ và đơn vị.
 7. Đơn vị: các phòng khám đã khám hay mua thuốc, ngày gần nhất, trạng thái chia sẻ.
-8. Cài đặt: giờ nhắc theo buổi, hiện tên thuốc trên thông báo, quản lý đồng ý từng đơn vị, thu hồi, xóa tài khoản.
+8. Cài đặt: giờ nhắc theo buổi, quản lý đồng ý từng đơn vị, thu hồi, xóa tài khoản.
 
 ## 10. Bảo mật và quyền riêng tư
 
@@ -168,7 +202,7 @@ Số điện thoại băm bằng **HMAC với khóa bí mật phía máy chủ**
 | Nhắc sai liều gây hại | Chỉ nhắc từ toa đã chốt có liều cấu trúc; nội dung nhắc lấy nguyên từ toa; không tự tính lại |
 | Trùng hồ sơ giữa đơn vị | Mỗi liên kết riêng, bệnh nhân là người xác nhận gộp |
 | Chi phí tin nhắn OTP | Chọn nhà cung cấp SMS/Zalo phù hợp, giới hạn tần suất, theo dõi chi phí |
-| Lộ dữ liệu nhạy cảm trên màn hình khóa | Thông báo mặc định không hiện tên thuốc |
+| Lộ dữ liệu nhạy cảm trên màn hình khóa | Chấp nhận rủi ro: thông báo luôn ghi tên thuốc; người dùng có thể tắt thông báo ngoài màn hình trong menu. Có thể cân nhắc lại bằng cài đặt ẩn nội dung của hệ điều hành |
 
 ## 12. Các bước thực hiện
 
@@ -190,3 +224,25 @@ Số điện thoại băm bằng **HMAC với khóa bí mật phía máy chủ**
 3. **Có đưa tiền thuốc vào lịch sử mua thuốc** của bệnh nhân hay không (đề xuất giai đoạn 1 chưa đưa).
 4. **Văn bản đồng ý và chính sách quyền riêng tư:** ai soạn và duyệt, trước khi mở cho người dùng thật.
 5. **Phòng khám thử nghiệm đầu tiên** và thời điểm mong muốn.
+
+## 14. Việc cần xem lại: xác minh người nhận hồ sơ và người thân (chưa quyết, chưa làm)
+
+Ghi lại từ thảo luận ngày 17/11/2026 để xem sau.
+
+**Hiện tại:**
+- Hồ sơ phòng khám chỉ được gợi ý cho tài khoản có số điện thoại đã xác thực OTP trùng `phoneNormalized` của hồ sơ. Đây là bằng chứng duy nhất; không có bước đối chiếu thêm hay duyệt từ phòng khám.
+- Chọn "Người thân" không xác minh quan hệ: nó chỉ tạo hồ sơ phụ trong tài khoản cho bản ghi đã trùng số. Bệnh nhân thấy tên che bớt và năm sinh, phải bấm xác nhận, mỗi quyền (khám, toa, mua thuốc) thu hồi được, mọi thao tác có audit.
+- Chỉ `phoneNormalized` của bệnh nhân được đồng bộ sang `patient-api`. Trường SĐT người giám hộ (`guardian_phone`) **chưa** được đồng bộ.
+
+**Rủi ro:**
+- Ai kiểm soát được số điện thoại ghi trên hồ sơ thì xem được hồ sơ đó. Rủi ro lớn nhất là số SIM bị cấp lại cho người khác: người mới nhận được lịch sử của chủ cũ.
+- Số dùng chung trong gia đình thì thành viên xem được hồ sơ của nhau.
+- Con nhỏ: chạy được nếu phòng khám ghi số bố/mẹ vào hồ sơ bé; hồ sơ bé chỉ có số ở trường người giám hộ thì bố/mẹ không thấy gì. Cha mẹ già không có số: chỉ chạy nếu hồ sơ ghi số của con; nếu không thì không tìm thấy.
+
+**Phương án (chưa chọn):**
+1. Đồng bộ thêm SĐT người giám hộ (việc nhỏ, giải quyết trường hợp trẻ em).
+2. Khi xác nhận hồ sơ, yêu cầu đối chiếu thêm một thông tin mà người nhặt được SIM cũ không biết (ngày sinh đầy đủ hoặc mã bệnh nhân in trên toa/giấy hẹn).
+3. Phòng khám duyệt từng hồ sơ người thân trong TH Clinic (lễ tân đối chiếu giấy tờ).
+4. Giới hạn số hồ sơ người thân mỗi tài khoản và cho phòng khám thu hồi liên kết từ phía TH Clinic.
+
+Đề xuất của tôi: làm (1) và (2) trước; (3) cần bàn với chủ phòng khám.

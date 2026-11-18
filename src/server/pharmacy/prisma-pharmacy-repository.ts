@@ -1,3 +1,4 @@
+import { enqueuePatientAppChange } from "@/server/patient-app/outbox";
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { clinicToday, clinicTodayDate } from "@/shared/clinic-date";
@@ -176,6 +177,7 @@ export class PrismaPharmacyRepository {
         await transaction.pharmacySaleLine.create({ data: { saleId: sale.id, prescriptionLineId: entry.lineId, medicineId: line.medicineId, quantity: entry.quantityRequestedBase, unitPriceSnapshot: line.unitPriceSnapshot, allocations: allocations as unknown as Prisma.InputJsonValue } });
       }
       const total = (plan.allocated as FefoPreviewLine[]).reduce((sum, entry) => sum + entry.quantityRequestedBase * plan.lineById.get(entry.lineId)!.unitPriceSnapshot, 0);
+      await enqueuePatientAppChange(transaction, prescription.visit.patientId, "SALE", sale.id);
       await transaction.auditEvent.create({ data: { actorId, action: "PHARMACY_SALE_CREATED", objectType: "PharmacySale", objectId: sale.id, metadata: { saleCode, visitId: input.visitId, lineCount: input.items.length, total, paymentMethod: input.paymentMethod } } });
       return this.viewSale(transaction, sale.id);
     }, TX);
@@ -207,6 +209,8 @@ export class PrismaPharmacyRepository {
         }
       }
       await transaction.pharmacySale.update({ where: { id: sale.id }, data: { status: "VOID", voidedAt: new Date(), voidedBy: actorId, voidReason: reason } });
+      const saleVisit = await transaction.visit.findUnique({ where: { id: sale.visitId }, select: { patientId: true } });
+      if (saleVisit) await enqueuePatientAppChange(transaction, saleVisit.patientId, "SALE", sale.id);
       await transaction.auditEvent.create({ data: { actorId, action: "PHARMACY_SALE_VOIDED", objectType: "PharmacySale", objectId: sale.id, metadata: { saleCode: sale.saleCode, visitId: sale.visitId, reasonLength: reason.length } } });
       return this.viewSale(transaction, sale.id);
     }, TX);

@@ -1,3 +1,4 @@
+import { schedulePatientAppSync } from "@/server/patient-app/auto-sync";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { createPatient, listPatients } from "@/server/clinical/application/patient-service";
@@ -32,6 +33,7 @@ async function postHandler(request: Request): Promise<Response> {
     if (typeof input !== "object" || input === null || Array.isArray(input)) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Dữ liệu hồ sơ bệnh nhân không hợp lệ." } }, { status: 400 });
     const body = input as Record<string, unknown>;
     const result = await createPatient(body, doctor.id, new PrismaPatientRepository(getPrismaClient()), { confirmDuplicate: body.confirmDuplicate === true, idempotencyKey: request.headers.get("idempotency-key") ?? (typeof body.idempotencyKey === "string" ? body.idempotencyKey : undefined) });
+    schedulePatientAppSync();
     return Response.json({ item: result }, { status: 201 });
   } catch (error) { return errorResponse(error); }
 }

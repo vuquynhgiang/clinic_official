@@ -1,0 +1,30 @@
+{
+  "expo": {
+    "name": "TH Health",
+    "slug": "th-health",
+    "version": "0.1.0",
+    "icon": "./assets/logo/icon.png",
+    "orientation": "portrait",
+    "scheme": "thhealth",
+    "userInterfaceStyle": "automatic",
+    "plugins": [
+      "expo-router",
+      "expo-secure-store",
+      "expo-status-bar",
+      "expo-notifications",
+      "expo-font",
+      "@react-native-community/datetimepicker"
+    ],
+    "web": {
+      "bundler": "metro",
+      "output": "single"
+    },
+    "ios": {
+      "supportsTablet": false,
+      "bundleIdentifier": "vn.thclinic.health"
+    },
+    "android": {
+      "package": "vn.thclinic.health"
+    }
+  }
+}

@@ -1,3 +1,4 @@
+import { schedulePatientAppSync } from "@/server/patient-app/auto-sync";
 import { getPrismaClient } from "@/server/db/prisma";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPatient, updatePatient } from "@/server/clinical/application/patient-service";
@@ -26,7 +27,11 @@ async function patchHandler(request: Request, context: RouteContext): Promise<Re
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
   let input: unknown;
   try { input = await request.json(); } catch { return Response.json({ error: { code: "VALIDATION_ERROR", message: "JSON request không hợp lệ." } }, { status: 400 }); }
-  try { return Response.json({ item: await updatePatient((await context.params).id, input, doctor.id, new PrismaPatientRepository(getPrismaClient())) }); } catch (error) { return errorResponse(error); }
+  try {
+    const item = await updatePatient((await context.params).id, input, doctor.id, new PrismaPatientRepository(getPrismaClient()));
+    schedulePatientAppSync();
+    return Response.json({ item });
+  } catch (error) { return errorResponse(error); }
 }
 
 export const GET = guardRoute("patient.view", getHandler);

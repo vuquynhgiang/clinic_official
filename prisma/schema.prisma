@@ -196,6 +196,8 @@ model Patient {
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   createRequests PatientCreateRequest[]
+  appLinks      PatientAppLink[]
+  appOutbox     PatientAppOutbox[]
   visits        Visit[]
   appointments  Appointment[]
   queueTickets  QueueTicket[]
@@ -1492,4 +1494,54 @@ model Supplier {
   receipts InventoryReceipt[]
 
   @@map("suppliers")
+}
+
+/// Trạng thái kết nối app bệnh nhân (một dòng duy nhất, id = 1). Chỉ giữ con trỏ đồng bộ: chỉ mục khớp luôn dựng lại được từ bảng bệnh nhân.
+model PatientAppSyncState {
+  id             Int       @id @default(1)
+  enabled        Boolean   @default(false)
+  /// Con trỏ đẩy chỉ mục: hồ sơ bệnh nhân có (updated_at, id) sau cặp này chưa được đẩy.
+  indexCursorAt  DateTime? @map("index_cursor_at") @db.Timestamptz(6)
+  indexCursorId  String?   @map("index_cursor_id") @db.Uuid
+  /// Con trỏ kéo liên kết từ patient-api (số thứ tự thay đổi).
+  linksCursor    BigInt    @default(0) @map("links_cursor")
+  /// Có giá trị khi một lượt đồng bộ đang chạy; quá hạn thì coi như bị bỏ dở và cho chạy lại.
+  runningSince   DateTime? @map("running_since") @db.Timestamptz(6)
+  lastRunAt      DateTime? @map("last_run_at") @db.Timestamptz(6)
+  lastError      String?   @map("last_error") @db.VarChar(500)
+  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@map("patient_app_sync_state")
+}
+
+/// Liên kết do bệnh nhân xác nhận trên app: hồ sơ này đã được gắn với tài khoản app. Chỉ liên kết LINKED mới được đẩy lịch sử (M3).
+model PatientAppLink {
+  linkId    String   @id @map("link_id") @db.Uuid
+  patientId String   @map("patient_id") @db.Uuid
+  status    String   @db.VarChar(10)
+  changedAt DateTime @map("changed_at") @db.Timestamptz(6)
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([patientId, status], map: "patient_app_links_patient_idx")
+  @@map("patient_app_links")
+}
+
+/// Hàng đợi sự kiện gửi sang app bệnh nhân, ghi cùng transaction với nghiệp vụ gốc (hoàn thành, mở lại, hủy phiếu khám; bán và hủy phiếu bán thuốc).
+/// Chỉ lưu "đối tượng nào vừa đổi": nội dung dựng lúc gửi từ trạng thái hiện tại nên luôn mới nhất; `id` tăng dần dùng làm version phía nhận.
+model PatientAppOutbox {
+  id         BigInt   @id @default(autoincrement())
+  patientId  String   @map("patient_id") @db.Uuid
+  /// VISIT (sinh sự kiện khám và toa) hoặc SALE (phiếu bán thuốc).
+  entityType String   @map("entity_type") @db.VarChar(10)
+  entityId   String   @map("entity_id") @db.Uuid
+  attempts   Int      @default(0)
+  lastError  String?  @map("last_error") @db.VarChar(300)
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
+
+  @@index([entityType, entityId], map: "patient_app_outbox_entity_idx")
+  @@map("patient_app_outbox")
 }

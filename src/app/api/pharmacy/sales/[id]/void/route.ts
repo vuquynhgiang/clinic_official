@@ -1,3 +1,4 @@
+import { schedulePatientAppSync } from "@/server/patient-app/auto-sync";
 import { guardRoute } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { parseOrThrow, PharmacyDomainError, VoidSaleSchema } from "@/server/pharmacy/pharmacy-command";
@@ -14,7 +15,9 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
     const id = (await context.params).id;
     if (!/^[0-9a-fA-F-]{36}$/.test(id)) throw new PharmacyDomainError("VALIDATION_ERROR", "Mã phiếu bán thuốc không hợp lệ.");
     const { reason } = parseOrThrow(VoidSaleSchema, await readJson(request), "Lý do hủy không hợp lệ.");
-    return Response.json({ item: await new PrismaPharmacyRepository(getPrismaClient()).voidSale(id.toLowerCase(), reason, doctor.id) });
+    const item = await new PrismaPharmacyRepository(getPrismaClient()).voidSale(id.toLowerCase(), reason, doctor.id);
+    schedulePatientAppSync({ force: true });
+    return Response.json({ item });
   } catch (error) { return pharmacyErrorResponse(error, "pharmacy_sale_void_unhandled_error"); }
 }
 

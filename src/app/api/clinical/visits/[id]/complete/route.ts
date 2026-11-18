@@ -1,3 +1,4 @@
+import { schedulePatientAppSync } from "@/server/patient-app/auto-sync";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { assertNationalRxPrescribableIfHasLines, NationalRxBlockedError } from "@/server/integrations/national-rx/prescribable";
 import { getPrismaClient } from "@/server/db/prisma";
@@ -22,6 +23,7 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
     const { id } = await context.params;
     await assertNationalRxPrescribableIfHasLines(getPrismaClient(), id);
     const result = await completeVisit(id, doctor.id, idempotencyKey, new PrismaDispensePrescriptionRepository(getPrismaClient()));
+    schedulePatientAppSync({ force: true });
     return Response.json({ item: result });
   } catch (error) {
     if (error instanceof DispensePrescriptionDomainError || error instanceof NationalRxBlockedError) return domainErrorResponse(error);

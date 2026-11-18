@@ -25,7 +25,10 @@
     "inventory:reset": "node --env-file=.env scripts/reset-inventory-data.mjs",
     "addresses:seed": "node --env-file=.env seed/vietnam-addresses.mjs",
     "mobile:start": "npm --prefix apps/mobile run start",
-    "mobile:typecheck": "npm --prefix apps/mobile run typecheck"
+    "mobile:typecheck": "npm --prefix apps/mobile run typecheck",
+    "patient:start": "npm --prefix apps/patient-app run start",
+    "patient:typecheck": "npm --prefix apps/patient-app run typecheck",
+    "patient:test": "npm --prefix apps/patient-app run test"
   },
   "dependencies": {
     "@ant-design/nextjs-registry": "^1.3.0",

@@ -1,3 +1,4 @@
+import { schedulePatientAppSync } from "@/server/patient-app/auto-sync";
 import { guardRoute } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { CreateSaleSchema, IdempotencyKeySchema, parseOrThrow } from "@/server/pharmacy/pharmacy-command";
@@ -23,7 +24,9 @@ async function postHandler(request: Request): Promise<Response> {
   try {
     const key = parseOrThrow(IdempotencyKeySchema, request.headers.get("idempotency-key"), "Thiếu khóa idempotency.");
     const input = parseOrThrow(CreateSaleSchema, await readJson(request), "Dữ liệu phiếu bán thuốc không hợp lệ.");
-    return Response.json({ item: await new PrismaPharmacyRepository(getPrismaClient()).createSale(input, doctor.id, key) }, { status: 201 });
+    const item = await new PrismaPharmacyRepository(getPrismaClient()).createSale(input, doctor.id, key);
+    schedulePatientAppSync({ force: true });
+    return Response.json({ item }, { status: 201 });
   } catch (error) { return pharmacyErrorResponse(error, "pharmacy_sale_create_unhandled_error"); }
 }
 

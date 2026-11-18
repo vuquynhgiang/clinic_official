@@ -1,3 +1,4 @@
+import { schedulePatientAppSync } from "@/server/patient-app/auto-sync";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { reopenCompletedVisit } from "@/server/inventory/application/dispense-prescription-service";
@@ -21,6 +22,7 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
     const { id } = await context.params;
     const body = await request.json().catch(() => ({}));
     const result = await reopenCompletedVisit(id, doctor.id, idempotencyKey, body?.reason, new PrismaDispensePrescriptionRepository(getPrismaClient()));
+    schedulePatientAppSync({ force: true });
     return Response.json({ item: result });
   } catch (error) {
     if (error instanceof DispensePrescriptionDomainError) return domainErrorResponse(error);
