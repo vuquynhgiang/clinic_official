@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Switch, Text, View } from "react-native";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CalendarDays, CircleCheck, Hospital, Pill, SlidersHorizontal } from "lucide-react-native";
 import { DateRangePicker, FilterLabel, FilterSheet, MultiSelectDropdown } from "@/components/filter-sheet";
@@ -9,7 +9,10 @@ import { TAB_BAR_CLEARANCE } from "@/components/floating-tab-bar";
 import { ScreenHeader } from "@/components/screen-header";
 import { Hint, Loading } from "@/components/ui";
 import { FONT } from "@/lib/fonts";
+import { loadTaken } from "@/lib/dose-actions";
 import { formatDate } from "@/lib/format";
+import { loadPlans, loadSettings } from "@/lib/reminder-store";
+import { DEFAULT_SETTINGS, doseProgress, todayLocal, trackingPlan, type PrescriptionPlan, type ReminderSettings } from "@/lib/reminders";
 import { EMPTY_RX_FILTER, filterPrescriptions, hasRxFilter, prescriptionCounters, presetRange, RANGE_PRESETS, rxClinicsOf, rxSheetCount, sameRange, type PrescriptionFilter, type PrescriptionItem } from "@/lib/records";
 import { fetchAllTimeline } from "@/lib/records-fetch";
 import { loadStopped, RX_STATUS_LABEL, rxStatus } from "@/lib/rx-status";
@@ -24,6 +27,9 @@ export default function Prescriptions() {
   const { patient, profile } = useSession();
   const [items, setItems] = useState<PrescriptionItem[] | null>(null);
   const [stopped, setStopped] = useState<ReadonlySet<string>>(new Set());
+  const [plans, setPlans] = useState<Record<string, PrescriptionPlan | undefined>>({});
+  const [settings, setSettings] = useState<ReminderSettings>(DEFAULT_SETTINGS);
+  const [taken, setTaken] = useState<ReadonlySet<string>>(new Set());
   const [error, setError] = useState<string | null>(null);
   const [refreshing, setRefreshing] = useState(false);
   const [filter, setFilter] = useState<PrescriptionFilter>(EMPTY_RX_FILTER);
@@ -39,12 +45,22 @@ export default function Prescriptions() {
       if (mine !== seq.current) return;
       const flags = await loadStopped(deviceStore, all.map((item) => item.id));
       if (mine !== seq.current) return;
+      const [savedPlans, savedSettings, takenLog] = await Promise.all([loadPlans(deviceStore, all.map((item) => item.id)), loadSettings(deviceStore), loadTaken(deviceStore)]);
+      if (mine !== seq.current) return;
+      setPlans(savedPlans); setSettings(savedSettings); setTaken(new Set(takenLog.map((entry) => entry.id)));
       setStopped(flags); setItems(all); setError(null);
     } catch (caught) { if (mine === seq.current) setError(errorMessage(caught)); }
     finally { if (mine === seq.current) setRefreshing(false); }
   }, [patient, profile]);
 
   useEffect(() => { setItems(null); setFilter(EMPTY_RX_FILTER); void load("first"); }, [load]);
+  // Mở từ thẻ buổi uống thuốc ở Home: lọc theo các toa của buổi đó (xóa tham số sau khi áp dụng để lần bấm sau vẫn có hiệu lực).
+  const params = useLocalSearchParams<{ focus?: string; label?: string }>();
+  useEffect(() => {
+    if (!params.focus) return;
+    setFilter({ ...EMPTY_RX_FILTER, focus: { label: params.label || "Buổi uống thuốc", ids: params.focus.split(",").filter(Boolean) } });
+    router.setParams({ focus: undefined, label: undefined });
+  }, [params.focus, params.label]);
   const focused = useRef(false);
   useFocusEffect(useCallback(() => { if (focused.current) void load("quiet"); else focused.current = true; }, [load]));
 
@@ -75,6 +91,7 @@ export default function Prescriptions() {
             <SlidersHorizontal size={18} color={sheetCount > 0 ? colors.onPrimary : colors.primary} />
           </Pressable>
         </View>
+        {filter.focus ? <View style={{ flexDirection: "row" }}><FilterChip selected label={`${filter.focus.label}  ✕`} onPress={() => setFilter((current) => ({ ...current, focus: null }))} /></View> : null}
         {sheetCount > 0 ? (
           <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 8, paddingVertical: 4 }}>
             {filter.range.from || filter.range.to ? <FilterChip selected label={`${filter.range.from ? formatDate(filter.range.from) : "…"} – ${filter.range.to ? formatDate(filter.range.to) : "…"}  ✕`} onPress={() => setFilter((current) => ({ ...current, range: EMPTY_RX_FILTER.range }))} /> : null}
@@ -90,6 +107,9 @@ export default function Prescriptions() {
             const [, month, day] = date.split("-");
             const status = rxStatus(item, now, stopped.has(item.id));
             const lines = item.payload.lines;
+            // Tiến độ uống hôm nay của riêng toa này (chỉ toa đang dùng và có buổi uống hôm nay).
+            const input = { id: item.id, profileId: profile?.id ?? "", profileName: null, payload: item.payload };
+            const progress = status === "ACTIVE" ? doseProgress({ input, plan: trackingPlan(input, plans[item.id], false, now) }, settings, taken, todayLocal(now)) : null;
             return (
               <Pressable key={item.id} onPress={() => router.push({ pathname: "/prescription/[id]", params: { id: item.id } })} accessibilityRole="button" accessibilityLabel={`Xem toa thuốc ngày ${formatDate(date)}`}
                 style={({ pressed }) => [{ flexDirection: "row", gap: 12, paddingVertical: 14, opacity: pressed ? 0.85 : 1, borderBottomWidth: 1, borderBottomColor: colors.border }]}>
@@ -105,6 +125,7 @@ export default function Prescriptions() {
                   {lines.slice(0, 3).map((line, index) => <Text key={index} numberOfLines={1} style={{ fontSize: 13, fontFamily: FONT.regular, color: colors.text }}>• {line.medicineName}<Text style={{ color: colors.muted }}>  {line.quantity.toLocaleString("vi-VN")} {line.unit.toLowerCase()}</Text></Text>)}
                   {lines.length > 3 ? <Text style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>và {lines.length - 3} thuốc khác</Text> : null}
                   <Text numberOfLines={1} style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>{item.clinicName ?? item.payload.clinicName ?? "Phòng khám"}{item.payload.nationalCodes.length > 0 ? " · Có mã đơn thuốc quốc gia" : ""}</Text>
+                  {progress && progress.total > 0 ? <Text style={{ fontSize: 12, fontFamily: FONT.semibold, color: progress.done === progress.total ? colors.primary : colors.muted }}>Hôm nay: {progress.done}/{progress.total} buổi</Text> : null}
                 </View>
               </Pressable>
             );

@@ -1,17 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import { Switch, Text, TouchableOpacity, View } from "react-native";
-import { CirclePause, Play } from "lucide-react-native";
+import { Pressable, Switch, Text, TouchableOpacity, View } from "react-native";
+import { Circle, CircleCheck, CirclePause, Play } from "lucide-react-native";
 import { useLocalSearchParams } from "expo-router";
 import QRCode from "react-native-qrcode-svg";
 import { GroupTitle } from "@/components/flat-ui";
 import { Chip, confirmAction, Hint, Loading, Screen, Tag } from "@/components/ui";
+import { loadTaken, setTaken } from "@/lib/dose-actions";
 import { FONT } from "@/lib/fonts";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { nativeScheduler, remindersSupported, requestPermission } from "@/lib/notifications";
 import type { TimelineItem } from "@/lib/patient-api";
 import { loadPlan, loadSettings, savePlan } from "@/lib/reminder-store";
 import { syncReminders } from "@/lib/reminder-sync";
-import { DEFAULT_SETTINGS, doseTimes, prescriptionNotices, resolvePlan, todayLocal, type PrescriptionPlan, type ReminderSettings } from "@/lib/reminders";
+import { courseSchedule, DEFAULT_SETTINGS, doseId, doseTimes, prescriptionNotices, resolvePlan, SLOTS, todayLocal, trackingPlan, type PrescriptionPlan, type ReminderSettings } from "@/lib/reminders";
 import { useOverview } from "@/lib/overview";
 import { loadStopped, RX_STATUS_LABEL, rxStatus, setStopped, type RxStatus } from "@/lib/rx-status";
 import { useSession } from "@/lib/session";
@@ -72,6 +73,66 @@ function ReminderSection({ item, stopped }: { item: Rx; stopped: boolean }) {
       ) : <Hint>Bật để nhận thông báo đúng giờ từng buổi uống. Chỉnh giờ trong menu: Cài đặt, Hẹn giờ.</Hint>}
       {resolved.enabled && !settings.medication.enabled ? <Hint>Nhắc uống thuốc đang tắt chung trong Cài đặt, Hẹn giờ nên chưa có thông báo nào.</Hint> : null}
       {message ? <Hint tone="danger">{message}</Hint> : null}
+    </>
+  );
+}
+
+/** Lưới theo dõi uống thuốc của toa: mỗi ngày của đợt dùng thuốc một dòng, mỗi buổi một cột; bấm ô (đến hôm nay) để tick hoặc bỏ tick "đã uống". Dấu tick tính theo buổi nên cũng áp dụng cho các toa khác cùng buổi. */
+function DoseTracker({ item }: { item: Rx }) {
+  const { profile } = useSession();
+  const { colors } = useTheme();
+  const { reload: reloadOverview } = useOverview();
+  const [plan, setPlan] = useState<PrescriptionPlan | null>(null);
+  const [stoppedFlag, setStoppedFlag] = useState(false);
+  const [taken, setTakenIds] = useState<ReadonlySet<string>>(new Set());
+  useEffect(() => { void (async () => {
+    const [saved, flags, log] = await Promise.all([loadPlan(deviceStore, item.id), loadStopped(deviceStore, [item.id]), loadTaken(deviceStore)]);
+    setPlan(saved); setStoppedFlag(flags.has(item.id)); setTakenIds(new Set(log.map((entry) => entry.id)));
+  })(); }, [item.id]);
+
+  const today = todayLocal(new Date());
+  const start = trackingPlan({ payload: item.payload }, plan, stoppedFlag, new Date()).startDate;
+  const days = courseSchedule(item, start);
+  const columns = SLOTS.filter((slot) => days.some((day) => day.slots.includes(slot.key)));
+  if (days.length === 0) return null;
+  const profileId = profile?.id ?? "";
+  const total = days.reduce((sum, day) => sum + day.slots.length, 0);
+  const done = days.reduce((sum, day) => sum + day.slots.filter((slot) => taken.has(doseId(profileId, day.date, slot))).length, 0);
+
+  function toggle(id: string, on: boolean) {
+    setTakenIds((current) => { const next = new Set(current); if (on) next.add(id); else next.delete(id); return next; });
+    void setTaken(deviceStore, id, on, new Date()).then(() => reloadOverview("quiet"));
+  }
+  const cell = { width: 52, alignItems: "center" as const };
+  return (
+    <>
+      <GroupTitle title={`Theo dõi uống thuốc (${done}/${total} buổi)`} />
+      <View style={{ flexDirection: "row", alignItems: "center", paddingVertical: 6 }}>
+        <Text style={{ flex: 1, fontSize: 12, fontFamily: FONT.semibold, color: colors.muted }}>Ngày</Text>
+        {columns.map((slot) => <Text key={slot.key} style={[cell, { textAlign: "center", fontSize: 12, fontFamily: FONT.semibold, color: colors.muted }]}>{slot.label[0].toUpperCase() + slot.label.slice(1)}</Text>)}
+      </View>
+      {days.map((day) => {
+        const isToday = day.date === today;
+        const [, month, dayOfMonth] = day.date.split("-");
+        return (
+          <View key={day.date} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.border }}>
+            <Text style={{ flex: 1, fontSize: 14, fontFamily: isToday ? FONT.bold : FONT.regular, color: isToday ? colors.primary : colors.text }}>{dayOfMonth}/{month}{isToday ? "  · hôm nay" : ""}</Text>
+            {columns.map((slot) => {
+              if (!day.slots.includes(slot.key)) return <Text key={slot.key} style={[cell, { textAlign: "center", color: colors.border }]}>–</Text>;
+              const id = doseId(profileId, day.date, slot.key);
+              const checked = taken.has(id);
+              const future = day.date > today;
+              const Icon = checked ? CircleCheck : Circle;
+              return (
+                <Pressable key={slot.key} disabled={future} onPress={() => toggle(id, !checked)} hitSlop={4} accessibilityRole="checkbox" accessibilityState={{ checked, disabled: future }} accessibilityLabel={`Buổi ${slot.label} ngày ${dayOfMonth}/${month}, ${checked ? "đã uống" : "chưa uống"}`} style={[cell, { paddingVertical: 4, opacity: future ? 0.35 : 1 }]}>
+                  <Icon size={24} color={checked ? colors.primary : colors.muted} />
+                </Pressable>
+              );
+            })}
+          </View>
+        );
+      })}
+      <Hint>Đánh dấu theo buổi, áp dụng cho mọi toa cùng buổi và đồng bộ với nút "Đã uống" trên thông báo.</Hint>
     </>
   );
 }
@@ -160,6 +221,7 @@ export default function PrescriptionDetail() {
       ))}
 
       <ReminderSection key={String(stopped)} item={data} stopped={stopped} />
+      <DoseTracker key={`track-${String(stopped)}`} item={data} />
 
       {p.nationalCodes.length > 0 ? (
         <>

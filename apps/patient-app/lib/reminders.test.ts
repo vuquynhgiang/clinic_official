@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, doseTimes, dosesOnDay, medicationNotices, trackingPlan, planNotices, prescriptionNotices, resolvePlan, revisitNotice, MAX_SCHEDULED, type PlanInput } from "./reminders";
+import { courseSchedule, DEFAULT_SETTINGS, doseId, doseProgress, doseTimes, dosesOnDay, medicationNotices, trackingPlan, planNotices, prescriptionNotices, resolvePlan, revisitNotice, MAX_SCHEDULED, type PlanInput } from "./reminders";
 import type { RxLine } from "./patient-api";
 
 const line = (extra: Partial<RxLine>): RxLine => ({ medicineName: "Thuốc A", activeIngredient: null, strength: null, quantity: 6, unit: "Viên", usage: "", notes: "", ...extra });
@@ -47,14 +47,13 @@ describe("prescriptionNotices", () => {
     const after = prescriptionNotices(rx([line({ days: 1, dosePerTime: 1, timesPerDay: 1, mealRelation: "AFTER" })]), plan(), DEFAULT_SETTINGS, at(2026, 11, 12));
     expect(before[0].at).toEqual(at(2026, 11, 13, 7));
     expect(after[0].at).toEqual(at(2026, 11, 13, 7));
-    expect(before[0].body).toContain("trước ăn");
-    expect(after[0].body).toContain("sau ăn");
+    expect(before[0].body).toContain("Trước ăn");
+    expect(after[0].body).toContain("Sau ăn");
   });
   it("gộp nhiều thuốc cùng buổi vào một thông báo và luôn ghi tên thuốc, liều nguyên từ toa", () => {
     const notices = prescriptionNotices(rx([line({ medicineName: "Thuốc A", unit: "Viên", days: 1, doseSchedule: [{ slot: "morning", dose: 1.5 }] }), line({ medicineName: "Thuốc B", unit: "Cái", days: 1, dosePerTime: 2, timesPerDay: 1 })]), plan(), DEFAULT_SETTINGS, at(2026, 11, 12));
     expect(notices).toHaveLength(1);
-    expect(notices[0].body).toContain("Toa 13/11/2026 · Thuốc A: 1,5 viên");
-    expect(notices[0].body).toContain("Thuốc B: 2 cái");
+    expect(notices[0].body).toBe("Không dặn\n• Toa 13/11/2026: Thuốc A: 1,5 viên, Thuốc B: 2 cái");
   });
   it("tên người thân hiện trong tiêu đề; giờ từng buổi theo cài đặt", () => {
     const input = { ...rx([line({ days: 1, dosePerTime: 1, timesPerDay: 1 })]), profileName: "Bé An" };
@@ -75,8 +74,9 @@ describe("gộp theo buổi giữa nhiều toa", () => {
       entry("rx2", "PK111126-001", [line({ medicineName: "Arcoxia", days: 1, dosePerTime: 1, timesPerDay: 2, mealRelation: "FASTING" })]),
     ], DEFAULT_SETTINGS, at(2026, 11, 12));
     expect(result.map((item) => item.at)).toEqual([at(2026, 11, 13, 7), at(2026, 11, 13, 20)]);
-    expect(result[1].lines).toEqual(["PK121126-003 · Allopurinol: 1 viên (sau ăn)", "PK111126-001 · Arcoxia: 1 viên (lúc đói)"]);
-    expect(result[1].body).toBe(result[1].lines!.join("\n"));
+    expect(result[1].groups?.map((group) => [group.label, group.items.map((item) => `${item.rxLabel}: ${item.meds.join(", ")}`)])).toEqual([["Lúc đói", ["PK111126-001: Arcoxia: 1 viên"]], ["Sau ăn", ["PK121126-003: Allopurinol: 1 viên"]]]);
+    expect(result[1].body).toBe("Lúc đói\n• PK111126-001: Arcoxia: 1 viên\nSau ăn\n• PK121126-003: Allopurinol: 1 viên");
+    expect(result[1].rxIds).toEqual(["rx1", "rx2"]);
     expect(new Set(result.map((item) => item.id)).size).toBe(2);
   });
   it("hồ sơ khác nhau không gộp vào nhau", () => {
@@ -91,6 +91,19 @@ describe("gộp theo buổi giữa nhiều toa", () => {
     const result = medicationNotices([entry("rx1", "PK1", [line({ medicineName: "A", days: 1, dosePerTime: 1, timesPerDay: 1 })]), off], DEFAULT_SETTINGS, at(2026, 11, 12));
     expect(result).toHaveLength(1);
     expect(result[0].body).not.toContain("PK2");
+  });
+});
+
+describe("xếp theo thời điểm uống trong một buổi", () => {
+  const entry = (id: string, code: string, lines: RxLine[]) => ({ input: { ...rx(lines, id), payload: { ...rx(lines, id).payload, visitCode: code } }, plan: plan() });
+  it("nhóm trước - trong - sau ăn; mỗi toa một dòng, thuốc cùng toa ngăn dấu phẩy", () => {
+    const morning = { days: 1, dosePerTime: 1, timesPerDay: 1 };
+    const [notice] = medicationNotices([
+      entry("a", "PKA", [line({ medicineName: "A1", ...morning, mealRelation: "BEFORE" }), line({ medicineName: "A2", ...morning, mealRelation: "BEFORE" }), line({ medicineName: "A3", ...morning, mealRelation: "AFTER" })]),
+      entry("b", "PKB", [line({ medicineName: "B1", ...morning, mealRelation: "BEFORE" }), line({ medicineName: "B2", ...morning, mealRelation: "WITH" })]),
+    ], DEFAULT_SETTINGS, at(2026, 11, 12));
+    expect(notice.body).toBe(["Trước ăn", "• PKA: A1: 1 viên, A2: 1 viên", "• PKB: B1: 1 viên", "Trong bữa ăn", "• PKB: B2: 1 viên", "Sau ăn", "• PKA: A3: 1 viên"].join("\n"));
+    expect(notice.slot).toBe("morning");
   });
 });
 
@@ -164,5 +177,24 @@ describe("planNotices", () => {
     const visit = { id: "v1", profileId: "p1", profileName: null, payload: { visitCode: null, visitDate: "2026-11-13", clinicName: null, doctorName: null, diagnosis: "", diagnoses: [], conclusion: "", recommendation: "", revisitDate: "2026-11-20" } };
     expect(planNotices({ now: at(2026, 11, 17), prescriptions: [], plans: {}, visits: [visit], settings: { ...DEFAULT_SETTINGS, revisit: { ...DEFAULT_SETTINGS.revisit, enabled: false } } })).toEqual([]);
     expect(planNotices({ now: at(2026, 11, 17), prescriptions: [], plans: {}, visits: [visit], settings: DEFAULT_SETTINGS })).toHaveLength(1);
+  });
+});
+
+describe("courseSchedule và doseProgress", () => {
+  const input = rx([line({ medicineName: "A", days: 2, dosePerTime: 1, timesPerDay: 2 }), line({ medicineName: "B", days: 3, dosePerTime: 1, timesPerDay: 1 })]);
+  it("liệt kê từng ngày của cả đợt với các buổi, gộp thuốc khác số ngày", () => {
+    expect(courseSchedule(input, "2026-11-13")).toEqual([
+      { date: "2026-11-13", slots: ["morning", "evening"] },
+      { date: "2026-11-14", slots: ["morning", "evening"] },
+      { date: "2026-11-15", slots: ["morning"] },
+    ]);
+  });
+  it("tiến độ trong ngày đếm buổi đã uống trên tổng buổi của toa; dùng chung id với thông báo", () => {
+    const entry = { input, plan: plan() };
+    expect(doseProgress(entry, DEFAULT_SETTINGS, new Set(), "2026-11-13")).toEqual({ done: 0, total: 2 });
+    const taken = new Set([doseId("p1", "2026-11-13", "morning")]);
+    expect(doseProgress(entry, DEFAULT_SETTINGS, taken, "2026-11-13")).toEqual({ done: 1, total: 2 });
+    expect(doseProgress(entry, DEFAULT_SETTINGS, taken, "2026-11-20")).toEqual({ done: 0, total: 0 });
+    expect(medicationNotices([entry], DEFAULT_SETTINGS, at(2026, 11, 12))[0].id).toBe(doseId("p1", "2026-11-13", "morning"));
   });
 });

@@ -81,6 +81,11 @@ describe("lọc và đếm toa thuốc", () => {
   it("lọc theo từ khóa không dấu, hoạt chất, mã quốc gia, ngày, đơn vị", () => {
     expect(hasRxFilter(EMPTY_RX_FILTER)).toBe(false);
     expect(filterPrescriptions(items, { ...EMPTY_RX_FILTER, query: "beta" }).map((i) => i.id)).toEqual(["1"]);
+    // Lọc theo danh sách toa (mở từ thẻ buổi uống thuốc ở Home) và được tính là đang lọc.
+    const focus = { ...EMPTY_RX_FILTER, focus: { label: "Uống thuốc buổi sáng", ids: ["2", "3"] } };
+    expect(filterPrescriptions(items, focus).map((i) => i.id)).toEqual(["2", "3"]);
+    expect(hasRxFilter(focus)).toBe(true);
+    expect(rxSheetCount(focus)).toBe(0);
     expect(filterPrescriptions(items, { ...EMPTY_RX_FILTER, query: "etoricoxib" }).map((i) => i.id)).toEqual(["3"]);
     expect(filterPrescriptions(items, { ...EMPTY_RX_FILTER, query: "mau0158543" }).map((i) => i.id)).toEqual(["1"]);
     expect(filterPrescriptions(items, { ...EMPTY_RX_FILTER, range: { from: "2026-10-01", to: null } }).map((i) => i.id)).toEqual(["1", "2"]);

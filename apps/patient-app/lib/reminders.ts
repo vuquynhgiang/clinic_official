@@ -38,6 +38,8 @@ export function resolvePlan(input: Pick<PlanInput, "payload">, saved: Prescripti
 
 /** iOS chỉ giữ tối đa 64 thông báo đã lên lịch; để dư chỗ nên chỉ lên lịch các lần gần nhất. */
 export const MAX_SCHEDULED = 60;
+/** Thứ tự và nhãn các thời điểm uống so với bữa ăn trong một buổi; thuốc không ghi thời điểm xếp cuối. */
+const TIMING_ORDER: Array<{ key: string | null; label: string }> = [{ key: "FASTING", label: "Lúc đói" }, { key: "BEFORE", label: "Trước ăn" }, { key: "WITH", label: "Trong bữa ăn" }, { key: "AFTER", label: "Sau ăn" }, { key: "BEDTIME", label: "Trước khi ngủ" }, { key: null, label: "Không dặn" }];
 const MEAL_TEXT: Record<string, string> = { BEFORE: "trước ăn", AFTER: "sau ăn", WITH: "trong bữa ăn", FASTING: "lúc đói", BEDTIME: "trước khi ngủ" };
 /** Toa kê "N lần/ngày" không nói buổi nào: chỉ gán giờ theo thông lệ, liều vẫn lấy từ toa. Bệnh nhân đổi được giờ từng buổi trong Cài đặt. */
 const SLOTS_BY_TIMES_PER_DAY: Record<number, DoseSlotKey[]> = {
@@ -66,7 +68,9 @@ export const todayLocal = (now: Date) => `${now.getFullYear()}-${String(now.getM
 export type PlanInput = { id: string; profileId: string; profileName: string | null; payload: PrescriptionPayload };
 export type VisitInput = { id: string; profileId: string; profileName: string | null; payload: VisitPayload };
 /** `kind` "dose" là nhắc uống thuốc (có nút Đã uống/Nhắc lại), "revisit" là nhắc tái khám. */
-export type Notice = { id: string; at: Date; title: string; body: string; lines?: string[]; kind?: "dose" | "revisit" };
+export type Notice = { id: string; at: Date; title: string; body: string; kind?: "dose" | "revisit"; slot?: DoseSlotKey; groups?: TimingGroup[]; rxIds?: string[] };
+/** Thuốc của một buổi xếp theo thời điểm uống so với bữa ăn; trong mỗi nhóm, thuốc cùng toa nằm chung một dòng (`meds`). */
+export type TimingGroup = { timing: string | null; label: string; items: Array<{ rxId: string; rxLabel: string; meds: string[] }> };
 
 function unitText(unit: string) { return unit.toLowerCase(); }
 const doseText = (dose: number) => String(Math.round(dose * 100) / 100).replace(".", ",");
@@ -76,9 +80,13 @@ const rxLabel = (input: PlanInput) => input.payload.visitCode || `Toa ${formatDa
 
 type DoseEntry = { input: PlanInput; plan: PrescriptionPlan };
 
-/** Gộp mọi liều thuốc có `accept(giờ)` thành từng nhóm theo hồ sơ, ngày và buổi; mỗi dòng ghi mã toa. Giờ là giờ buổi trong Cài đặt; dặn trước/sau ăn chỉ ghi chú cạnh thuốc, không dời giờ. */
+/** Id của một buổi uống (theo hồ sơ, ngày và buổi, không theo toa): dùng chung cho thông báo, ô tick và lịch sử đã uống. */
+export const doseId = (profileId: string, date: string, slot: DoseSlotKey) => `dose:${profileId}|${date}|${slot}`;
+
+/** Gộp mọi liều thuốc có `accept(giờ)` thành từng nhóm theo hồ sơ, ngày và buổi. Trong mỗi buổi, thuốc xếp theo thời điểm uống (trước, trong, sau ăn...) và theo toa: mỗi toa một dòng, các thuốc cùng toa ngăn bằng dấu phẩy. Giờ là giờ buổi trong Cài đặt; dặn trước/sau ăn không dời giờ. */
 function doseGroups(entries: DoseEntry[], settings: ReminderSettings, accept: (when: Date) => boolean): Notice[] {
-  const groups = new Map<string, { profileName: string | null; slot: DoseSlotKey; date: Date; lines: string[] }>();
+  type Part = { rxId: string; rxLabel: string; meal: string | null; text: string };
+  const groups = new Map<string, { profileName: string | null; slot: DoseSlotKey; date: Date; parts: Part[] }>();
   for (const { input, plan } of entries) {
     if (!plan.enabled) continue;
     for (const line of input.payload.lines) {
@@ -89,8 +97,8 @@ function doseGroups(entries: DoseEntry[], settings: ReminderSettings, accept: (w
           const when = at(plan.startDate, day, settings.medication.times[slot.slot]);
           if (!accept(when)) continue;
           const key = `${input.profileId}|${todayLocal(when)}|${slot.slot}`;
-          const group = groups.get(key) ?? { profileName: input.profileName, slot: slot.slot, date: when, lines: [] };
-          group.lines.push(`${rxLabel(input)} · ${line.medicineName}: ${doseText(slot.dose)} ${unitText(line.unit)}${meal ? ` (${MEAL_TEXT[meal]})` : ""}`);
+          const group = groups.get(key) ?? { profileName: input.profileName, slot: slot.slot, date: when, parts: [] };
+          group.parts.push({ rxId: input.id, rxLabel: rxLabel(input), meal, text: `${line.medicineName}: ${doseText(slot.dose)} ${unitText(line.unit)}` });
           groups.set(key, group);
         }
       }
@@ -99,7 +107,16 @@ function doseGroups(entries: DoseEntry[], settings: ReminderSettings, accept: (w
   return [...groups.entries()].sort((a, b) => a[1].date.getTime() - b[1].date.getTime() || a[0].localeCompare(b[0])).map(([key, group]) => {
     const label = SLOTS.find((item) => item.key === group.slot)?.label ?? "";
     const owner = group.profileName ? ` của ${group.profileName}` : "";
-    return { id: `dose:${key}`, at: group.date, title: `Đến giờ uống thuốc buổi ${label}${owner}`, body: group.lines.join("\n"), lines: group.lines, kind: "dose" as const };
+    const timingGroups: TimingGroup[] = TIMING_ORDER.map(({ key: timing, label: timingLabel }) => {
+      const items: TimingGroup["items"] = [];
+      for (const part of group.parts.filter((item) => item.meal === timing)) {
+        const existing = items.find((item) => item.rxId === part.rxId);
+        if (existing) existing.meds.push(part.text); else items.push({ rxId: part.rxId, rxLabel: part.rxLabel, meds: [part.text] });
+      }
+      return { timing, label: timingLabel, items };
+    }).filter((item) => item.items.length > 0);
+    const body = timingGroups.flatMap((item) => [item.label, ...item.items.map((entry) => `• ${entry.rxLabel}: ${entry.meds.join(", ")}`)]).join("\n");
+    return { id: `dose:${key}`, at: group.date, title: `Đến giờ uống thuốc buổi ${label}${owner}`, body, groups: timingGroups, rxIds: [...new Set(group.parts.map((part) => part.rxId))], slot: group.slot, kind: "dose" as const };
   });
 }
 
@@ -114,9 +131,31 @@ export function dosesOnDay(entries: DoseEntry[], settings: ReminderSettings, day
   return doseGroups(entries, settings, (when) => todayLocal(when) === day);
 }
 
+/** Tiến độ uống của riêng một toa trong ngày `day`: số buổi đã uống trên tổng số buổi toa này có hôm đó. */
+export function doseProgress(entry: DoseEntry, settings: ReminderSettings, taken: ReadonlySet<string>, day: string): { done: number; total: number } {
+  const doses = dosesOnDay([entry], settings, day);
+  return { done: doses.filter((dose) => taken.has(dose.id)).length, total: doses.length };
+}
+
 /** Kế hoạch theo dõi liều: chỉ loại toa đã dừng dùng; công tắc nhắc của toa không ảnh hưởng việc ghi nhận đã uống. */
 export function trackingPlan(input: Pick<PlanInput, "payload">, saved: PrescriptionPlan | null | undefined, stopped: boolean, now: Date): PrescriptionPlan {
   return { startDate: resolvePlan(input, saved, stopped, now).startDate, enabled: !stopped };
+}
+
+/** Toàn bộ đợt dùng thuốc của một toa: mỗi ngày kèm các buổi phải uống (không lặp buổi), sắp theo ngày; dùng cho lưới theo dõi trong chi tiết toa. */
+export function courseSchedule(input: Pick<PlanInput, "payload">, startDate: string): Array<{ date: string; slots: DoseSlotKey[] }> {
+  const byDate = new Map<string, Set<DoseSlotKey>>();
+  for (const line of input.payload.lines) {
+    const slots = doseTimes(line);
+    for (let day = 0; day < (line.days ?? 0); day += 1) {
+      const date = todayLocal(at(startDate, day, "00:00"));
+      const set = byDate.get(date) ?? new Set<DoseSlotKey>();
+      for (const slot of slots) set.add(slot.slot);
+      byDate.set(date, set);
+    }
+  }
+  const order = SLOTS.map((item) => item.key);
+  return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, set]) => ({ date, slots: order.filter((key) => set.has(key)) }));
 }
 
 /** Các lần nhắc của riêng một toa (dùng để đếm số lần nhắc còn lại ở màn toa). */

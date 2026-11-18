@@ -1,4 +1,5 @@
 import { Platform } from "react-native";
+import { router } from "expo-router";
 import { ACTION_SNOOZE, ACTION_TAKEN, applyDoseAction, DOSE_CATEGORY, isDoseData, SNOOZE_PREFIX, type DoseData } from "./dose-actions";
 import type { KeyValueStore } from "./kv";
 import type { Scheduler } from "./reminder-sync";
@@ -38,7 +39,7 @@ async function registerDoseCategory(settings: ReminderSettings) {
 }
 
 /**
- * Xử lý nút "Đã uống"/"Nhắc lại" trên thông báo, cả khi bấm lúc app đang chạy lẫn phản hồi còn tồn từ lần bấm trước khi app mở lại.
+ * Xử lý nút "Đã uống"/"Nhắc lại" trên thông báo uống thuốc (bấm vào thân thông báo thì mở tab Toa thuốc), cả khi bấm lúc app đang chạy lẫn phản hồi còn tồn từ lần bấm trước khi app mở lại.
  * Trả về hàm gỡ đăng ký.
  */
 export function listenDoseActions(store: KeyValueStore): () => void {
@@ -47,6 +48,8 @@ export function listenDoseActions(store: KeyValueStore): () => void {
   const handle = async (response: import("expo-notifications").NotificationResponse | null) => {
     const data = response?.notification.request.content.data;
     if (!response || !isDoseData(data)) return;
+    // Bấm vào thân thông báo (không phải nút) thì mở tab Toa thuốc; quên phản hồi này để lần mở app sau không nhảy lại.
+    if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) { Notifications.clearLastNotificationResponse(); router.navigate("/(app)/prescriptions"); return; }
     const done = await applyDoseAction(response.actionIdentifier, data, {
       store,
       now: new Date(),
