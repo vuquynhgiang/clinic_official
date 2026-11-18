@@ -26,7 +26,7 @@ export default function PrescriptionQr() {
       {p.nationalCodes.length === 0 ? <Hint>Toa này chưa có mã đơn thuốc quốc gia.</Hint> : p.nationalCodes.map((code) => (
         <View key={code} style={{ alignItems: "center", gap: 14, paddingVertical: 16 }}>
           <View style={{ backgroundColor: "#FFFFFF", padding: 16, borderRadius: 16, borderWidth: 1, borderColor: colors.border }}><QRCode value={code} size={248} /></View>
-          <Text selectable style={{ letterSpacing: 1, fontSize: 18, fontFamily: FONT.mono, color: colors.primaryDark }}>{groupCode(code)}</Text>
+          <Text selectable style={{ letterSpacing: 1, fontSize: 18, fontFamily: FONT.bold, color: colors.primaryDark }}>{groupCode(code)}</Text>
         </View>
       ))}
     </Screen>

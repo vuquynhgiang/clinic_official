@@ -47,7 +47,7 @@ export function Card({ children, style, onPress, accessibilityLabel }: PropsWith
   return onPress ? <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={accessibilityLabel} style={({ pressed }) => [base, pressed && { opacity: 0.85 }]}>{children}</Pressable> : <View style={base}>{children}</View>;
 }
 
-export function AppText({ children, kind = "body", style, numberOfLines, selectable }: { children: ReactNode; kind?: "title" | "heading" | "body" | "muted" | "small" | "label" | "mono"; style?: object; numberOfLines?: number; selectable?: boolean }) {
+export function AppText({ children, kind = "body", style, numberOfLines, selectable }: { children: ReactNode; kind?: "title" | "heading" | "body" | "muted" | "small" | "label" | "code"; style?: object; numberOfLines?: number; selectable?: boolean }) {
   const { colors } = useTheme();
   const base = {
     title: { fontSize: 24, fontFamily: FONT.bold, letterSpacing: -0.4, color: colors.text },
@@ -55,7 +55,7 @@ export function AppText({ children, kind = "body", style, numberOfLines, selecta
     body: { fontSize: 14, fontFamily: FONT.regular, color: colors.text, lineHeight: 21 },
     muted: { fontSize: 13, fontFamily: FONT.regular, color: colors.muted, lineHeight: 20 },
     small: { fontSize: 12, fontFamily: FONT.regular, color: colors.muted },
-    mono: { fontSize: 13, fontFamily: FONT.mono, color: colors.primaryDark },
+    code: { fontSize: 13, fontFamily: FONT.bold, color: colors.primaryDark },
     label: { fontSize: 11, fontFamily: FONT.semibold, color: colors.muted, textTransform: "uppercase" as const, letterSpacing: 0.4 },
   }[kind];
   return <Text style={[base, style]} numberOfLines={numberOfLines} selectable={selectable}>{children}</Text>;

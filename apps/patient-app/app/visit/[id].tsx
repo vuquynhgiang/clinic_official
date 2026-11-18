@@ -63,7 +63,7 @@ export default function VisitDetail() {
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <Text style={{ flex: 1, fontSize: 18, fontFamily: FONT.bold, color: colors.text }}>{p.visitCode ?? "Lần khám"}</Text>
-            <Tag label="Đã hoàn thành" tone="primary" />
+            <Tag label="Hoàn thành" tone="primary" />
           </View>
           <Text numberOfLines={1} style={{ fontSize: 13, fontFamily: FONT.regular, color: colors.muted }}>{visit.clinicName ?? p.clinicName ?? "Phòng khám"}</Text>
           <Text numberOfLines={1} style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>{formatDate(p.visitDate)}{p.doctorName ? ` · ${p.doctorName}` : ""}</Text>
@@ -75,7 +75,7 @@ export default function VisitDetail() {
       {tab === "exam" ? (
         <>
           <GroupTitle title="Chẩn đoán" first />
-          {p.diagnoses.length > 0 ? p.diagnoses.map((item) => <View key={item.icdCode} style={{ flexDirection: "row", gap: 10, paddingVertical: 2 }}><Text style={{ fontSize: 13, fontFamily: FONT.mono, color: colors.primaryDark }}>{item.icdCode}</Text><Text style={{ flex: 1, fontSize: 14, fontFamily: FONT.regular, color: colors.text }}>{item.icdName}</Text></View>) : null}
+          {p.diagnoses.length > 0 ? p.diagnoses.map((item) => <View key={item.icdCode} style={{ flexDirection: "row", gap: 10, paddingVertical: 2 }}><Text style={{ fontSize: 13, fontFamily: FONT.semibold, color: colors.primaryDark }}>{item.icdCode}</Text><Text style={{ flex: 1, fontSize: 14, fontFamily: FONT.regular, color: colors.text }}>{item.icdName}</Text></View>) : null}
           {p.diagnosis ? body(p.diagnosis) : p.diagnoses.length === 0 ? empty("Chưa có chẩn đoán.") : null}
 
           <GroupTitle title="Kết luận" />

@@ -121,7 +121,7 @@ export default function Prescriptions() {
                 </View>
                 <View style={{ flex: 1, gap: 3 }}>
                   <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-                    <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontFamily: FONT.bold, color: colors.text }}>{lines.length} loại thuốc{item.payload.visitCode ? <Text style={{ fontFamily: FONT.mono, fontSize: 12, color: colors.primaryDark }}>   {item.payload.visitCode}</Text> : null}</Text>
+                    <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontFamily: FONT.bold, color: colors.text }}>{lines.length} loại thuốc{item.payload.visitCode ? <Text style={{ fontFamily: FONT.bold, fontSize: 12, color: colors.primaryDark }}>   {item.payload.visitCode}</Text> : null}</Text>
                     {status ? <Text style={{ fontSize: 12, fontFamily: FONT.semibold, color: status === "ACTIVE" ? colors.warning : status === "STOPPED" ? colors.danger : colors.muted }}>{RX_STATUS_LABEL[status]}</Text> : null}
                   </View>
                   {lines.slice(0, 3).map((line, index) => <Text key={index} numberOfLines={1} style={{ fontSize: 13, fontFamily: FONT.regular, color: colors.text }}>• {line.medicineName}<Text style={{ color: colors.muted }}>  {line.quantity.toLocaleString("vi-VN")} {line.unit.toLowerCase()}</Text></Text>)}

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Switch, Text, View } from "react-native";
 import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { CalendarClock, ClipboardList, FileText, Hospital, SlidersHorizontal, Wallet } from "lucide-react-native";
+import { CalendarClock, ClipboardList, Hospital, SlidersHorizontal, Wallet } from "lucide-react-native";
 import { FilterSheet, FilterLabel, MultiSelectDropdown, DateRangePicker } from "@/components/filter-sheet";
 import { CounterStrip, FilterChip, FlatSearch, GroupTitle } from "@/components/flat-ui";
 import { HeaderActions } from "@/components/header-actions";
@@ -55,7 +55,8 @@ export default function Records() {
   const shownVisits = useMemo(() => filterVisits(visits ?? [], filter), [visits, filter]);
   const clinics = useMemo(() => clinicsOf(visits ?? []), [visits]);
   const doctors = useMemo(() => doctorsOf(visits ?? []), [visits]);
-  const counters = useMemo(() => visitCounters(visits ?? []), [visits]);
+  // Các thẻ chỉ số phía trên tính theo kết quả đang lọc (không lọc thì là toàn bộ).
+  const counters = useMemo(() => visitCounters(shownVisits), [shownVisits]);
   const toggle = (list: string[], value: string) => (list.includes(value) ? list.filter((item) => item !== value) : [...list, value]);
   const sheetCount = sheetFilterCount(filter);
 
@@ -102,14 +103,25 @@ export default function Records() {
                 const summary = p.conclusion || p.diagnosis;
                 return (
                   <Pressable key={visit.id} onPress={() => router.push({ pathname: "/visit/[id]", params: { id: visit.id } })} accessibilityRole="button" accessibilityLabel={`Lần khám ${p.visitCode ?? ""} ngày ${formatDate(p.visitDate)}`} style={({ pressed }) => [{ flexDirection: "row", gap: 12, paddingVertical: 14, opacity: pressed ? 0.85 : 1 }, divider]}>
-                    <View style={{ width: 60, height: 60, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: tint }}><FileText size={24} color={colors.primary} /></View>
+                    <View style={{ width: 52, height: 56, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: tint }} accessibilityLabel={`Ngày khám ${formatDate(p.visitDate)}`}>
+                      <Text style={{ fontSize: 20, fontFamily: FONT.bold, color: colors.primary }}>{p.visitDate.slice(8, 10)}</Text>
+                      <Text style={{ fontSize: 11, fontFamily: FONT.semibold, color: colors.primary }}>thg {Number(p.visitDate.slice(5, 7))}</Text>
+                    </View>
                     <View style={{ flex: 1, gap: 3 }}>
                       <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
                         <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontFamily: FONT.bold, color: colors.text }}>{p.visitCode ?? "Lần khám"}<Text style={{ fontSize: 13, fontFamily: FONT.regular }}>  ·  Lần {ordinal}</Text></Text>
-                        <Text style={{ fontSize: 12, fontFamily: FONT.semibold, color: colors.primary }}>Đã hoàn thành</Text>
+                        <Text style={{ fontSize: 12, fontFamily: FONT.semibold, color: colors.primary }}>Hoàn thành</Text>
                       </View>
-                      <Text numberOfLines={2} style={{ fontSize: 13, fontFamily: FONT.regular, color: summary ? colors.text : colors.muted }}>{summary || "Chưa có kết luận"}</Text>
-                      <Text numberOfLines={1} style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>{formatDate(p.visitDate)}{p.revisitDate ? ` · Tái khám ${formatDate(p.revisitDate)}` : ""}</Text>
+                      <Text numberOfLines={1} style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>Phòng khám: {visit.clinicName ?? p.clinicName ?? "—"}</Text>
+                      <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
+                        <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontFamily: FONT.regular, color: summary ? colors.text : colors.muted }}>{summary || "Chưa có kết luận"}</Text>
+                        {p.revisitDate ? (
+                          <View style={{ flexDirection: "row", alignItems: "center", gap: 3 }} accessibilityLabel={`Tái khám ${formatDate(p.revisitDate)}`}>
+                            <CalendarClock size={12} color={colors.warning} />
+                            <Text style={{ fontSize: 12, fontFamily: FONT.semibold, color: colors.warning }}>{formatDate(p.revisitDate)}</Text>
+                          </View>
+                        ) : null}
+                      </View>
                     </View>
                   </Pressable>
                 );

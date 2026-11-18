@@ -221,7 +221,7 @@ export default function PrescriptionDetail() {
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 16, fontFamily: FONT.bold, color: colors.text }}>{clinicName}</Text>
-            {p.nationalCodes.length > 0 ? <Pressable onPress={openQr} accessibilityRole="button" accessibilityLabel="Mở mã QR đơn thuốc quốc gia" hitSlop={6}><Text style={{ fontSize: 12, fontFamily: FONT.mono, color: colors.primaryDark }}>{groupCode(p.nationalCodes[0])}{p.nationalCodes.length > 1 ? ` +${p.nationalCodes.length - 1}` : ""}</Text></Pressable> : null}
+            {p.nationalCodes.length > 0 ? <Pressable onPress={openQr} accessibilityRole="button" accessibilityLabel="Mở mã QR đơn thuốc quốc gia" hitSlop={6}><Text style={{ fontSize: 12, fontFamily: FONT.bold, color: colors.primaryDark }}>{groupCode(p.nationalCodes[0])}{p.nationalCodes.length > 1 ? ` +${p.nationalCodes.length - 1}` : ""}</Text></Pressable> : null}
           </View>
           <Text style={{ fontSize: 13, fontFamily: FONT.regular, color: colors.muted }}>Toa ngày {formatDate(date)}</Text>
         </View>

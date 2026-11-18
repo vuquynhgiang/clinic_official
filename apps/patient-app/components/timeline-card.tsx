@@ -48,7 +48,7 @@ export function TimelineCard({ item }: { item: TimelineItem }) {
   return (
     <Card style={item.status === "VOID" ? { opacity: 0.65 } : undefined}>
       {header}{clinic}
-      <AppText kind="small"><AppText kind="mono">{p.saleCode}</AppText> · {formatDateTime(p.soldAt)}</AppText>
+      <AppText kind="small"><AppText kind="code">{p.saleCode}</AppText> · {formatDateTime(p.soldAt)}</AppText>
       {p.lines.map((line, index) => <AppText key={index} kind="body">• {line.medicineName}: {line.quantity} {line.unit.toLowerCase()}</AppText>)}
     </Card>
   );
