@@ -1,6 +1,8 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { getFileStorage } from "@/server/storage";
 import { describeDose, type DoseSlot } from "@/shared/national-prescription";
 import { billedPrescriptionAmount, visitAmountDue } from "@/shared/visit-amount";
+import { pickThumbnails } from "./medicine-thumbnails";
 
 /** Sự kiện gửi sang patient-api (xem docs/patient-app-giai-doan-1.md mục 6). `status`: CONFIRMED hoặc RETRACTED với khám/toa; ACTIVE hoặc VOID với phiếu bán. */
 export type PatientEvent = {
@@ -52,6 +54,8 @@ export async function buildVisitEvents(prisma: PrismaClient, visitId: string, ve
   const prescription = visit.prescription;
   if (prescription) {
     const hasLines = prescription.lines.length > 0;
+    // Ảnh thuốc thu nhỏ để bệnh nhân nhận ra thuốc: ảnh mặc định của thuốc, không có thì ảnh thu nhỏ cũ ở chính thuốc, rồi ảnh thu nhỏ đầu tiên.
+    const thumbnails = confirmed && hasLines ? await loadThumbnails(prisma, prescription.lines.map((line) => line.medicine)) : new Map<string, string[]>();
     const nationalCodes = confirmed ? (await prisma.nationalPrescription.findMany({ where: { prescriptionId: prescription.id, status: "ACTIVE" }, orderBy: { createdAt: "asc" }, select: { code: true } })).map((item) => item.code) : [];
     events.push({
       type: "PRESCRIPTION", externalId: prescription.id, externalPatientId: visit.patientId, version, occurredAt, status: confirmed && hasLines ? "CONFIRMED" : "RETRACTED",
@@ -65,6 +69,7 @@ export async function buildVisitEvents(prisma: PrismaClient, visitId: string, ve
             return {
               medicineName: line.medicine.name, activeIngredient: line.medicine.activeIngredient, strength: line.medicine.strength,
               quantity: line.quantityBase, unit, ...dose, usage: describeDose(dose, unit, line.medicine.administrationRoute), notes: line.notes,
+              imageThumbs: thumbnails.get(line.medicine.id) ?? [],
             };
           }),
         }
@@ -72,6 +77,16 @@ export async function buildVisitEvents(prisma: PrismaClient, visitId: string, ve
     });
   }
   return events;
+}
+
+async function loadThumbnails(prisma: PrismaClient, medicines: Array<{ id: string; imageThumbnailKey: string | null }>): Promise<Map<string, string[]>> {
+  const ids = [...new Set(medicines.map((medicine) => medicine.id))];
+  const images = await prisma.medicineImage.findMany({ where: { medicineId: { in: ids }, thumbnailKey: { not: null } }, orderBy: [{ isDefault: "desc" }, { createdAt: "asc" }], select: { medicineId: true, thumbnailKey: true } });
+  const keysOf = new Map<string, string[]>();
+  for (const image of images) if (image.thumbnailKey) keysOf.set(image.medicineId, [...(keysOf.get(image.medicineId) ?? []), image.thumbnailKey]);
+  for (const medicine of medicines) if (!keysOf.has(medicine.id) && medicine.imageThumbnailKey) keysOf.set(medicine.id, [medicine.imageThumbnailKey]);
+  const storage = getFileStorage();
+  return pickThumbnails(ids.filter((id) => keysOf.has(id)).map((id) => ({ medicineId: id, keys: keysOf.get(id) as string[] })), (key) => storage.get(key));
 }
 
 /** Sự kiện mua thuốc từ phiếu bán: thuốc, số lượng, đơn vị (chưa gửi tiền ở giai đoạn 1). Phiếu đã hủy gửi trạng thái VOID. */

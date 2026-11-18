@@ -3,10 +3,12 @@ import { Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { GroupTitle } from "@/components/flat-ui";
+import { MedicineThumb } from "@/components/medicine-thumb";
 import { TabStrip } from "@/components/tab-strip";
 import { Hint, Loading, Screen, Tag } from "@/components/ui";
 import { FONT } from "@/lib/fonts";
 import { formatDate, formatMoney } from "@/lib/format";
+import { lineImages } from "@/lib/patient-api";
 import { fetchAllTimeline } from "@/lib/records-fetch";
 import { useOverview } from "@/lib/overview";
 import { useSession } from "@/lib/session";
@@ -98,6 +100,7 @@ export default function VisitDetail() {
       {tab === "rx" ? (
         medicines.length === 0 ? empty("Lần khám này không có toa thuốc.") : medicines.map((line, index) => (
           <Pressable key={index} onPress={() => router.push({ pathname: "/prescription/[id]", params: { id: line.rxId } })} accessibilityRole="button" accessibilityLabel={`Xem toa thuốc, ${line.medicineName}`} style={({ pressed }) => [{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 12, opacity: pressed ? 0.85 : 1 }, divider]}>
+            <MedicineThumb uris={lineImages(line)} name={line.medicineName} size={48} />
             <View style={{ flex: 1, gap: 2 }}>
               <Text style={{ fontSize: 15, fontFamily: FONT.bold, color: colors.text }}>{line.medicineName}</Text>
               <Text style={{ fontSize: 13, lineHeight: 19, fontFamily: FONT.regular, color: line.usage ? colors.text : colors.muted }}>{line.usage || "Chưa có hướng dẫn liều."}</Text>

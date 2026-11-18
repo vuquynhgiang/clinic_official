@@ -39,11 +39,26 @@ async function registerDoseCategory(settings: ReminderSettings) {
   ]);
 }
 
+/** Ghi nhận "Đã uống" hoặc hẹn "Nhắc lại" cho một thông báo uống thuốc (dùng chung cho nút trên thông báo và nút trong app). Trả về việc đã làm. */
+export async function runDoseAction(store: KeyValueStore, action: string, data: DoseData): Promise<"taken" | "snoozed" | null> {
+  if (!remindersSupported) return null;
+  const Notifications = native();
+  return applyDoseAction(action, data, {
+    store,
+    now: new Date(),
+    cancel: (id) => Notifications.cancelScheduledNotificationAsync(id),
+    schedule: async ({ id, title, body, at, data: payload }) => {
+      await Notifications.scheduleNotificationAsync({ identifier: id, content: { title, body, data: payload, categoryIdentifier: DOSE_CATEGORY }, trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL } });
+    },
+  });
+}
+
 /**
- * Xử lý nút "Đã uống"/"Nhắc lại" trên thông báo uống thuốc (bấm vào thân thông báo thì mở tab Toa thuốc), cả khi bấm lúc app đang chạy lẫn phản hồi còn tồn từ lần bấm trước khi app mở lại.
+ * Xử lý nút "Đã uống"/"Nhắc lại" trên thông báo uống thuốc, cả khi bấm lúc app đang chạy lẫn phản hồi còn tồn từ lần bấm trước khi app mở lại.
+ * Bấm vào thân thông báo uống thuốc (không phải nút) thì mở app qua `openDose`, để app hiện sẵn hai nút ngay trong màn hình (nút của hệ điều hành chỉ hiện khi giữ hoặc vuốt xuống thông báo).
  * Trả về hàm gỡ đăng ký.
  */
-export function listenDoseActions(store: KeyValueStore, handlers: { openVisit: (visitId: string, profileId: string | null) => void }): () => void {
+export function listenDoseActions(store: KeyValueStore, handlers: { openVisit: (visitId: string, profileId: string | null) => void; openDose: (data: DoseData) => void }): () => void {
   if (!remindersSupported) return () => undefined;
   const Notifications = native();
   const handle = async (response: import("expo-notifications").NotificationResponse | null) => {
@@ -54,16 +69,9 @@ export function listenDoseActions(store: KeyValueStore, handlers: { openVisit: (
       return;
     }
     if (!response || !isDoseData(data)) return;
-    // Bấm vào thân thông báo (không phải nút) thì mở tab Toa thuốc; quên phản hồi này để lần mở app sau không nhảy lại.
-    if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) { Notifications.clearLastNotificationResponse(); router.navigate("/(app)/prescriptions"); return; }
-    const done = await applyDoseAction(response.actionIdentifier, data, {
-      store,
-      now: new Date(),
-      cancel: (id) => Notifications.cancelScheduledNotificationAsync(id),
-      schedule: async ({ id, title, body, at, data: payload }) => {
-        await Notifications.scheduleNotificationAsync({ identifier: id, content: { title, body, data: payload, categoryIdentifier: DOSE_CATEGORY }, trigger: { type: Notifications.SchedulableTriggerInputTypes.DATE, date: at, channelId: CHANNEL } });
-      },
-    });
+    // Bấm vào thân thông báo (không phải nút): mở tab Toa thuốc kèm hộp chọn Đã uống/Nhắc lại; quên phản hồi này để lần mở app sau không nhảy lại.
+    if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) { Notifications.clearLastNotificationResponse(); handlers.openDose(data); return; }
+    const done = await runDoseAction(store, response.actionIdentifier, data);
     // Đã xử lý nút thì gỡ thông báo khỏi khay và quên phản hồi này để không xử lý lại lần mở app sau.
     if (done) { await Notifications.dismissNotificationAsync(response.notification.request.identifier).catch(() => undefined); Notifications.clearLastNotificationResponse(); }
   };

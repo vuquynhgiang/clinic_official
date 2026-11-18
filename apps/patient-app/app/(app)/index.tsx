@@ -38,7 +38,7 @@ export default function Home() {
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView contentContainerStyle={{ paddingBottom: TAB_BAR_CLEARANCE }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void reload("refresh")} tintColor={colors.primary} />}>
         <HomeTop />
-        <View style={{ paddingHorizontal: 16, gap: 4 }}>
+        <View style={{ paddingHorizontal: 16, paddingTop: 12, gap: 4 }}>
           <CounterStrip counters={[
             { key: "today", Icon: Pill, label: "Uống thuốc", value: data ? data.today.filter((dose) => !data.taken.has(dose.id)).length : "—", color: colors.primary, onPress: () => router.navigate("/(app)/prescriptions") },
             { key: "revisit", Icon: CalendarClock, label: "Tái khám", value: data ? data.revisits.length : "—", color: colors.warning },

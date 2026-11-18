@@ -3,6 +3,7 @@ import { Pressable, ScrollView, Switch, Text, TouchableOpacity, View } from "rea
 import { Circle, CircleCheck, CirclePause, CircleSlash, Play, QrCode } from "lucide-react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { DateField } from "@/components/date-time-field";
+import { MedicineThumb } from "@/components/medicine-thumb";
 import { GroupTitle } from "@/components/flat-ui";
 import { TabStrip } from "@/components/tab-strip";
 import { Chip, confirmAction, Hint, Loading, Screen, Tag } from "@/components/ui";
@@ -10,7 +11,7 @@ import { loadTaken, setTaken } from "@/lib/dose-actions";
 import { FONT } from "@/lib/fonts";
 import { formatDate, formatDateTime } from "@/lib/format";
 import { nativeScheduler, remindersSupported, requestPermission } from "@/lib/notifications";
-import type { TimelineItem } from "@/lib/patient-api";
+import { lineImages, type TimelineItem } from "@/lib/patient-api";
 import { loadPlan, loadSettings, savePlan } from "@/lib/reminder-store";
 import { syncReminders } from "@/lib/reminder-sync";
 import { courseSchedule, DEFAULT_SETTINGS, doseId, doseTimes, prescriptionNotices, resolvePlan, SLOTS, slotMedicines, todayLocal, trackingPlan, type PrescriptionPlan, type ReminderSettings } from "@/lib/reminders";
@@ -230,9 +231,7 @@ export default function PrescriptionDetail() {
       <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
       {tab === "all" ? p.lines.map((line, index) => (
         <View key={index} style={[{ flexDirection: "row", gap: 12, paddingVertical: 12 }, divider]}>
-          <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: `${colors.primary}1F` }}>
-            <Text style={{ fontSize: 13, fontFamily: FONT.bold, color: colors.primary }}>{index + 1}</Text>
-          </View>
+          <MedicineThumb uris={lineImages(line)} name={line.medicineName} />
           <View style={{ flex: 1, gap: 3 }}>
             <Text style={{ fontSize: 15, fontFamily: FONT.bold, color: colors.text }}>{line.medicineName}</Text>
             {line.activeIngredient ? <Text style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>{[line.activeIngredient, line.strength].filter(Boolean).join(" · ")}</Text> : null}
@@ -248,7 +247,8 @@ export default function PrescriptionDetail() {
         <View key={group.timing ?? "none"}>
           <Text style={{ fontSize: 13, fontFamily: FONT.semibold, color: colors.primaryDark, marginTop: 12 }}>{group.label}</Text>
           {group.entries.map(({ line, dose }, index) => (
-            <View key={index} style={[{ flexDirection: "row", gap: 12, paddingVertical: 10 }, divider]}>
+            <View key={index} style={[{ flexDirection: "row", alignItems: "center", gap: 12, paddingVertical: 10 }, divider]}>
+              <MedicineThumb uris={lineImages(line)} name={line.medicineName} />
               <View style={{ flex: 1, gap: 3 }}>
                 <Text style={{ fontSize: 15, fontFamily: FONT.bold, color: colors.text }}>{line.medicineName}</Text>
                 {line.activeIngredient ? <Text style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>{[line.activeIngredient, line.strength].filter(Boolean).join(" · ")}</Text> : null}

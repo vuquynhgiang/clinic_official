@@ -13,7 +13,11 @@ export type RxLine = {
   medicineName: string; activeIngredient: string | null; strength: string | null; quantity: number; unit: string; usage: string; notes: string;
   /** Liều có cấu trúc, để sinh nhắc uống thuốc. Toa cũ chưa có các trường này thì đều là undefined/null. */
   dosePerTime?: number | null; timesPerDay?: number | null; days?: number | null; doseSchedule?: Array<{ slot: DoseSlotKey; dose: number }> | null; mealRelation?: MealRelation | string | null; asNeeded?: boolean | null;
+  /** Các ảnh thuốc thu nhỏ (data URI JPEG) do phòng khám khai báo, ảnh mặc định đứng đầu; toa gửi trước khi có tính năng này hoặc thuốc chưa có ảnh thì không có. `imageThumb` là dạng một ảnh của bản gửi đầu tiên. */
+  imageThumbs?: string[] | null; imageThumb?: string | null;
 };
+/** Danh sách ảnh của một dòng toa (rỗng nếu chưa có). */
+export const lineImages = (line: Pick<RxLine, "imageThumbs" | "imageThumb">): string[] => (line.imageThumbs && line.imageThumbs.length > 0 ? line.imageThumbs : line.imageThumb ? [line.imageThumb] : []);
 /** Cận lâm sàng của lần khám (kết quả có khi đã ghi) và chi phí của phiếu; sự kiện đồng bộ trước khi có hai phần này thì thiếu cả hai. */
 export type VisitParaclinical = { name: string; status: string; price: number; description: string | null; result: string | null };
 export type VisitBill = { serviceFee: number; paraclinicalAmount: number; prescriptionAmount: number; total: number };

@@ -19,6 +19,9 @@ import { MAX_EVENT_ATTEMPTS, runPatientAppSync, setPatientAppEnabled } from "@/s
 import { resetTestDatabase } from "../inventory/test-database";
 
 vi.mock("@/server/auth/application/session-guard", () => ({ getCurrentDoctor: vi.fn() }));
+// Kho tệp giả trong bộ nhớ để thử ảnh thuốc thu nhỏ mà không ghi vào thư mục storage của dự án.
+const files = vi.hoisted(() => new Map<string, Buffer>());
+vi.mock("@/server/storage", () => ({ getFileStorage: () => ({ get: async (key: string) => files.get(key) ?? null, put: async () => { throw new Error("không dùng"); }, delete: async () => undefined }) }));
 
 const prisma = getPrismaClient();
 const pharmacy = new PrismaPharmacyRepository(prisma);
@@ -128,6 +131,35 @@ describe("gửi sự kiện", () => {
     const everything = JSON.stringify(fake.events());
     for (const secret of ["LÝ DO NỘI BỘ", "TRIỆU CHỨNG NỘI BỘ", "KHÁM NỘI BỘ"]) expect(everything).not.toContain(secret);
     expect(await outbox()).toHaveLength(0);
+  });
+
+  it("dòng toa kèm các ảnh thuốc thu nhỏ (ảnh mặc định đứng đầu)", async () => {
+    const { visit, medicine } = await draftVisit();
+    const bytes = Buffer.from([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9]);
+    files.set("medicines/m1/default-thumb.jpg", bytes);
+    files.set("medicines/m1/other-thumb.jpg", Buffer.from([9, 9, 9]));
+    await prisma.medicineImage.create({ data: { medicineId: medicine.id, storageKey: "medicines/m1/other.jpg", thumbnailKey: "medicines/m1/other-thumb.jpg", contentType: "image/jpeg", size: 10, isDefault: false } });
+    await prisma.medicineImage.create({ data: { medicineId: medicine.id, storageKey: "medicines/m1/default.jpg", thumbnailKey: "medicines/m1/default-thumb.jpg", contentType: "image/jpeg", size: 10, isDefault: true } });
+    await setPatientAppEnabled(prisma, true);
+    await link();
+    await post(completeRoute, visit.id);
+    const fake = fakeClient();
+    await runPatientAppSync(prisma, fake.client);
+    const rx = fake.events().find((event) => event.type === "PRESCRIPTION");
+    // Ảnh mặc định đứng đầu, ảnh còn lại theo sau.
+    expect((rx?.payload.lines as Array<Record<string, unknown>>)[0].imageThumbs).toEqual([`data:image/jpeg;base64,${bytes.toString("base64")}`, `data:image/jpeg;base64,${Buffer.from([9, 9, 9]).toString("base64")}`]);
+    files.clear();
+  });
+
+  it("thuốc chưa có ảnh thì imageThumbs rỗng", async () => {
+    const { visit } = await draftVisit();
+    await setPatientAppEnabled(prisma, true);
+    await link();
+    await post(completeRoute, visit.id);
+    const fake = fakeClient();
+    await runPatientAppSync(prisma, fake.client);
+    const rx = fake.events().find((event) => event.type === "PRESCRIPTION");
+    expect((rx?.payload.lines as Array<Record<string, unknown>>)[0].imageThumbs).toEqual([]);
   });
 
   it("sự kiện khám kèm cận lâm sàng (tên và kết quả, không gồm chỉ định đã hủy hay ghi chú của bác sĩ) và chi phí đúng công thức phải thu", async () => {

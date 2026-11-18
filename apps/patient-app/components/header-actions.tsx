@@ -1,13 +1,13 @@
 import { useState } from "react";
-import { Image, Pressable, Text, View } from "react-native";
-import { Bell } from "lucide-react-native";
+import { Pressable, Text, View } from "react-native";
+import { Bell, Menu } from "lucide-react-native";
 import { NotificationSheet } from "@/components/notification-sheet";
 import { Sidebar } from "@/components/sidebar";
 import { FONT } from "@/lib/fonts";
 import { notificationCount, useOverview } from "@/lib/overview";
 import { useTheme } from "@/lib/theme";
 
-/** Chuông thông báo (số mục chưa xem) và logo mở menu bên phải, đặt ở đầu mọi tab như app TH Clinic. */
+/** Chuông thông báo (số mục chưa xem) và biểu tượng ba sọc ngang mở menu bên phải, đặt ở đầu mọi tab như app TH Clinic. */
 export function HeaderActions() {
   const { colors } = useTheme();
   const { data } = useOverview();
@@ -25,7 +25,7 @@ export function HeaderActions() {
         ) : null}
       </Pressable>
       <Pressable onPress={() => setMenu(true)} hitSlop={8} accessibilityRole="button" accessibilityLabel="Mở menu">
-        <Image source={require("../assets/logo/logo-mark.png")} style={{ width: 34, height: 34 }} resizeMode="contain" />
+        <Menu size={28} color={colors.primary} />
       </Pressable>
       <Sidebar visible={menu} onClose={() => setMenu(false)} />
       <NotificationSheet visible={notices} onClose={() => setNotices(false)} />
