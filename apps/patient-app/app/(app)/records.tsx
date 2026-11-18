@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, RefreshControl, ScrollView, Switch, Text, View } from "react-native";
-import { router, useFocusEffect } from "expo-router";
+import { router, useFocusEffect, useLocalSearchParams } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { CalendarClock, ClipboardList, FileText, Hospital, SlidersHorizontal, Wallet } from "lucide-react-native";
 import { FilterSheet, FilterLabel, MultiSelectDropdown, DateRangePicker } from "@/components/filter-sheet";
@@ -41,6 +41,13 @@ export default function Records() {
 
   useEffect(() => { setVisits(null); setFilter(EMPTY_VISIT_FILTER); void load("first"); }, [load]);
   // Quay lại từ màn khác (xác nhận hồ sơ, sửa hồ sơ) thì làm mới mà không nhấp nháy.
+  // Mở từ banner "Xem lịch tái khám" ở Home: chỉ hiện các lần khám có hẹn tái khám (xóa tham số sau khi áp dụng để lần bấm sau vẫn có hiệu lực).
+  const params = useLocalSearchParams<{ revisit?: string }>();
+  useEffect(() => {
+    if (params.revisit !== "1") return;
+    setFilter({ ...EMPTY_VISIT_FILTER, withRevisit: true });
+    router.setParams({ revisit: undefined });
+  }, [params.revisit]);
   const focused = useRef(false);
   useFocusEffect(useCallback(() => { if (focused.current) void load("quiet"); else focused.current = true; }, [load]));
 

@@ -1,13 +1,13 @@
 import { Modal, Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { Bell, CalendarClock, Pill, UserRoundCheck, X } from "lucide-react-native";
+import { Bell, CalendarClock, FileCheck2, Pill, UserRoundCheck, X } from "lucide-react-native";
 import { FONT } from "@/lib/fonts";
-import { formatTime } from "@/lib/format";
+import { formatDate, formatTime } from "@/lib/format";
 import { notificationCount, useOverview } from "@/lib/overview";
 import { useTheme } from "@/lib/theme";
 
-/** Màn thông báo: hồ sơ chờ xác nhận, các lần uống thuốc còn lại hôm nay và lịch tái khám sắp tới. */
+/** Màn thông báo: hồ sơ chờ xác nhận, phiếu khám mới, các buổi uống thuốc hôm nay chưa uống và lịch tái khám sắp tới. */
 export function NotificationSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
   const { colors } = useTheme();
   const { data, error, refreshing, reload } = useOverview();
@@ -56,7 +56,8 @@ export function NotificationSheet({ visible, onClose }: { visible: boolean; onCl
           ) : (
             <>
               {data && data.candidates.length > 0 ? <>{group("Hồ sơ chờ xác nhận")}{row("link", UserRoundCheck, colors.primary, `Có ${data.candidates.length} hồ sơ khám trùng số điện thoại của bạn`, "Xác nhận hồ sơ nào là của bạn hoặc người thân để xem lịch sử khám và toa thuốc.", () => open(() => router.push("/link")))}</> : null}
-              {data && data.today.length > 0 ? <>{group("Uống thuốc hôm nay")}{data.today.map((notice) => row(notice.id, Pill, colors.primary, notice.title.replace("Đến giờ uống thuốc ", "Uống thuốc "), notice.body, undefined, formatTime(notice.at)))}</> : null}
+              {data && data.newVisits.length > 0 ? <>{group("Phiếu khám mới")}{data.newVisits.map((visit) => row(`visit:${visit.id}`, FileCheck2, colors.primary, `Phiếu khám${visit.visitCode ? ` ${visit.visitCode}` : ""} đã hoàn thành`, `${visit.clinicName ?? "Phòng khám"}. Bấm để xem kết quả và toa thuốc.`, () => open(() => router.push({ pathname: "/visit/[id]", params: { id: visit.id } })), formatDate(visit.visitDate)))}</> : null}
+              {data && data.today.some((dose) => !data.taken.has(dose.id)) ? <>{group("Uống thuốc hôm nay")}{data.today.filter((dose) => !data.taken.has(dose.id)).map((notice) => row(notice.id, Pill, colors.primary, notice.title.replace("Đến giờ uống thuốc ", "Uống thuốc "), notice.body, undefined, formatTime(notice.at)))}</> : null}
               {data?.revisit && data.revisit.daysLeft <= 3 ? <>{group("Tái khám sắp tới")}{row("revisit", CalendarClock, colors.warning, data.revisit.label, data.revisit.clinicName ?? "Lịch hẹn tái khám", undefined)}</> : null}
             </>
           )}

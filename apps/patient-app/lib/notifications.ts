@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { router } from "expo-router";
+import type { NewVisit } from "./new-visits";
 import { ACTION_SNOOZE, ACTION_TAKEN, applyDoseAction, DOSE_CATEGORY, isDoseData, SNOOZE_PREFIX, type DoseData } from "./dose-actions";
 import type { KeyValueStore } from "./kv";
 import type { Scheduler } from "./reminder-sync";
@@ -42,11 +43,16 @@ async function registerDoseCategory(settings: ReminderSettings) {
  * Xử lý nút "Đã uống"/"Nhắc lại" trên thông báo uống thuốc (bấm vào thân thông báo thì mở tab Toa thuốc), cả khi bấm lúc app đang chạy lẫn phản hồi còn tồn từ lần bấm trước khi app mở lại.
  * Trả về hàm gỡ đăng ký.
  */
-export function listenDoseActions(store: KeyValueStore): () => void {
+export function listenDoseActions(store: KeyValueStore, handlers: { openVisit: (visitId: string, profileId: string | null) => void }): () => void {
   if (!remindersSupported) return () => undefined;
   const Notifications = native();
   const handle = async (response: import("expo-notifications").NotificationResponse | null) => {
     const data = response?.notification.request.content.data;
+    if (response && data?.kind === "visit" && typeof data.visitId === "string") {
+      Notifications.clearLastNotificationResponse();
+      if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) handlers.openVisit(data.visitId, typeof data.profileId === "string" ? data.profileId : null);
+      return;
+    }
     if (!response || !isDoseData(data)) return;
     // Bấm vào thân thông báo (không phải nút) thì mở tab Toa thuốc; quên phản hồi này để lần mở app sau không nhảy lại.
     if (response.actionIdentifier === Notifications.DEFAULT_ACTION_IDENTIFIER) { Notifications.clearLastNotificationResponse(); router.navigate("/(app)/prescriptions"); return; }
@@ -64,6 +70,24 @@ export function listenDoseActions(store: KeyValueStore): () => void {
   void handle(Notifications.getLastNotificationResponse()).catch(() => undefined);
   const subscription = Notifications.addNotificationResponseReceivedListener((response) => { void handle(response).catch(() => undefined); });
   return () => subscription.remove();
+}
+
+/** Báo ngay (thông báo cục bộ) các phiếu khám vừa được phòng khám hoàn thành; trả về id các phiếu đã gửi được (chưa cấp quyền hoặc lỗi thì không có). Nội dung chỉ gồm tên phòng khám và mã phiếu, không có kết quả khám; kèm hồ sơ để bấm vào mở đúng người. */
+export async function announceNewVisits(visits: NewVisit[], owner: string | null, profileId: string): Promise<string[]> {
+  if (!remindersSupported || !(await nativeScheduler.hasPermission())) return [];
+  const Notifications = native();
+  const sent: string[] = [];
+  for (const visit of visits) {
+    try {
+      await Notifications.scheduleNotificationAsync({
+        identifier: `visit:${visit.id}`,
+        content: { title: `Phiếu khám mới${owner ? ` của ${owner}` : ""}`, body: `${visit.clinicName ?? "Phòng khám"} đã hoàn thành phiếu khám${visit.visitCode ? ` ${visit.visitCode}` : ""}. Mở để xem kết quả và toa thuốc.`, data: { kind: "visit", visitId: visit.id, profileId } },
+        trigger: null,
+      });
+      sent.push(visit.id);
+    } catch { /* gửi không được thì lần tải sau thử lại */ }
+  }
+  return sent;
 }
 
 export async function clearScheduled() {

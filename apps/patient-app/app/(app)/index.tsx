@@ -6,7 +6,7 @@ import { BarChart } from "@/components/bar-chart";
 import { GroupTitle, CounterStrip } from "@/components/flat-ui";
 import { TAB_BAR_CLEARANCE } from "@/components/floating-tab-bar";
 import { DoseStepper } from "@/components/dose-stepper";
-import { HomeBanner } from "@/components/home-banner";
+import { HomeTop } from "@/components/home-carousel";
 import { ProgressSteps, PromptCard } from "@/components/prompt-card";
 import { Hint, Loading } from "@/components/ui";
 import { FONT } from "@/lib/fonts";
@@ -25,7 +25,6 @@ export default function Home() {
   const focused = useRef(false);
   useFocusEffect(useCallback(() => { if (focused.current) void reload("quiet"); else focused.current = true; }, [reload]));
 
-  const name = profile?.fullName.trim() ?? "";
   const tint = `${colors.primary}1F`;
   const divider = { borderBottomWidth: 1, borderBottomColor: colors.border };
   const quick: Array<{ key: string; label: string; Icon: LucideIcon; color: string; go: () => void }> = [
@@ -38,7 +37,7 @@ export default function Home() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.background }}>
       <ScrollView contentContainerStyle={{ paddingBottom: TAB_BAR_CLEARANCE }} showsVerticalScrollIndicator={false} refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void reload("refresh")} tintColor={colors.primary} />}>
-        <HomeBanner name={name} />
+        <HomeTop />
         <View style={{ paddingHorizontal: 16, gap: 4 }}>
           <CounterStrip counters={[
             { key: "today", Icon: Pill, label: "Uống thuốc", value: data ? data.today.filter((dose) => !data.taken.has(dose.id)).length : "—", color: colors.primary, onPress: () => router.navigate("/(app)/prescriptions") },

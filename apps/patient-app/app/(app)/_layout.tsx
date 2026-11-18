@@ -1,6 +1,6 @@
 import { useEffect } from "react";
 import { AppState } from "react-native";
-import { Redirect, Tabs } from "expo-router";
+import { Redirect, router, Tabs } from "expo-router";
 import { Loading } from "@/components/ui";
 import { initNotifications, listenDoseActions, nativeScheduler, requestPermission } from "@/lib/notifications";
 import { syncReminders } from "@/lib/reminder-sync";
@@ -13,7 +13,7 @@ import { useTheme } from "@/lib/theme";
 export const unstable_settings = { initialRouteName: "index" };
 
 export default function AppTabs() {
-  const { status, patient, profiles } = useSession();
+  const { status, patient, profiles, selectProfile } = useSession();
   const { colors } = useTheme();
   // Tính lại lịch nhắc từ toa hiện có khi mở app và mỗi lần quay lại app; lỗi mạng thì giữ lịch cũ.
   useEffect(() => {
@@ -22,9 +22,10 @@ export default function AppTabs() {
     // Nhắc uống thuốc mặc định bật nên xin quyền thông báo ngay lần đầu vào app (hỏi một lần; bị từ chối thì lịch nhắc để trống).
     void initNotifications().then(() => requestPermission()).then(run).catch(() => undefined);
     const subscription = AppState.addEventListener("change", (state) => { if (state === "active") run(); });
-    const stopListening = listenDoseActions(deviceStore);
+    // Bấm thông báo phiếu khám mới: chuyển sang đúng hồ sơ (bản thân hoặc người thân) rồi mở chi tiết phiếu khám.
+    const stopListening = listenDoseActions(deviceStore, { openVisit: (visitId, profileId) => { if (profileId && profiles.some((item) => item.id === profileId)) selectProfile(profileId); router.push({ pathname: "/visit/[id]", params: { id: visitId } }); } });
     return () => { subscription.remove(); stopListening(); };
-  }, [status, patient, profiles]);
+  }, [status, patient, profiles, selectProfile]);
   if (status === "loading") return <Loading />;
   if (status === "signedOut") return <Redirect href="/login" />;
   return (

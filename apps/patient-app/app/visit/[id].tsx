@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
@@ -8,6 +8,7 @@ import { Hint, Loading, Screen, Tag } from "@/components/ui";
 import { FONT } from "@/lib/fonts";
 import { formatDate, formatMoney } from "@/lib/format";
 import { fetchAllTimeline } from "@/lib/records-fetch";
+import { useOverview } from "@/lib/overview";
 import { useSession } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
 import { useLoad } from "@/lib/use-load";
@@ -20,6 +21,7 @@ export default function VisitDetail() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const { patient, profile } = useSession();
   const { colors } = useTheme();
+  const { markVisitSeen } = useOverview();
   const [tab, setTab] = useState<TabKey>("exam");
   const { data, error, loading } = useLoad(async () => {
     if (!profile) return null;
@@ -28,6 +30,10 @@ export default function VisitDetail() {
     // Toa của phiếu khám khớp theo mã phiếu khám (cả hai sự kiện cùng mang mã này).
     return visit ? { visit, prescriptions: visit.payload.visitCode ? prescriptions.filter((item) => item.payload.visitCode === visit.payload.visitCode) : [] } : null;
   }, [id, profile?.id]);
+
+  // Mở phiếu khám thì bỏ khỏi mục "Phiếu khám mới" trên chuông.
+  const visitId = data?.visit.id;
+  useEffect(() => { if (visitId) markVisitSeen(visitId); }, [visitId, markVisitSeen]);
 
   if (loading && !data) return <Screen title="Phiếu khám"><Loading /></Screen>;
   if (!data) return <Screen title="Phiếu khám"><Hint tone="danger">{error ?? "Không tìm thấy phiếu khám."}</Hint></Screen>;
