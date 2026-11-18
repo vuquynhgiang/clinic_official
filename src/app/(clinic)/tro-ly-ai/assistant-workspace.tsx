@@ -7,6 +7,7 @@ import { ArrowRightOutlined, ArrowUpOutlined, CloseCircleFilled, DeleteOutlined,
 import type { DraftView } from "@/server/assistant/domain/draft-types";
 import type { AssistantUsageSummary } from "@/shared/assistant-credits";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
+import { ChatText } from "./chat-text";
 import { DraftCard } from "./draft-card";
 import { PendingDocumentsCard } from "./pending-documents-card";
 import { ReportChatCard, type ReportCardData } from "./report-chat-card";
@@ -68,7 +69,7 @@ function CreditQuota({ usage }: { usage: AssistantUsageSummary | null }) {
 }
 
 function ResultCard({ card }: { card: Card }) {
-  if (card.type === "text") return <Text>{card.text}</Text>;
+  if (card.type === "text") return <ChatText text={card.text} />;
   if (card.type === "draft") return <DraftCard draft={card.draft} />;
   if (card.type === "report") return <ReportChatCard card={card} />;
   if (card.type === "pending") return <PendingDocumentsCard title={card.title} note={card.note} items={card.items} />;
@@ -440,7 +441,7 @@ export function AssistantWorkspace({ tasksPanel, taskCount = 0, chatEnabled = tr
           <div className="assistant-messages" ref={messagesRef}>
             {messages.map((message) => (
               <div key={message.id} className={`assistant-message assistant-message-${message.role}`}>
-                {message.text ? <div className="assistant-bubble"><Text style={{ whiteSpace: "pre-wrap" }}>{message.text}</Text>{message.attachments?.length ? <div style={{ marginTop: 4 }}><PaperClipOutlined aria-hidden /> <Text type="secondary" style={{ fontSize: 12 }}>{message.attachments.join(", ")}</Text></div> : null}</div> : null}
+                {message.text ? <div className="assistant-bubble">{message.role === "assistant" ? <ChatText text={message.text} /> : <Text style={{ whiteSpace: "pre-wrap" }}>{message.text}</Text>}{message.attachments?.length ? <div style={{ marginTop: 4 }}><PaperClipOutlined aria-hidden /> <Text type="secondary" style={{ fontSize: 12 }}>{message.attachments.join(", ")}</Text></div> : null}</div> : null}
                 {message.cards.map((card, index) => <Fragment key={index}>{index > 0 ? <hr className="assistant-divider" /> : null}<ResultCard card={card} /></Fragment>)}
                 {message.working ? <Flex gap={8} align="center"><Spin size="small" /><Text type="secondary">{message.working}</Text></Flex> : null}
                 {message.error ? <Alert type="error" showIcon message={message.error} /> : null}
