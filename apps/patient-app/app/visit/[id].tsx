@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Pressable, ScrollView, Text, View } from "react-native";
+import { Pressable, Text, View } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
 import { ChevronRight } from "lucide-react-native";
 import { GroupTitle } from "@/components/flat-ui";
+import { TabStrip } from "@/components/tab-strip";
 import { Hint, Loading, Screen, Tag } from "@/components/ui";
 import { FONT } from "@/lib/fonts";
 import { formatDate, formatMoney } from "@/lib/format";
@@ -61,16 +62,7 @@ export default function VisitDetail() {
         </View>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ flexGrow: 0, marginTop: 4, borderBottomWidth: 1, borderBottomColor: colors.border }} contentContainerStyle={{ gap: 12 }}>
-        {TABS.map((item) => {
-          const active = tab === item.key;
-          return (
-            <Pressable key={item.key} onPress={() => setTab(item.key)} accessibilityRole="tab" accessibilityState={{ selected: active }} accessibilityLabel={item.label} hitSlop={6} style={{ paddingVertical: 10, borderBottomWidth: 2, borderBottomColor: active ? colors.primary : "transparent", marginBottom: -1 }}>
-              <Text style={{ fontSize: 13, fontFamily: active ? FONT.semibold : FONT.regular, color: active ? colors.primary : colors.text }}>{item.label}</Text>
-            </Pressable>
-          );
-        })}
-      </ScrollView>
+      <TabStrip tabs={TABS} value={tab} onChange={setTab} />
 
       {tab === "exam" ? (
         <>

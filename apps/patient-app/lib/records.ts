@@ -1,4 +1,4 @@
-import type { PrescriptionPayload, RxLine, TimelineItem, VisitPayload } from "./patient-api";
+import type { DoseSlotKey, PrescriptionPayload, RxLine, TimelineItem, VisitPayload } from "./patient-api";
 import { todayLocal } from "./reminders";
 
 export type VisitItem = Extract<TimelineItem, { type: "VISIT" }>;
@@ -87,8 +87,8 @@ export function clinicsOf(visits: VisitItem[]): string[] {
   return [...new Set(visits.map((visit) => visit.clinicName ?? visit.payload.clinicName).filter((name): name is string => !!name))];
 }
 
-/** `focus`: chỉ hiện các toa có id trong danh sách (vd các toa của một buổi uống thuốc, mở từ Home); `label` là chữ trên chip để bỏ lọc. */
-export type PrescriptionFilter = { query: string; range: DateRange; clinics: string[]; withCode: boolean; focus: { label: string; ids: string[] } | null };
+/** `focus`: chỉ hiện các toa có id trong danh sách (vd các toa của một buổi uống thuốc, mở từ Home); `label` là chữ trên chip để bỏ lọc; `slot` là buổi (sáng/trưa/chiều/tối) để mở chi tiết toa đúng tab buổi đó. */
+export type PrescriptionFilter = { query: string; range: DateRange; clinics: string[]; withCode: boolean; focus: { label: string; ids: string[]; slot?: DoseSlotKey } | null };
 export const EMPTY_RX_FILTER: PrescriptionFilter = { query: "", range: { from: null, to: null }, clinics: [], withCode: false, focus: null };
 export const hasRxFilter = (filter: PrescriptionFilter) => filter.query.trim() !== "" || filter.range.from !== null || filter.range.to !== null || filter.clinics.length > 0 || filter.withCode || filter.focus !== null;
 export const rxSheetCount = (filter: PrescriptionFilter) => (filter.range.from || filter.range.to ? 1 : 0) + (filter.clinics.length > 0 ? 1 : 0) + (filter.withCode ? 1 : 0);

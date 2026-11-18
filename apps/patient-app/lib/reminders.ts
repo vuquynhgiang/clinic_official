@@ -158,6 +158,12 @@ export function courseSchedule(input: Pick<PlanInput, "payload">, startDate: str
   return [...byDate.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, set]) => ({ date, slots: order.filter((key) => set.has(key)) }));
 }
 
+/** Thuốc của toa có lịch uống vào buổi `slot`, xếp theo thời điểm uống so với bữa ăn (trước, trong, sau ăn...); `dose` là liều của riêng buổi này. Dùng cho tab Sáng/Trưa/Chiều/Tối trong chi tiết toa. */
+export function slotMedicines(payload: Pick<PrescriptionPayload, "lines">, slot: DoseSlotKey): Array<{ timing: string | null; label: string; entries: Array<{ line: RxLine; dose: number }> }> {
+  const entries = payload.lines.flatMap((line) => doseTimes(line).filter((time) => time.slot === slot).map((time) => ({ line, dose: time.dose, meal: line.mealRelation && MEAL_TEXT[line.mealRelation] ? String(line.mealRelation) : null })));
+  return TIMING_ORDER.map(({ key, label }) => ({ timing: key, label, entries: entries.filter((entry) => entry.meal === key).map(({ line, dose }) => ({ line, dose })) })).filter((group) => group.entries.length > 0);
+}
+
 /** Các lần nhắc của riêng một toa (dùng để đếm số lần nhắc còn lại ở màn toa). */
 export const prescriptionNotices = (input: PlanInput, plan: PrescriptionPlan, settings: ReminderSettings, now: Date): Notice[] => medicationNotices([{ input, plan }], settings, now);
 

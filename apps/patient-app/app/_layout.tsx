@@ -17,6 +17,7 @@ function Shell() {
         <Stack.Screen name="login" />
         <Stack.Screen name="(app)" />
         <Stack.Screen name="prescription/[id]" />
+        <Stack.Screen name="prescription-qr" />
         <Stack.Screen name="link" />
         <Stack.Screen name="clinics" />
         <Stack.Screen name="reminders" />

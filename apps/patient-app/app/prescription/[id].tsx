@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
-import { Pressable, Switch, Text, TouchableOpacity, View } from "react-native";
-import { Circle, CircleCheck, CirclePause, Play } from "lucide-react-native";
-import { useLocalSearchParams } from "expo-router";
-import QRCode from "react-native-qrcode-svg";
+import { Pressable, ScrollView, Switch, Text, TouchableOpacity, View } from "react-native";
+import { Circle, CircleCheck, CirclePause, CircleSlash, Play, QrCode } from "lucide-react-native";
+import { router, useLocalSearchParams } from "expo-router";
+import { DateField } from "@/components/date-time-field";
 import { GroupTitle } from "@/components/flat-ui";
+import { TabStrip } from "@/components/tab-strip";
 import { Chip, confirmAction, Hint, Loading, Screen, Tag } from "@/components/ui";
 import { loadTaken, setTaken } from "@/lib/dose-actions";
 import { FONT } from "@/lib/fonts";
@@ -12,7 +13,7 @@ import { nativeScheduler, remindersSupported, requestPermission } from "@/lib/no
 import type { TimelineItem } from "@/lib/patient-api";
 import { loadPlan, loadSettings, savePlan } from "@/lib/reminder-store";
 import { syncReminders } from "@/lib/reminder-sync";
-import { courseSchedule, DEFAULT_SETTINGS, doseId, doseTimes, prescriptionNotices, resolvePlan, SLOTS, todayLocal, trackingPlan, type PrescriptionPlan, type ReminderSettings } from "@/lib/reminders";
+import { courseSchedule, DEFAULT_SETTINGS, doseId, doseTimes, prescriptionNotices, resolvePlan, SLOTS, slotMedicines, todayLocal, trackingPlan, type PrescriptionPlan, type ReminderSettings } from "@/lib/reminders";
 import { useOverview } from "@/lib/overview";
 import { loadStopped, RX_STATUS_LABEL, rxStatus, setStopped, type RxStatus } from "@/lib/rx-status";
 import { useSession } from "@/lib/session";
@@ -22,11 +23,18 @@ import { useLoad } from "@/lib/use-load";
 
 /** Mã đơn thuốc quốc gia 14 ký tự, chia nhóm cho dễ đọc. */
 const groupCode = (code: string) => code.replace(/(.{5})(.{5})(.*)/, "$1 $2 $3").trim();
+/** Chữ cái đầu của tối đa hai từ đầu trong tên phòng khám, thay cho logo khi chưa có logo. */
+const initials = (name: string) => name.split(/\s+/).filter(Boolean).slice(0, 2).map((word) => word[0].toUpperCase()).join("");
 
 type Rx = Extract<TimelineItem, { type: "PRESCRIPTION" }>;
 
+/** Tab trong chi tiết toa: toàn bộ thuốc của toa (như trước) hoặc chỉ thuốc có lịch uống vào một buổi, xếp theo thời điểm uống. */
+const TABS = [{ key: "all", label: "Toa thuốc" }, ...SLOTS.map((slot) => ({ key: slot.key, label: slot.label[0].toUpperCase() + slot.label.slice(1) }))] as const;
+type TabKey = (typeof TABS)[number]["key"];
+const doseText = (dose: number) => String(Math.round(dose * 100) / 100).replace(".", ",");
+
 /** Nhóm "Nhắc uống thuốc" của riêng toa này: công tắc ở góc phải tiêu đề, chọn ngày bắt đầu đợt dùng thuốc, xem trước lần nhắc kế tiếp. Toa đã dừng dùng thì không cho bật. */
-function ReminderSection({ item, stopped }: { item: Rx; stopped: boolean }) {
+function ReminderSection({ item, stopped, onChanged }: { item: Rx; stopped: boolean; onChanged: () => void }) {
   const { patient, profile, profiles } = useSession();
   const { colors } = useTheme();
   const { reload: reloadOverview } = useOverview();
@@ -43,12 +51,12 @@ function ReminderSection({ item, stopped }: { item: Rx; stopped: boolean }) {
     setBusy(true); setMessage(null);
     try {
       if (next.enabled && !(await requestPermission())) { setMessage("Chưa được phép gửi thông báo. Hãy bật thông báo cho ứng dụng trong Cài đặt của điện thoại rồi thử lại."); return; }
-      await savePlan(deviceStore, item.id, next); setPlan(next);
+      await savePlan(deviceStore, item.id, next); setPlan(next); onChanged();
       await syncReminders({ patient, profiles, store: deviceStore, scheduler: nativeScheduler });
       void reloadOverview("refresh");
     } catch { setMessage("Chưa cập nhật được lịch nhắc, vui lòng thử lại."); }
     finally { setBusy(false); }
-  }, [item.id, patient, profiles, reloadOverview]);
+  }, [item.id, patient, profiles, reloadOverview, onChanged]);
 
   if (stopped) return <><GroupTitle title="Nhắc uống thuốc" /><Hint>Toa này đã dừng dùng nên nhắc uống thuốc được tắt. Bấm "Dùng lại toa này" ở cuối trang nếu bạn dùng tiếp.</Hint></>;
   if (!possible) return <><GroupTitle title="Nhắc uống thuốc" /><Hint>Toa này chưa có liều và số ngày dùng rõ ràng nên không tạo được nhắc. Hãy hỏi bác sĩ hoặc dược sĩ.</Hint></>;
@@ -68,6 +76,7 @@ function ReminderSection({ item, stopped }: { item: Rx; stopped: boolean }) {
             <Chip label="Ngày kê toa" active={resolved.startDate === visitDate} onPress={() => void apply({ enabled: true, startDate: visitDate })} />
             <Chip label="Hôm nay" active={resolved.startDate === today && visitDate !== today} onPress={() => void apply({ enabled: true, startDate: today })} />
           </View>
+          <DateField label="Hoặc chọn ngày bắt đầu cụ thể" value={resolved.startDate} onChange={(iso) => void apply({ enabled: true, startDate: iso ?? visitDate })} />
           <Hint>{upcoming.length > 0 ? `Còn ${upcoming.length} lần nhắc. Lần kế tiếp: ${formatDateTime(upcoming[0].at.toISOString())}.` : "Không còn lần nhắc nào sắp tới. Nếu bạn mua thuốc muộn, chọn \"Hôm nay\"."}</Hint>
         </View>
       ) : <Hint>Bật để nhận thông báo đúng giờ từng buổi uống. Chỉnh giờ trong menu: Cài đặt, Hẹn giờ.</Hint>}
@@ -118,7 +127,8 @@ function DoseTracker({ item }: { item: Rx }) {
           <View key={day.date} style={{ flexDirection: "row", alignItems: "center", paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.border }}>
             <Text style={{ flex: 1, fontSize: 14, fontFamily: isToday ? FONT.bold : FONT.regular, color: isToday ? colors.primary : colors.text }}>{dayOfMonth}/{month}{isToday ? "  · hôm nay" : ""}</Text>
             {columns.map((slot) => {
-              if (!day.slots.includes(slot.key)) return <Text key={slot.key} style={[cell, { textAlign: "center", color: colors.border }]}>–</Text>;
+              // Ngày/buổi này toa không có liều: nút bị vô hiệu hóa.
+              if (!day.slots.includes(slot.key)) return <Pressable key={slot.key} disabled accessibilityRole="checkbox" accessibilityState={{ disabled: true }} accessibilityLabel={`Buổi ${slot.label} ngày ${dayOfMonth}/${month}, toa không có liều`} style={[cell, { paddingVertical: 4, opacity: 0.3 }]}><CircleSlash size={24} color={colors.muted} /></Pressable>;
               const id = doseId(profileId, day.date, slot.key);
               const checked = taken.has(id);
               const future = day.date > today;
@@ -161,11 +171,16 @@ function StatusAction({ status, onChange }: { status: RxStatus; onChange: (stopp
 
 /** Chi tiết một toa, dựng phẳng như Home: đầu toa (ngày, đơn vị, mã phiếu khám, trạng thái), danh sách thuốc, nhắc uống thuốc và mã QR để xuất trình khi mua thuốc. */
 export default function PrescriptionDetail() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, tab: tabParam } = useLocalSearchParams<{ id: string; tab?: string }>();
   const { patient, profiles } = useSession();
   const { colors } = useTheme();
   const { reload: reloadOverview } = useOverview();
   const { data, error, loading } = useLoad(() => patient.prescription(String(id)), [id]);
+  // Mở từ danh sách đang lọc theo một buổi thì vào thẳng tab buổi đó.
+  const [tab, setTab] = useState<TabKey>(() => (SLOTS.some((slot) => slot.key === tabParam) ? (tabParam as TabKey) : "all"));
+  // Đổi ngày bắt đầu/bật nhắc ở khối Nhắc uống thuốc thì lưới theo dõi phía trên tải lại theo kế hoạch mới.
+  const [planVersion, setPlanVersion] = useState(0);
+  const onPlanChanged = useCallback(() => setPlanVersion((version) => version + 1), []);
   const [stopped, setStoppedState] = useState(false);
   useEffect(() => { void loadStopped(deviceStore, [String(id)]).then((set) => setStoppedState(set.has(String(id)))); }, [id]);
 
@@ -184,25 +199,36 @@ export default function PrescriptionDetail() {
   const [, month, day] = date.split("-");
   const status = rxStatus(data, new Date(), stopped);
   const divider = { borderBottomWidth: 1, borderBottomColor: colors.border };
+  const slotGroups = tab === "all" ? [] : slotMedicines(p, tab);
+  const clinicName = data.clinicName ?? p.clinicName ?? "Phòng khám";
+  const openQr = () => router.push({ pathname: "/prescription-qr", params: { id: data.id } });
+  const slotLabel = SLOTS.find((slot) => slot.key === tab)?.label ?? "";
   return (
-    <Screen title="Toa thuốc">
-      <View style={{ flexDirection: "row", alignItems: "center", gap: 12 }}>
-        <View style={{ width: 56, height: 60, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: `${colors.primary}1F` }}>
-          <Text style={{ fontSize: 22, fontFamily: FONT.bold, color: colors.primary }}>{day}</Text>
-          <Text style={{ fontSize: 11, fontFamily: FONT.semibold, color: colors.primary }}>thg {Number(month)}</Text>
-        </View>
+    <Screen title={p.visitCode ?? `Toa ngày ${formatDate(date)}`} scroll={false}
+      right={status ? <Tag label={RX_STATUS_LABEL[status]} tone={status === "ACTIVE" ? "primary" : status === "STOPPED" ? "danger" : "neutral"} /> : undefined}>
+      {/* Đầu toa và thanh tab đứng yên, chỉ phần thuốc bên dưới cuộn. */}
+      <View style={{ flexDirection: "row", alignItems: "flex-start", gap: 12 }}>
+        {p.nationalCodes.length > 0 ? (
+          <Pressable onPress={openQr} accessibilityRole="button" accessibilityLabel="Mở mã QR đơn thuốc quốc gia" hitSlop={6} style={({ pressed }) => ({ width: 52, height: 52, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: colors.primaryTint, opacity: pressed ? 0.85 : 1 })}>
+            <QrCode size={30} color={colors.primaryDark} />
+          </Pressable>
+        ) : (
+          <View style={{ width: 52, height: 52, borderRadius: 16, alignItems: "center", justifyContent: "center", backgroundColor: `${colors.primary}1F` }} accessibilityLabel={`Phòng khám ${clinicName}`}>
+            <Text style={{ fontSize: 18, fontFamily: FONT.bold, color: colors.primary }}>{initials(clinicName)}</Text>
+          </View>
+        )}
         <View style={{ flex: 1, gap: 2 }}>
           <View style={{ flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <Text style={{ flex: 1, fontSize: 18, fontFamily: FONT.bold, color: colors.text }}>{p.visitCode ?? `Toa ngày ${formatDate(date)}`}</Text>
-            {status ? <Tag label={RX_STATUS_LABEL[status]} tone={status === "ACTIVE" ? "primary" : status === "STOPPED" ? "danger" : "neutral"} /> : null}
+            <Text numberOfLines={1} style={{ flexShrink: 1, fontSize: 16, fontFamily: FONT.bold, color: colors.text }}>{clinicName}</Text>
+            {p.nationalCodes.length > 0 ? <Pressable onPress={openQr} accessibilityRole="button" accessibilityLabel="Mở mã QR đơn thuốc quốc gia" hitSlop={6}><Text style={{ fontSize: 12, fontFamily: FONT.mono, color: colors.primaryDark }}>{groupCode(p.nationalCodes[0])}{p.nationalCodes.length > 1 ? ` +${p.nationalCodes.length - 1}` : ""}</Text></Pressable> : null}
           </View>
-          <Text numberOfLines={1} style={{ fontSize: 13, fontFamily: FONT.regular, color: colors.muted }}>{data.clinicName ?? p.clinicName ?? "Phòng khám"}</Text>
-          {p.visitCode ? <Text style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>Toa ngày {formatDate(date)}</Text> : null}
+          <Text style={{ fontSize: 13, fontFamily: FONT.regular, color: colors.muted }}>Toa ngày {formatDate(date)}</Text>
         </View>
       </View>
 
-      <GroupTitle title={`Thuốc trong toa (${p.lines.length})`} />
-      {p.lines.map((line, index) => (
+      <TabStrip tabs={TABS} value={tab} onChange={setTab} />
+      <ScrollView style={{ flex: 1 }} contentContainerStyle={{ paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+      {tab === "all" ? p.lines.map((line, index) => (
         <View key={index} style={[{ flexDirection: "row", gap: 12, paddingVertical: 12 }, divider]}>
           <View style={{ width: 28, height: 28, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: `${colors.primary}1F` }}>
             <Text style={{ fontSize: 13, fontFamily: FONT.bold, color: colors.primary }}>{index + 1}</Text>
@@ -218,25 +244,26 @@ export default function PrescriptionDetail() {
             <Text style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>{line.unit.toLowerCase()}</Text>
           </View>
         </View>
-      ))}
-
-      <ReminderSection key={String(stopped)} item={data} stopped={stopped} />
-      <DoseTracker key={`track-${String(stopped)}`} item={data} />
-
-      {p.nationalCodes.length > 0 ? (
-        <>
-          <GroupTitle title="Mã đơn thuốc quốc gia" />
-          <Hint>Đưa mã này cho nhà thuốc khi mua thuốc theo toa.</Hint>
-          {p.nationalCodes.map((code) => (
-            <View key={code} style={{ alignItems: "center", gap: 8, paddingVertical: 8 }}>
-              <View style={{ backgroundColor: "#FFFFFF", padding: 10, borderRadius: 12, borderWidth: 1, borderColor: colors.border }}><QRCode value={code} size={168} /></View>
-              <Text selectable style={{ letterSpacing: 1, fontSize: 16, fontFamily: FONT.mono, color: colors.primaryDark }}>{groupCode(code)}</Text>
+      )) : slotGroups.length === 0 ? <Text style={{ fontSize: 13, paddingVertical: 8, fontFamily: FONT.regular, color: colors.muted }}>Toa này không có thuốc uống buổi {slotLabel}.</Text> : slotGroups.map((group) => (
+        <View key={group.timing ?? "none"}>
+          <Text style={{ fontSize: 13, fontFamily: FONT.semibold, color: colors.primaryDark, marginTop: 12 }}>{group.label}</Text>
+          {group.entries.map(({ line, dose }, index) => (
+            <View key={index} style={[{ flexDirection: "row", gap: 12, paddingVertical: 10 }, divider]}>
+              <View style={{ flex: 1, gap: 3 }}>
+                <Text style={{ fontSize: 15, fontFamily: FONT.bold, color: colors.text }}>{line.medicineName}</Text>
+                {line.activeIngredient ? <Text style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>{[line.activeIngredient, line.strength].filter(Boolean).join(" · ")}</Text> : null}
+              </View>
+              <Text style={{ fontSize: 15, fontFamily: FONT.bold, color: colors.primaryDark }}>{doseText(dose)} {line.unit.toLowerCase()}</Text>
             </View>
           ))}
-        </>
-      ) : null}
+        </View>
+      ))}
+
+      <DoseTracker key={`track-${String(stopped)}-${planVersion}`} item={data} />
+      <ReminderSection key={String(stopped)} item={data} stopped={stopped} onChanged={onPlanChanged} />
 
       {status ? <StatusAction status={status} onChange={changeStopped} /> : null}
+      </ScrollView>
     </Screen>
   );
 }

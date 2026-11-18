@@ -19,7 +19,7 @@ export function notify(title: string, message: string): void {
 }
 
 /** Thanh trên cùng của màn hình con, cùng kiểu app TH Clinic: mũi tên quay lại (không kèm chữ) và tiêu đề. */
-export function BackBar({ title }: { title: string }) {
+export function BackBar({ title, right }: { title: string; right?: ReactNode }) {
   const { colors } = useTheme();
   return (
     <View style={{ flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingTop: 8, paddingBottom: 8 }}>
@@ -27,17 +27,18 @@ export function BackBar({ title }: { title: string }) {
         <ArrowLeft size={22} color={colors.text} />
       </Pressable>
       <Text numberOfLines={1} style={{ flex: 1, fontSize: 20, fontFamily: FONT.bold, letterSpacing: -0.3, color: colors.text }} accessibilityRole="header">{title}</Text>
+      {right}
     </View>
   );
 }
 
 /** Khung màn hình con của Stack: thanh quay lại có tiêu đề rồi tới nội dung. Vuốt từ mép trái cũng quay lại màn trước (cấu hình ở Stack gốc). */
-export function Screen({ children, title, scroll = true, padded = true }: PropsWithChildren<{ title: string; scroll?: boolean; padded?: boolean }>) {
+export function Screen({ children, title, right, scroll = true, padded = true }: PropsWithChildren<{ title: string; right?: ReactNode; scroll?: boolean; padded?: boolean }>) {
   const { colors } = useTheme();
   const body = scroll
     ? <ScrollView contentContainerStyle={{ padding: padded ? 16 : 0, paddingTop: 4, gap: 12, paddingBottom: 32 }} keyboardShouldPersistTaps="handled">{children}</ScrollView>
     : <View style={{ flex: 1, padding: padded ? 16 : 0, paddingTop: 4, gap: 12 }}>{children}</View>;
-  return <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={["top", "left", "right"]}><BackBar title={title} />{body}</SafeAreaView>;
+  return <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }} edges={["top", "left", "right"]}><BackBar title={title} right={right} />{body}</SafeAreaView>;
 }
 
 export function Card({ children, style, onPress, accessibilityLabel }: PropsWithChildren<{ style?: ViewStyle; onPress?: () => void; accessibilityLabel?: string }>) {

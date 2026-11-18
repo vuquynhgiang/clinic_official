@@ -12,7 +12,7 @@ import { FONT } from "@/lib/fonts";
 import { loadTaken } from "@/lib/dose-actions";
 import { formatDate } from "@/lib/format";
 import { loadPlans, loadSettings } from "@/lib/reminder-store";
-import { DEFAULT_SETTINGS, doseProgress, todayLocal, trackingPlan, type PrescriptionPlan, type ReminderSettings } from "@/lib/reminders";
+import { DEFAULT_SETTINGS, doseProgress, SLOTS, todayLocal, trackingPlan, type PrescriptionPlan, type ReminderSettings } from "@/lib/reminders";
 import { EMPTY_RX_FILTER, filterPrescriptions, hasRxFilter, prescriptionCounters, presetRange, RANGE_PRESETS, rxClinicsOf, rxSheetCount, sameRange, type PrescriptionFilter, type PrescriptionItem } from "@/lib/records";
 import { fetchAllTimeline } from "@/lib/records-fetch";
 import { loadStopped, RX_STATUS_LABEL, rxStatus } from "@/lib/rx-status";
@@ -20,6 +20,8 @@ import { deviceStore } from "@/lib/storage";
 import { useSession } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
 import { errorMessage } from "@/lib/use-load";
+
+const SLOT_KEYS = SLOTS.map((slot) => slot.key);
 
 /** Toa thuốc của hồ sơ đang chọn: dải thẻ chỉ số, tìm kiếm, bộ lọc (đơn vị, thời gian, mã đơn thuốc quốc gia) và danh sách toa, dựng cùng kiểu với Hồ sơ sức khoẻ. */
 export default function Prescriptions() {
@@ -55,12 +57,12 @@ export default function Prescriptions() {
 
   useEffect(() => { setItems(null); setFilter(EMPTY_RX_FILTER); void load("first"); }, [load]);
   // Mở từ thẻ buổi uống thuốc ở Home: lọc theo các toa của buổi đó (xóa tham số sau khi áp dụng để lần bấm sau vẫn có hiệu lực).
-  const params = useLocalSearchParams<{ focus?: string; label?: string }>();
+  const params = useLocalSearchParams<{ focus?: string; label?: string; slot?: string }>();
   useEffect(() => {
     if (!params.focus) return;
-    setFilter({ ...EMPTY_RX_FILTER, focus: { label: params.label || "Buổi uống thuốc", ids: params.focus.split(",").filter(Boolean) } });
-    router.setParams({ focus: undefined, label: undefined });
-  }, [params.focus, params.label]);
+    setFilter({ ...EMPTY_RX_FILTER, focus: { label: params.label || "Buổi uống thuốc", ids: params.focus.split(",").filter(Boolean), slot: SLOT_KEYS.find((key) => key === params.slot) } });
+    router.setParams({ focus: undefined, label: undefined, slot: undefined });
+  }, [params.focus, params.label, params.slot]);
   const focused = useRef(false);
   useFocusEffect(useCallback(() => { if (focused.current) void load("quiet"); else focused.current = true; }, [load]));
 
@@ -111,7 +113,7 @@ export default function Prescriptions() {
             const input = { id: item.id, profileId: profile?.id ?? "", profileName: null, payload: item.payload };
             const progress = status === "ACTIVE" ? doseProgress({ input, plan: trackingPlan(input, plans[item.id], false, now) }, settings, taken, todayLocal(now)) : null;
             return (
-              <Pressable key={item.id} onPress={() => router.push({ pathname: "/prescription/[id]", params: { id: item.id } })} accessibilityRole="button" accessibilityLabel={`Xem toa thuốc ngày ${formatDate(date)}`}
+              <Pressable key={item.id} onPress={() => router.push({ pathname: "/prescription/[id]", params: { id: item.id, ...(filter.focus?.slot ? { tab: filter.focus.slot } : {}) } })} accessibilityRole="button" accessibilityLabel={`Xem toa thuốc ngày ${formatDate(date)}`}
                 style={({ pressed }) => [{ flexDirection: "row", gap: 12, paddingVertical: 14, opacity: pressed ? 0.85 : 1, borderBottomWidth: 1, borderBottomColor: colors.border }]}>
                 <View style={{ width: 52, height: 56, borderRadius: 14, alignItems: "center", justifyContent: "center", backgroundColor: tint }}>
                   <Text style={{ fontSize: 20, fontFamily: FONT.bold, color: colors.primary }}>{day}</Text>

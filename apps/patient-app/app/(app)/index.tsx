@@ -69,7 +69,7 @@ export default function Home() {
 
           {data ? (
             <>
-              {data.today.length === 0 ? <Text style={{ fontSize: 13, paddingVertical: 6, fontFamily: FONT.regular, color: colors.muted }}>Hôm nay không có buổi uống thuốc nào.</Text> : <DoseStepper doses={data.today} taken={data.taken} onToggle={markDose} onOpen={(dose) => router.navigate({ pathname: "/(app)/prescriptions", params: { focus: (dose.rxIds ?? []).join(","), label: dose.title.replace("Đến giờ uống thuốc ", "Uống thuốc ").replace(/ của .*$/, "") } })} />}
+              {data.today.length === 0 ? <Text style={{ fontSize: 13, paddingVertical: 6, fontFamily: FONT.regular, color: colors.muted }}>Hôm nay không có buổi uống thuốc nào.</Text> : <DoseStepper doses={data.today} taken={data.taken} onToggle={markDose} onOpen={(dose) => router.navigate({ pathname: "/(app)/prescriptions", params: { focus: (dose.rxIds ?? []).join(","), slot: dose.slot, label: dose.title.replace("Đến giờ uống thuốc ", "Uống thuốc ").replace(/ của .*$/, "") } })} />}
 
               <GroupTitle title={`Lịch hẹn tái khám sắp tới (${data.revisits.length})`} />
               {data.revisits.length === 0 ? <Text style={{ fontSize: 13, paddingVertical: 6, fontFamily: FONT.regular, color: colors.muted }}>Chưa có lịch hẹn tái khám.</Text> : null}

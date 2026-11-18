@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { courseSchedule, DEFAULT_SETTINGS, doseId, doseProgress, doseTimes, dosesOnDay, medicationNotices, trackingPlan, planNotices, prescriptionNotices, resolvePlan, revisitNotice, MAX_SCHEDULED, type PlanInput } from "./reminders";
+import { slotMedicines, courseSchedule, DEFAULT_SETTINGS, doseId, doseProgress, doseTimes, dosesOnDay, medicationNotices, trackingPlan, planNotices, prescriptionNotices, resolvePlan, revisitNotice, MAX_SCHEDULED, type PlanInput } from "./reminders";
 import type { RxLine } from "./patient-api";
 
 const line = (extra: Partial<RxLine>): RxLine => ({ medicineName: "Thuốc A", activeIngredient: null, strength: null, quantity: 6, unit: "Viên", usage: "", notes: "", ...extra });
@@ -196,5 +196,18 @@ describe("courseSchedule và doseProgress", () => {
     expect(doseProgress(entry, DEFAULT_SETTINGS, taken, "2026-11-13")).toEqual({ done: 1, total: 2 });
     expect(doseProgress(entry, DEFAULT_SETTINGS, taken, "2026-11-20")).toEqual({ done: 0, total: 0 });
     expect(medicationNotices([entry], DEFAULT_SETTINGS, at(2026, 11, 12))[0].id).toBe(doseId("p1", "2026-11-13", "morning"));
+  });
+});
+
+describe("slotMedicines (tab buổi trong chi tiết toa)", () => {
+  it("chỉ lấy thuốc có lịch vào buổi đó, xếp theo thời điểm uống, kèm liều của buổi đó", () => {
+    const payload = rx([
+      line({ medicineName: "A", days: 3, doseSchedule: [{ slot: "morning", dose: 2 }, { slot: "evening", dose: 1 }], mealRelation: "AFTER" }),
+      line({ medicineName: "B", days: 3, dosePerTime: 1, timesPerDay: 2, mealRelation: "BEFORE" }),
+      line({ medicineName: "C", days: 3, doseSchedule: [{ slot: "noon", dose: 1 }] }),
+    ]).payload;
+    expect(slotMedicines(payload, "morning").map((g) => [g.label, g.entries.map((e) => `${e.line.medicineName}:${e.dose}`)])).toEqual([["Trước ăn", ["B:1"]], ["Sau ăn", ["A:2"]]]);
+    expect(slotMedicines(payload, "noon").map((g) => [g.label, g.entries.map((e) => e.line.medicineName)])).toEqual([["Không dặn", ["C"]]]);
+    expect(slotMedicines(payload, "afternoon")).toEqual([]);
   });
 });
