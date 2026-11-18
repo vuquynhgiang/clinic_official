@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RxLine } from "./patient-api";
-import { ageLabel, clinicsOf, doctorsOf, EMPTY_RX_FILTER, EMPTY_VISIT_FILTER, filterPrescriptions, filterRxRows, filterVisits, hasRxFilter, hasVisitFilter, isRxActive, presetRange, prescriptionCounters, rxClinicsOf, rxRows, rxSheetCount, sheetFilterCount, visitCounters, type PrescriptionItem, type VisitItem } from "./records";
+import { prescriptionsOfVisit, ageLabel, clinicsOf, doctorsOf, EMPTY_RX_FILTER, EMPTY_VISIT_FILTER, filterPrescriptions, filterRxRows, filterVisits, hasRxFilter, hasVisitFilter, isRxActive, presetRange, prescriptionCounters, rxClinicsOf, rxRows, rxSheetCount, sheetFilterCount, visitCounters, type PrescriptionItem, type VisitItem } from "./records";
 
 const visit = (id: string, date: string, extra: Partial<VisitItem["payload"]> = {}, clinic: string | null = "TH Clinic"): VisitItem => ({
   id, type: "VISIT", status: "CONFIRMED", occurredAt: `${date}T03:00:00Z`, clinicName: clinic,
@@ -100,5 +100,22 @@ describe("lọc và đếm toa thuốc", () => {
   it("toa đã báo dừng dùng không tính là đang dùng", () => {
     const active = items.find((item) => isRxActive(item, now))!;
     expect(prescriptionCounters(items, now, new Set([active.id])).active).toBe(0);
+  });
+});
+
+describe("prescriptionsOfVisit", () => {
+  const visit = (id: string, code: string | null, clinic: string, visitId?: string): VisitItem => ({ id, type: "VISIT", status: "CONFIRMED", occurredAt: "2026-11-18T03:00:00Z", clinicName: clinic, payload: { visitId, visitCode: code, visitDate: "2026-11-18", clinicName: clinic, doctorName: null, diagnosis: "", diagnoses: [], conclusion: "", recommendation: "", revisitDate: null } });
+  const rx = (id: string, code: string | null, clinic: string, visitId?: string): PrescriptionItem => ({ id, type: "PRESCRIPTION", status: "CONFIRMED", occurredAt: "2026-11-18T03:00:00Z", clinicName: clinic, payload: { visitId, visitCode: code, visitDate: "2026-11-18", clinicName: clinic, nationalCodes: [], lines: [] } });
+  it("hai phòng khám trùng mã phiếu khám cùng ngày: toa của phòng khám này không gắn vào lần khám của phòng khám kia", () => {
+    const a = visit("v-a", "PK181126-001", "Phòng khám Demo", "uuid-a");
+    const b = visit("v-b", "PK181126-001", "Phòng khám Việt Mỹ", "uuid-b");
+    const toaA = rx("r-a", "PK181126-001", "Phòng khám Demo", "uuid-a");
+    expect(prescriptionsOfVisit(a, [toaA]).map((item) => item.id)).toEqual(["r-a"]);
+    expect(prescriptionsOfVisit(b, [toaA])).toEqual([]);
+  });
+  it("sự kiện cũ chưa có visitId: so theo mã phiếu khám kèm tên phòng khám", () => {
+    const old = visit("v-b", "PK181126-001", "Phòng khám Việt Mỹ");
+    expect(prescriptionsOfVisit(old, [rx("r-a", "PK181126-001", "Phòng khám Demo"), rx("r-b", "PK181126-001", "Phòng khám Việt Mỹ")]).map((item) => item.id)).toEqual(["r-b"]);
+    expect(prescriptionsOfVisit(visit("v-c", null, "Phòng khám Việt Mỹ"), [rx("r-c", null, "Phòng khám Việt Mỹ")])).toEqual([]);
   });
 });

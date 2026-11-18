@@ -4,7 +4,7 @@ import { DEFAULT_PARACLINICAL_CONCLUSION } from "@/shared/paraclinical";
 import { CellStack } from "@/app/components/cell-stack";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { Alert, App, Button, Card, Form, Input, Modal, Select, Space, Tag, Tooltip, type TableColumnsType } from "antd";
-import { CloseCircleOutlined, DollarOutlined, EditOutlined, ExperimentOutlined, FilePdfOutlined, PictureOutlined, PlayCircleOutlined, PlusOutlined, PrinterOutlined } from "@ant-design/icons";
+import { CloseCircleOutlined, DollarOutlined, EditOutlined, ExperimentOutlined, FilePdfOutlined, LeftOutlined, PictureOutlined, PlayCircleOutlined, PlusOutlined, PrinterOutlined, RightOutlined } from "@ant-design/icons";
 import { fetchWithRefresh } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { ModalTitle } from "@/app/components/modal-title";
@@ -20,7 +20,7 @@ type Order = { id: string; prepayRequired: boolean; serviceName: string; service
 type Service = { id: string; code: string; name: string; price: number };
 type OrderFile = { id: string; orderId: string | null; fileName: string; contentType: string; url: string; thumbnailUrl: string };
 
-const COLUMN_ORDER = ["service", "status", "description", "conclusion", "files", "specialist", "updated", "actions"] as const;
+const COLUMN_ORDER = ["service", "status", "description", "conclusion", "specialist", "updated", "actions"] as const;
 type ColumnKey = (typeof COLUMN_ORDER)[number];
 const STATUS_LABEL: Record<OrderStatus, string> = { ORDERED: "Chờ thực hiện", IN_PROGRESS: "Đang thực hiện", RESULTED: "Có kết quả", CANCELLED: "Đã hủy" };
 const STATUS_COLOR: Record<OrderStatus, string> = { ORDERED: "default", IN_PROGRESS: "processing", RESULTED: "green", CANCELLED: "default" };
@@ -50,7 +50,10 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
   const [prepay, setPrepay] = useState({ required: 0, paid: 0, outstanding: 0 });
   const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
   const [files, setFiles] = useState<OrderFile[]>([]);
-  const [previewFile, setPreviewFile] = useState<OrderFile | null>(null);
+  // Xem tệp của một chỉ định: danh sách các tệp cùng chỉ định và vị trí đang xem, để chuyển qua lại giữa các tệp.
+  const [preview, setPreview] = useState<{ files: OrderFile[]; index: number } | null>(null);
+  const previewFile = preview ? preview.files[preview.index] : null;
+  const stepPreview = useCallback((delta: number) => setPreview((current) => current && current.files.length > 1 ? { ...current, index: (current.index + delta + current.files.length) % current.files.length } : current), []);
   const [error, setError] = useState("");
   const [pickerOpen, setPickerOpen] = useState(false);
   const [services, setServices] = useState<Service[]>([]);
@@ -63,7 +66,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
   const [modalError, setModalError] = useState("");
   const orderKey = useRef("");
   // Kéo mép tiêu đề cột để đổi độ rộng (lưu trên máy này).
-  const colPrefs = useTableColumns("thclinic.visit-paraclinical", COLUMN_ORDER, { service: 200, status: 130, description: 300, conclusion: 220, files: 160, specialist: 150, updated: 150, actions: 120 });
+  const colPrefs = useTableColumns("thclinic.visit-paraclinical", COLUMN_ORDER, { service: 200, status: 130, description: 300, conclusion: 240, specialist: 150, updated: 150, actions: 120 });
 
   const load = useCallback(async () => {
     const [ordersResponse, filesResponse] = await Promise.all([
@@ -78,6 +81,13 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
   }, [visitId, onAmountChange]);
 
   useEffect(() => { const timer = window.setTimeout(() => void load(), 0); return () => window.clearTimeout(timer); }, [load, visitStatus]);
+  // Phím mũi tên trái/phải chuyển tệp khi đang xem nhiều tệp.
+  useEffect(() => {
+    if (!preview || preview.files.length < 2) return;
+    const onKey = (event: KeyboardEvent) => { if (event.key === "ArrowLeft") stepPreview(-1); else if (event.key === "ArrowRight") stepPreview(1); };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [preview, stepPreview]);
   // Rời khỏi phiếu thì báo về 0 để tổng tiền của phiếu khác không dính số cũ.
   useEffect(() => () => onAmountChange?.(0), [onAmountChange]);
 
@@ -109,8 +119,16 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
     service: { title: "Dịch vụ", render: (order) => <CellStack primary={order.serviceName} secondary={order.clinicalNote || undefined} /> },
     status: { title: "Trạng thái", render: (order) => <Space size={4} wrap><Tag color={STATUS_COLOR[order.status]} style={{ marginInlineEnd: 0 }}>{STATUS_LABEL[order.status]}</Tag>{unpaid(order) && <Tag color="warning" style={{ marginInlineEnd: 0 }}>Chưa thu tiền</Tag>}</Space> },
     description: { title: "Mô tả tổn thương", render: (order) => order.status === "CANCELLED" ? <span style={{ color: "var(--muted)" }}>Hủy: {order.cancelReason}</span> : text(order.resultDescription, order) },
-    conclusion: { title: "Kết luận", render: (order) => text(order.resultText, order) },
-    files: { title: "Tệp đính kèm", render: (order) => filesOf(order).length === 0 ? muted : <div style={{ display: "grid", gap: 2 }}>{filesOf(order).map((file) => <a key={file.id} onClick={(event) => { event.preventDefault(); setPreviewFile(file); }} href={file.url} style={{ overflowWrap: "anywhere" }}>{file.contentType === "application/pdf" ? <FilePdfOutlined /> : <PictureOutlined />} {file.fileName}</a>)}</div> },
+    // Tệp kết quả (ảnh, PDF) hiện ngay dưới kết luận: ảnh bằng hình thu nhỏ, PDF bằng biểu tượng; bấm để xem.
+    conclusion: { title: "Kết luận", render: (order) => <div style={{ display: "grid", gap: 6 }}>{text(order.resultText, order)}{filesOf(order).length > 0 && <div style={{ display: "flex", flexWrap: "wrap", gap: 6 }}>{filesOf(order).map((file, index, all) => (
+      <Tooltip key={file.id} title={file.fileName}>
+        <a href={file.url} aria-label={`Xem tệp ${file.fileName}`} onClick={(event) => { event.preventDefault(); setPreview({ files: all, index }); }} style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", width: 40, height: 40, overflow: "hidden", borderRadius: 6, border: "1px solid var(--line)", background: "var(--surface)", color: "var(--primary)" }}>
+          {file.contentType === "application/pdf" ? <FilePdfOutlined style={{ fontSize: 20 }} /> : file.thumbnailUrl
+            // eslint-disable-next-line @next/next/no-img-element -- hình thu nhỏ từ API riêng, không qua trình tối ưu ảnh của Next
+            ? <img src={file.thumbnailUrl} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} /> : <PictureOutlined style={{ fontSize: 20 }} />}
+        </a>
+      </Tooltip>
+    ))}</div>}</div> },
     specialist: { title: "Bác sĩ chuyên khoa", render: (order) => order.status === "RESULTED" && order.resultedByName ? order.resultedByName : muted },
     // Người và thời điểm của lần ghi hoặc sửa kết quả gần nhất (mỗi lần lưu ghi đè hai trường này).
     updated: { title: "Cập nhật gần nhất", render: (order) => order.status === "RESULTED" && order.resultedAt ? formatClinicDateTime(order.resultedAt) : muted },
@@ -164,11 +182,21 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
         </Form>
       </Modal>
 
-      <Modal open={previewFile !== null} onCancel={() => setPreviewFile(null)} footer={null} destroyOnHidden width="min(960px, calc(100vw - 32px))" title={<ModalTitle icon={<PictureOutlined />}>{previewFile?.fileName ?? "Tệp đính kèm"}</ModalTitle>}>
-        {previewFile && (previewFile.contentType === "application/pdf"
-          ? <iframe src={previewFile.url} title={previewFile.fileName} style={{ width: "100%", height: "70vh", border: 0 }} />
-          // eslint-disable-next-line @next/next/no-img-element -- ảnh kết quả từ API riêng, không qua trình tối ưu ảnh của Next
-          : <img src={previewFile.url} alt={previewFile.fileName} style={{ display: "block", maxWidth: "100%", maxHeight: "75vh", margin: "0 auto", objectFit: "contain" }} />)}
+      <Modal open={previewFile !== null} onCancel={() => setPreview(null)} footer={null} destroyOnHidden width="min(960px, calc(100vw - 32px))" title={<ModalTitle icon={<PictureOutlined />}>{previewFile ? `${previewFile.fileName}${preview && preview.files.length > 1 ? ` (${preview.index + 1}/${preview.files.length})` : ""}` : "Tệp đính kèm"}</ModalTitle>}>
+        {previewFile && (
+          <div style={{ position: "relative" }}>
+            {previewFile.contentType === "application/pdf"
+              ? <iframe src={previewFile.url} title={previewFile.fileName} style={{ width: "100%", height: "70vh", border: 0 }} />
+              // eslint-disable-next-line @next/next/no-img-element -- ảnh kết quả từ API riêng, không qua trình tối ưu ảnh của Next
+              : <img src={previewFile.url} alt={previewFile.fileName} style={{ display: "block", maxWidth: "100%", maxHeight: "75vh", margin: "0 auto", objectFit: "contain" }} />}
+            {preview && preview.files.length > 1 && (
+              <>
+                <Button shape="circle" icon={<LeftOutlined />} aria-label="Tệp trước" onClick={() => stepPreview(-1)} style={{ position: "absolute", left: 0, top: "50%", transform: "translateY(-50%)" }} />
+                <Button shape="circle" icon={<RightOutlined />} aria-label="Tệp sau" onClick={() => stepPreview(1)} style={{ position: "absolute", right: 0, top: "50%", transform: "translateY(-50%)" }} />
+              </>
+            )}
+          </div>
+        )}
         {previewFile && <div style={{ marginTop: 8, textAlign: "right" }}><a href={previewFile.url} target="_blank" rel="noopener noreferrer">Mở trong tab mới</a></div>}
       </Modal>
 

@@ -9,6 +9,7 @@ import { Hint, Loading, Screen, Tag } from "@/components/ui";
 import { FONT } from "@/lib/fonts";
 import { formatDate, formatMoney } from "@/lib/format";
 import { lineImages } from "@/lib/patient-api";
+import { prescriptionsOfVisit } from "@/lib/records";
 import { fetchAllTimeline } from "@/lib/records-fetch";
 import { useOverview } from "@/lib/overview";
 import { useSession } from "@/lib/session";
@@ -30,7 +31,7 @@ export default function VisitDetail() {
     const [visits, prescriptions] = await Promise.all([fetchAllTimeline(patient, profile.id, "VISIT"), fetchAllTimeline(patient, profile.id, "PRESCRIPTION")]);
     const visit = visits.find((item) => item.id === String(id));
     // Toa của phiếu khám khớp theo mã phiếu khám (cả hai sự kiện cùng mang mã này).
-    return visit ? { visit, prescriptions: visit.payload.visitCode ? prescriptions.filter((item) => item.payload.visitCode === visit.payload.visitCode) : [] } : null;
+    return visit ? { visit, prescriptions: prescriptionsOfVisit(visit, prescriptions) } : null;
   }, [id, profile?.id]);
 
   // Mở phiếu khám thì bỏ khỏi mục "Phiếu khám mới" trên chuông.

@@ -68,6 +68,19 @@ export function visitCounters(visits: VisitItem[]) {
   };
 }
 
+/**
+ * Các toa của một lần khám. Mã phiếu khám (PK<ddMMyy>-<NNN>) chỉ duy nhất trong từng phòng khám nên hai phòng khám cùng ngày có thể trùng mã:
+ * so theo `visitId` (duy nhất) khi cả hai bên đều có, không thì theo mã phiếu khám kèm tên phòng khám.
+ */
+export function prescriptionsOfVisit(visit: VisitItem, prescriptions: PrescriptionItem[]): PrescriptionItem[] {
+  const visitId = visit.payload.visitId;
+  const clinic = visit.clinicName ?? visit.payload.clinicName;
+  return prescriptions.filter((item) => {
+    if (visitId && item.payload.visitId) return item.payload.visitId === visitId;
+    return !!visit.payload.visitCode && item.payload.visitCode === visit.payload.visitCode && (item.clinicName ?? item.payload.clinicName) === clinic;
+  });
+}
+
 export type RxRow = { key: string; prescriptionId: string; visitCode: string | null; visitDate: string; line: RxLine };
 /** Mỗi dòng thuốc của các toa, mới nhất trước (đầu vào đã theo thứ tự mới nhất trước). */
 export function rxRows(prescriptions: PrescriptionItem[]): RxRow[] {

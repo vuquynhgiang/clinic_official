@@ -126,6 +126,9 @@ describe("gửi sự kiện", () => {
     const [visitEvent, rxEvent] = fake.events();
     expect(visitEvent).toMatchObject({ type: "VISIT", externalId: visit.id, externalPatientId: patientId, status: "CONFIRMED", payload: { clinicName: "Phòng khám Thử", doctorName: "BS Lan", diagnosis: "Viêm họng cấp", conclusion: "Nghỉ ngơi, uống nhiều nước", recommendation: "Tái khám nếu sốt" } });
     expect(rxEvent).toMatchObject({ type: "PRESCRIPTION", status: "CONFIRMED", externalPatientId: patientId });
+    // Mã phiếu khám chỉ duy nhất trong từng phòng khám: cả khám và toa mang visitId (duy nhất) để app ghép đúng.
+    expect(visitEvent.payload.visitId).toBe(visit.id);
+    expect(rxEvent.payload.visitId).toBe(visit.id);
     const line = (rxEvent.payload.lines as Array<Record<string, unknown>>)[0];
     expect(line).toMatchObject({ medicineName: "Paracetamol 500mg", activeIngredient: "Paracetamol", strength: "500mg", quantity: 6, unit: "Viên", days: 2, mealRelation: "AFTER", usage: "Uống sáng 1 viên, tối 2 viên, sau ăn, trong 2 ngày" });
     const everything = JSON.stringify(fake.events());

@@ -48,7 +48,7 @@ export async function buildVisitEvents(prisma: PrismaClient, visitId: string, ve
   const events: PatientEvent[] = [{
     type: "VISIT", externalId: visit.id, externalPatientId: visit.patientId, version, occurredAt, status: confirmed ? "CONFIRMED" : "RETRACTED",
     payload: confirmed
-      ? { schema: SCHEMA, visitCode: visit.visitCode, visitDate: dateOnly(visit.visitDate), clinicName, doctorName: doctor?.displayName ?? null, diagnosis: visit.diagnosis, diagnoses: visit.diagnoses, conclusion: visit.conclusion, recommendation: visit.recommendation, revisitDate: visit.revisitDate ? dateOnly(visit.revisitDate) : null, paraclinical, bill }
+      ? { schema: SCHEMA, visitId: visit.id, visitCode: visit.visitCode, visitDate: dateOnly(visit.visitDate), clinicName, doctorName: doctor?.displayName ?? null, diagnosis: visit.diagnosis, diagnoses: visit.diagnoses, conclusion: visit.conclusion, recommendation: visit.recommendation, revisitDate: visit.revisitDate ? dateOnly(visit.revisitDate) : null, paraclinical, bill }
       : { schema: SCHEMA },
   }];
   const prescription = visit.prescription;
