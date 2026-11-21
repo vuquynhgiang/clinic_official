@@ -2,6 +2,8 @@ import { z } from "zod";
 import { getPrismaClient } from "@/server/db/prisma";
 import { authenticate, AuthError } from "@/server/auth/application/auth-service";
 import { SESSION_COOKIE, REFRESH_COOKIE, ACCESS_EXPIRES_COOKIE } from "@/server/auth/domain/session";
+import { currentTenantId } from "@/server/tenancy/tenant-context";
+import { loginUsername } from "@/server/tenancy/login-username";
 
 export const runtime = "nodejs";
 
@@ -15,14 +17,14 @@ export async function POST(request: Request): Promise<Response> {
   try {
     const body = schema.parse(await request.json());
     const forwarded = request.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
-    const key = `${forwarded || "unknown"}:${body.username.toLowerCase()}`;
+    const key = `${currentTenantId() ?? "default"}:${forwarded || "unknown"}:${body.username.toLowerCase()}`;
     rateKey = key;
     const now = Date.now();
     const current = attempts.get(key);
     if (current && current.resetAt > now && current.count >= MAX_ATTEMPTS) {
       return Response.json({ error: { code: "RATE_LIMITED", message: "Thử đăng nhập quá nhiều lần. Vui lòng thử lại sau." } }, { status: 429, headers: { "retry-after": String(Math.ceil((current.resetAt - now) / 1000)) } });
     }
-    const result = await authenticate(getPrismaClient(), body, () => new Date());
+    const result = await authenticate(getPrismaClient(), { ...body, username: await loginUsername(body.username) }, () => new Date());
     attempts.delete(key);
     const response = Response.json({ doctor: { displayName: result.displayName } });
     const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";

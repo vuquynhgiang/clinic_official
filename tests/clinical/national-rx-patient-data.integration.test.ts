@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { upsertBy } from "@/server/shared/upsert";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { POST as createLineRoute } from "@/app/api/clinical/visits/[id]/prescription/route";
 import { POST as completeRoute } from "@/app/api/clinical/visits/[id]/complete/route";
@@ -28,7 +29,7 @@ const json = (body: unknown, key?: string) => new Request("http://localhost/x", 
 const ctx = (id: string) => ({ params: Promise.resolve({ id }) });
 // `external`: dòng mua ngoài không trừ kho nên hoàn thành phiếu không cần tồn kho.
 const addLine = (visitId: string, external = false) => createLineRoute(json({ medicineId, quantityBase: 1, externalPurchase: external }), ctx(visitId));
-const enable = () => prisma.nationalRxSettings.upsert({ where: { id: 1 }, create: { id: 1, enabled: true, facilityInsuranceCode: "51001", facilityLinkCode: "CS1" }, update: { enabled: true } });
+const enable = () => upsertBy(prisma.nationalRxSettings, { id: 1 }, { id: 1, enabled: true, facilityInsuranceCode: "51001", facilityLinkCode: "CS1" }, { enabled: true });
 const yearsAgo = (years: number, months = 0) => {
   const now = new Date(`${clinicToday()}T00:00:00Z`);
   return new Date(Date.UTC(now.getUTCFullYear() - years, now.getUTCMonth() - months, Math.min(now.getUTCDate(), 28))).toISOString().slice(0, 10);

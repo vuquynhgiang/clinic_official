@@ -11,6 +11,7 @@ import { domainErrorResponse } from "@/server/shared/domain-error";
 import type { AssistantCard } from "@/server/assistant/domain/assistant-types";
 import { guardRoute } from "@/server/authz/guards";
 import { getCreditLimit, getUsageSummary, recordUsage } from "@/server/assistant/application/usage-service";
+import { tenantEnv } from "@/server/tenancy/tenant-config";
 
 export const runtime = "nodejs";
 export const maxDuration = 180;
@@ -25,7 +26,7 @@ function jsonError(status: number, code: string, message: string): Response {
 async function postHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return jsonError(401, "UNAUTHORIZED", "Vui lòng đăng nhập lại.");
-  if (process.env.ASSISTANT_ENABLED !== "true") return jsonError(503, "ASSISTANT_DISABLED", "Trợ lý AI chưa được bật. Liên hệ quản trị để bật tính năng này.");
+  if (tenantEnv().ASSISTANT_ENABLED !== "true") return jsonError(503, "ASSISTANT_DISABLED", "Trợ lý AI chưa được bật. Liên hệ quản trị để bật tính năng này.");
   const limit = Number(process.env.ASSISTANT_RATE_LIMIT_PER_MINUTE) || DEFAULT_RATE_LIMIT_PER_MINUTE;
   if (!takeRateLimitSlot(`chat:${doctor.id}`, limit)) return jsonError(429, "RATE_LIMITED", "Bạn gửi quá nhanh, thử lại sau ít phút.");
   let body: unknown;

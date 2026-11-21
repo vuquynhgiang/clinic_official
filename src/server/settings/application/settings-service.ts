@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { upsertBy } from "@/server/shared/upsert";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { EntitlementState } from "@/server/entitlement/entitlement-client";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
@@ -118,7 +119,7 @@ export async function updateSettings(prisma: PrismaClient, actorId: string, stat
 
   const saved = await prisma.$transaction(async (transaction) => {
     const data = { businessName: nextName, paraclinicalPayTiming: nextTiming, assistantMonthlyCredits: nextCredits, workflowPreset: nextWorkflow.preset, workflowExpress: nextWorkflow.express, stages: nextWorkflow.stages as unknown as Prisma.InputJsonValue, updatedBy: actorId };
-    const result = await transaction.tenantSettings.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
+    const result = await upsertBy(transaction.tenantSettings, { id: 1 }, { id: 1, ...data }, data);
     await transaction.auditEvent.create({
       data: {
         actorId, action: "settings.update", objectType: "tenant_settings", objectId: "1",

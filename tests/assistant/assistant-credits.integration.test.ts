@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { upsertBy } from "@/server/shared/upsert";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("@/server/assistant/application/gemini-llm-client", () => ({
@@ -21,7 +22,7 @@ const mockedDoctor = vi.mocked(getCurrentDoctor);
 let doctorId = "";
 const originalEnv = { enabled: process.env.ASSISTANT_ENABLED, key: process.env.GEMINI_API_KEY };
 /** Hạn mức do chủ phòng khám đặt ở Thông tin doanh nghiệp; null = không giới hạn. */
-const setQuota = (credits: number | null) => prisma.tenantSettings.upsert({ where: { id: 1 }, create: { id: 1, assistantMonthlyCredits: credits, stages: {} }, update: { assistantMonthlyCredits: credits } });
+const setQuota = (credits: number | null) => upsertBy(prisma.tenantSettings, { id: 1 }, { id: 1, assistantMonthlyCredits: credits, stages: {} }, { assistantMonthlyCredits: credits });
 const chat = () => chatRoute(new Request("http://localhost/api/assistant/chat", { method: "POST", body: JSON.stringify({ message: "Xin chào" }) }));
 const usage = async () => ((await (await usageRoute(new Request("http://localhost/api/assistant/usage"))).json()) as { usage: { used: number; limit: number | null; remaining: number | null; exhausted: boolean; resetsOn: string } }).usage;
 

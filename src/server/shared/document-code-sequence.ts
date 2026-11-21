@@ -22,7 +22,7 @@ export async function allocateDocumentCode(transaction: Prisma.TransactionClient
   const rows = await transaction.$queryRaw<Array<{ last_number: number }>>(Prisma.sql`
     INSERT INTO "inventory_document_code_sequences" ("prefix", "last_number")
     VALUES (${prefix}, 1)
-    ON CONFLICT ("prefix") DO UPDATE SET "last_number" = "inventory_document_code_sequences"."last_number" + 1
+    ON CONFLICT ("tenant_id", "prefix") DO UPDATE SET "last_number" = "inventory_document_code_sequences"."last_number" + 1
     RETURNING "last_number"
   `);
   return formatCode(prefix, rows[0].last_number);

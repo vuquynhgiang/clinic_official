@@ -1,0 +1,39 @@
+import type { PrismaClient } from "@/generated/prisma/client";
+import { getPrismaClient } from "@/server/db/prisma";
+
+const CACHE_MS = 60_000;
+const cache = new Map<string, { at: number; tenantId: string | null }>();
+
+/** Chuẩn hóa host của yêu cầu: bỏ cổng, viết thường, bỏ dấu chấm cuối. */
+export function normalizeHost(rawHost: string | null | undefined): string | null {
+  if (!rawHost) return null;
+  const host = rawHost.trim().toLowerCase().replace(/:\d+$/, "").replace(/\.$/, "");
+  return /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host) ? host : null;
+}
+
+/** Tenant HOẠT ĐỘNG sở hữu host này; host lạ hoặc tenant bị tạm ngưng thì null (yêu cầu bị từ chối 404). */
+export async function resolveTenantByHost(rawHost: string | null | undefined, prisma: PrismaClient = getPrismaClient(), now = Date.now()): Promise<string | null> {
+  const host = normalizeHost(rawHost);
+  if (!host) return null;
+  const hit = cache.get(host);
+  if (hit && now - hit.at < CACHE_MS) return hit.tenantId;
+  const row = await prisma.tenantDomain.findUnique({ where: { host }, include: { tenant: { select: { status: true } } } });
+  const tenantId = row && row.tenant.status === "ACTIVE" ? row.tenantId : null;
+  cache.set(host, { at: now, tenantId });
+  return tenantId;
+}
+
+export const clearTenantResolutionCache = (): void => { cache.clear(); };
+
+/**
+ * Tên đăng nhập có dạng `tên@tên-miền-của-tenant`. Cắt phần `@tên-miền` nếu nó khớp một tên miền của tenant này;
+ * phần sau @ không khớp thì giữ nguyên (sẽ không khớp tài khoản nào). Tên đăng nhập trần (không @) vẫn dùng được trên đúng tên miền.
+ */
+export async function normalizeLoginUsername(username: string, tenantId: string, prisma: PrismaClient = getPrismaClient()): Promise<string> {
+  const at = username.lastIndexOf("@");
+  if (at <= 0) return username;
+  const suffix = normalizeHost(username.slice(at + 1));
+  if (!suffix) return username;
+  const owned = await prisma.tenantDomain.findUnique({ where: { host: suffix }, select: { tenantId: true } });
+  return owned?.tenantId === tenantId ? username.slice(0, at) : username;
+}

@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { upsertBy } from "@/server/shared/upsert";
 import type { LocationLotRepository } from "../application/location-lot-service";
 import { LocationLotDomainError } from "../domain/location-lot-command";
 
@@ -8,8 +9,8 @@ export class PrismaLocationLotRepository implements LocationLotRepository {
   /** Dựng sẵn cấu trúc kho mặc định (chi nhánh CN-01, kho "Kho chính", khu KV-01, dãy D1, kệ A, 4 tầng, mỗi tầng một vị trí 01); chạy lại không tạo trùng. */
   async initializeLocations(actorId: string) {
     return this.prisma.$transaction(async (tx) => {
-      const branch = await tx.branch.upsert({ where: { code: "CN-01" }, update: {}, create: { code: "CN-01", name: "Chi nhánh chính" } });
-      const warehouse = await tx.warehouse.upsert({ where: { code: "KHO-01" }, update: { active: true }, create: { code: "KHO-01", name: "Kho chính", branchId: branch.id } });
+      const branch = await upsertBy(tx.branch, { code: "CN-01" }, { code: "CN-01", name: "Chi nhánh chính" }, {});
+      const warehouse = await upsertBy(tx.warehouse, { code: "KHO-01" }, { code: "KHO-01", name: "Kho chính", branchId: branch.id }, { active: true });
       const node = async (parentId: string | null, kind: string, code: string, zoneType?: string) => {
         const existing = await tx.storageNode.findFirst({ where: { warehouseId: warehouse.id, parentId, code } });
         return existing ?? tx.storageNode.create({ data: { warehouseId: warehouse.id, parentId, kind, code, zoneType: zoneType ?? null } });

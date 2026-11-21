@@ -32,7 +32,18 @@ export interface InventoryRepository {
   ): Promise<PostLedgerResult>;
 }
 
+/** Xung đột tuần tự hóa (40001) do driver báo thẳng, không qua mã Prisma: xảy ra lúc COMMIT hoặc khi bắt đầu transaction. */
+function isRawSerializationFailure(error: object): boolean {
+  const cause = "cause" in error ? error.cause : undefined;
+  return typeof cause === "object" && cause !== null
+    && (("kind" in cause && cause.kind === "TransactionWriteConflict") || ("originalCode" in cause && cause.originalCode === "40001"));
+}
+
 export function isRetryableTransactionError(error: unknown): boolean {
+  if (typeof error === "object" && error !== null && isRawSerializationFailure(error)) {
+    return true;
+  }
+
   if (typeof error !== "object" || error === null || !("code" in error)) {
     return false;
   }

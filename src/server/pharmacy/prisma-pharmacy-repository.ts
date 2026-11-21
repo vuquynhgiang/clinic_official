@@ -1,4 +1,5 @@
 import { enqueuePatientAppChange } from "@/server/patient-app/outbox";
+import { allocateDailySequence } from "@/server/shared/upsert";
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { clinicToday, clinicTodayDate } from "@/shared/clinic-date";
@@ -161,8 +162,8 @@ export class PrismaPharmacyRepository {
       if (short.length > 0) throw new PharmacyDomainError("INSUFFICIENT_STOCK", `Không đủ tồn kho: ${short.map((entry: FefoPreviewLine) => `${entry.medicineName} thiếu ${entry.shortageBase}`).join("; ")}.`);
 
       const sequenceDate = clinicTodayDate();
-      const sequence = await transaction.pharmacySaleSequence.upsert({ where: { sequenceDate }, create: { sequenceDate, lastNumber: 1 }, update: { lastNumber: { increment: 1 } } });
-      const saleCode = `BT${saleDateCode(sequenceDate)}-${String(sequence.lastNumber).padStart(3, "0")}`;
+      const sequenceNumber = await allocateDailySequence(transaction, "pharmacy_sale_sequences", sequenceDate);
+      const saleCode = `BT${saleDateCode(sequenceDate)}-${String(sequenceNumber).padStart(3, "0")}`;
       const sale = await transaction.pharmacySale.create({ data: { saleCode, visitId: input.visitId, prescriptionId: prescription.id, paymentMethod: input.paymentMethod, soldBy: actorId, idempotencyKey } });
 
       for (const entry of plan.allocated as FefoPreviewLine[]) {

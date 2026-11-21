@@ -1,4 +1,5 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
+import { upsertBy } from "@/server/shared/upsert";
 import { POST as completeRoute } from "@/app/api/clinical/visits/[id]/complete/route";
 import { POST as reopenRoute } from "@/app/api/clinical/visits/[id]/reopen/route";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
@@ -30,7 +31,7 @@ beforeEach(async () => {
 });
 afterAll(async () => { await resetTestDatabase(prisma); await disconnectPrisma(); });
 
-const enable = () => prisma.nationalRxSettings.upsert({ where: { id: 1 }, create: { id: 1, enabled: true, facilityInsuranceCode: "51001", facilityLinkCode: "CS1" }, update: { enabled: true } });
+const enable = () => upsertBy(prisma.nationalRxSettings, { id: 1 }, { id: 1, enabled: true, facilityInsuranceCode: "51001", facilityLinkCode: "CS1" }, { enabled: true });
 async function newVisit() {
   seq += 1;
   const patient = await createPatient({ fullName: `BN mã đơn ${seq}`, gender: "Nữ", birthDate: "1988-01-01", birthYear: null, phoneRaw: `09000040${String(seq).padStart(2, "0")}`, address: null, notes: null }, doctorId, new PrismaPatientRepository(prisma), { idempotencyKey: `p-code-${seq}` });

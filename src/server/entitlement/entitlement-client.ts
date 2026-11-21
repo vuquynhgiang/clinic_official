@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { tenantEnv } from "@/server/tenancy/tenant-config";
+import { currentTenantId } from "@/server/tenancy/tenant-context";
 
 export const SUBSCRIPTION_STATUSES = ["TRIAL", "ACTIVE", "GRACE_PERIOD", "SUSPENDED", "ARCHIVED"] as const;
 
@@ -84,15 +86,18 @@ export function createEntitlementClient(options: EntitlementClientOptions) {
 }
 export type EntitlementClient = ReturnType<typeof createEntitlementClient>;
 
-let singleton: EntitlementClient | null | undefined;
+/** Một client mỗi tenant (mỗi tenant có khóa dịch vụ và bộ nhớ đệm gói riêng); database riêng chỉ có khóa "default". */
+const clients = new Map<string, EntitlementClient | null>();
 
 /** Client theo biến môi trường; `null` nghĩa là chưa cấu hình (ECOSYSTEM_URL hoặc ECOSYSTEM_SERVICE_KEY trống). */
-export function getEntitlementClient(env: NodeJS.ProcessEnv = process.env): EntitlementClient | null {
-  if (singleton !== undefined) return singleton;
+export function getEntitlementClient(env: NodeJS.ProcessEnv = tenantEnv()): EntitlementClient | null {
+  const scope = currentTenantId() ?? "default";
+  if (clients.has(scope)) return clients.get(scope) ?? null;
   const baseUrl = env.ECOSYSTEM_URL?.trim();
   const serviceKey = env.ECOSYSTEM_SERVICE_KEY?.trim();
-  singleton = baseUrl && serviceKey ? createEntitlementClient({ baseUrl, serviceKey }) : null;
-  return singleton;
+  const client = baseUrl && serviceKey ? createEntitlementClient({ baseUrl, serviceKey }) : null;
+  clients.set(scope, client);
+  return client;
 }
 
 export async function getEntitlementState(): Promise<EntitlementState> {

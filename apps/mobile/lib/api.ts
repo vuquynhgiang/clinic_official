@@ -1,6 +1,19 @@
-import { clearDisplayName, clearRefreshToken, getRefreshToken, saveDisplayName, saveRefreshToken } from "./auth";
+import { clearApiBase, clearDisplayName, clearRefreshToken, getRefreshToken, getSavedApiBase, saveApiBase, saveDisplayName, saveRefreshToken } from "./auth";
 
-export const API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://192.168.1.9:3000";
+const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://192.168.1.9:3000";
+const TENANT_SCHEME = process.env.EXPO_PUBLIC_TENANT_SCHEME ?? "https";
+/**
+ * Địa chỉ máy chủ. Mỗi phòng khám có tên miền riêng: tên đăng nhập dạng `ten@phongkham.example.vn` cho biết máy chủ là
+ * `https://phongkham.example.vn` (lưu lại sau khi đăng nhập thành công). Tên đăng nhập không có @ dùng máy chủ mặc định (EXPO_PUBLIC_API_URL).
+ */
+export let API_URL = DEFAULT_API_URL;
+export function apiBaseForUsername(username: string): string | null {
+  const at = username.lastIndexOf("@");
+  const host = at > 0 ? username.slice(at + 1).trim().toLowerCase() : "";
+  return /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d+)?$/.test(host) ? `${TENANT_SCHEME}://${host}` : null;
+}
+/** Khôi phục máy chủ đã lưu khi mở app (gọi trước bootstrapSession). */
+export async function restoreApiBase() { API_URL = (await getSavedApiBase()) || DEFAULT_API_URL; }
 let accessToken: string | null = null;
 let refreshPromise: Promise<boolean> | null = null;
 
@@ -42,8 +55,15 @@ export async function mobileFetch<T>(path: string, init: RequestInit = {}, retry
 }
 
 export async function loginMobile(username: string, password: string) {
-  const body = await mobileFetch<{ accessToken: string; refreshToken: string; user: { displayName: string } }>("/api/auth/mobile/login", { method: "POST", body: JSON.stringify({ username, password }) }, false);
+  const previousUrl = API_URL;
+  const tenantBase = apiBaseForUsername(username);
+  API_URL = tenantBase ?? DEFAULT_API_URL;
+  let body;
+  try {
+    body = await mobileFetch<{ accessToken: string; refreshToken: string; user: { displayName: string } }>("/api/auth/mobile/login", { method: "POST", body: JSON.stringify({ username, password }) }, false);
+  } catch (error) { API_URL = previousUrl; throw error; }
   accessToken = body.accessToken;
+  if (tenantBase) await saveApiBase(tenantBase); else await clearApiBase();
   await saveRefreshToken(body.refreshToken);
   await saveDisplayName(body.user.displayName);
   return body.user;
@@ -72,7 +92,7 @@ export async function forceRefreshAccessToken(): Promise<boolean> {
   return refreshAccessTokenOnce();
 }
 
-export async function logoutMobile() { const token = await getRefreshToken(); if (token) await fetch(`${API_URL}/api/auth/mobile/logout`, { method: "POST", headers: { authorization: `Bearer ${token}` } }); accessToken = null; await clearRefreshToken(); await clearDisplayName(); }
+export async function logoutMobile() { const token = await getRefreshToken(); if (token) await fetch(`${API_URL}/api/auth/mobile/logout`, { method: "POST", headers: { authorization: `Bearer ${token}` } }); accessToken = null; await clearRefreshToken(); await clearDisplayName(); await clearApiBase(); API_URL = DEFAULT_API_URL; }
 
 /**
  * Upload file qua XMLHttpRequest thay vì fetch(): Expo SDK 57's global fetch

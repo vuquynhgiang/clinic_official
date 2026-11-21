@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
+import { upsertBy } from "@/server/shared/upsert";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
 import { isPrintDocType, PRINT_DOC_TYPES, printTemplateSchema, resolvePrintTemplate, type PrintDocType, type PrintTemplate } from "@/shared/print-templates";
 
@@ -40,7 +41,7 @@ export async function savePrintTemplate(prisma: PrismaClient, docType: PrintDocT
   const parsed = printTemplateSchema(docType).safeParse(input);
   if (!parsed.success) throw new PrintTemplateError("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Mẫu in không hợp lệ.");
   await prisma.$transaction(async (transaction) => {
-    await transaction.printTemplate.upsert({ where: { docType }, create: { docType, config: parsed.data, updatedBy: actorId }, update: { config: parsed.data, updatedBy: actorId } });
+    await upsertBy(transaction.printTemplate, { docType }, { docType, config: parsed.data, updatedBy: actorId }, { config: parsed.data, updatedBy: actorId });
     await recordTemplateVersion(transaction, docType, parsed.data, actorId);
     await transaction.auditEvent.create({ data: { actorId, action: "PRINT_TEMPLATE_UPDATED", objectType: "PrintTemplate", objectId: docType, metadata: { fields: parsed.data.patientFields.length, signers: parsed.data.signers.map((signer) => signer.key), paper: parsed.data.paper } } });
   });

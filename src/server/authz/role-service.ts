@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { upsertBy } from "@/server/shared/upsert";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
 import { ASSIGNABLE_ROLES, type AssignableRole } from "@/shared/ecosystem-roles";
@@ -42,7 +43,7 @@ export async function saveRolePermissions(prisma: PrismaClient, actorId: string,
   if (!unchanged) {
     await prisma.$transaction(async (transaction) => {
       if (same) await transaction.rolePermissionOverride.deleteMany({ where: { role } });
-      else await transaction.rolePermissionOverride.upsert({ where: { role }, create: { role, permissions: next, updatedBy: actorId }, update: { permissions: next, updatedBy: actorId } });
+      else await upsertBy(transaction.rolePermissionOverride, { role }, { role, permissions: next, updatedBy: actorId }, { permissions: next, updatedBy: actorId });
       await transaction.auditEvent.create({ data: { actorId, action: "rbac.role.update", objectType: "role", objectId: role, metadata: { from: before.permissions, to: next } as unknown as Prisma.InputJsonValue } });
     });
     clearRoleOverridesCache();

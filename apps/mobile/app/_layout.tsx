@@ -3,7 +3,7 @@ import { AppState, type AppStateStatus } from "react-native";
 import { Stack } from "expo-router";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { ThemeProvider } from "../lib/theme";
-import { bootstrapSession } from "../lib/api";
+import { bootstrapSession, restoreApiBase } from "../lib/api";
 import { Splash } from "../components/shared/splash";
 
 const SPLASH_MIN_MS = 1400; // thời gian tối thiểu hiện màn mở đầu
@@ -20,7 +20,7 @@ export default function RootLayout() {
   }, []);
 
   useEffect(() => {
-    void bootstrapSession().finally(() => setBootstrapped(true));
+    void restoreApiBase().then(bootstrapSession).finally(() => setBootstrapped(true));
     const subscription = AppState.addEventListener("change", (next: AppStateStatus) => {
       if (appState.current.match(/inactive|background/) && next === "active") void bootstrapSession();
       appState.current = next;

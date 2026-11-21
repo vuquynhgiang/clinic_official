@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { upsertBy } from "@/server/shared/upsert";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as debtsRoute } from "@/app/api/clinical/debts/route";
 import { GET as listRoute } from "@/app/api/clinical/queue/route";
@@ -35,7 +36,7 @@ async function visit(serviceFee: number, prescriptionAmount: number, number: num
   await prisma.prescription.create({ data: { visitId: created.id, status: "CONFIRMED", totalAmount: prescriptionAmount, billedWithVisit: true } });
   await prisma.queueTicket.create({ data: { queueDate: dateOnlyToDate(clinicToday()), number, patientId: patient.id, visitId: created.id, status: "IN_PROGRESS", createdBy: doctorId } });
   if (orders.length > 0) {
-    const service = await prisma.paraclinicalService.upsert({ where: { code: "XN" }, create: { code: "XN", name: "Xét nghiệm", price: 1 }, update: {} });
+    const service = await upsertBy(prisma.paraclinicalService, { code: "XN" }, { code: "XN", name: "Xét nghiệm", price: 1 }, {});
     for (const [index, order] of orders.entries()) {
       const status = order.status ?? "ORDERED";
       await prisma.paraclinicalOrder.create({ data: { visitId: created.id, serviceId: service.id, serviceCode: "XN", serviceName: "Xét nghiệm", price: order.price, status, orderedBy: doctorId, idempotencyKey: randomUUID(), ...(status === "RESULTED" ? { resultText: "ok", resultedAt: new Date(), resultedBy: doctorId } : {}), ...(status === "CANCELLED" ? { cancelReason: "x", cancelledAt: new Date() } : {}), orderedAt: new Date(Date.now() - (index + 1) * 60_000) } });

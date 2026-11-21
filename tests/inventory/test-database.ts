@@ -1,4 +1,18 @@
+import { Client } from "pg";
 import type { PrismaClient } from "@/generated/prisma/client";
+import { requireTenantId } from "@/server/tenancy/tenant-context";
+
+/** Chế độ nhiều tenant: chỉ xóa sổ cái của tenant đang chạy (kết nối quản trị, tắt trigger append-only trong phiên); ứng dụng không có quyền TRUNCATE. */
+async function deleteTenantLedger(): Promise<void> {
+  const admin = new Client({ connectionString: process.env.TENANCY_ADMIN_URL });
+  await admin.connect();
+  try {
+    await admin.query("SET session_replication_role = replica");
+    await admin.query("DELETE FROM inventory_ledger WHERE tenant_id = $1", [requireTenantId()]);
+  } finally {
+    await admin.end();
+  }
+}
 
 export function assertSafeTestDatabase(): void {
   const connectionString = process.env.DATABASE_URL;
@@ -14,7 +28,7 @@ export function assertSafeTestDatabase(): void {
   if (
     databaseUrl.protocol !== "postgresql:" ||
     !localHosts.has(databaseUrl.hostname) ||
-    databaseName !== "thclinic_test"
+    databaseName !== (process.env.TENANCY_TEST === "shared" ? "thclinic_tenancy_test" : "thclinic_test")
   ) {
     throw new Error(
       "Test bị chặn: DATABASE_URL phải trỏ tới PostgreSQL local có tên thclinic_test.",
@@ -68,7 +82,8 @@ export async function resetTestDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.supplier.deleteMany();
   await prisma.inventoryDocumentCodeSequence.deleteMany();
   // Ledger chặn DELETE bằng trigger append-only; chỉ test reset mới được TRUNCATE.
-  await prisma.$executeRawUnsafe('TRUNCATE TABLE "inventory_ledger"');
+  if (process.env.TENANCY_TEST === "shared") await deleteTenantLedger();
+  else await prisma.$executeRawUnsafe('TRUNCATE TABLE "inventory_ledger"');
   await prisma.inventoryOperationRequest.deleteMany();
   await prisma.inventoryAdjustmentRequest.deleteMany();
   await prisma.inventoryAlertAcknowledgement.deleteMany();

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { upsertBy } from "@/server/shared/upsert";
 import type { PrismaClient } from "@/generated/prisma/client";
 import { clinicToday } from "@/shared/clinic-date";
 import { GUARDIAN_AGE_LIMIT_MONTHS } from "@/shared/patient-identifiers";
@@ -46,7 +47,7 @@ export async function saveNationalRxSettings(prisma: PrismaClient, input: unknow
   if (next.enabled && !(next.facilityInsuranceCode && next.facilityLinkCode)) throw new NationalRxSettingsError("VALIDATION_ERROR", "Nhập mã bảo hiểm cơ sở và mã liên thông cơ sở trước khi bật kết nối.");
   const data = { enabled: next.enabled, facilityInsuranceCode: next.facilityInsuranceCode || null, facilityLinkCode: next.facilityLinkCode || null, updatedBy: actorId };
   await prisma.$transaction(async (transaction) => {
-    await transaction.nationalRxSettings.upsert({ where: { id: 1 }, create: { id: 1, ...data }, update: data });
+    await upsertBy(transaction.nationalRxSettings, { id: 1 }, { id: 1, ...data }, data);
     await transaction.auditEvent.create({ data: { actorId, action: "NATIONAL_RX_SETTINGS_UPDATED", objectType: "NationalRxSettings", objectId: "1", metadata: { enabled: next.enabled, wasEnabled: current.enabled, insuranceCodeChanged: next.facilityInsuranceCode !== current.facilityInsuranceCode, linkCodeChanged: next.facilityLinkCode !== current.facilityLinkCode } } });
   });
   return getNationalRxSettings(prisma);

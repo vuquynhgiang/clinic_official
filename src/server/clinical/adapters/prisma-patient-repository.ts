@@ -1,4 +1,5 @@
 import type { Prisma, PrismaClient, PatientGender as PrismaPatientGender } from "@/generated/prisma/client";
+import { allocateDailySequence } from "@/server/shared/upsert";
 import type { PatientRepository, PatientListResult, PatientRecord, PatientDuplicateCandidate } from "../application/patient-service";
 import { PatientDomainError, type PatientFilter, type PatientInput } from "../domain/patient-command";
 import { normalizePhone } from "../domain/patient-command";
@@ -97,8 +98,8 @@ export class PrismaPatientRepository implements PatientRepository {
         return toRecord(existing.patient);
       }
       const sequenceDate = clinicSequenceDate();
-      const sequence = await transaction.patientCodeSequence.upsert({ where: { sequenceDate }, create: { sequenceDate, lastNumber: 1 }, update: { lastNumber: { increment: 1 } } });
-      const patientCode = `BN${dateCode(sequenceDate)}-${String(sequence.lastNumber).padStart(3, "0")}`;
+      const sequenceNumber = await allocateDailySequence(transaction, "patient_code_sequences", sequenceDate);
+      const patientCode = `BN${dateCode(sequenceDate)}-${String(sequenceNumber).padStart(3, "0")}`;
       const patient = await transaction.patient.create({ data: { patientCode, ...toData(input) }, include: { province: true, ward: true } });
       await transaction.patientCreateRequest.create({ data: { idempotencyKey, requestHash, patientId: patient.id } });
       await transaction.auditEvent.create({ data: { actorId, action: "PATIENT_CREATED", objectType: "Patient", objectId: patient.id, metadata: { patientCode } } });

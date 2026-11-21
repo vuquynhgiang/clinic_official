@@ -50,98 +50,107 @@ enum InventoryDispatchType {
 }
 
 model DoctorAccount {
-  id           String        @id @default(uuid()) @db.Uuid
-  username     String        @unique @db.VarChar(100)
-  displayName  String        @map("display_name") @db.VarChar(200)
-  passwordHash String        @map("password_hash") @db.VarChar(255)
+  id                String    @id @default(uuid()) @db.Uuid
+  username          String    @unique @db.VarChar(100)
+  displayName       String    @map("display_name") @db.VarChar(200)
+  passwordHash      String    @map("password_hash") @db.VarChar(255)
   /// Id nhân sự (tenant_users) bên EcosystemClinic mà tài khoản này gắn với; null = tài khoản chỉ tồn tại cục bộ. Chỉ để liên kết và khóa, không dùng để đăng nhập.
-  externalSubject String?    @unique @map("external_subject") @db.Uuid
+  externalSubject   String?   @unique @map("external_subject") @db.Uuid
   /// Hồ sơ hành nghề: số chứng chỉ hành nghề, mã liên thông bác sĩ trên Hệ thống đơn thuốc quốc gia (duy nhất), chuyên khoa.
-  practiceLicenseNo String? @map("practice_license_no") @db.VarChar(50)
-  nationalRxCode    String? @unique @map("national_rx_code") @db.VarChar(50)
-  specialty         String? @db.VarChar(200)
+  practiceLicenseNo String?   @map("practice_license_no") @db.VarChar(50)
+  nationalRxCode    String?   @unique @map("national_rx_code") @db.VarChar(50)
+  specialty         String?   @db.VarChar(200)
   /// Vai trò hiệu lực (mã vai trò của Ecosystem, không gồm OWNER). Tài khoản đã liên kết: bản chụp từ Ecosystem, ghi đè mỗi lần đồng bộ; tài khoản chỉ ở TH Clinic: chủ phòng khám tự chọn. Quyền được tính từ vai trò, không lưu.
-  roles        String[]      @default([])
-  isOwner      Boolean       @default(false) @map("is_owner")
-  rolesSyncedAt DateTime?    @map("roles_synced_at") @db.Timestamptz(6)
-  active       Boolean       @default(true)
-  createdAt    DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
+  roles             String[]  @default([])
+  isOwner           Boolean   @default(false) @map("is_owner")
+  rolesSyncedAt     DateTime? @map("roles_synced_at") @db.Timestamptz(6)
+  active            Boolean   @default(true)
+  createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  sessions     AuthSession[]
-  auditEvents  AuditEvent[]
+  sessions                       AuthSession[]
+  auditEvents                    AuditEvent[]
   inventoryAlertAcknowledgements InventoryAlertAcknowledgement[]
-  assistantUploads AssistantUpload[]
-  assistantDrafts  AssistantDraft[]
-  assistantUsages  AssistantUsage[]
-  assistantConversations AssistantConversation[]
+  assistantUploads               AssistantUpload[]
+  assistantDrafts                AssistantDraft[]
+  assistantUsages                AssistantUsage[]
+  assistantConversations         AssistantConversation[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "doctor_accounts_tenant_idx")
   @@map("doctor_accounts")
 }
 
 model Province {
-  id        String   @id @default(uuid()) @db.Uuid
-  code      String   @unique @db.VarChar(20)
-  name      String   @db.VarChar(200)
+  id        String    @id @default(uuid()) @db.Uuid
+  code      String    @unique @db.VarChar(20)
+  name      String    @db.VarChar(200)
   wards     Ward[]
   patients  Patient[]
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([name])
   @@map("provinces")
 }
 
 model Ward {
-  id         String   @id @default(uuid()) @db.Uuid
-  code       String   @unique @db.VarChar(30)
-  name       String   @db.VarChar(200)
-  provinceId String   @map("province_id") @db.Uuid
-  province   Province @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  id         String    @id @default(uuid()) @db.Uuid
+  code       String    @unique @db.VarChar(30)
+  name       String    @db.VarChar(200)
+  provinceId String    @map("province_id") @db.Uuid
+  province   Province  @relation(fields: [provinceId], references: [id], onDelete: Restrict)
   patients   Patient[]
-  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  createdAt  DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt  DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   @@index([provinceId, name])
   @@map("wards")
 }
 
 model AuthSession {
-  id             String        @id @default(uuid()) @db.Uuid
-  doctorId       String        @map("doctor_id") @db.Uuid
-  tokenHash      String        @unique @map("token_hash") @db.Char(64)
-  refreshTokenHash String?     @unique @map("refresh_token_hash") @db.Char(64)
-  tokenFamilyId  String?       @map("token_family_id") @db.Uuid
-  accessExpiresAt DateTime?    @map("access_expires_at") @db.Timestamptz(6)
-  refreshExpiresAt DateTime?   @map("refresh_expires_at") @db.Timestamptz(6)
-  rotatedAt      DateTime?     @map("rotated_at") @db.Timestamptz(6)
-  expiresAt      DateTime      @map("expires_at") @db.Timestamptz(6)
-  lastActivityAt DateTime      @map("last_activity_at") @db.Timestamptz(6)
-  revokedAt      DateTime?     @map("revoked_at") @db.Timestamptz(6)
-  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  id               String    @id @default(uuid()) @db.Uuid
+  doctorId         String    @map("doctor_id") @db.Uuid
+  tokenHash        String    @unique @map("token_hash") @db.Char(64)
+  refreshTokenHash String?   @unique @map("refresh_token_hash") @db.Char(64)
+  tokenFamilyId    String?   @map("token_family_id") @db.Uuid
+  accessExpiresAt  DateTime? @map("access_expires_at") @db.Timestamptz(6)
+  refreshExpiresAt DateTime? @map("refresh_expires_at") @db.Timestamptz(6)
+  rotatedAt        DateTime? @map("rotated_at") @db.Timestamptz(6)
+  expiresAt        DateTime  @map("expires_at") @db.Timestamptz(6)
+  lastActivityAt   DateTime  @map("last_activity_at") @db.Timestamptz(6)
+  revokedAt        DateTime? @map("revoked_at") @db.Timestamptz(6)
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
   doctor DoctorAccount @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@index([doctorId, revokedAt], map: "auth_sessions_doctor_active_idx")
   @@index([expiresAt], map: "auth_sessions_expires_at_idx")
   @@index([tokenFamilyId, revokedAt], map: "auth_sessions_family_idx")
+  @@index([tenantId], map: "auth_sessions_tenant_idx")
   @@map("auth_sessions")
 }
 
 model AuditEvent {
-  id            String        @id @default(uuid()) @db.Uuid
-  actorId       String?       @map("actor_id") @db.Uuid
-  action        String        @db.VarChar(100)
-  objectType    String        @map("object_type") @db.VarChar(100)
-  objectId      String?       @map("object_id") @db.VarChar(100)
-  correlationId String?       @map("correlation_id") @db.VarChar(100)
+  id            String   @id @default(uuid()) @db.Uuid
+  actorId       String?  @map("actor_id") @db.Uuid
+  action        String   @db.VarChar(100)
+  objectType    String   @map("object_type") @db.VarChar(100)
+  objectId      String?  @map("object_id") @db.VarChar(100)
+  correlationId String?  @map("correlation_id") @db.VarChar(100)
   metadata      Json?
-  createdAt     DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   actor DoctorAccount? @relation(fields: [actorId], references: [id], onDelete: SetNull)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([actorId, createdAt], map: "audit_events_actor_created_idx")
   @@index([action, createdAt], map: "audit_events_action_created_idx")
+  @@index([tenantId], map: "audit_events_tenant_idx")
   @@map("audit_events")
 }
 
@@ -196,19 +205,22 @@ model Patient {
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   createRequests PatientCreateRequest[]
-  appLinks      PatientAppLink[]
-  appOutbox     PatientAppOutbox[]
-  visits        Visit[]
-  appointments  Appointment[]
-  queueTickets  QueueTicket[]
-  province      Province?      @relation(fields: [provinceId], references: [id], onDelete: Restrict)
-  ward          Ward?          @relation(fields: [wardId], references: [id], onDelete: Restrict)
+  appLinks       PatientAppLink[]
+  appOutbox      PatientAppOutbox[]
+  visits         Visit[]
+  appointments   Appointment[]
+  queueTickets   QueueTicket[]
+  province       Province?              @relation(fields: [provinceId], references: [id], onDelete: Restrict)
+  ward           Ward?                  @relation(fields: [wardId], references: [id], onDelete: Restrict)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@index([fullName], map: "patients_full_name_idx")
   @@index([phoneNormalized], map: "patients_phone_normalized_idx")
   @@index([createdAt], map: "patients_created_at_idx")
   @@index([provinceId], map: "patients_province_id_idx")
   @@index([wardId], map: "patients_ward_id_idx")
+  @@index([tenantId], map: "patients_tenant_idx")
   @@map("patients")
 }
 
@@ -239,9 +251,12 @@ model Appointment {
   createRequests AppointmentCreateRequest[]
   queueTicket    QueueTicket?
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([scheduledAt], map: "appointments_scheduled_at_idx")
   @@index([patientId, scheduledAt], map: "appointments_patient_scheduled_idx")
   @@index([status, scheduledAt], map: "appointments_status_scheduled_idx")
+  @@index([tenantId], map: "appointments_tenant_idx")
   @@map("appointments")
 }
 
@@ -253,7 +268,10 @@ model AppointmentCreateRequest {
 
   appointment Appointment @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([appointmentId], map: "appointment_create_requests_appointment_idx")
+  @@index([tenantId], map: "appointment_create_requests_tenant_idx")
   @@map("appointment_create_requests")
 }
 
@@ -287,9 +305,12 @@ model QueueTicket {
   appointment Appointment? @relation(fields: [appointmentId], references: [id], onDelete: Restrict)
   visit       Visit        @relation(fields: [visitId], references: [id], onDelete: Restrict)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@unique([queueDate, number], map: "queue_tickets_date_number_key")
   @@index([queueDate, status], map: "queue_tickets_date_status_idx")
   @@index([patientId, queueDate], map: "queue_tickets_patient_date_idx")
+  @@index([tenantId], map: "queue_tickets_tenant_idx")
   @@map("queue_tickets")
 }
 
@@ -297,6 +318,9 @@ model QueueNumberSequence {
   queueDate  DateTime @id @map("queue_date") @db.Date
   lastNumber Int      @map("last_number")
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "queue_number_sequences_tenant_idx")
   @@map("queue_number_sequences")
 }
 
@@ -304,6 +328,9 @@ model PatientCodeSequence {
   sequenceDate DateTime @id @map("sequence_date") @db.Date
   lastNumber   Int      @map("last_number")
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "patient_code_sequences_tenant_idx")
   @@map("patient_code_sequences")
 }
 
@@ -315,7 +342,10 @@ model PatientCreateRequest {
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Restrict)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([patientId], map: "patient_create_requests_patient_idx")
+  @@index([tenantId], map: "patient_create_requests_tenant_idx")
   @@map("patient_create_requests")
 }
 
@@ -344,66 +374,72 @@ enum PaymentStatus {
 }
 
 model Visit {
-  id              String       @id @default(uuid()) @db.Uuid
-  visitCode       String?      @unique @map("visit_code") @db.VarChar(20)
-  patientId       String       @map("patient_id") @db.Uuid
-  visitDate       DateTime     @map("visit_date") @db.Date
-  status          VisitStatus  @default(DRAFT)
-  reasonForVisit  String       @default("") @map("reason_for_visit") @db.Text
-  symptoms        String       @default("") @db.Text
-  examFindings    String       @default("") @map("exam_findings") @db.Text
-  diagnosis       String       @default("") @db.Text
-  conclusion      String       @default("") @db.Text
-  recommendation  String       @default("") @db.Text
+  id             String      @id @default(uuid()) @db.Uuid
+  visitCode      String?     @unique @map("visit_code") @db.VarChar(20)
+  patientId      String      @map("patient_id") @db.Uuid
+  visitDate      DateTime    @map("visit_date") @db.Date
+  status         VisitStatus @default(DRAFT)
+  reasonForVisit String      @default("") @map("reason_for_visit") @db.Text
+  symptoms       String      @default("") @db.Text
+  examFindings   String      @default("") @map("exam_findings") @db.Text
+  diagnosis      String      @default("") @db.Text
+  conclusion     String      @default("") @db.Text
+  recommendation String      @default("") @db.Text
   /// Cân nặng (kg) tại lần khám, một chữ số thập phân; gửi kèm đơn thuốc quốc gia.
-  weightKg        Float?       @map("weight_kg") @db.Real
+  weightKg       Float?      @map("weight_kg") @db.Real
   /// Hình thức điều trị (mã MA_LOAI_KCB 01 đến 13), bắt buộc với đơn thuốc loại thường khi gửi quốc gia.
-  treatmentForm   String?      @map("treatment_form") @db.VarChar(2)
-  serviceFee      Int          @default(0) @map("service_fee")
-  revisitDate     DateTime?    @map("revisit_date") @db.Date
+  treatmentForm  String?     @map("treatment_form") @db.VarChar(2)
+  serviceFee     Int         @default(0) @map("service_fee")
+  revisitDate    DateTime?   @map("revisit_date") @db.Date
   /// Hủy phiếu đã hoàn thành: lý do bắt buộc, kho đã được hoàn lại bằng bút toán nhập mới trong sổ kho.
-  cancelReason    String?      @map("cancel_reason") @db.Text
-  cancelledAt     DateTime?    @map("cancelled_at") @db.Timestamptz(6)
-  cancelledBy     String?      @map("cancelled_by") @db.Uuid
+  cancelReason   String?     @map("cancel_reason") @db.Text
+  cancelledAt    DateTime?   @map("cancelled_at") @db.Timestamptz(6)
+  cancelledBy    String?     @map("cancelled_by") @db.Uuid
   /// Mở lại phiếu đã hoàn thành để chỉnh sửa (kho đã được hoàn lại); giữ lần mở lại gần nhất, lịch sử đầy đủ nằm trong audit.
-  reopenReason    String?      @map("reopen_reason") @db.Text
-  reopenedAt      DateTime?    @map("reopened_at") @db.Timestamptz(6)
-  createdBy       String       @map("created_by") @db.Uuid
-  createdAt       DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  reopenReason   String?     @map("reopen_reason") @db.Text
+  reopenedAt     DateTime?   @map("reopened_at") @db.Timestamptz(6)
+  createdBy      String      @map("created_by") @db.Uuid
+  createdAt      DateTime    @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt      DateTime    @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  patient       Patient      @relation(fields: [patientId], references: [id], onDelete: Restrict)
-  prescription  Prescription?
-  queueTicket   QueueTicket?
-  payments      VisitPayment[]
+  patient            Patient              @relation(fields: [patientId], references: [id], onDelete: Restrict)
+  prescription       Prescription?
+  queueTicket        QueueTicket?
+  payments           VisitPayment[]
   paraclinicalOrders ParaclinicalOrder[]
-  createRequests VisitCreateRequest[]
-  attachments    VisitAttachment[]
-  bodySites      VisitBodySite[]
-  diagnoses       VisitDiagnosis[]
+  createRequests     VisitCreateRequest[]
+  attachments        VisitAttachment[]
+  bodySites          VisitBodySite[]
+  diagnoses          VisitDiagnosis[]
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@index([patientId, visitDate], map: "clinical_visits_patient_date_idx")
   @@index([status, visitDate], map: "clinical_visits_status_date_idx")
   @@index([revisitDate], map: "clinical_visits_revisit_date_idx")
+  @@index([tenantId], map: "clinical_visits_tenant_idx")
   @@map("clinical_visits")
 }
 
 model Prescription {
-  id             String             @id @default(uuid()) @db.Uuid
-  visitId        String             @unique @map("visit_id") @db.Uuid
-  status         PrescriptionStatus @default(DRAFT)
-  totalAmount    Int                @default(0) @map("total_amount")
+  id              String             @id @default(uuid()) @db.Uuid
+  visitId         String             @unique @map("visit_id") @db.Uuid
+  status          PrescriptionStatus @default(DRAFT)
+  totalAmount     Int                @default(0) @map("total_amount")
   /// true: toa của phiếu đã hoàn thành theo quy trình cũ (trừ kho và tính tiền cùng phiếu khám). Toa mới tính tiền riêng qua bán thuốc tại quầy dược (`pharmacy_sales`).
-  billedWithVisit Boolean           @default(false) @map("billed_with_visit")
-  createdAt      DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+  billedWithVisit Boolean            @default(false) @map("billed_with_visit")
+  createdAt       DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  visit          Visit              @relation(fields: [visitId], references: [id], onDelete: Cascade)
-  lines          PrescriptionLine[]
+  visit            Visit                         @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  lines            PrescriptionLine[]
   dispenseRequests PrescriptionDispenseRequest[]
-  nationalCodes  NationalPrescription[]
-  pharmacySales  PharmacySale[]
+  nationalCodes    NationalPrescription[]
+  pharmacySales    PharmacySale[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "prescriptions_tenant_idx")
   @@map("prescriptions")
 }
 
@@ -415,65 +451,74 @@ model PrescriptionDispenseRequest {
   result         Json
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  prescription   Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@index([prescriptionId], map: "prescription_dispense_requests_prescription_idx")
+  @@index([tenantId], map: "prescription_dispense_requests_tenant_idx")
   @@map("prescription_dispense_requests")
 }
 
 model PrescriptionLine {
-  id                    String           @id @default(uuid()) @db.Uuid
-  prescriptionId        String           @map("prescription_id") @db.Uuid
-  medicineId            String           @map("medicine_id") @db.Uuid
-  quantityBase          Int              @map("quantity_base")
-  unitBaseSnapshot      MedicineBaseUnit @map("unit_base_snapshot")
-  conversionUnitSnapshot Int             @map("conversion_unit_snapshot")
-  unitPriceSnapshot     Int              @map("unit_price_snapshot")
+  id                     String           @id @default(uuid()) @db.Uuid
+  prescriptionId         String           @map("prescription_id") @db.Uuid
+  medicineId             String           @map("medicine_id") @db.Uuid
+  quantityBase           Int              @map("quantity_base")
+  unitBaseSnapshot       MedicineBaseUnit @map("unit_base_snapshot")
+  conversionUnitSnapshot Int              @map("conversion_unit_snapshot")
+  unitPriceSnapshot      Int              @map("unit_price_snapshot")
   /// Bệnh nhân mua thuốc ngoài hiệu thuốc: vẫn nằm trong toa nhưng không trừ kho và không tính vào tiền toa.
-  externalPurchase      Boolean          @default(false) @map("external_purchase")
+  externalPurchase       Boolean          @default(false) @map("external_purchase")
   /// Liều có cấu trúc cho đơn thuốc quốc gia (theo đơn vị kê đơn của thuốc). Chỉ để nhập liệu và gợi ý số lượng; `quantityBase` vẫn là nguồn để trừ kho và tính tiền.
-  dosePerTime           Decimal?         @map("dose_per_time") @db.Decimal(8, 2)
-  timesPerDay           Int?             @map("times_per_day")
-  days                  Int?
+  dosePerTime            Decimal?         @map("dose_per_time") @db.Decimal(8, 2)
+  timesPerDay            Int?             @map("times_per_day")
+  days                   Int?
   /// Lịch uống theo buổi (sáng/trưa/chiều/tối, mỗi buổi một liều) khi liều không đều. Có lịch thì không dùng dosePerTime/timesPerDay (một nguồn duy nhất).
-  doseSchedule          Json?            @map("dose_schedule")
+  doseSchedule           Json?            @map("dose_schedule")
   /// Quan hệ với bữa ăn: BEFORE, AFTER, WITH, FASTING, BEDTIME.
-  mealRelation          String?          @map("meal_relation") @db.VarChar(10)
+  mealRelation           String?          @map("meal_relation") @db.VarChar(10)
   /// Dùng khi cần (vd hạ sốt khi sốt cao): số lượng không tính theo liều nên bác sĩ tự nhập.
-  asNeeded              Boolean          @default(false) @map("as_needed")
-  notes                 String           @default("") @db.Text
-  createdAt             DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt             DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
+  asNeeded               Boolean          @default(false) @map("as_needed")
+  notes                  String           @default("") @db.Text
+  createdAt              DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
   medicine     Medicine     @relation(fields: [medicineId], references: [id], onDelete: Restrict)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([prescriptionId, createdAt, id], map: "prescription_lines_order_idx")
   @@index([medicineId], map: "prescription_lines_medicine_idx")
+  @@index([tenantId], map: "prescription_lines_tenant_idx")
   @@map("prescription_lines")
 }
 
 model VisitAttachment {
-  id             String   @id @default(uuid()) @db.Uuid
-  visitId        String   @map("visit_id") @db.Uuid
-  storageKey     String   @map("storage_key") @db.VarChar(500)
-  thumbnailKey   String?  @map("thumbnail_key") @db.VarChar(500)
-  fileName       String   @map("file_name") @db.VarChar(255)
-  contentType    String   @map("content_type") @db.VarChar(100)
-  size           Int
-  uploadedBy     String   @map("uploaded_by") @db.Uuid
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id           String   @id @default(uuid()) @db.Uuid
+  visitId      String   @map("visit_id") @db.Uuid
+  storageKey   String   @map("storage_key") @db.VarChar(500)
+  thumbnailKey String?  @map("thumbnail_key") @db.VarChar(500)
+  fileName     String   @map("file_name") @db.VarChar(255)
+  contentType  String   @map("content_type") @db.VarChar(100)
+  size         Int
+  uploadedBy   String   @map("uploaded_by") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   /// Tệp kết quả cận lâm sàng gắn với một chỉ định; trống là tệp đính kèm chung của phiếu khám.
-  orderId        String?  @map("order_id") @db.Uuid
+  orderId String? @map("order_id") @db.Uuid
 
   /// Ảnh kết quả có được đưa lên phiếu in hay không (người thực hiện chọn trong số ảnh đã chụp); mặc định in.
-  printSelected  Boolean  @default(true) @map("print_selected")
+  printSelected Boolean @default(true) @map("print_selected")
 
-  visit          Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
-  order          ParaclinicalOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+  visit Visit              @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  order ParaclinicalOrder? @relation(fields: [orderId], references: [id], onDelete: SetNull)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@index([visitId, createdAt], map: "visit_attachments_visit_idx")
+  @@index([tenantId], map: "visit_attachments_tenant_idx")
   @@map("visit_attachments")
 }
 
@@ -485,10 +530,13 @@ model VisitBodySite {
   side       BodySide @default(NONE)
   createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  visit      Visit    @relation(fields: [visitId], references: [id], onDelete: Cascade)
+  visit Visit @relation(fields: [visitId], references: [id], onDelete: Cascade)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@unique([visitId, regionCode, side], map: "visit_body_sites_visit_region_side_key")
   @@index([regionCode, side], map: "visit_body_sites_region_side_idx")
+  @@index([tenantId], map: "visit_body_sites_tenant_idx")
   @@map("visit_body_sites")
 }
 
@@ -498,9 +546,12 @@ model VisitCreateRequest {
   visitId        String   @map("visit_id") @db.Uuid
   createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  visit          Visit    @relation(fields: [visitId], references: [id], onDelete: Restrict)
+  visit Visit @relation(fields: [visitId], references: [id], onDelete: Restrict)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@index([visitId], map: "visit_create_requests_visit_idx")
+  @@index([tenantId], map: "visit_create_requests_tenant_idx")
   @@map("visit_create_requests")
 }
 
@@ -519,84 +570,93 @@ enum MedicineBaseUnit {
   STRIP       @map("Miếng")
   HERBAL_DOSE @map("Thang")
 }
+
 enum MedicineType {
-  ORAL @map("Thuốc uống")
-  INJECTABLE @map("Thuốc tiêm")
+  ORAL           @map("Thuốc uống")
+  INJECTABLE     @map("Thuốc tiêm")
   MEDICAL_DEVICE @map("Dụng cụ y tế")
 }
 
 model Medicine {
-  id               String   @id @default(uuid()) @db.Uuid
-  barcode          String?  @unique @db.VarChar(100)
-  name             String   @db.VarChar(200)
-  medicineType     MedicineType @default(ORAL) @map("medicine_type")
-  unitBase         MedicineBaseUnit @map("unit_base")
-  description      String?  @db.Text
+  id                  String           @id @default(uuid()) @db.Uuid
+  barcode             String?          @unique @db.VarChar(100)
+  name                String           @db.VarChar(200)
+  medicineType        MedicineType     @default(ORAL) @map("medicine_type")
+  unitBase            MedicineBaseUnit @map("unit_base")
+  description         String?          @db.Text
   /// Dữ liệu cho đơn thuốc quốc gia: số đăng ký lưu hành (`ma_thuoc`, tối đa 20 ký tự), hoạt chất và hàm lượng (`biet_duoc`), dạng bào chế, nhóm kê đơn (c thường, h hướng thần và tiền chất, n gây nghiện, y y học cổ truyền), đơn vị kê đơn nhỏ nhất (viên, gói...; `conversionUnit` là số đơn vị này trong một đơn vị cơ sở), đường dùng.
-  registrationNumber  String? @map("registration_number") @db.VarChar(20)
-  activeIngredient    String? @map("active_ingredient") @db.VarChar(500)
-  strength            String? @db.VarChar(100)
-  dosageForm          String? @map("dosage_form") @db.VarChar(100)
-  prescriptionGroup   String  @default("c") @map("prescription_group") @db.VarChar(1)
-  prescribingUnit     String? @map("prescribing_unit") @db.VarChar(50)
-  administrationRoute String? @map("administration_route") @db.VarChar(100)
-  imageKey         String?  @map("image_key") @db.VarChar(500)
-  imageThumbnailKey String? @map("image_thumbnail_key") @db.VarChar(500)
-  imageContentType String?  @map("image_content_type") @db.VarChar(100)
-  imageSize        Int?     @map("image_size")
-  price            Int      @default(0) @map("price")
-  purchasePrice    Int      @default(0) @map("purchase_price")
-  conversionUnit   Int      @default(1) @map("conversion_unit")
-  reorderThreshold Int      @default(0) @map("reorder_threshold")
+  registrationNumber  String?          @map("registration_number") @db.VarChar(20)
+  activeIngredient    String?          @map("active_ingredient") @db.VarChar(500)
+  strength            String?          @db.VarChar(100)
+  dosageForm          String?          @map("dosage_form") @db.VarChar(100)
+  prescriptionGroup   String           @default("c") @map("prescription_group") @db.VarChar(1)
+  prescribingUnit     String?          @map("prescribing_unit") @db.VarChar(50)
+  administrationRoute String?          @map("administration_route") @db.VarChar(100)
+  imageKey            String?          @map("image_key") @db.VarChar(500)
+  imageThumbnailKey   String?          @map("image_thumbnail_key") @db.VarChar(500)
+  imageContentType    String?          @map("image_content_type") @db.VarChar(100)
+  imageSize           Int?             @map("image_size")
+  price               Int              @default(0) @map("price")
+  purchasePrice       Int              @default(0) @map("purchase_price")
+  conversionUnit      Int              @default(1) @map("conversion_unit")
+  reorderThreshold    Int              @default(0) @map("reorder_threshold")
   /// Điều kiện bảo quản theo nhãn thuốc (GPP): NORMAL (15-30°C), COOL (8-15°C), COLD (2-8°C). Quyết định thuốc được nhập vào khu nào.
-  storageCondition String   @default("NORMAL") @map("storage_condition") @db.VarChar(10)
-  active           Boolean  @default(true)
-  createdAt        DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt        DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  storageCondition    String           @default("NORMAL") @map("storage_condition") @db.VarChar(10)
+  active              Boolean          @default(true)
+  createdAt           DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime         @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  lots Lot[]
-  specifications MedicineSpecification[]
-  receiptLines InventoryReceiptLine[]
-  countLines InventoryCountLine[]
-  transferLines InventoryTransferLine[]
-  dispatchLines InventoryDispatchLine[]
+  lots              Lot[]
+  specifications    MedicineSpecification[]
+  receiptLines      InventoryReceiptLine[]
+  countLines        InventoryCountLine[]
+  transferLines     InventoryTransferLine[]
+  dispatchLines     InventoryDispatchLine[]
   prescriptionLines PrescriptionLine[]
-  images           MedicineImage[]
+  images            MedicineImage[]
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@index([active, name], map: "medicines_active_name_idx")
-
+  @@index([tenantId], map: "medicines_tenant_idx")
   @@map("medicines")
 }
 
 model MedicineImage {
-  id             String   @id @default(uuid()) @db.Uuid
-  medicineId     String   @map("medicine_id") @db.Uuid
-  storageKey     String   @map("storage_key") @db.VarChar(500)
-  thumbnailKey   String?  @map("thumbnail_key") @db.VarChar(500)
-  contentType    String   @map("content_type") @db.VarChar(100)
-  size           Int
-  isDefault      Boolean  @default(false) @map("is_default")
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  medicine       Medicine @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+  id           String   @id @default(uuid()) @db.Uuid
+  medicineId   String   @map("medicine_id") @db.Uuid
+  storageKey   String   @map("storage_key") @db.VarChar(500)
+  thumbnailKey String?  @map("thumbnail_key") @db.VarChar(500)
+  contentType  String   @map("content_type") @db.VarChar(100)
+  size         Int
+  isDefault    Boolean  @default(false) @map("is_default")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  medicine     Medicine @relation(fields: [medicineId], references: [id], onDelete: Cascade)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@index([medicineId, createdAt])
+  @@index([tenantId], map: "medicine_images_tenant_idx")
   @@map("medicine_images")
 }
 
 model MedicineSpecification {
-  id             String            @id @default(uuid()) @db.Uuid
-  medicineId     String            @map("medicine_id") @db.Uuid
-  barcode        String?           @db.VarChar(100)
-  unitBase       MedicineBaseUnit  @map("unit_base")
-  conversionUnit Int               @map("conversion_unit")
-  effectiveFrom  DateTime          @map("effective_from") @db.Timestamptz(6)
-  effectiveTo    DateTime?         @map("effective_to") @db.Timestamptz(6)
-  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String           @id @default(uuid()) @db.Uuid
+  medicineId     String           @map("medicine_id") @db.Uuid
+  barcode        String?          @db.VarChar(100)
+  unitBase       MedicineBaseUnit @map("unit_base")
+  conversionUnit Int              @map("conversion_unit")
+  effectiveFrom  DateTime         @map("effective_from") @db.Timestamptz(6)
+  effectiveTo    DateTime?        @map("effective_to") @db.Timestamptz(6)
+  createdAt      DateTime         @default(now()) @map("created_at") @db.Timestamptz(6)
 
   medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([medicineId, effectiveFrom], map: "medicine_specifications_medicine_effective_idx")
   @@index([barcode, effectiveFrom], map: "medicine_specifications_barcode_effective_idx")
+  @@index([tenantId], map: "medicine_specifications_tenant_idx")
   @@map("medicine_specifications")
 }
 
@@ -611,42 +671,47 @@ model Location {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  ledgerEntries InventoryLedger[]
-  stockRows     StockByLocation[]
-  receiptAllocations InventoryReceiptLineAllocation[]
-  countLines InventoryCountLine[]
-  transferSourceLines InventoryTransferLine[] @relation("TransferSourceLocation")
-  transferDestinationLines InventoryTransferLine[] @relation("TransferDestinationLocation")
-  dispatchLines InventoryDispatchLine[]
+  ledgerEntries            InventoryLedger[]
+  stockRows                StockByLocation[]
+  receiptAllocations       InventoryReceiptLineAllocation[]
+  countLines               InventoryCountLine[]
+  transferSourceLines      InventoryTransferLine[]          @relation("TransferSourceLocation")
+  transferDestinationLines InventoryTransferLine[]          @relation("TransferDestinationLocation")
+  dispatchLines            InventoryDispatchLine[]
 
   /// Vị trí (ô) là lá của cây kho: thuộc một tầng (`levelNodeId`). Các cột `warehouse`/`shelfCode`/`level` là bản chép tên kho, mã kệ, số tầng để màn tồn kho hiện có đọc nhanh.
-  warehouseId   String? @map("warehouse_id") @db.Uuid
-  levelNodeId   String? @map("level_node_id") @db.Uuid
-  positionCode  String? @map("position_code") @db.VarChar(30)
-  warehouseRef  Warehouse?   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  levelNode     StorageNode? @relation(fields: [levelNodeId], references: [id], onDelete: Restrict)
+  warehouseId  String?      @map("warehouse_id") @db.Uuid
+  levelNodeId  String?      @map("level_node_id") @db.Uuid
+  positionCode String?      @map("position_code") @db.VarChar(30)
+  warehouseRef Warehouse?   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  levelNode    StorageNode? @relation(fields: [levelNodeId], references: [id], onDelete: Restrict)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@unique([levelNodeId, positionCode], map: "locations_level_position_key")
   @@index([warehouseId], map: "locations_warehouse_id_idx")
-
+  @@index([tenantId], map: "locations_tenant_idx")
   @@map("locations")
 }
 
 model InventoryReceipt {
-  id          String                 @id @default(uuid()) @db.Uuid
-  receiptCode String                 @unique @map("receipt_code") @db.VarChar(100)
-  receiptDate DateTime               @default(now()) @map("receipt_date") @db.Date
-  notes       String?                @db.Text
+  id                   String                       @id @default(uuid()) @db.Uuid
+  receiptCode          String                       @unique @map("receipt_code") @db.VarChar(100)
+  receiptDate          DateTime                     @default(now()) @map("receipt_date") @db.Date
+  notes                String?                      @db.Text
   /// Nhà cung cấp của phiếu (một phiếu tối đa một nhà cung cấp, không bắt buộc).
-  supplierId  String?                @map("supplier_id") @db.Uuid
-  status      InventoryReceiptStatus @default(DRAFT)
-  createIdempotencyKey String?       @unique @map("create_idempotency_key") @db.VarChar(100)
-  createRequestHash    String?       @map("create_request_hash") @db.Char(64)
-  createdAt   DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt   DateTime               @updatedAt @map("updated_at") @db.Timestamptz(6)
-  supplier    Supplier?              @relation(fields: [supplierId], references: [id], onDelete: Restrict)
-  lines       InventoryReceiptLine[]
-  attachments InventoryReceiptAttachment[]
+  supplierId           String?                      @map("supplier_id") @db.Uuid
+  status               InventoryReceiptStatus       @default(DRAFT)
+  createIdempotencyKey String?                      @unique @map("create_idempotency_key") @db.VarChar(100)
+  createRequestHash    String?                      @map("create_request_hash") @db.Char(64)
+  createdAt            DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt            DateTime                     @updatedAt @map("updated_at") @db.Timestamptz(6)
+  supplier             Supplier?                    @relation(fields: [supplierId], references: [id], onDelete: Restrict)
+  lines                InventoryReceiptLine[]
+  attachments          InventoryReceiptAttachment[]
+  tenantId             String                       @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "inventory_receipts_tenant_idx")
   @@map("inventory_receipts")
 }
 
@@ -662,9 +727,12 @@ model InventoryReceiptAttachment {
   uploadedBy   String   @map("uploaded_by") @db.Uuid
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  receipt      InventoryReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  receipt InventoryReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@index([receiptId, createdAt], map: "inventory_receipt_attachments_receipt_idx")
+  @@index([tenantId], map: "inventory_receipt_attachments_tenant_idx")
   @@map("inventory_receipt_attachments")
 }
 
@@ -672,21 +740,27 @@ model InventoryDocumentCodeSequence {
   prefix     String @id @db.VarChar(20)
   lastNumber Int    @map("last_number")
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "inventory_document_code_sequences_tenant_idx")
   @@map("inventory_document_code_sequences")
 }
 
 model InventoryReceiptLine {
-  id String @id @default(uuid()) @db.Uuid
-  receiptId String @map("receipt_id") @db.Uuid
-  medicineId String @map("medicine_id") @db.Uuid
-  lotNumber String @map("lot_number") @db.VarChar(100)
-  expiredDate DateTime @map("expired_date") @db.Date
-  quantity Int
-  purchasePrice Int @map("purchase_price")
-  receipt InventoryReceipt @relation(fields: [receiptId], references: [id], onDelete: Cascade)
-  medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  id            String                           @id @default(uuid()) @db.Uuid
+  receiptId     String                           @map("receipt_id") @db.Uuid
+  medicineId    String                           @map("medicine_id") @db.Uuid
+  lotNumber     String                           @map("lot_number") @db.VarChar(100)
+  expiredDate   DateTime                         @map("expired_date") @db.Date
+  quantity      Int
+  purchasePrice Int                              @map("purchase_price")
+  receipt       InventoryReceipt                 @relation(fields: [receiptId], references: [id], onDelete: Cascade)
+  medicine      Medicine                         @relation(fields: [medicineId], references: [id], onDelete: Restrict)
   /// Vị trí nhận hàng của dòng: một dòng có thể chia vào nhiều vị trí. Nháp cho phép chưa chia đủ (tổng ≤ số lượng); xác nhận bắt buộc tổng = số lượng.
-  allocations InventoryReceiptLineAllocation[]
+  allocations   InventoryReceiptLineAllocation[]
+  tenantId      String                           @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "inventory_receipt_lines_tenant_idx")
   @@map("inventory_receipt_lines")
 }
 
@@ -699,8 +773,11 @@ model InventoryReceiptLineAllocation {
   line     InventoryReceiptLine @relation(fields: [lineId], references: [id], onDelete: Cascade)
   location Location             @relation(fields: [locationId], references: [id], onDelete: Restrict)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@unique([lineId, locationId], map: "inventory_receipt_line_allocations_line_location_key")
   @@index([locationId], map: "inventory_receipt_line_allocations_location_idx")
+  @@index([tenantId], map: "inventory_receipt_line_allocations_tenant_idx")
   @@map("inventory_receipt_line_allocations")
 }
 
@@ -712,17 +789,20 @@ model Lot {
   firstReceivedDate DateTime? @map("first_received_date") @db.Date
   createdAt         DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  medicine     Medicine          @relation(fields: [medicineId], references: [id], onDelete: Restrict)
-  ledgerEntries InventoryLedger[]
-  stockRows     StockByLocation[]
+  medicine              Medicine                        @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  ledgerEntries         InventoryLedger[]
+  stockRows             StockByLocation[]
   alertAcknowledgements InventoryAlertAcknowledgement[]
-  countLines InventoryCountLine[]
-  transferLines InventoryTransferLine[]
-  dispatchLines InventoryDispatchLine[]
+  countLines            InventoryCountLine[]
+  transferLines         InventoryTransferLine[]
+  dispatchLines         InventoryDispatchLine[]
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@unique([id, medicineId], map: "lots_id_medicine_id_key")
   @@unique([medicineId, lotNumber, expiredDate], map: "lots_medicine_id_lot_number_expired_date_key")
   @@index([medicineId], map: "lots_medicine_id_idx")
+  @@index([tenantId], map: "lots_tenant_idx")
   @@map("lots")
 }
 
@@ -742,47 +822,56 @@ model InventoryLedger {
   isReversal     Boolean               @default(false) @map("is_reversal")
   performedAt    DateTime              @default(now()) @map("performed_at") @db.Timestamptz(6)
 
-  location Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
-  lot      Lot      @relation(fields: [lotId, medicineId], references: [id, medicineId], onDelete: Restrict)
+  location   Location                    @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  lot        Lot                         @relation(fields: [lotId, medicineId], references: [id, medicineId], onDelete: Restrict)
   adjustment InventoryAdjustmentRequest? @relation(fields: [adjustmentId], references: [id], onDelete: Restrict)
-  operation InventoryOperationRequest? @relation(fields: [operationId], references: [id], onDelete: Restrict)
+  operation  InventoryOperationRequest?  @relation(fields: [operationId], references: [id], onDelete: Restrict)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@index([medicineId, lotId], map: "inventory_ledger_medicine_lot_idx")
   @@index([locationId, performedAt], map: "inventory_ledger_location_performed_at_idx")
   @@index([adjustmentId], map: "inventory_ledger_adjustment_id_idx")
+  @@index([tenantId], map: "inventory_ledger_tenant_idx")
   @@map("inventory_ledger")
 }
 
 model InventoryOperationRequest {
-  id                String                  @id @default(uuid()) @db.Uuid
-  operationType     InventoryOperationType  @map("operation_type")
-  idempotencyKey    String                  @unique @map("idempotency_key") @db.VarChar(100)
-  requestHash       String                  @map("request_hash") @db.Char(64)
-  reason            String                  @db.Text
-  performedBy       String                  @map("performed_by") @db.VarChar(200)
-  correctsOperationId String?               @unique @map("corrects_operation_id") @db.Uuid
-  result            Json?
-  createdAt         DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
+  id                  String                 @id @default(uuid()) @db.Uuid
+  operationType       InventoryOperationType @map("operation_type")
+  idempotencyKey      String                 @unique @map("idempotency_key") @db.VarChar(100)
+  requestHash         String                 @map("request_hash") @db.Char(64)
+  reason              String                 @db.Text
+  performedBy         String                 @map("performed_by") @db.VarChar(200)
+  correctsOperationId String?                @unique @map("corrects_operation_id") @db.Uuid
+  result              Json?
+  createdAt           DateTime               @default(now()) @map("created_at") @db.Timestamptz(6)
 
   ledgerEntries     InventoryLedger[]
   correctsOperation InventoryOperationRequest? @relation("OperationCorrection", fields: [correctsOperationId], references: [id], onDelete: Restrict)
   correction        InventoryOperationRequest? @relation("OperationCorrection")
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([operationType, createdAt], map: "inventory_operation_type_created_idx")
+  @@index([tenantId], map: "inventory_operation_requests_tenant_idx")
   @@map("inventory_operation_requests")
 }
 
 model InventoryAdjustmentRequest {
-  id             String            @id @default(uuid()) @db.Uuid
-  idempotencyKey String            @unique @map("idempotency_key") @db.VarChar(100)
-  requestHash    String            @map("request_hash") @db.Char(64)
-  reason         String            @db.Text
-  performedBy    String            @map("performed_by") @db.VarChar(200)
+  id             String   @id @default(uuid()) @db.Uuid
+  idempotencyKey String   @unique @map("idempotency_key") @db.VarChar(100)
+  requestHash    String   @map("request_hash") @db.Char(64)
+  reason         String   @db.Text
+  performedBy    String   @map("performed_by") @db.VarChar(200)
   result         Json?
-  createdAt      DateTime          @default(now()) @map("created_at") @db.Timestamptz(6)
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
   ledgerEntries InventoryLedger[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "inventory_adjustment_requests_tenant_idx")
   @@map("inventory_adjustment_requests")
 }
 
@@ -802,7 +891,10 @@ model InventoryCountDocument {
 
   lines InventoryCountLine[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([status, createdAt], map: "inventory_count_documents_status_created_idx")
+  @@index([tenantId], map: "inventory_count_documents_tenant_idx")
   @@map("inventory_count_documents")
 }
 
@@ -816,11 +908,14 @@ model InventoryCountLine {
   actualQty   Int    @map("actual_qty")
 
   document InventoryCountDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  location Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
-  medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
-  lot Lot @relation(fields: [lotId, medicineId], references: [id, medicineId], onDelete: Restrict)
+  location Location               @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  medicine Medicine               @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  lot      Lot                    @relation(fields: [lotId, medicineId], references: [id, medicineId], onDelete: Restrict)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@unique([documentId, locationId, medicineId, lotId], map: "inventory_count_line_document_ref_key")
+  @@index([tenantId], map: "inventory_count_lines_tenant_idx")
   @@map("inventory_count_lines")
 }
 
@@ -841,7 +936,10 @@ model InventoryTransferDocument {
 
   lines InventoryTransferLine[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([status, createdAt], map: "inventory_transfer_documents_status_created_idx")
+  @@index([tenantId], map: "inventory_transfer_documents_tenant_idx")
   @@map("inventory_transfer_documents")
 }
 
@@ -854,13 +952,16 @@ model InventoryTransferLine {
   lotId                 String @map("lot_id") @db.Uuid
   quantity              Int
 
-  document InventoryTransferDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  sourceLocation Location @relation("TransferSourceLocation", fields: [sourceLocationId], references: [id], onDelete: Restrict)
-  destinationLocation Location @relation("TransferDestinationLocation", fields: [destinationLocationId], references: [id], onDelete: Restrict)
-  medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
-  lot Lot @relation(fields: [lotId, medicineId], references: [id, medicineId], onDelete: Restrict)
+  document            InventoryTransferDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  sourceLocation      Location                  @relation("TransferSourceLocation", fields: [sourceLocationId], references: [id], onDelete: Restrict)
+  destinationLocation Location                  @relation("TransferDestinationLocation", fields: [destinationLocationId], references: [id], onDelete: Restrict)
+  medicine            Medicine                  @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  lot                 Lot                       @relation(fields: [lotId, medicineId], references: [id, medicineId], onDelete: Restrict)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@unique([documentId, sourceLocationId, destinationLocationId, medicineId, lotId], map: "inventory_transfer_line_document_ref_key")
+  @@index([tenantId], map: "inventory_transfer_lines_tenant_idx")
   @@map("inventory_transfer_lines")
 }
 
@@ -868,7 +969,7 @@ model InventoryDispatchDocument {
   id                    String                  @id @default(uuid()) @db.Uuid
   dispatchCode          String                  @unique @map("dispatch_code") @db.VarChar(100)
   dispatchDate          DateTime                @default(now()) @map("dispatch_date") @db.Date
-  dispatchType          InventoryDispatchType  @map("dispatch_type")
+  dispatchType          InventoryDispatchType   @map("dispatch_type")
   supplierName          String?                 @map("supplier_name") @db.VarChar(200)
   reason                String                  @db.Text
   status                InventoryDocumentStatus @default(DRAFT)
@@ -883,55 +984,67 @@ model InventoryDispatchDocument {
 
   lines InventoryDispatchLine[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([status, createdAt], map: "inventory_dispatch_documents_status_created_idx")
+  @@index([tenantId], map: "inventory_dispatch_documents_tenant_idx")
   @@map("inventory_dispatch_documents")
 }
 
 model InventoryDispatchLine {
-  id          String @id @default(uuid()) @db.Uuid
-  documentId  String @map("document_id") @db.Uuid
-  locationId  String @map("location_id") @db.Uuid
-  medicineId  String @map("medicine_id") @db.Uuid
-  lotId       String @map("lot_id") @db.Uuid
-  quantity    Int
+  id         String @id @default(uuid()) @db.Uuid
+  documentId String @map("document_id") @db.Uuid
+  locationId String @map("location_id") @db.Uuid
+  medicineId String @map("medicine_id") @db.Uuid
+  lotId      String @map("lot_id") @db.Uuid
+  quantity   Int
 
   document InventoryDispatchDocument @relation(fields: [documentId], references: [id], onDelete: Cascade)
-  location Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
-  medicine Medicine @relation(fields: [medicineId], references: [id], onDelete: Restrict)
-  lot Lot @relation(fields: [lotId, medicineId], references: [id, medicineId], onDelete: Restrict)
+  location Location                  @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  medicine Medicine                  @relation(fields: [medicineId], references: [id], onDelete: Restrict)
+  lot      Lot                       @relation(fields: [lotId, medicineId], references: [id, medicineId], onDelete: Restrict)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@unique([documentId, locationId, medicineId, lotId], map: "inventory_dispatch_line_document_ref_key")
+  @@index([tenantId], map: "inventory_dispatch_lines_tenant_idx")
   @@map("inventory_dispatch_lines")
 }
 
 model StockByLocation {
-  id          String   @id @default(uuid()) @db.Uuid
-  locationId  String   @map("location_id") @db.Uuid
-  medicineId  String   @map("medicine_id") @db.Uuid
-  lotId       String   @map("lot_id") @db.Uuid
-  qtyOnHand   Int      @default(0) @map("qty_on_hand")
-  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  id         String   @id @default(uuid()) @db.Uuid
+  locationId String   @map("location_id") @db.Uuid
+  medicineId String   @map("medicine_id") @db.Uuid
+  lotId      String   @map("lot_id") @db.Uuid
+  qtyOnHand  Int      @default(0) @map("qty_on_hand")
+  updatedAt  DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   location Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
   lot      Lot      @relation(fields: [lotId, medicineId], references: [id, medicineId], onDelete: Restrict)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@unique([locationId, medicineId, lotId], map: "stock_location_medicine_lot_key")
   @@index([medicineId, lotId], map: "stock_medicine_lot_idx")
+  @@index([tenantId], map: "stock_by_location_tenant_idx")
   @@map("stock_by_location")
 }
 
 model InventoryAlertAcknowledgement {
-  id             String                @id @default(uuid()) @db.Uuid
-  doctorId       String                @map("doctor_id") @db.Uuid
-  lotId          String                @map("lot_id") @db.Uuid
+  id             String                 @id @default(uuid()) @db.Uuid
+  doctorId       String                 @map("doctor_id") @db.Uuid
+  lotId          String                 @map("lot_id") @db.Uuid
   severity       InventoryAlertSeverity
-  acknowledgedAt DateTime              @default(now()) @map("acknowledged_at") @db.Timestamptz(6)
+  acknowledgedAt DateTime               @default(now()) @map("acknowledged_at") @db.Timestamptz(6)
 
   doctor DoctorAccount @relation(fields: [doctorId], references: [id], onDelete: Cascade)
   lot    Lot           @relation(fields: [lotId], references: [id], onDelete: Cascade)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@unique([doctorId, lotId, severity], map: "inventory_alert_ack_doctor_lot_severity_key")
   @@index([lotId, severity], map: "inventory_alert_ack_lot_severity_idx")
+  @@index([tenantId], map: "inventory_alert_acknowledgements_tenant_idx")
   @@map("inventory_alert_acknowledgements")
 }
 
@@ -961,30 +1074,36 @@ model AssistantUpload {
 
   doctor DoctorAccount @relation(fields: [doctorId], references: [id], onDelete: Cascade)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([doctorId, createdAt], map: "assistant_uploads_doctor_created_idx")
+  @@index([tenantId], map: "assistant_uploads_tenant_idx")
   @@map("assistant_uploads")
 }
 
 // Phiếu nháp do trợ lý AI đề xuất. Chỉ khi người dùng bấm xác nhận mới tạo phiếu kho thật qua service nghiệp vụ hiện có.
 model AssistantDraft {
-  id             String               @id @default(uuid()) @db.Uuid
-  doctorId       String               @map("doctor_id") @db.Uuid
-  type           AssistantDraftType
-  status         AssistantDraftStatus @default(PENDING_CONFIRMATION)
-  payload        Json
-  warnings       Json
-  sourceUploadId String?              @map("source_upload_id") @db.Uuid
-  documentId     String?              @map("document_id") @db.Uuid
-  documentCode   String?              @map("document_code") @db.VarChar(100)
-  confirmIdempotencyKey String?       @unique @map("confirm_idempotency_key") @db.VarChar(100)
-  createdAt      DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt      DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
-  expiresAt      DateTime             @map("expires_at") @db.Timestamptz(6)
-  confirmedAt    DateTime?            @map("confirmed_at") @db.Timestamptz(6)
+  id                    String               @id @default(uuid()) @db.Uuid
+  doctorId              String               @map("doctor_id") @db.Uuid
+  type                  AssistantDraftType
+  status                AssistantDraftStatus @default(PENDING_CONFIRMATION)
+  payload               Json
+  warnings              Json
+  sourceUploadId        String?              @map("source_upload_id") @db.Uuid
+  documentId            String?              @map("document_id") @db.Uuid
+  documentCode          String?              @map("document_code") @db.VarChar(100)
+  confirmIdempotencyKey String?              @unique @map("confirm_idempotency_key") @db.VarChar(100)
+  createdAt             DateTime             @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt             DateTime             @updatedAt @map("updated_at") @db.Timestamptz(6)
+  expiresAt             DateTime             @map("expires_at") @db.Timestamptz(6)
+  confirmedAt           DateTime?            @map("confirmed_at") @db.Timestamptz(6)
 
   doctor DoctorAccount @relation(fields: [doctorId], references: [id], onDelete: Cascade)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([doctorId, status, createdAt], map: "assistant_drafts_doctor_status_created_idx")
+  @@index([tenantId], map: "assistant_drafts_tenant_idx")
   @@map("assistant_drafts")
 }
 
@@ -997,10 +1116,13 @@ model AssistantConversation {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  doctor   DoctorAccount     @relation(fields: [doctorId], references: [id], onDelete: Cascade)
+  doctor   DoctorAccount      @relation(fields: [doctorId], references: [id], onDelete: Cascade)
   messages AssistantMessage[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([doctorId, updatedAt], map: "assistant_conversations_doctor_updated_idx")
+  @@index([tenantId], map: "assistant_conversations_tenant_idx")
   @@map("assistant_conversations")
 }
 
@@ -1016,7 +1138,10 @@ model AssistantMessage {
 
   conversation AssistantConversation @relation(fields: [conversationId], references: [id], onDelete: Cascade)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([conversationId, createdAt], map: "assistant_messages_conversation_created_idx")
+  @@index([tenantId], map: "assistant_messages_tenant_idx")
   @@map("assistant_messages")
 }
 
@@ -1034,8 +1159,11 @@ model ReportDefinition {
   createdAt            DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt            DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([ownerId, updatedAt], map: "report_definitions_owner_updated_idx")
   @@index([shared, updatedAt], map: "report_definitions_shared_updated_idx")
+  @@index([tenantId], map: "report_definitions_tenant_idx")
   @@map("report_definitions")
 }
 
@@ -1051,7 +1179,10 @@ model ReportDashboard {
 
   widgets ReportWidget[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([ownerId, position], map: "report_dashboards_owner_position_idx")
+  @@index([tenantId], map: "report_dashboards_tenant_idx")
   @@map("report_dashboards")
 }
 
@@ -1073,46 +1204,55 @@ model ReportWidget {
 
   dashboard ReportDashboard @relation(fields: [dashboardId], references: [id], onDelete: Cascade)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([dashboardId], map: "report_widgets_dashboard_idx")
   @@index([ref], map: "report_widgets_ref_idx")
+  @@index([tenantId], map: "report_widgets_tenant_idx")
   @@map("report_widgets")
 }
 
 /// Cấu hình hệ thống của phòng khám: đúng một dòng (id = 1). Chưa có dòng nghĩa là dùng mặc định (quy trình Express).
 /// `stages` là { RECEPTION, DOCTOR, PARACLINICAL, CASHIER, DISPENSING, SALES: boolean }; giai đoạn 1 chỉ lưu và hiển thị, chưa ẩn/hiện chức năng theo chặng.
 model TenantSettings {
-  id              Int      @id @default(1)
-  businessName    String?  @map("business_name") @db.VarChar(200)
-  workflowPreset  String   @default("EXPRESS") @map("workflow_preset") @db.VarChar(10)
-  workflowExpress Boolean  @default(true) @map("workflow_express")
+  id                      Int      @id @default(1)
+  businessName            String?  @map("business_name") @db.VarChar(200)
+  workflowPreset          String   @default("EXPRESS") @map("workflow_preset") @db.VarChar(10)
+  workflowExpress         Boolean  @default(true) @map("workflow_express")
   /// Thời điểm thu tiền cận lâm sàng: AT_END (mặc định, thu một lần ở cuối) hoặc BEFORE_PERFORMING (thu trước khi thực hiện). Chỉ áp cho chỉ định tạo sau khi đổi.
-  paraclinicalPayTiming String @default("AT_END") @map("paraclinical_pay_timing") @db.VarChar(20)
+  paraclinicalPayTiming   String   @default("AT_END") @map("paraclinical_pay_timing") @db.VarChar(20)
   /// Credit Trợ lý AI mỗi tài khoản được dùng mỗi tháng (áp chung cho mọi tài khoản của doanh nghiệp); null = không giới hạn. Xem src/shared/assistant-credits.ts.
-  assistantMonthlyCredits Int? @map("assistant_monthly_credits")
-  stages          Json
-  updatedBy       String?  @map("updated_by") @db.Uuid
-  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  assistantMonthlyCredits Int?     @map("assistant_monthly_credits")
+  stages                  Json
+  updatedBy               String?  @map("updated_by") @db.Uuid
+  createdAt               DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt               DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "tenant_settings_tenant_idx")
   @@map("tenant_settings")
 }
 
 /// Nhận diện phòng khám trên mọi phiếu in (một dòng duy nhất, id = 1). Trường để trống thì không in dòng đó; tên in trống thì dùng tên doanh nghiệp.
 model PrintIdentity {
-  id           Int      @id @default(1)
-  displayName  String?  @map("display_name") @db.VarChar(200)
-  tagline      String?  @db.VarChar(300)
-  workingHours String?  @map("working_hours") @db.VarChar(300)
-  address      String?  @db.VarChar(300)
-  contact      String?  @db.VarChar(300)
-  signPlace    String?  @map("sign_place") @db.VarChar(100)
+  id              Int      @id @default(1)
+  displayName     String?  @map("display_name") @db.VarChar(200)
+  tagline         String?  @db.VarChar(300)
+  workingHours    String?  @map("working_hours") @db.VarChar(300)
+  address         String?  @db.VarChar(300)
+  contact         String?  @db.VarChar(300)
+  signPlace       String?  @map("sign_place") @db.VarChar(100)
   /// Logo in ở đầu phiếu (khóa trong kho tệp).
-  logoKey         String? @map("logo_key") @db.VarChar(500)
-  logoContentType String? @map("logo_content_type") @db.VarChar(100)
-  updatedBy    String?  @map("updated_by") @db.Uuid
-  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  logoKey         String?  @map("logo_key") @db.VarChar(500)
+  logoContentType String?  @map("logo_content_type") @db.VarChar(100)
+  updatedBy       String?  @map("updated_by") @db.Uuid
+  createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt       DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "print_identity_tenant_idx")
   @@map("print_identity")
 }
 
@@ -1124,6 +1264,9 @@ model PrintTemplate {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "print_templates_tenant_idx")
   @@map("print_templates")
 }
 
@@ -1136,8 +1279,11 @@ model PrintTemplateVersion {
   createdBy String?  @map("created_by") @db.Uuid
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@unique([docType, version], map: "print_template_versions_doc_version_key")
   @@index([docType, createdAt], map: "print_template_versions_doc_created_idx")
+  @@index([tenantId], map: "print_template_versions_tenant_idx")
   @@map("print_template_versions")
 }
 
@@ -1156,7 +1302,10 @@ model PrintIdentityVersion {
   createdBy       String?  @map("created_by") @db.Uuid
   createdAt       DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([createdAt], map: "print_identity_versions_created_idx")
+  @@index([tenantId], map: "print_identity_versions_tenant_idx")
   @@map("print_identity_versions")
 }
 
@@ -1171,6 +1320,9 @@ model NationalRxSettings {
   createdAt             DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "national_rx_settings_tenant_idx")
   @@map("national_rx_settings")
 }
 
@@ -1183,6 +1335,9 @@ model TreatmentForm {
   sortOrder Int      @map("sort_order")
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "treatment_forms_tenant_idx")
   @@map("treatment_forms")
 }
 
@@ -1221,7 +1376,10 @@ model VisitDiagnosis {
 
   visit Visit @relation(fields: [visitId], references: [id], onDelete: Cascade)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([visitId, position], map: "visit_diagnoses_visit_idx")
+  @@index([tenantId], map: "visit_diagnoses_tenant_idx")
   @@map("visit_diagnoses")
 }
 
@@ -1233,6 +1391,9 @@ model RolePermissionOverride {
   updatedBy   String?  @map("updated_by") @db.Uuid
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "role_permission_overrides_tenant_idx")
   @@map("role_permission_overrides")
 }
 
@@ -1241,141 +1402,159 @@ model RolePermissionOverride {
 /// được tính ra, không lưu. Dòng `amount = 0` là ghi nợ toàn bộ (không có hình thức, bắt buộc `note`). Phiếu có khoản thu hiệu lực thì không mở lại/hủy được.
 /// Hủy thu không xóa dòng mà chuyển `VOIDED` kèm lý do.
 model VisitPayment {
-  id             String        @id @default(uuid()) @db.Uuid
-  visitId        String        @map("visit_id") @db.Uuid
+  id             String         @id @default(uuid()) @db.Uuid
+  visitId        String         @map("visit_id") @db.Uuid
   amount         Int
   method         PaymentMethod?
-  kind           PaymentKind   @default(REGULAR)
-  note           String?       @db.Text
-  status         PaymentStatus @default(PAID)
-  paidAt         DateTime      @default(now()) @map("paid_at") @db.Timestamptz(6)
-  receivedBy     String        @map("received_by") @db.Uuid
+  kind           PaymentKind    @default(REGULAR)
+  note           String?        @db.Text
+  status         PaymentStatus  @default(PAID)
+  paidAt         DateTime       @default(now()) @map("paid_at") @db.Timestamptz(6)
+  receivedBy     String         @map("received_by") @db.Uuid
   /// Mã phiếu thu (PTddMMyy-NNN) do backend cấp lúc thu; để trống ở khoản thu tạo trước khi có mã.
-  receiptCode    String?       @unique @map("receipt_code") @db.VarChar(20)
-  idempotencyKey String        @unique @map("idempotency_key") @db.VarChar(100)
-  voidedAt       DateTime?     @map("voided_at") @db.Timestamptz(6)
-  voidedBy       String?       @map("voided_by") @db.Uuid
-  voidReason     String?       @map("void_reason") @db.Text
-  voidKey        String?       @unique @map("void_key") @db.VarChar(100)
+  receiptCode    String?        @unique @map("receipt_code") @db.VarChar(20)
+  idempotencyKey String         @unique @map("idempotency_key") @db.VarChar(100)
+  voidedAt       DateTime?      @map("voided_at") @db.Timestamptz(6)
+  voidedBy       String?        @map("voided_by") @db.Uuid
+  voidReason     String?        @map("void_reason") @db.Text
+  voidKey        String?        @unique @map("void_key") @db.VarChar(100)
 
   visit Visit @relation(fields: [visitId], references: [id], onDelete: Restrict)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([visitId], map: "visit_payments_visit_idx")
+  @@index([tenantId], map: "visit_payments_tenant_idx")
   @@map("visit_payments")
 }
 
 /// Danh mục dịch vụ cận lâm sàng (xét nghiệm, siêu âm, chụp chiếu) do chủ phòng khám khai báo. Ngừng dùng bằng `active = false`, không xóa dịch vụ đã có chỉ định.
 model ParaclinicalService {
-  id        String   @id @default(uuid()) @db.Uuid
-  code      String   @unique @db.VarChar(30)
-  name      String   @db.VarChar(200)
-  price     Int
+  id                String   @id @default(uuid()) @db.Uuid
+  code              String   @unique @db.VarChar(30)
+  name              String   @db.VarChar(200)
+  price             Int
   /// Mô tả mẫu (các cơ quan và nhận định bình thường); mặc định của "Mô tả tổn thương" khi ghi kết quả, kỹ thuật viên chỉnh được.
-  description String?  @db.Text
+  description       String?  @db.Text
   /// Kết luận điền sẵn khi ghi kết quả (trống thì dùng câu mặc định chung).
-  defaultConclusion String? @map("default_conclusion") @db.VarChar(1000)
+  defaultConclusion String?  @map("default_conclusion") @db.VarChar(1000)
   /// Cấu hình in kết quả riêng: bố cục, tiêu đề, số ảnh tối đa, người ký (xem `shared/paraclinical-print.ts`).
-  printConfig Json? @map("print_config")
-  active    Boolean  @default(true)
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
-  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+  printConfig       Json?    @map("print_config")
+  active            Boolean  @default(true)
+  createdAt         DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
   orders ParaclinicalOrder[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "paraclinical_services_tenant_idx")
   @@map("paraclinical_services")
 }
 
 /// Chỉ định cận lâm sàng của một lượt khám. Tên và giá chụp lại lúc chỉ định (đổi danh mục sau không ảnh hưởng phiếu cũ). Kết quả là văn bản kèm tệp
 /// (`visit_attachments.order_id`). Phiếu khám còn nháp mới thêm, sửa, hủy chỉ định; còn chỉ định chưa có kết quả thì không hoàn thành được phiếu.
 model ParaclinicalOrder {
-  id             String                  @id @default(uuid()) @db.Uuid
-  visitId        String                  @map("visit_id") @db.Uuid
-  serviceId      String                  @map("service_id") @db.Uuid
-  serviceCode    String                  @map("service_code") @db.VarChar(30)
-  serviceName    String                  @map("service_name") @db.VarChar(200)
-  price          Int
-  status         ParaclinicalOrderStatus @default(ORDERED)
-  orderedBy      String                  @map("ordered_by") @db.Uuid
-  orderedAt      DateTime                @default(now()) @map("ordered_at") @db.Timestamptz(6)
-  startedBy      String?                 @map("started_by") @db.Uuid
-  startedAt      DateTime?               @map("started_at") @db.Timestamptz(6)
+  id                String                  @id @default(uuid()) @db.Uuid
+  visitId           String                  @map("visit_id") @db.Uuid
+  serviceId         String                  @map("service_id") @db.Uuid
+  serviceCode       String                  @map("service_code") @db.VarChar(30)
+  serviceName       String                  @map("service_name") @db.VarChar(200)
+  price             Int
+  status            ParaclinicalOrderStatus @default(ORDERED)
+  orderedBy         String                  @map("ordered_by") @db.Uuid
+  orderedAt         DateTime                @default(now()) @map("ordered_at") @db.Timestamptz(6)
+  startedBy         String?                 @map("started_by") @db.Uuid
+  startedAt         DateTime?               @map("started_at") @db.Timestamptz(6)
   /// Ghi chú / lý do chỉ định của bác sĩ; kỹ thuật viên chỉ thấy phần lâm sàng này.
-  clinicalNote   String?                 @map("clinical_note") @db.VarChar(500)
+  clinicalNote      String?                 @map("clinical_note") @db.VarChar(500)
   /// Mô tả tổn thương do kỹ thuật viên ghi (mặc định lấy từ mô tả của dịch vụ). `resultText` là phần kết luận.
-  resultDescription String?              @map("result_description") @db.Text
-  resultText     String?                 @map("result_text") @db.Text
-  resultedBy     String?                 @map("resulted_by") @db.Uuid
-  resultedAt     DateTime?               @map("resulted_at") @db.Timestamptz(6)
-  cancelReason   String?                 @map("cancel_reason") @db.Text
-  cancelledBy    String?                 @map("cancelled_by") @db.Uuid
-  cancelledAt    DateTime?               @map("cancelled_at") @db.Timestamptz(6)
+  resultDescription String?                 @map("result_description") @db.Text
+  resultText        String?                 @map("result_text") @db.Text
+  resultedBy        String?                 @map("resulted_by") @db.Uuid
+  resultedAt        DateTime?               @map("resulted_at") @db.Timestamptz(6)
+  cancelReason      String?                 @map("cancel_reason") @db.Text
+  cancelledBy       String?                 @map("cancelled_by") @db.Uuid
+  cancelledAt       DateTime?               @map("cancelled_at") @db.Timestamptz(6)
   /// Chỉ định tạo lúc cấu hình thu trước: phải thu đủ tiền cận lâm sàng mới bắt đầu hoặc ghi kết quả được.
-  prepayRequired Boolean                 @default(false) @map("prepay_required")
-  idempotencyKey String                  @unique @map("idempotency_key") @db.VarChar(100)
+  prepayRequired    Boolean                 @default(false) @map("prepay_required")
+  idempotencyKey    String                  @unique @map("idempotency_key") @db.VarChar(100)
 
   visit       Visit               @relation(fields: [visitId], references: [id], onDelete: Restrict)
   service     ParaclinicalService @relation(fields: [serviceId], references: [id], onDelete: Restrict)
   attachments VisitAttachment[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([visitId, orderedAt], map: "paraclinical_orders_visit_idx")
   @@index([status, orderedAt], map: "paraclinical_orders_status_idx")
+  @@index([tenantId], map: "paraclinical_orders_tenant_idx")
   @@map("paraclinical_orders")
 }
 
 /// Mã đơn thuốc quốc gia 14 ký tự cấp khi hoàn thành phiếu khám, mỗi nhóm kê đơn (c/h/n/y) một mã. Dòng toa là nguồn sự thật cho nội dung đơn; bảng này chỉ chốt mã.
 /// Mở lại hoặc hủy phiếu thì mã chuyển VOID (giữ lại để truy vết, không dùng lại).
 model NationalPrescription {
-  id             String   @id @default(uuid()) @db.Uuid
-  prescriptionId String   @map("prescription_id") @db.Uuid
-  groupCode      String   @map("group_code") @db.VarChar(1)
-  code           String   @unique @db.VarChar(14)
-  status         String   @default("ACTIVE") @db.VarChar(10)
-  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id             String    @id @default(uuid()) @db.Uuid
+  prescriptionId String    @map("prescription_id") @db.Uuid
+  groupCode      String    @map("group_code") @db.VarChar(1)
+  code           String    @unique @db.VarChar(14)
+  status         String    @default("ACTIVE") @db.VarChar(10)
+  createdAt      DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
   voidedAt       DateTime? @map("voided_at") @db.Timestamptz(6)
 
   prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Cascade)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([prescriptionId, status], map: "national_prescriptions_prescription_idx")
+  @@index([tenantId], map: "national_prescriptions_tenant_idx")
   @@map("national_prescriptions")
 }
 
 /// Phiếu bán thuốc tại quầy dược: bệnh nhân sau khi khám quyết định mua dòng nào ở phòng khám, dược sĩ xuất kho (FEFO) và thu tiền cùng lúc. Tổng tiền = Σ số lượng × đơn giá của các dòng (không lưu).
 model PharmacySale {
-  id             String   @id @default(uuid()) @db.Uuid
-  saleCode       String   @unique @map("sale_code") @db.VarChar(20)
-  visitId        String   @map("visit_id") @db.Uuid
-  prescriptionId String   @map("prescription_id") @db.Uuid
-  status         String   @default("ACTIVE") @db.VarChar(10)
+  id             String        @id @default(uuid()) @db.Uuid
+  saleCode       String        @unique @map("sale_code") @db.VarChar(20)
+  visitId        String        @map("visit_id") @db.Uuid
+  prescriptionId String        @map("prescription_id") @db.Uuid
+  status         String        @default("ACTIVE") @db.VarChar(10)
   paymentMethod  PaymentMethod @map("payment_method")
-  soldBy         String   @map("sold_by") @db.Uuid
-  soldAt         DateTime @default(now()) @map("sold_at") @db.Timestamptz(6)
-  voidedAt       DateTime? @map("voided_at") @db.Timestamptz(6)
-  voidedBy       String?  @map("voided_by") @db.Uuid
-  voidReason     String?  @map("void_reason") @db.Text
-  idempotencyKey String   @unique @map("idempotency_key") @db.VarChar(100)
+  soldBy         String        @map("sold_by") @db.Uuid
+  soldAt         DateTime      @default(now()) @map("sold_at") @db.Timestamptz(6)
+  voidedAt       DateTime?     @map("voided_at") @db.Timestamptz(6)
+  voidedBy       String?       @map("voided_by") @db.Uuid
+  voidReason     String?       @map("void_reason") @db.Text
+  idempotencyKey String        @unique @map("idempotency_key") @db.VarChar(100)
 
-  prescription Prescription @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
+  prescription Prescription       @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
   lines        PharmacySaleLine[]
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@index([visitId, status], map: "pharmacy_sales_visit_idx")
   @@index([soldAt], map: "pharmacy_sales_sold_at_idx")
+  @@index([tenantId], map: "pharmacy_sales_tenant_idx")
   @@map("pharmacy_sales")
 }
 
 model PharmacySaleLine {
-  id                 String   @id @default(uuid()) @db.Uuid
-  saleId             String   @map("sale_id") @db.Uuid
-  prescriptionLineId String   @map("prescription_line_id") @db.Uuid
-  medicineId         String   @map("medicine_id") @db.Uuid
+  id                 String @id @default(uuid()) @db.Uuid
+  saleId             String @map("sale_id") @db.Uuid
+  prescriptionLineId String @map("prescription_line_id") @db.Uuid
+  medicineId         String @map("medicine_id") @db.Uuid
   quantity           Int
-  unitPriceSnapshot  Int      @map("unit_price_snapshot")
+  unitPriceSnapshot  Int    @map("unit_price_snapshot")
   /// Kết quả phân bổ FEFO đã trừ kho: [{ lotId, lotNumber, expiryDate, locationId, locationCode, quantityBase }]. Nguồn để hoàn kho khi hủy phiếu bán (không sửa bút toán cũ).
   allocations        Json
 
   sale PharmacySale @relation(fields: [saleId], references: [id], onDelete: Cascade)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([saleId], map: "pharmacy_sale_lines_sale_idx")
   @@index([prescriptionLineId], map: "pharmacy_sale_lines_prescription_line_idx")
+  @@index([tenantId], map: "pharmacy_sale_lines_tenant_idx")
   @@map("pharmacy_sale_lines")
 }
 
@@ -1383,9 +1562,11 @@ model PharmacySaleSequence {
   sequenceDate DateTime @id @map("sequence_date") @db.Date
   lastNumber   Int      @map("last_number")
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "pharmacy_sale_sequences_tenant_idx")
   @@map("pharmacy_sale_sequences")
 }
-
 
 /// Chi nhánh do chủ phòng khám tự khai báo trong TH Clinic (độc lập với danh sách chi nhánh bên quản trị hệ thống).
 model Branch {
@@ -1400,6 +1581,9 @@ model Branch {
 
   warehouses Warehouse[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "branches_tenant_idx")
   @@map("branches")
 }
 
@@ -1413,12 +1597,15 @@ model Warehouse {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  branch      Branch       @relation(fields: [branchId], references: [id], onDelete: Restrict)
+  branch      Branch              @relation(fields: [branchId], references: [id], onDelete: Restrict)
   nodes       StorageNode[]
   locations   Location[]
   climateLogs StorageClimateLog[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([branchId], map: "warehouses_branch_id_idx")
+  @@index([tenantId], map: "warehouses_tenant_idx")
   @@map("warehouses")
 }
 
@@ -1435,33 +1622,39 @@ model StorageNode {
   createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  warehouse   Warehouse     @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
-  parent      StorageNode?  @relation("StorageNodeTree", fields: [parentId], references: [id], onDelete: Restrict)
-  children    StorageNode[] @relation("StorageNodeTree")
+  warehouse   Warehouse           @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  parent      StorageNode?        @relation("StorageNodeTree", fields: [parentId], references: [id], onDelete: Restrict)
+  children    StorageNode[]       @relation("StorageNodeTree")
   positions   Location[]
   climateLogs StorageClimateLog[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@unique([warehouseId, parentId, code], map: "storage_nodes_parent_code_key")
   @@index([warehouseId, kind], map: "storage_nodes_warehouse_kind_idx")
+  @@index([tenantId], map: "storage_nodes_tenant_idx")
   @@map("storage_nodes")
 }
 
 /// Nhật ký nhiệt độ, độ ẩm của kho hoặc một khu vực (GPP). Ngưỡng đạt/không đạt suy ra từ loại khu vực lúc đọc.
 model StorageClimateLog {
-  id            String   @id @default(uuid()) @db.Uuid
-  warehouseId   String   @map("warehouse_id") @db.Uuid
-  zoneId        String?  @map("zone_id") @db.Uuid
-  measuredAt    DateTime @map("measured_at") @db.Timestamptz(6)
-  temperatureC  Decimal? @map("temperature_c") @db.Decimal(4, 1)
-  humidityPct   Int?     @map("humidity_pct")
-  note          String?  @db.VarChar(500)
-  recordedById  String   @map("recorded_by_id") @db.Uuid
-  createdAt     DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id           String   @id @default(uuid()) @db.Uuid
+  warehouseId  String   @map("warehouse_id") @db.Uuid
+  zoneId       String?  @map("zone_id") @db.Uuid
+  measuredAt   DateTime @map("measured_at") @db.Timestamptz(6)
+  temperatureC Decimal? @map("temperature_c") @db.Decimal(4, 1)
+  humidityPct  Int?     @map("humidity_pct")
+  note         String?  @db.VarChar(500)
+  recordedById String   @map("recorded_by_id") @db.Uuid
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  warehouse Warehouse   @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  warehouse Warehouse    @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
   zone      StorageNode? @relation(fields: [zoneId], references: [id], onDelete: Restrict)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([warehouseId, measuredAt], map: "storage_climate_logs_warehouse_time_idx")
+  @@index([tenantId], map: "storage_climate_logs_tenant_idx")
   @@map("storage_climate_logs")
 }
 
@@ -1477,7 +1670,10 @@ model AssistantUsage {
 
   doctor DoctorAccount @relation(fields: [doctorId], references: [id], onDelete: Cascade)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([doctorId, createdAt], map: "assistant_usages_doctor_created_idx")
+  @@index([tenantId], map: "assistant_usages_tenant_idx")
   @@map("assistant_usages")
 }
 
@@ -1493,24 +1689,30 @@ model Supplier {
 
   receipts InventoryReceipt[]
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "suppliers_tenant_idx")
   @@map("suppliers")
 }
 
 /// Trạng thái kết nối app bệnh nhân (một dòng duy nhất, id = 1). Chỉ giữ con trỏ đồng bộ: chỉ mục khớp luôn dựng lại được từ bảng bệnh nhân.
 model PatientAppSyncState {
-  id             Int       @id @default(1)
-  enabled        Boolean   @default(false)
+  id            Int       @id @default(1)
+  enabled       Boolean   @default(false)
   /// Con trỏ đẩy chỉ mục: hồ sơ bệnh nhân có (updated_at, id) sau cặp này chưa được đẩy.
-  indexCursorAt  DateTime? @map("index_cursor_at") @db.Timestamptz(6)
-  indexCursorId  String?   @map("index_cursor_id") @db.Uuid
+  indexCursorAt DateTime? @map("index_cursor_at") @db.Timestamptz(6)
+  indexCursorId String?   @map("index_cursor_id") @db.Uuid
   /// Con trỏ kéo liên kết từ patient-api (số thứ tự thay đổi).
-  linksCursor    BigInt    @default(0) @map("links_cursor")
+  linksCursor   BigInt    @default(0) @map("links_cursor")
   /// Có giá trị khi một lượt đồng bộ đang chạy; quá hạn thì coi như bị bỏ dở và cho chạy lại.
-  runningSince   DateTime? @map("running_since") @db.Timestamptz(6)
-  lastRunAt      DateTime? @map("last_run_at") @db.Timestamptz(6)
-  lastError      String?   @map("last_error") @db.VarChar(500)
-  updatedAt      DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+  runningSince  DateTime? @map("running_since") @db.Timestamptz(6)
+  lastRunAt     DateTime? @map("last_run_at") @db.Timestamptz(6)
+  lastError     String?   @map("last_error") @db.VarChar(500)
+  updatedAt     DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "patient_app_sync_state_tenant_idx")
   @@map("patient_app_sync_state")
 }
 
@@ -1524,7 +1726,10 @@ model PatientAppLink {
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([patientId, status], map: "patient_app_links_patient_idx")
+  @@index([tenantId], map: "patient_app_links_tenant_idx")
   @@map("patient_app_links")
 }
 
@@ -1542,6 +1747,37 @@ model PatientAppOutbox {
 
   patient Patient @relation(fields: [patientId], references: [id], onDelete: Cascade)
 
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
   @@index([entityType, entityId], map: "patient_app_outbox_entity_idx")
+  @@index([tenantId], map: "patient_app_outbox_tenant_idx")
   @@map("patient_app_outbox")
+}
+
+/// Tenant của database dùng chung: cấu hình theo tenant (xem docs/data-model.md, mục Nhiều tenant). Bảng dùng chung, không có tenant_id.
+model Tenant {
+  id                     String   @id @db.Uuid
+  name                   String
+  status                 String   @default("ACTIVE")
+  ecosystemServiceKeyEnc String?  @map("ecosystem_service_key_enc")
+  patientApiUrl          String?  @map("patient_api_url")
+  assistantEnabled       Boolean? @map("assistant_enabled")
+  storagePrefix          String   @unique @map("storage_prefix")
+  createdAt              DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt              DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  domains TenantDomain[]
+
+  @@map("tenants")
+}
+
+/// Tên miền của tenant (host viết thường, ví dụ phongkham-a.thclinic.vn). Bảng dùng chung, không có tenant_id.
+model TenantDomain {
+  host      String   @id
+  tenantId  String   @map("owner_tenant_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  tenant    Tenant   @relation(fields: [tenantId], references: [id], onDelete: Cascade)
+
+  @@index([tenantId])
+  @@map("tenant_domains")
 }

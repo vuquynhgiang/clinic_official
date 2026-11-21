@@ -181,3 +181,29 @@ Vai trò hiệu lực (mảng mã vai trò Ecosystem, không gồm OWNER), cờ 
 ## Phân bổ vị trí của phiếu nhập
 
 `inventory_receipts` không còn `location_id`. `inventory_receipt_line_allocations` (`line_id`, `location_id`, `quantity > 0`, unique theo `(line_id, location_id)`, xóa theo dòng) là nguồn sự thật về vị trí nhận hàng của từng dòng; xem `docs/inventory-flows.md`.
+
+## Nhiều tenant trong một database (`tenant_id` + RLS)
+
+Kế hoạch: `_bmad-output/planning-artifacts/gop-tenant-id-ke-hoach.md`. Hiện đang làm dở (bước 2 xong: lược đồ).
+
+- Migration `20261210000000_tenant_id_columns` chạy ở **mọi** database. Nó thêm `tenant_id uuid NOT NULL DEFAULT app_tenant_default()` và chỉ mục `<bảng>_tenant_idx` cho mọi bảng, trừ 4 danh mục dùng chung (`provinces`, `wards`, `icd10_chapters`, `icd10_codes`). Database riêng của một tenant không đặt tenant nên mọi dòng mang tenant "nil" (`00000000-…`).
+- Ràng buộc duy nhất trên giá trị nghiệp vụ (mã, tên, khóa idempotency…) thành duy nhất theo `(tenant_id, …)`; chỉ mục có cột uuid giữ nguyên. Khóa chính không phải uuid (bảng một dòng `id = 1`, bảng cấp mã theo ngày/tiền tố) thành `(tenant_id, …)`.
+- RLS **không** nằm trong chuỗi migration: `prisma/tenancy/enable-rls.sql` chỉ áp cho database dùng chung (tạo vai trò `thclinic_app`, policy, `app_begin`, `provision_tenant`).
+- Bảng mới: gọi `SELECT tenancy_adopt_table('ten_bang')` trong migration của bảng đó (và thêm `tenantId` + `@@index([tenantId], map: "<bảng>_tenant_idx")` vào model). Test `tests/tenancy` sẽ đỏ nếu quên.
+- Prisma schema cố ý **lệch** DB ở chỉ mục duy nhất/khóa chính (schema vẫn `@unique` theo mã để `findUnique({ where: { code } })` giữ nguyên). Hệ quả: **không dùng `prisma migrate dev`** (nó đề nghị xóa các chỉ mục theo tenant); viết migration tay.
+- `upsert` của Prisma sinh `ON CONFLICT (khóa)` nên hỏng với khóa theo tenant: dùng `upsertBy` (`src/server/shared/upsert.ts`) cho bảng có khóa theo tenant, `allocateDailySequence` cho bộ đếm theo ngày; SQL thô `ON CONFLICT` của bảng cấp mã phải ghi `("tenant_id", khóa)`.
+
+### Cấu hình và trạng thái theo tenant (bước 3)
+
+- Bảng dùng chung `tenants` (không `tenant_id`, không RLS; ứng dụng chỉ đọc, chủ bảng cấp tenant mới): khóa dịch vụ Ecosystem mã hóa AES-256-GCM bằng `TENANT_CONFIG_KEY` (32 byte base64), `patient_api_url`, `assistant_enabled`, `storage_prefix`, `status`.
+- Mã đọc cấu hình qua `tenantEnv()` (`src/server/tenancy/tenant-config.ts`), cùng hình dạng `process.env`. Có cấu hình tenant thì khóa dịch vụ Ecosystem **chỉ** lấy từ đó (không rơi về khóa chung); không có (database riêng) thì đọc `process.env` như cũ. Điểm vào của một yêu cầu ở database dùng chung: `withTenant(tenantId, fn)`.
+- Bộ nhớ đệm trong tiến trình phải khóa theo tenant (`currentTenantId() ?? "default"`): client entitlement, quyền vai trò, giãn cách tự đồng bộ app bệnh nhân, giới hạn đăng nhập.
+- Kho tệp: khóa logic trong DB không đổi, đường vật lý có tiền tố `storage_prefix` (`PrefixedFileStorage` trong `src/server/storage/index.ts`).
+
+### Định tuyến theo tên miền (bước 5)
+
+- Bảng dùng chung `tenant_domains(host, owner_tenant_id)`: mỗi tên miền thuộc đúng một tenant, viết thường, duy nhất toàn hệ thống; một tenant có thể có nhiều tên miền (subdomain mặc định + tên miền riêng). Cột chủ sở hữu cố ý không tên `tenant_id` (tên đó dành cho bảng có RLS).
+- `src/proxy.ts` (chỉ khi `TENANCY_MODE=shared`): `Host` -> tenant (host lạ hoặc tenant tạm ngưng: 404), nạp cấu hình tenant, gắn header `x-tenant-ctx` = `<tenantId>.<HMAC>` (bí mật `TENANT_HEADER_SECRET` hoặc suy từ `TENANT_CONFIG_KEY`); header client tự gửi luôn bị xóa. Route `/api/auth/*` cũng qua proxy để xác định tenant nhưng không chạy logic phiên/chế độ chỉ xem.
+- Route handler và trang của Next không thừa hưởng ngữ cảnh AsyncLocalStorage của proxy, nên `currentTenantId()` đọc header đã ký từ kho request của Next (API nội bộ `next/dist/server/app-render/work-unit-async-storage.external`, xem chú thích trong `tenant-context.ts`). Nâng cấp Next phải chạy lại kiểm tra thật (`next dev` với hai tên miền) vì hỏng sẽ báo "ngoài ngữ cảnh tenant", không đọc nhầm dữ liệu.
+- Đăng nhập: gõ `tên` hoặc `tên@tên-miền-của-tenant` (web và mobile); `@tên-miền` của tenant khác không khớp tài khoản nào. DB lưu phần `tên`, duy nhất theo tenant. App mobile suy máy chủ từ phần sau `@` (`https://<tên-miền>`, đổi scheme bằng `EXPO_PUBLIC_TENANT_SCHEME`), lưu lại và khôi phục khi mở app; tên không có `@` dùng `EXPO_PUBLIC_API_URL`.
+- Cookie phiên là host-only (không đặt `Domain`) nên mỗi tên miền tự cô lập phiên.

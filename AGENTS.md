@@ -66,6 +66,8 @@ Kiến trúc hệ thống cũ và quy tắc migrate: `thclinic.md`. Kế hoạch
 - Không đọc preference từ `localStorage` trực tiếp trong render client component nếu làm HTML server/client khác nhau; dùng snapshot cache + subscription/hydration phù hợp để tránh hydration mismatch.
 - File tự sinh (`next-env.d.ts`, block `nextjs-agent-rules` bên dưới) do tooling ghi lại mỗi lần `next dev`/`next build` chạy — commit cùng thay đổi liên quan thay vì cố loại khỏi diff, vì loại ra chỉ khiến nó tái xuất hiện uncommitted ở lần chạy sau.
 
+- Lược đồ đang chuyển sang `tenant_id` (xem `docs/data-model.md`, mục "Nhiều tenant"): không chạy `prisma migrate dev` (schema cố ý lệch DB ở chỉ mục duy nhất); không dùng `delegate.upsert` ở bảng có khóa theo tenant, dùng `upsertBy`/`allocateDailySequence` trong `src/server/shared/upsert.ts`.
+
 ## Cross-role execution discipline
 
 Áp dụng cho mọi role/agent trong repository (BA, PM, Architect, UX, Dev, QA, agent điều phối):

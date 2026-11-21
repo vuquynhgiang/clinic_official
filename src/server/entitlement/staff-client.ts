@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { tenantEnv } from "@/server/tenancy/tenant-config";
 
 /**
  * Đọc dữ liệu tham chiếu của EcosystemClinic bằng khóa dịch vụ (chỉ đọc, không cache: người dùng mở màn thì phải thấy bản mới).
@@ -62,16 +63,16 @@ async function readFromEnv<T>(path: string, schema: z.ZodType<T>, env: NodeJS.Pr
   return readerFromEnv(env, timeoutMs)?.read(path, schema) ?? { source: "disabled" };
 }
 
-export async function fetchEcosystemStaff(env: NodeJS.ProcessEnv = process.env, timeoutMs?: number): Promise<StaffResult> {
+export async function fetchEcosystemStaff(env: NodeJS.ProcessEnv = tenantEnv(), timeoutMs?: number): Promise<StaffResult> {
   const result = await readFromEnv("/entitlement/staff", EcosystemStaffSchema, env, timeoutMs);
   return result.source === "ok" ? { source: "ok", items: result.data.items } : result;
 }
 
-export async function fetchEcosystemBranches(env: NodeJS.ProcessEnv = process.env): Promise<EcosystemRead<EcosystemBranch[]>> {
+export async function fetchEcosystemBranches(env: NodeJS.ProcessEnv = tenantEnv()): Promise<EcosystemRead<EcosystemBranch[]>> {
   const result = await readFromEnv("/entitlement/branches", EcosystemBranchesSchema, env);
   return result.source === "ok" ? { source: "ok", data: result.data.items } : result;
 }
 
-export async function fetchEcosystemRoles(env: NodeJS.ProcessEnv = process.env): Promise<EcosystemRead<EcosystemRoles>> {
+export async function fetchEcosystemRoles(env: NodeJS.ProcessEnv = tenantEnv()): Promise<EcosystemRead<EcosystemRoles>> {
   return readFromEnv("/entitlement/roles", EcosystemRolesSchema, env);
 }

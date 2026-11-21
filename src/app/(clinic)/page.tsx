@@ -15,6 +15,7 @@ import { listInventoryAlerts } from "@/server/inventory/application/inventory-al
 import { PrismaInventoryAlertRepository } from "@/server/inventory/adapters/prisma-inventory-alert-repository";
 import { listRevisitReminders } from "@/server/reminders/application/revisit-reminder-service";
 import { PrismaRevisitReminderRepository } from "@/server/reminders/adapters/prisma-revisit-reminder-repository";
+import { tenantEnv } from "@/server/tenancy/tenant-config";
 
 export const metadata: Metadata = { title: "Trợ lý AI" };
 
@@ -45,5 +46,5 @@ export default async function DashboardPage() {
     ...urgentExpiryAlerts.map((item) => ({ key: `expiry-${item.id}`, label: `${item.medicineName} (lô ${item.lotNumber}) ${item.severity === "EXPIRED" ? "đã quá hạn" : "hết hạn hôm nay"}`, href: "/reports?template=stock-expiring", tag: "Hạn dùng", tagColor: "error" as const })),
   ];
 
-  return <AssistantWorkspace chatEnabled={process.env.ASSISTANT_ENABLED === "true"} taskCount={tasks.length} tasksPanel={<DashboardTasks tasks={tasks} />} />;
+  return <AssistantWorkspace chatEnabled={tenantEnv().ASSISTANT_ENABLED === "true"} taskCount={tasks.length} tasksPanel={<DashboardTasks tasks={tasks} />} />;
 }

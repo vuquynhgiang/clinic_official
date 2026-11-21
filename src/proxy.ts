@@ -5,12 +5,17 @@ import { getAuthenticatedDoctor, refreshSession } from "@/server/auth/applicatio
 import { SESSION_COOKIE, REFRESH_COOKIE, ACCESS_EXPIRES_COOKIE } from "@/server/auth/domain/session";
 import { getEntitlementState } from "@/server/entitlement/entitlement-client";
 import { isFeatureEnabled, PLAN_UPGRADE_REQUIRED_CODE, PLAN_UPGRADE_REQUIRED_MESSAGE, requiredFlagsForRequest } from "@/server/entitlement/feature-flags";
+import { loadTenantConfig } from "@/server/tenancy/tenant-config";
+import { runWithTenant } from "@/server/tenancy/tenant-context";
+import { signTenantHeader, TENANT_HEADER } from "@/server/tenancy/tenant-header";
+import { resolveTenantByHost } from "@/server/tenancy/tenant-resolution";
 import { isReadOnlyStatus, isWriteApiRequest, SUBSCRIPTION_READ_ONLY_CODE, SUBSCRIPTION_READ_ONLY_MESSAGE } from "@/server/entitlement/read-only";
 
 export const config = {
   matcher: [
-    // Mọi route trừ: route auth (tự quản lý cookie riêng), static assets, favicon/icon.
-    "/((?!api/auth|_next/static|_next/image|favicon.ico|icon.svg).*)",
+    // Mọi route trừ static assets, favicon/icon. Route auth cũng qua proxy để xác định tenant theo host (chế độ nhiều tenant),
+    // nhưng không chạy logic phiên/chế độ chỉ xem (tự quản lý cookie riêng).
+    "/((?!_next/static|_next/image|favicon.ico|icon.svg).*)",
   ],
 };
 
@@ -20,6 +25,23 @@ export const config = {
 // sống thì đi tiếp bình thường (không động vào cookie); hết hạn mà refresh token còn hạn thì
 // tự rotate và ghi đè cookie mới lên response trước khi request tới route/trang thật.
 export async function proxy(request: NextRequest) {
+  // Header tenant chỉ do proxy đặt: bỏ mọi giá trị client tự gửi.
+  const forwardedHeaders = new Headers(request.headers);
+  forwardedHeaders.delete(TENANT_HEADER);
+  // Chế độ nhiều tenant: host -> tenant (tên miền lạ hoặc tenant tạm ngưng thì 404), nạp cấu hình, gắn header đã ký cho route/trang.
+  if (process.env.TENANCY_MODE === "shared") {
+    const tenantId = await resolveTenantByHost(request.headers.get("host"));
+    if (!tenantId) return new NextResponse("Not found", { status: 404 });
+    const tenantConfig = await loadTenantConfig(tenantId);
+    forwardedHeaders.set(TENANT_HEADER, signTenantHeader(tenantId));
+    return runWithTenant(tenantId, () => handle(request, forwardedHeaders), tenantConfig);
+  }
+  return handle(request, forwardedHeaders);
+}
+
+async function handle(request: NextRequest, forwardedHeaders: Headers) {
+  const next = () => NextResponse.next({ request: { headers: forwardedHeaders } });
+  if (request.nextUrl.pathname.startsWith("/api/auth")) return next();
   // Chế độ chỉ xem theo thuê bao (Ecosystem): chặn một chỗ mọi API ghi, không sửa từng route. Chưa cấu hình Ecosystem hoặc
   // không lấy được trạng thái thì không chặn (xem entitlement-client.ts) để tránh khóa nhầm phòng khám đang khám bệnh.
   // Chỉ áp cho request có kèm thông tin đăng nhập (cookie web hoặc Bearer của mobile). Request vô danh đi tiếp để route trả 401: nếu
@@ -50,22 +72,22 @@ export async function proxy(request: NextRequest) {
   // khi thiếu/hỏng cookie này hoặc nó báo đã hết hạn, Proxy mới query DB để xác nhận chắc chắn
   // (và refresh nếu cần) — trường hợp phổ biến (đang hoạt động, token còn hạn) bỏ qua được
   // round-trip DB này ở mọi request.
-  if (sessionToken && Number.isFinite(expiresAt) && expiresAt > Date.now()) return NextResponse.next();
+  if (sessionToken && Number.isFinite(expiresAt) && expiresAt > Date.now()) return next();
   if (sessionToken) {
     const doctor = await getAuthenticatedDoctor(getPrismaClient(), sessionToken);
-    if (doctor) return NextResponse.next();
+    if (doctor) return next();
   }
 
   const refreshToken = request.cookies.get(REFRESH_COOKIE)?.value;
-  if (!refreshToken) return NextResponse.next();
+  if (!refreshToken) return next();
 
   const result = await refreshSession(getPrismaClient(), refreshToken);
-  if (!result) return NextResponse.next();
+  if (!result) return next();
 
   // Ghi token mới vào cookie của chính request đang forward tiếp, không chỉ response trả về
   // trình duyệt — nếu không, trang/API phía sau (Server Component, route handler) vẫn đọc
   // được cookie session CŨ (đã hết hạn) trong chính request này và vẫn đá về /login ngay.
-  const requestHeaders = new Headers(request.headers);
+  const requestHeaders = new Headers(forwardedHeaders);
   requestHeaders.set("cookie", [`${SESSION_COOKIE}=${result.token}`, `${REFRESH_COOKIE}=${result.refreshToken}`].join("; "));
   const response = NextResponse.next({ request: { headers: requestHeaders } });
   const secure = process.env.NODE_ENV === "production";

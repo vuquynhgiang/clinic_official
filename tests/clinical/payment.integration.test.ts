@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { upsertBy } from "@/server/shared/upsert";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as listRoute } from "@/app/api/clinical/queue/route";
 import { GET as debtsRoute } from "@/app/api/clinical/debts/route";
@@ -29,7 +30,7 @@ type Item = { status: string; amountDue: number; paid: number; paymentCount: num
 const queue = async () => (await (await listRoute(new Request("http://localhost/api/clinical/queue"))).json()) as { items: Item[]; cashierEnabled: boolean };
 
 async function setWorkflow(stages: Record<string, boolean>, express: boolean) {
-  await prisma.tenantSettings.upsert({ where: { id: 1 }, create: { id: 1, workflowPreset: "LEAN", workflowExpress: express, stages }, update: { workflowPreset: "LEAN", workflowExpress: express, stages } });
+  await upsertBy(prisma.tenantSettings, { id: 1 }, { id: 1, workflowPreset: "LEAN", workflowExpress: express, stages }, { workflowPreset: "LEAN", workflowExpress: express, stages });
 }
 const lean = { RECEPTION: true, DOCTOR: true, PARACLINICAL: false, CASHIER: true, DISPENSING: false, SALES: false };
 

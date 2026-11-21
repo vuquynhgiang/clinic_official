@@ -1,5 +1,6 @@
 import { z } from "zod";
 import type { PatientEvent } from "./event-builders";
+import { tenantEnv } from "@/server/tenancy/tenant-config";
 
 /** Hợp đồng với patient-api (xem docs/patient-app-giai-doan-1.md mục 7). Xác thực bằng khóa dịch vụ Ecosystem của phòng khám. */
 export type IndexItem = { externalPatientId: string; phone: string | null; fullName: string; birthYear: number | null };
@@ -45,7 +46,7 @@ export function createPatientApiClient(options: { baseUrl: string; serviceKey: s
 }
 
 /** Chưa cấu hình PATIENT_API_URL hoặc khóa dịch vụ thì trả null (tính năng không khả dụng, TH Clinic chạy như cũ). */
-export function patientApiClientFromEnv(env: NodeJS.ProcessEnv = process.env): PatientApiClient | null {
+export function patientApiClientFromEnv(env: NodeJS.ProcessEnv = tenantEnv()): PatientApiClient | null {
   const baseUrl = env.PATIENT_API_URL?.trim();
   const serviceKey = env.ECOSYSTEM_SERVICE_KEY?.trim();
   return baseUrl && serviceKey ? createPatientApiClient({ baseUrl, serviceKey }) : null;

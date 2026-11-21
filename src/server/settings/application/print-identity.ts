@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { upsertBy } from "@/server/shared/upsert";
 import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import { createDomainErrorClass } from "@/server/shared/domain-error";
 
@@ -67,7 +68,7 @@ export async function savePrintIdentity(prisma: PrismaClient, input: unknown, ac
   if (!parsed.success) throw new PrintIdentityError("VALIDATION_ERROR", parsed.error.issues[0]?.message ?? "Thông tin mẫu in không hợp lệ.");
   const data = Object.fromEntries(Object.entries(parsed.data).filter(([, value]) => value !== undefined).map(([key, value]) => [key, clean(value) || null]));
   await prisma.$transaction(async (transaction) => {
-    await transaction.printIdentity.upsert({ where: { id: 1 }, create: { id: 1, ...data, updatedBy: actorId }, update: { ...data, updatedBy: actorId } });
+    await upsertBy(transaction.printIdentity, { id: 1 }, { id: 1, ...data, updatedBy: actorId }, { ...data, updatedBy: actorId });
     await recordIdentityVersion(transaction, actorId);
     await transaction.auditEvent.create({ data: { actorId, action: "PRINT_IDENTITY_UPDATED", objectType: "PrintIdentity", objectId: "1", metadata: { fields: Object.keys(data) } } });
   });

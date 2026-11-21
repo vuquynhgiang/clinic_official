@@ -1,4 +1,5 @@
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
+import { upsertBy } from "@/server/shared/upsert";
 import { guardRoute } from "@/server/authz/guards";
 import { getPrismaClient } from "@/server/db/prisma";
 import { recordIdentityVersion } from "@/server/settings/application/print-identity";
@@ -42,7 +43,7 @@ async function postHandler(request: Request): Promise<Response> {
     await storage.put({ key, body: Buffer.from(await file.arrayBuffer()), contentType: file.type });
     // Tệp logo cũ được giữ lại vì các phiên bản nhận diện trước đó (phiếu đã phát hành) còn tham chiếu tới nó.
     await prisma.$transaction(async (transaction) => {
-      await transaction.printIdentity.upsert({ where: { id: 1 }, create: { id: 1, logoKey: key, logoContentType: file.type, updatedBy: doctor.id }, update: { logoKey: key, logoContentType: file.type, updatedBy: doctor.id } });
+      await upsertBy(transaction.printIdentity, { id: 1 }, { id: 1, logoKey: key, logoContentType: file.type, updatedBy: doctor.id }, { logoKey: key, logoContentType: file.type, updatedBy: doctor.id });
       await recordIdentityVersion(transaction, doctor.id);
     });
     await prisma.auditEvent.create({ data: { actorId: doctor.id, action: "PRINT_LOGO_UPDATED", objectType: "PrintIdentity", objectId: "1", metadata: { contentType: file.type, size: file.size } } });

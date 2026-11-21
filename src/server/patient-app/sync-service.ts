@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { upsertBy } from "@/server/shared/upsert";
 import { buildSaleEvents, buildVisitEvents, type PatientEvent } from "./event-builders";
 import { backfillPatient } from "./outbox";
 import { PatientApiError, type PatientApiClient } from "./patient-api-client";
@@ -14,10 +15,10 @@ export type SyncOutcome =
   | { status: "OK"; pushed: number; linksPulled: number; eventsSent: number; morePending: boolean }
   | { status: "ERROR"; code: PatientApiError["code"] | "UNKNOWN"; message: string };
 
-const ensureState = (prisma: PrismaClient) => prisma.patientAppSyncState.upsert({ where: { id: 1 }, update: {}, create: { id: 1 } });
+const ensureState = (prisma: PrismaClient) => upsertBy(prisma.patientAppSyncState, { id: 1 }, { id: 1 }, {});
 
 export async function setPatientAppEnabled(prisma: PrismaClient, enabled: boolean) {
-  await prisma.patientAppSyncState.upsert({ where: { id: 1 }, update: { enabled }, create: { id: 1, enabled } });
+  await upsertBy(prisma.patientAppSyncState, { id: 1 }, { id: 1, enabled }, { enabled });
 }
 
 export async function getPatientAppStatus(prisma: PrismaClient) {

@@ -31,7 +31,7 @@ function toRecord(row: Row, flags: QueueFlags = {}): QueueTicketRecord {
 async function allocateNumber(transaction: Prisma.TransactionClient, queueDate: Date): Promise<number> {
   const rows = await transaction.$queryRaw<Array<{ last_number: number }>>(Prisma.sql`
     INSERT INTO "queue_number_sequences" ("queue_date", "last_number") VALUES (${queueDate}, 1)
-    ON CONFLICT ("queue_date") DO UPDATE SET "last_number" = "queue_number_sequences"."last_number" + 1
+    ON CONFLICT ("tenant_id", "queue_date") DO UPDATE SET "last_number" = "queue_number_sequences"."last_number" + 1
     RETURNING "last_number"
   `);
   return rows[0].last_number;
