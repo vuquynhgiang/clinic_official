@@ -17,6 +17,7 @@
     "pretest": "prisma generate",
     "test": "node --env-file=.env.test scripts/assert-test-database.mjs && node --env-file=.env.test node_modules/prisma/build/index.js migrate deploy && node --env-file=.env.test node_modules/vitest/vitest.mjs run",
     "test:shared": "node --env-file=.env.test scripts/assert-test-database.mjs && node --env-file=.env.test node_modules/prisma/build/index.js migrate deploy && node --env-file=.env.test node_modules/vitest/vitest.mjs run --config vitest.shared.config.ts",
+    "tenancy:audit": "node scripts/tenancy/audit.mjs",
     "test:watch": "node --env-file=.env.test scripts/assert-test-database.mjs && node --env-file=.env.test node_modules/vitest/vitest.mjs",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

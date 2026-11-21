@@ -41,4 +41,12 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO thclinic_
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO thclinic_app;
 -- Bảng tenant do chủ bảng quản lý (cấp tenant mới); ứng dụng chỉ được đọc.
 REVOKE INSERT, UPDATE, DELETE ON tenants, tenant_domains FROM thclinic_app;
-GRANT EXECUTE ON FUNCTION app_tenant(), app_tenant_default(), app_begin(uuid), provision_tenant(uuid) TO thclinic_app;
+GRANT EXECUTE ON FUNCTION app_tenant(), app_tenant_default(), app_begin(uuid) TO thclinic_app;
+
+-- Hàm SECURITY DEFINER chép dữ liệu nạp sẵn vào MỌI tenant theo UUID tùy ý: chỉ chủ bảng (script cấp tenant) được gọi,
+-- ứng dụng thì không (nếu không là một đường ghi chéo tenant). Mặc định hàm cho PUBLIC thực thi nên phải thu hồi tường minh.
+REVOKE ALL ON FUNCTION provision_tenant(uuid) FROM PUBLIC;
+REVOKE ALL ON FUNCTION provision_tenant(uuid) FROM thclinic_app;
+-- Ứng dụng không được tạo đối tượng trong schema (PostgreSQL < 15 mặc định cho PUBLIC quyền CREATE).
+REVOKE CREATE ON SCHEMA public FROM PUBLIC;
+REVOKE CREATE ON SCHEMA public FROM thclinic_app;

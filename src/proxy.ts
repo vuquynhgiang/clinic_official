@@ -9,6 +9,7 @@ import { loadTenantConfig } from "@/server/tenancy/tenant-config";
 import { runWithTenant } from "@/server/tenancy/tenant-context";
 import { signTenantHeader, TENANT_HEADER } from "@/server/tenancy/tenant-header";
 import { resolveTenantByHost } from "@/server/tenancy/tenant-resolution";
+import { takeTenantSlot, tenantRateLimit } from "@/server/tenancy/tenant-rate-limit";
 import { isReadOnlyStatus, isWriteApiRequest, SUBSCRIPTION_READ_ONLY_CODE, SUBSCRIPTION_READ_ONLY_MESSAGE } from "@/server/entitlement/read-only";
 
 export const config = {
@@ -32,6 +33,15 @@ export async function proxy(request: NextRequest) {
   if (process.env.TENANCY_MODE === "shared") {
     const tenantId = await resolveTenantByHost(request.headers.get("host"));
     if (!tenantId) return new NextResponse("Not found", { status: 404 });
+    // Giới hạn tốc độ theo tenant (chỉ API, trừ health) để một tenant không làm nghẽn các tenant dùng chung database.
+    const pathname = request.nextUrl.pathname;
+    if (pathname.startsWith("/api/") && pathname !== "/api/health") {
+      const slot = takeTenantSlot(tenantId, tenantRateLimit());
+      if (!slot.allowed) {
+        console.warn("tenant_rate_limited", { tenantId, path: pathname });
+        return NextResponse.json({ error: { code: "RATE_LIMITED", message: "Phòng khám gửi quá nhiều yêu cầu, thử lại sau ít giây." } }, { status: 429, headers: { "retry-after": String(slot.retryAfterSeconds) } });
+      }
+    }
     const tenantConfig = await loadTenantConfig(tenantId);
     forwardedHeaders.set(TENANT_HEADER, signTenantHeader(tenantId));
     return runWithTenant(tenantId, () => handle(request, forwardedHeaders), tenantConfig);
