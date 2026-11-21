@@ -207,3 +207,14 @@ Kế hoạch: `_bmad-output/planning-artifacts/gop-tenant-id-ke-hoach.md`. Hiệ
 - Route handler và trang của Next không thừa hưởng ngữ cảnh AsyncLocalStorage của proxy, nên `currentTenantId()` đọc header đã ký từ kho request của Next (API nội bộ `next/dist/server/app-render/work-unit-async-storage.external`, xem chú thích trong `tenant-context.ts`). Nâng cấp Next phải chạy lại kiểm tra thật (`next dev` với hai tên miền) vì hỏng sẽ báo "ngoài ngữ cảnh tenant", không đọc nhầm dữ liệu.
 - Đăng nhập: gõ `tên` hoặc `tên@tên-miền-của-tenant` (web và mobile); `@tên-miền` của tenant khác không khớp tài khoản nào. DB lưu phần `tên`, duy nhất theo tenant. App mobile suy máy chủ từ phần sau `@` (`https://<tên-miền>`, đổi scheme bằng `EXPO_PUBLIC_TENANT_SCHEME`), lưu lại và khôi phục khi mở app; tên không có `@` dùng `EXPO_PUBLIC_API_URL`.
 - Cookie phiên là host-only (không đặt `Domain`) nên mỗi tên miền tự cô lập phiên.
+
+### Chuyển một tenant vào database dùng chung (bước 6)
+
+Công cụ: `scripts/tenancy/migrate-tenant.mjs` (xem phần đầu file). Quy trình cho mỗi tenant:
+
+1. **Diễn tập trên bản sao** (`--dry-run`, luôn ROLLBACK): chạy với `SOURCE_DATABASE_URL` trỏ bản sao của database nguồn, đích là database dùng chung đã `migrate deploy` + `prisma/tenancy/enable-rls.sql`. Đọc báo cáo: số dòng + checksum nội dung từng bảng, khóa ngoại, bất biến sổ cái = tồn kho, bộ đếm cấp mã, kho tệp.
+2. **Khung giờ dừng**: tạm dừng ghi ở hệ thống cũ (nguồn chỉ được đọc, snapshot REPEATABLE READ), chạy thật. Toàn bộ nạp + đối chiếu nằm trong một transaction: lệch thì không để lại gì.
+3. **Kho tệp cục bộ**: `--files-src <kho cũ> --files-dst <FILE_STORAGE_ROOT của hệ thống dùng chung>`; tệp sang `<đích>/<tenantId>/...`, khóa logic trong DB không đổi. R2 phải sao chép thủ công sang tiền tố `<tenantId>/` rồi đối chiếu số tệp.
+4. **Khóa dịch vụ Ecosystem**: `--service-key-env TEN_BIEN` (cần `TENANT_CONFIG_KEY`); lưu mã hóa trong `tenants`. Chưa đặt thì tính năng nối Ecosystem của tenant tắt.
+5. Không chép `auth_sessions` (mọi người đăng nhập lại trên tên miền mới). Bảng dùng chung (tỉnh, phường, ICD-10) chỉ chép khi bảng đích trống.
+6. **Quay lại**: giữ database cũ nguyên vẹn (chỉ đọc) cho tới khi nghiệm thu; chưa đổi DNS/tên miền thì chưa có gì thay đổi với người dùng. Muốn nạp lại: xóa dữ liệu tenant ở đích (tenant_id) rồi chạy lại; sổ cái chặn DELETE nên cần quyền quản trị với `session_replication_role = replica`.
