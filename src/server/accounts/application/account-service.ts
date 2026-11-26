@@ -41,7 +41,7 @@ function parseRoles(rolesInput: unknown, ownerInput: unknown): { roles: string[]
   return { roles: [...new Set(rolesInput as string[])], isOwner: ownerInput === true };
 }
 
-async function assertWithinQuota(prisma: PrismaClient, state: EntitlementState): Promise<void> {
+export async function assertWithinQuota(prisma: PrismaClient, state: EntitlementState): Promise<void> {
   const max = maxUsersOf(state);
   if (max !== null && await prisma.doctorAccount.count({ where: { active: true } }) >= max) {
     throw new AccountDomainError("ERR_PLAN_UPGRADE_REQUIRED", `Gói cước chỉ cho tối đa ${max} tài khoản đang hoạt động. Khóa bớt tài khoản hoặc liên hệ quản trị viên để nâng gói.`);

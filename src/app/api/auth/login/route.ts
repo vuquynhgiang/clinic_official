@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { getPrismaClient } from "@/server/db/prisma";
 import { authenticate, AuthError } from "@/server/auth/application/auth-service";
-import { SESSION_COOKIE, REFRESH_COOKIE, ACCESS_EXPIRES_COOKIE } from "@/server/auth/domain/session";
+import { appendSessionCookies } from "@/server/auth/http/session-cookies";
 import { currentTenantId } from "@/server/tenancy/tenant-context";
 import { loginUsername } from "@/server/tenancy/login-username";
 
@@ -27,10 +27,7 @@ export async function POST(request: Request): Promise<Response> {
     const result = await authenticate(getPrismaClient(), { ...body, username: await loginUsername(body.username) }, () => new Date());
     attempts.delete(key);
     const response = Response.json({ doctor: { displayName: result.displayName } });
-    const secure = process.env.NODE_ENV === "production" ? "; Secure" : "";
-    response.headers.append("set-cookie", `${SESSION_COOKIE}=${result.token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=900${secure}`);
-    response.headers.append("set-cookie", `${REFRESH_COOKIE}=${result.refreshToken}; Path=/; HttpOnly; SameSite=Lax; Max-Age=604800${secure}`);
-    response.headers.append("set-cookie", `${ACCESS_EXPIRES_COOKIE}=${result.expiresAt.getTime()}; Path=/; SameSite=Lax; Max-Age=900${secure}`);
+    appendSessionCookies(response.headers, result);
     return response;
   } catch (error) {
     if (error instanceof AuthError || error instanceof z.ZodError) {

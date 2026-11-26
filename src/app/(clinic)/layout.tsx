@@ -8,6 +8,12 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { isCashierStageActive, isParaclinicalStageActive } from "@/server/settings/application/settings-service";
 import { getEntitlementState } from "@/server/entitlement/entitlement-client";
+import { ssoConfig } from "@/server/auth/application/sso-login";
+import { ecosystemPortalLink } from "@/server/entitlement/portal-url";
+import { tenantEnv } from "@/server/tenancy/tenant-config";
+
+/** Trang chọn phòng khám của Ecosystem (một tài khoản cho nhiều phòng khám); null khi chưa nối Ecosystem. */
+const switchClinicUrl = () => (ssoConfig() ? ecosystemPortalLink("/chon-don-vi", tenantEnv()) : null);
 import { FEATURE_FLAG_ASSISTANT, isFeatureEnabled } from "@/server/entitlement/feature-flags";
 import { isReadOnlyStatus } from "@/server/entitlement/read-only";
 import { describeSubscription } from "@/server/entitlement/subscription-notice";
@@ -26,5 +32,5 @@ export default async function ClinicLayout({ children }: { children: ReactNode }
   const subscriptionNotice = describeSubscription(entitlementState, clinicToday());
   const mode = rbacMode();
   const permissions = mode === "enforce" ? effectivePermissions(doctor, entitlementState, await getRoleOverrides()) : [];
-  return <PermissionsProvider enforced={mode === "enforce"} permissions={permissions}><ClinicShell cashierEnabled={await isCashierStageActive(getPrismaClient())} paraclinicalActive={await isParaclinicalStageActive(getPrismaClient(), entitlementState)} displayName={doctor.displayName} roleText={roleSummary(doctor.isOwner ?? true, doctor.roles ?? [])} subscriptionNotice={subscriptionNotice} subscriptionReadOnly={isReadOnlyStatus(entitlementState.entitlement?.status)} assistantEnabled={isFeatureEnabled(entitlementState, FEATURE_FLAG_ASSISTANT)}>{children}</ClinicShell></PermissionsProvider>;
+  return <PermissionsProvider enforced={mode === "enforce"} permissions={permissions}><ClinicShell cashierEnabled={await isCashierStageActive(getPrismaClient())} paraclinicalActive={await isParaclinicalStageActive(getPrismaClient(), entitlementState)} displayName={doctor.displayName} roleText={roleSummary(doctor.isOwner ?? true, doctor.roles ?? [])} subscriptionNotice={subscriptionNotice} subscriptionReadOnly={isReadOnlyStatus(entitlementState.entitlement?.status)} assistantEnabled={isFeatureEnabled(entitlementState, FEATURE_FLAG_ASSISTANT)} switchClinicUrl={switchClinicUrl()}>{children}</ClinicShell></PermissionsProvider>;
 }

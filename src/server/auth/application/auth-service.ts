@@ -51,6 +51,19 @@ export async function authenticate(
     await prisma.auditEvent.create({ data: { actorId: doctor.id, action: "AUTH_LOGIN_FAILED", objectType: "DoctorAccount", objectId: doctor.id, correlationId: input.correlationId, metadata: { reason: "locked_by_ecosystem" } } });
     throw new AuthError();
   }
+  return startSession(prisma, doctor, { action: "AUTH_LOGIN_SUCCEEDED", correlationId: input.correlationId }, now);
+}
+
+/**
+ * Tạo phiên (`AuthSession`) cho một tài khoản đã được xác thực, kèm audit, trong cùng một transaction. Đây là đường DUY NHẤT
+ * tạo phiên: đăng nhập bằng mật khẩu và đăng nhập một lần (SSO, `sso-login.ts`) đều đi qua đây.
+ */
+export async function startSession(
+  prisma: PrismaClient,
+  doctor: { id: string; displayName: string },
+  audit: { action: string; correlationId?: string; metadata?: Record<string, string> },
+  now: Clock = () => new Date(),
+) {
   const token = createSessionToken();
   const refreshToken = createSessionToken();
   const current = now();
@@ -73,10 +86,11 @@ export async function authenticate(
     prisma.auditEvent.create({
       data: {
         actorId: doctor.id,
-        action: "AUTH_LOGIN_SUCCEEDED",
+        action: audit.action,
         objectType: "DoctorAccount",
         objectId: doctor.id,
-        correlationId: input.correlationId,
+        correlationId: audit.correlationId,
+        ...(audit.metadata ? { metadata: audit.metadata } : {}),
       },
     }),
   ]);

@@ -161,16 +161,18 @@ describe("giới hạn tốc độ theo tenant", () => {
 describe("cấp phát từ nền tảng (Ecosystem)", () => {
   const TOKEN = "t".repeat(40);
   const id = randomUUID();
+  const OWNER_MEMBER = randomUUID();
   const payload = async (extra: Record<string, unknown> = {}) => ({
     tenantId: id, name: "PK Eco", host: "Eco.Example.vn", ownerUsername: "chu", ownerDisplayName: "Chủ Eco",
-    ownerPasswordHash: await hashPassword("mat-khau-eco-12"), serviceKey: "k".repeat(32), ...extra,
+    ownerPasswordHash: await hashPassword("mat-khau-eco-12"), ownerExternalSubject: OWNER_MEMBER, serviceKey: "k".repeat(32), ...extra,
   });
 
   it("tạo tenant với băm mật khẩu có sẵn: chủ đăng nhập được bằng mật khẩu đã đặt bên nền tảng", async () => {
     const result = await provisionFromPlatform(adminUrl(), await payload());
     expect(result).toMatchObject({ created: true, tenantId: id, host: "eco.example.vn", loginUsername: "chu@eco" });
-    const owner = (await admin.query("SELECT password_hash, is_owner FROM doctor_accounts WHERE tenant_id = $1", [id])).rows[0];
+    const owner = (await admin.query("SELECT password_hash, is_owner, external_subject FROM doctor_accounts WHERE tenant_id = $1", [id])).rows[0];
     expect(owner.is_owner).toBe(true);
+    expect(owner.external_subject).toBe(OWNER_MEMBER); // SSO của chủ vào đúng tài khoản này
     expect(await verifyPassword("mat-khau-eco-12", owner.password_hash)).toBe(true);
     expect((await admin.query("SELECT ecosystem_service_key_enc FROM tenants WHERE id = $1", [id])).rows[0].ecosystem_service_key_enc).toMatch(/^v1:/);
     expect((await admin.query("SELECT count(*)::int AS n FROM treatment_forms WHERE tenant_id = $1", [id])).rows[0].n).toBeGreaterThan(0);
@@ -194,6 +196,7 @@ describe("cấp phát từ nền tảng (Ecosystem)", () => {
     await expect(provisionFromPlatform(adminUrl(), await payload({ tenantId: randomUUID(), host: "khac.example.vn", ownerPasswordHash: "plain-text-password" }))).rejects.toMatchObject({ code: "VALIDATION" });
     await expect(provisionFromPlatform(adminUrl(), await payload({ tenantId: randomUUID(), host: "khac.example.vn", ownerUsername: "a@b" }))).rejects.toMatchObject({ code: "VALIDATION" });
     await expect(provisionFromPlatform(adminUrl(), await payload({ tenantId: "x" }))).rejects.toMatchObject({ code: "VALIDATION" });
+    await expect(provisionFromPlatform(adminUrl(), await payload({ tenantId: randomUUID(), host: "khac.example.vn", ownerExternalSubject: "khong-phai-uuid" }))).rejects.toMatchObject({ code: "VALIDATION" });
     expect((await admin.query("SELECT count(*)::int AS n FROM tenants")).rows[0].n).toBe(before);
   });
 

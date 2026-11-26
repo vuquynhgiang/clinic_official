@@ -2,7 +2,7 @@
 title: 'Một tài khoản cho nhiều phòng khám (SSO) - thiết kế'
 type: 'planning'
 created: '2026-11-26'
-status: 'đã duyệt (2026-11-26); bước 1-3 xong ở Ecosystem (đã áp DB dev); bước 4 (TH Clinic) chưa làm'
+status: 'đã duyệt (2026-11-26); bước 1-4 xong (web); bước 5 (mobile) chưa làm'
 related: 'ecosystem-spike-t6-tai-khoan.md (phương án C), gop-tenant-id-ke-hoach.md'
 ---
 

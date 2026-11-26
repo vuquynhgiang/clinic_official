@@ -7,7 +7,9 @@
  *     node scripts/tenancy/provision-server.mjs
  *
  *   POST /provision   Authorization: Bearer <PROVISION_TOKEN>
- *     { tenantId, name, host, ownerUsername, ownerDisplayName?, ownerPasswordHash, serviceKey? }
+ *     { tenantId, name, host, ownerUsername, ownerDisplayName?, ownerPasswordHash, ownerExternalSubject?, serviceKey? }
+ *     ownerExternalSubject: id thành viên chủ bên Ecosystem (tenant_users.id), gắn vào tài khoản chủ để đăng nhập một lần (SSO)
+ *     vào đúng tài khoản này thay vì tạo tài khoản thứ hai.
  *     Idempotent theo tenantId: tenant đã có thì cập nhật tên, khóa dịch vụ và mật khẩu chủ (Ecosystem là nơi chủ đặt mật khẩu).
  *   POST /status      { tenantId, status: ACTIVE | SUSPENDED }
  *   GET  /health
@@ -48,6 +50,7 @@ export function validateProvisionInput(input) {
   const ownerDisplayName = text(body.ownerDisplayName) || ownerUsername;
   const ownerPasswordHash = text(body.ownerPasswordHash);
   const serviceKey = body.serviceKey === undefined || body.serviceKey === null ? null : text(body.serviceKey);
+  const ownerExternalSubject = body.ownerExternalSubject === undefined || body.ownerExternalSubject === null ? null : text(body.ownerExternalSubject).toLowerCase();
   if (!UUID.test(tenantId)) throw bad("tenantId phải là UUID.");
   if (!name || name.length > 200) throw bad("name phải có 1–200 ký tự.");
   if (!HOST.test(host)) throw bad("host không hợp lệ.");
@@ -55,7 +58,8 @@ export function validateProvisionInput(input) {
   if (ownerDisplayName.length > 200) throw bad("ownerDisplayName quá dài.");
   if (!SCRYPT_HASH.test(ownerPasswordHash)) throw bad("ownerPasswordHash phải là băm scrypt đúng định dạng.");
   if (serviceKey !== null && (serviceKey.length < 20 || serviceKey.length > 200)) throw bad("serviceKey phải dài 20–200 ký tự.");
-  return { tenantId, name, host, ownerUsername, ownerDisplayName, ownerPasswordHash, serviceKey };
+  if (ownerExternalSubject !== null && !UUID.test(ownerExternalSubject)) throw bad("ownerExternalSubject phải là UUID.");
+  return { tenantId, name, host, ownerUsername, ownerDisplayName, ownerPasswordHash, ownerExternalSubject, serviceKey };
 }
 
 async function withAdmin(url, fn) {
@@ -72,7 +76,7 @@ async function withAdmin(url, fn) {
 /** Cấp phát (hoặc cập nhật) một tenant từ nền tảng. Trả `{ created, tenantId, host, loginUsername }`. */
 export async function provisionFromPlatform(url, rawInput) {
   const input = validateProvisionInput(rawInput);
-  const { tenantId, name, host, ownerUsername, ownerDisplayName, ownerPasswordHash, serviceKey } = input;
+  const { tenantId, name, host, ownerUsername, ownerDisplayName, ownerPasswordHash, ownerExternalSubject, serviceKey } = input;
   return withAdmin(url, async (client) => {
     await client.query("BEGIN");
     try {
@@ -86,11 +90,11 @@ export async function provisionFromPlatform(url, rawInput) {
         if (!domainOwner) await client.query("INSERT INTO tenant_domains (host, owner_tenant_id) VALUES ($1, $2)", [host, tenantId]);
         const owner = (await client.query("SELECT id, username FROM doctor_accounts WHERE tenant_id = $1::uuid AND is_owner ORDER BY created_at LIMIT 1", [tenantId])).rows[0];
         if (owner) {
-          await client.query("UPDATE doctor_accounts SET password_hash = $2, updated_at = now() WHERE id = $1", [owner.id, ownerPasswordHash]);
+          await client.query("UPDATE doctor_accounts SET password_hash = $2, external_subject = COALESCE($3, external_subject), updated_at = now() WHERE id = $1", [owner.id, ownerPasswordHash, ownerExternalSubject]);
           await client.query("UPDATE auth_sessions SET revoked_at = now() WHERE doctor_id = $1 AND revoked_at IS NULL", [owner.id]); // đổi mật khẩu thì thu hồi phiên cũ
         } else {
           await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
-          await client.query("INSERT INTO doctor_accounts (id, username, display_name, password_hash, is_owner, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, true, now())", [ownerUsername, ownerDisplayName, ownerPasswordHash]);
+          await client.query("INSERT INTO doctor_accounts (id, username, display_name, password_hash, is_owner, external_subject, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, true, $4, now())", [ownerUsername, ownerDisplayName, ownerPasswordHash, ownerExternalSubject]);
         }
         await client.query("COMMIT");
         return { created: false, tenantId, host, loginUsername: `${owner?.username ?? ownerUsername}@${host.split(".")[0]}` };
@@ -100,7 +104,7 @@ export async function provisionFromPlatform(url, rawInput) {
       await client.query("INSERT INTO tenant_domains (host, owner_tenant_id) VALUES ($1, $2)", [host, tenantId]);
       await client.query("SELECT provision_tenant($1)", [tenantId]);
       await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
-      await client.query("INSERT INTO doctor_accounts (id, username, display_name, password_hash, is_owner, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, true, now())", [ownerUsername, ownerDisplayName, ownerPasswordHash]);
+      await client.query("INSERT INTO doctor_accounts (id, username, display_name, password_hash, is_owner, external_subject, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, true, $4, now())", [ownerUsername, ownerDisplayName, ownerPasswordHash, ownerExternalSubject]);
       await client.query("COMMIT");
       return { created: true, tenantId, host, loginUsername: `${ownerUsername}@${host.split(".")[0]}` };
     } catch (error) {

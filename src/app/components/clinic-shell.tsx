@@ -173,7 +173,7 @@ function AssistantFab({ pathname }: { pathname: string }) {
 }
 
 // --- Main shell ---
-export function ClinicShell({ children, displayName, cashierEnabled = false, paraclinicalActive = false, roleText = "Chủ phòng khám", subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true }: { children: ReactNode; displayName: string; cashierEnabled?: boolean; paraclinicalActive?: boolean; roleText?: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean }) {
+export function ClinicShell({ children, displayName, cashierEnabled = false, paraclinicalActive = false, roleText = "Chủ phòng khám", subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true, switchClinicUrl = null }: { children: ReactNode; displayName: string; cashierEnabled?: boolean; paraclinicalActive?: boolean; roleText?: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean; switchClinicUrl?: string | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -243,6 +243,11 @@ export function ClinicShell({ children, displayName, cashierEnabled = false, par
                 <Link href="/profile" onClick={() => setAccountOpen(false)} style={{ display: "flex", alignItems: "center", gap: 10, borderRadius: 8, padding: "8px 10px", color: "var(--ink)" }} className="account-menu-item">
                   <UserOutlined /> <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayName}</span>
                 </Link>
+                {switchClinicUrl && (
+                  <a href={switchClinicUrl} style={{ display: "flex", alignItems: "center", gap: 10, borderRadius: 8, padding: "8px 10px", color: "var(--ink)" }} className="account-menu-item">
+                    <SwapOutlined /> <span>Đổi phòng khám</span>
+                  </a>
+                )}
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 10px" }}>
                   <span>Giao diện {theme === "dark" ? "tối" : "sáng"}</span>
                   <Switch checkedChildren="☀" unCheckedChildren="☾" checked={theme === "light"} onChange={toggleTheme} aria-label={theme === "dark" ? "Chuyển sang giao diện sáng" : "Chuyển sang giao diện tối"} />
