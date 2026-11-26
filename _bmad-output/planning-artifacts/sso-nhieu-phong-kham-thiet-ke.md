@@ -2,7 +2,7 @@
 title: 'Một tài khoản cho nhiều phòng khám (SSO) - thiết kế'
 type: 'planning'
 created: '2026-11-26'
-status: 'đã duyệt (2026-11-26); bước 1 xong trên DB test, chưa áp DB dev/production'
+status: 'đã duyệt (2026-11-26); bước 1 đã áp DB dev; bước 2 xong trên DB test'
 related: 'ecosystem-spike-t6-tai-khoan.md (phương án C), gop-tenant-id-ke-hoach.md'
 ---
 
@@ -104,7 +104,7 @@ Menu tài khoản trong TH Clinic có **"Đổi đơn vị"**: mở trang chọn
 
 - Email **chưa có** trong `people`: như hiện nay (tạo người ở `INVITED`, liên kết mời đặt mật khẩu).
 - Email **đã có** (người đó đang làm ở phòng khám khác): tạo thành viên `INVITED`; liên kết mời chỉ yêu cầu **đăng nhập rồi bấm chấp nhận**, không đặt lại mật khẩu. Phòng khám mời không biết người đó còn thuộc nơi nào khác.
-- Chủ phòng khám mới mà email đã có: tương tự. Luồng cấp phát TH Clinic (đã làm) giữ nguyên, nhưng lúc chấp nhận không có mật khẩu mới để băm. Khi đó tài khoản `admin` bên TH Clinic được tạo với mật khẩu ngẫu nhiên không dùng được và chủ vào qua SSO. Cần sửa `acceptInvitation` và `provision-server` cho trường hợp này.
+- Chủ phòng khám mới mà email đã có: tương tự. Lúc chấp nhận, người đó gõ mật khẩu đang dùng (đã kiểm tra đúng), nên luồng cấp phát TH Clinic vẫn băm được mật khẩu đó cho tài khoản `admin`; không cần sửa `provision-server`. (Đã làm ở bước 2.)
 
 ## 6. Khi Ecosystem không với tới được
 
