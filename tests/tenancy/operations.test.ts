@@ -14,6 +14,9 @@ import { createTenantPrisma } from "@/server/tenancy/tenant-prisma";
 import { auditTenancy } from "../../scripts/tenancy/audit.mjs";
 // @ts-expect-error script .mjs không có khai báo kiểu
 import { deleteTenant, exportTenant, provisionTenant, setTenantStatus } from "../../scripts/tenancy/tenant.mjs";
+// @ts-expect-error script .mjs không có khai báo kiểu
+import { createProvisionServer, provisionFromPlatform } from "../../scripts/tenancy/provision-server.mjs";
+import { hashPassword } from "@/server/auth/domain/password";
 import { adminUrl, appUrl, buildTenancyDatabase } from "./tenancy-database";
 
 process.env.TENANT_CONFIG_KEY = randomBytes(32).toString("base64");
@@ -152,5 +155,70 @@ describe("giới hạn tốc độ theo tenant", () => {
     expect(tenantRateLimit({ TENANT_RATE_LIMIT_PER_MINUTE: "0" })).toBe(0);
     expect(tenantRateLimit({ TENANT_RATE_LIMIT_PER_MINUTE: "-1" })).toBe(3000);
     expect(tenantRateLimit({ TENANT_RATE_LIMIT_PER_MINUTE: "abc" })).toBe(3000);
+  });
+});
+
+describe("cấp phát từ nền tảng (Ecosystem)", () => {
+  const TOKEN = "t".repeat(40);
+  const id = randomUUID();
+  const payload = async (extra: Record<string, unknown> = {}) => ({
+    tenantId: id, name: "PK Eco", host: "Eco.Example.vn", ownerUsername: "chu", ownerDisplayName: "Chủ Eco",
+    ownerPasswordHash: await hashPassword("mat-khau-eco-12"), serviceKey: "k".repeat(32), ...extra,
+  });
+
+  it("tạo tenant với băm mật khẩu có sẵn: chủ đăng nhập được bằng mật khẩu đã đặt bên nền tảng", async () => {
+    const result = await provisionFromPlatform(adminUrl(), await payload());
+    expect(result).toMatchObject({ created: true, tenantId: id, host: "eco.example.vn", loginUsername: "chu@eco.example.vn" });
+    const owner = (await admin.query("SELECT password_hash, is_owner FROM doctor_accounts WHERE tenant_id = $1", [id])).rows[0];
+    expect(owner.is_owner).toBe(true);
+    expect(await verifyPassword("mat-khau-eco-12", owner.password_hash)).toBe(true);
+    expect((await admin.query("SELECT ecosystem_service_key_enc FROM tenants WHERE id = $1", [id])).rows[0].ecosystem_service_key_enc).toMatch(/^v1:/);
+    expect((await admin.query("SELECT count(*)::int AS n FROM treatment_forms WHERE tenant_id = $1", [id])).rows[0].n).toBeGreaterThan(0);
+  });
+
+  it("gọi lại là idempotent: không tạo thêm, cập nhật mật khẩu chủ và thu hồi phiên cũ", async () => {
+    const owner = (await admin.query("SELECT id FROM doctor_accounts WHERE tenant_id = $1", [id])).rows[0];
+    await admin.query("INSERT INTO auth_sessions (id, doctor_id, token_hash, expires_at, last_activity_at, tenant_id) VALUES (gen_random_uuid(), $1, $2, now() + interval '1 day', now(), $3)", [owner.id, "a".repeat(64), id]);
+    const again = await provisionFromPlatform(adminUrl(), await payload({ ownerPasswordHash: await hashPassword("mat-khau-moi-12") }));
+    expect(again.created).toBe(false);
+    expect((await admin.query("SELECT count(*)::int AS n FROM doctor_accounts WHERE tenant_id = $1", [id])).rows[0].n).toBe(1);
+    expect((await admin.query("SELECT count(*)::int AS n FROM tenants WHERE id = $1", [id])).rows[0].n).toBe(1);
+    const row = (await admin.query("SELECT password_hash FROM doctor_accounts WHERE id = $1", [owner.id])).rows[0];
+    expect(await verifyPassword("mat-khau-moi-12", row.password_hash)).toBe(true);
+    expect((await admin.query("SELECT revoked_at FROM auth_sessions WHERE doctor_id = $1", [owner.id])).rows[0].revoked_at).not.toBeNull();
+  });
+
+  it("từ chối: tên miền của tenant khác, đầu vào sai, băm không đúng định dạng; không để lại gì", async () => {
+    const before = (await admin.query("SELECT count(*)::int AS n FROM tenants")).rows[0].n;
+    await expect(provisionFromPlatform(adminUrl(), await payload({ tenantId: randomUUID() }))).rejects.toMatchObject({ code: "HOST_TAKEN", status: 409 });
+    await expect(provisionFromPlatform(adminUrl(), await payload({ tenantId: randomUUID(), host: "khac.example.vn", ownerPasswordHash: "plain-text-password" }))).rejects.toMatchObject({ code: "VALIDATION" });
+    await expect(provisionFromPlatform(adminUrl(), await payload({ tenantId: randomUUID(), host: "khac.example.vn", ownerUsername: "a@b" }))).rejects.toMatchObject({ code: "VALIDATION" });
+    await expect(provisionFromPlatform(adminUrl(), await payload({ tenantId: "x" }))).rejects.toMatchObject({ code: "VALIDATION" });
+    expect((await admin.query("SELECT count(*)::int AS n FROM tenants")).rows[0].n).toBe(before);
+  });
+
+  it("máy chủ HTTP: cần token đúng; /provision và /status chạy; lỗi không lộ băm mật khẩu", async () => {
+    const server = createProvisionServer({ databaseUrl: adminUrl(), token: TOKEN });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const base = `http://127.0.0.1:${(server.address() as { port: number }).port}`;
+    const call = (path: string, body: unknown, token: string | null = TOKEN) => fetch(`${base}${path}`, { method: "POST", headers: { "content-type": "application/json", ...(token ? { authorization: `Bearer ${token}` } : {}) }, body: JSON.stringify(body) });
+    try {
+      expect((await call("/provision", await payload(), null)).status).toBe(401);
+      expect((await call("/provision", await payload(), "sai".repeat(15))).status).toBe(401);
+      const ok = await call("/provision", await payload());
+      expect(ok.status).toBe(200);
+      expect(await ok.json()).toMatchObject({ created: false, tenantId: id });
+      const invalid = await call("/provision", { ...(await payload()), ownerPasswordHash: "bad" });
+      expect(invalid.status).toBe(400);
+      expect(JSON.stringify(await invalid.json())).not.toContain("scrypt$");
+      expect((await call("/status", { tenantId: id, status: "SUSPENDED" })).status).toBe(200);
+      expect((await admin.query("SELECT status FROM tenants WHERE id = $1", [id])).rows[0].status).toBe("SUSPENDED");
+      expect((await call("/status", { tenantId: id, status: "DELETED" })).status).toBe(400);
+      expect((await call("/status", { tenantId: randomUUID(), status: "ACTIVE" })).status).toBe(404);
+      expect((await fetch(`${base}/health`)).status).toBe(200);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+    expect(() => createProvisionServer({ databaseUrl: adminUrl(), token: "ngan" })).toThrow(/32 ký tự/);
   });
 });

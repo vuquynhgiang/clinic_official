@@ -226,3 +226,14 @@ Công cụ: `scripts/tenancy/migrate-tenant.mjs` (xem phần đầu file). Quy t
 - **Giới hạn tốc độ**: proxy đếm API mỗi phút theo tenant (`TENANT_RATE_LIMIT_PER_MINUTE`, mặc định 3000, 0 = tắt), vượt thì 429 kèm `Retry-After` và log `tenant_rate_limited`. Đếm trong bộ nhớ từng instance.
 - **Ranh giới tin cậy**: RLS chặn lỗi code và truy vấn thiếu điều kiện, KHÔNG chặn một ứng dụng bị chiếm quyền: ứng dụng tự chọn tenant qua `app_begin`, và đọc được cột khóa dịch vụ đã mã hóa của mọi tenant trong `tenants` (khóa giải mã nằm trong môi trường của chính ứng dụng). `provision_tenant` (SECURITY DEFINER) đã thu hồi khỏi ứng dụng vì là đường ghi chéo tenant.
 - **Sao lưu**: một database nên sao lưu/PITR toàn bộ; khôi phục từng tenant dùng bản export của tenant đó (hoặc khôi phục vào database tạm rồi `migrate-tenant.mjs`).
+
+### Cấp phát tenant từ nền tảng (Ecosystem)
+
+Ecosystem là nơi tạo phòng khám, gói cước và thư mời. Khi chủ phòng khám kích hoạt tài khoản (đặt mật khẩu) trên Ecosystem, Ecosystem gọi dịch vụ cấp phát của TH Clinic để tạo tenant, tên miền `<slug>.<TH_CLINIC_BASE_DOMAIN>` và tài khoản chủ `<tên>@<tên miền>`; chủ vào địa chỉ đó đăng nhập bằng đúng mật khẩu vừa đặt.
+
+- Dịch vụ: `node scripts/tenancy/provision-server.mjs`. **Chạy riêng**, ngoài tiến trình web, vì cần vai trò quản trị (ghi `tenants`/`tenant_domains`, gọi `provision_tenant`) mà vai trò ứng dụng cố ý không có. Biến môi trường: `TARGET_ADMIN_DATABASE_URL`, `PROVISION_TOKEN` (≥ 32 ký tự, trùng `TH_CLINIC_PROVISION_TOKEN` bên Ecosystem), `TENANT_CONFIG_KEY`, `PORT` (mặc định 4010). Nên đặt sau HTTPS và chỉ cho Ecosystem truy cập.
+- `POST /provision` (Bearer token): `{ tenantId, name, host, ownerUsername, ownerDisplayName?, ownerPasswordHash, serviceKey? }`. `tenantId` là id tenant bên Ecosystem. Idempotent: tenant đã có thì cập nhật tên, khóa dịch vụ, **mật khẩu chủ** và thu hồi phiên của chủ; tên miền thuộc tenant khác trả 409. `POST /status` `{ tenantId, status: ACTIVE|SUSPENDED }`; `GET /health`.
+- Mật khẩu không đi qua mạng ở dạng rõ: Ecosystem băm sẵn theo định dạng scrypt của `src/server/auth/domain/password.ts` (`scrypt$16384$8$1$salt$key`). Dịch vụ từ chối băm sai định dạng và không ghi log nội dung yêu cầu.
+- Khóa dịch vụ Ecosystem do Ecosystem sinh khi kích hoạt (chỉ lưu băm bên đó), gửi sang và được mã hóa trong `tenants` như mục trên.
+- Chưa làm: đồng bộ ngược trạng thái (Ecosystem đặt tạm ngưng/lưu trữ thì `tenants.status` ở đây chưa tự đổi; `POST /status` đã có sẵn để nối).
+
