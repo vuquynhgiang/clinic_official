@@ -235,5 +235,5 @@ Ecosystem là nơi tạo phòng khám, gói cước và thư mời. Khi chủ ph
 - `POST /provision` (Bearer token): `{ tenantId, name, host, ownerUsername, ownerDisplayName?, ownerPasswordHash, serviceKey? }`. `tenantId` là id tenant bên Ecosystem. Idempotent: tenant đã có thì cập nhật tên, khóa dịch vụ, **mật khẩu chủ** và thu hồi phiên của chủ; tên miền thuộc tenant khác trả 409. `POST /status` `{ tenantId, status: ACTIVE|SUSPENDED }`; `GET /health`.
 - Mật khẩu không đi qua mạng ở dạng rõ: Ecosystem băm sẵn theo định dạng scrypt của `src/server/auth/domain/password.ts` (`scrypt$16384$8$1$salt$key`). Dịch vụ từ chối băm sai định dạng và không ghi log nội dung yêu cầu.
 - Khóa dịch vụ Ecosystem do Ecosystem sinh khi kích hoạt (chỉ lưu băm bên đó), gửi sang và được mã hóa trong `tenants` như mục trên.
-- Chưa làm: đồng bộ ngược trạng thái (Ecosystem đặt tạm ngưng/lưu trữ thì `tenants.status` ở đây chưa tự đổi; `POST /status` đã có sẵn để nối).
+- Đồng bộ trạng thái: Ecosystem gọi `POST /status` khi thuê bao đổi trạng thái (SUSPENDED/ARCHIVED → `SUSPENDED`; TRIAL/ACTIVE/GRACE_PERIOD → `ACTIVE`, tức thời gian ân hạn vẫn phục vụ), và đối soát lại sau job hằng ngày nếu lần đẩy trước lỗi. Tạm ngưng thì proxy trả 404 cho mọi tên miền của tenant, dữ liệu giữ nguyên.
 
