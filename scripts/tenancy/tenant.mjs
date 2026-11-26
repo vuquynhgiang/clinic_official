@@ -66,7 +66,7 @@ export async function provisionTenant({ url, name, hosts, ownerUsername, ownerDi
       throw error;
     }
   });
-  return { tenantId, hosts: hosts.map((h) => h.toLowerCase()), loginUsername: `${ownerUsername}@${hosts[0].toLowerCase()}`, generatedPassword: generated ? password : undefined };
+  return { tenantId, hosts: hosts.map((h) => h.toLowerCase()), loginUsername: `${ownerUsername}@${hosts[0].toLowerCase().split(".")[0]}`, generatedPassword: generated ? password : undefined };
 }
 
 export async function setTenantStatus({ url, tenantId, status }) {

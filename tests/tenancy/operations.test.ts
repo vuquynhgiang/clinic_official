@@ -78,7 +78,7 @@ describe("cấp, tạm ngưng, xuất và xóa tenant", () => {
   it("cấp tenant: tenant, tên miền, dữ liệu nạp sẵn, tài khoản chủ đăng nhập được; trùng tên miền bị chặn và không để lại gì", async () => {
     const a = await provisionTenant({ url: adminUrl(), name: "PK A", hosts: ["A.example.vn"], ownerUsername: "chu", ownerDisplayName: "Chủ A", ownerPassword: "mat-khau-dai-12" });
     A = a.tenantId;
-    expect(a.loginUsername).toBe("chu@a.example.vn");
+    expect(a.loginUsername).toBe("chu@a");
     expect(a.generatedPassword).toBeUndefined();
     const b = await provisionTenant({ url: adminUrl(), name: "PK B", hosts: ["b.example.vn"], ownerUsername: "chu" });
     B = b.tenantId;
@@ -168,7 +168,7 @@ describe("cấp phát từ nền tảng (Ecosystem)", () => {
 
   it("tạo tenant với băm mật khẩu có sẵn: chủ đăng nhập được bằng mật khẩu đã đặt bên nền tảng", async () => {
     const result = await provisionFromPlatform(adminUrl(), await payload());
-    expect(result).toMatchObject({ created: true, tenantId: id, host: "eco.example.vn", loginUsername: "chu@eco.example.vn" });
+    expect(result).toMatchObject({ created: true, tenantId: id, host: "eco.example.vn", loginUsername: "chu@eco" });
     const owner = (await admin.query("SELECT password_hash, is_owner FROM doctor_accounts WHERE tenant_id = $1", [id])).rows[0];
     expect(owner.is_owner).toBe(true);
     expect(await verifyPassword("mat-khau-eco-12", owner.password_hash)).toBe(true);

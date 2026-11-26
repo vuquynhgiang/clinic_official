@@ -76,6 +76,11 @@ describe("tra tenant theo tên miền và tên đăng nhập có @tên-miền", 
     expect(await normalizeLoginUsername("bs2@b.example.vn", A, prisma)).toBe("bs2@b.example.vn"); // tên miền tenant B gõ vào tenant A
     expect(await normalizeLoginUsername("bs2@khac.vn", A, prisma)).toBe("bs2@khac.vn");
     expect(await normalizeLoginUsername("@a.example.vn", A, prisma)).toBe("@a.example.vn");
+    // dạng ngắn tên@slug: slug là nhãn đầu của tên miền thuộc chính tenant đang truy cập
+    expect(await normalizeLoginUsername("bs2@a", A, prisma)).toBe("bs2");
+    expect(await normalizeLoginUsername("bs2@A", A, prisma)).toBe("bs2");
+    expect(await normalizeLoginUsername("bs2@b", A, prisma)).toBe("bs2@b"); // slug của tenant B gõ vào tenant A
+    expect(await normalizeLoginUsername("bs2@khong-co", A, prisma)).toBe("bs2@khong-co");
   });
 
   it("ứng dụng chỉ đọc được tenant_domains", async () => {

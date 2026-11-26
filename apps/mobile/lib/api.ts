@@ -2,6 +2,8 @@ import { clearApiBase, clearDisplayName, clearRefreshToken, getRefreshToken, get
 
 const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://192.168.1.9:3000";
 const TENANT_SCHEME = process.env.EXPO_PUBLIC_TENANT_SCHEME ?? "https";
+/** Tên miền gốc để mở rộng dạng ngắn `tên@slug` thành `slug.<gốc>`, ví dụ `thclinic.vn`. */
+const TENANT_BASE_DOMAIN = (process.env.EXPO_PUBLIC_TENANT_BASE_DOMAIN ?? "").trim().toLowerCase();
 /**
  * Địa chỉ máy chủ. Mỗi phòng khám có tên miền riêng: tên đăng nhập dạng `ten@phongkham.example.vn` cho biết máy chủ là
  * `https://phongkham.example.vn` (lưu lại sau khi đăng nhập thành công). Tên đăng nhập không có @ dùng máy chủ mặc định (EXPO_PUBLIC_API_URL).
@@ -9,7 +11,8 @@ const TENANT_SCHEME = process.env.EXPO_PUBLIC_TENANT_SCHEME ?? "https";
 export let API_URL = DEFAULT_API_URL;
 export function apiBaseForUsername(username: string): string | null {
   const at = username.lastIndexOf("@");
-  const host = at > 0 ? username.slice(at + 1).trim().toLowerCase() : "";
+  const suffix = at > 0 ? username.slice(at + 1).trim().toLowerCase() : "";
+  const host = suffix && !suffix.includes(".") ? (TENANT_BASE_DOMAIN ? `${suffix}.${TENANT_BASE_DOMAIN}` : "") : suffix;
   return /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?(:\d+)?$/.test(host) ? `${TENANT_SCHEME}://${host}` : null;
 }
 /** Khôi phục máy chủ đã lưu khi mở app (gọi trước bootstrapSession). */

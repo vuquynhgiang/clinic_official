@@ -34,6 +34,11 @@ export async function normalizeLoginUsername(username: string, tenantId: string,
   if (at <= 0) return username;
   const suffix = normalizeHost(username.slice(at + 1));
   if (!suffix) return username;
+  // `tên@slug` (không có dấu chấm): slug là nhãn đầu của một tên miền thuộc tenant hiện tại, ví dụ `bs@pk-a` ở `pk-a.thclinic.vn`.
+  if (!suffix.includes(".")) {
+    const bySlug = await prisma.tenantDomain.findFirst({ where: { host: { startsWith: `${suffix}.` }, tenantId }, select: { host: true } });
+    return bySlug ? username.slice(0, at) : username;
+  }
   const owned = await prisma.tenantDomain.findUnique({ where: { host: suffix }, select: { tenantId: true } });
   return owned?.tenantId === tenantId ? username.slice(0, at) : username;
 }

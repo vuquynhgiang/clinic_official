@@ -93,7 +93,7 @@ export async function provisionFromPlatform(url, rawInput) {
           await client.query("INSERT INTO doctor_accounts (id, username, display_name, password_hash, is_owner, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, true, now())", [ownerUsername, ownerDisplayName, ownerPasswordHash]);
         }
         await client.query("COMMIT");
-        return { created: false, tenantId, host, loginUsername: `${owner?.username ?? ownerUsername}@${host}` };
+        return { created: false, tenantId, host, loginUsername: `${owner?.username ?? ownerUsername}@${host.split(".")[0]}` };
       }
 
       await client.query("INSERT INTO tenants (id, name, ecosystem_service_key_enc, storage_prefix, updated_at) VALUES ($1::uuid, $2, $3, $1::text, now())", [tenantId, name, serviceKey ? encryptSecret(serviceKey) : null]);
@@ -102,7 +102,7 @@ export async function provisionFromPlatform(url, rawInput) {
       await client.query("SELECT set_config('app.tenant_id', $1, true)", [tenantId]);
       await client.query("INSERT INTO doctor_accounts (id, username, display_name, password_hash, is_owner, updated_at) VALUES (gen_random_uuid(), $1, $2, $3, true, now())", [ownerUsername, ownerDisplayName, ownerPasswordHash]);
       await client.query("COMMIT");
-      return { created: true, tenantId, host, loginUsername: `${ownerUsername}@${host}` };
+      return { created: true, tenantId, host, loginUsername: `${ownerUsername}@${host.split(".")[0]}` };
     } catch (error) {
       await client.query("ROLLBACK");
       throw error;
