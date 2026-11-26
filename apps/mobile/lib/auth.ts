@@ -15,3 +15,9 @@ const API_BASE_KEY = "thclinic.mobile.api-base";
 export async function getSavedApiBase() { return SecureStore.getItemAsync(API_BASE_KEY); }
 export async function saveApiBase(base: string) { await SecureStore.setItemAsync(API_BASE_KEY, base); }
 export async function clearApiBase() { await SecureStore.deleteItemAsync(API_BASE_KEY); }
+
+/** Phiên "người" của tài khoản hệ thống (Ecosystem, 8 giờ): đổi phòng khám không phải gõ lại mật khẩu. */
+const PERSON_TOKEN_KEY = "thclinic.mobile.person-token";
+export async function getPersonToken() { return SecureStore.getItemAsync(PERSON_TOKEN_KEY); }
+export async function savePersonToken(token: string) { await SecureStore.setItemAsync(PERSON_TOKEN_KEY, token); }
+export async function clearPersonToken() { await SecureStore.deleteItemAsync(PERSON_TOKEN_KEY); }

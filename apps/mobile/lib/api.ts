@@ -1,4 +1,4 @@
-import { clearApiBase, clearDisplayName, clearRefreshToken, getRefreshToken, getSavedApiBase, saveApiBase, saveDisplayName, saveRefreshToken } from "./auth";
+import { clearApiBase, clearDisplayName, clearPersonToken, clearRefreshToken, getRefreshToken, getSavedApiBase, saveApiBase, saveDisplayName, saveRefreshToken } from "./auth";
 
 const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://192.168.1.9:3000";
 const TENANT_SCHEME = process.env.EXPO_PUBLIC_TENANT_SCHEME ?? "https";
@@ -65,11 +65,27 @@ export async function loginMobile(username: string, password: string) {
   try {
     body = await mobileFetch<{ accessToken: string; refreshToken: string; user: { displayName: string } }>("/api/auth/mobile/login", { method: "POST", body: JSON.stringify({ username, password }) }, false);
   } catch (error) { API_URL = previousUrl; throw error; }
+  await adoptSession(tenantBase, body);
+  return body.user;
+}
+
+export type MobileSession = { accessToken: string; refreshToken: string; user: { displayName: string } };
+
+/** Nhận phiên vừa cấp: dùng máy chủ `base` (null = máy chủ mặc định) và lưu refresh token. Dùng chung cho đăng nhập thường và SSO. */
+export async function adoptSession(base: string | null, body: MobileSession) {
+  API_URL = base ?? DEFAULT_API_URL;
   accessToken = body.accessToken;
-  if (tenantBase) await saveApiBase(tenantBase); else await clearApiBase();
+  if (base) await saveApiBase(base); else await clearApiBase();
   await saveRefreshToken(body.refreshToken);
   await saveDisplayName(body.user.displayName);
-  return body.user;
+}
+
+/** Thu hồi phiên phòng khám đang dùng (khi đổi sang phòng khám khác), không đụng tới phiên người của tài khoản hệ thống. */
+export async function endClinicSession() {
+  const token = await getRefreshToken();
+  if (token) await fetch(`${API_URL}/api/auth/mobile/logout`, { method: "POST", headers: { authorization: `Bearer ${token}` } }).catch(() => {});
+  accessToken = null;
+  await clearRefreshToken();
 }
 
 export function getAccessToken(): string | null { return accessToken; }
@@ -95,7 +111,7 @@ export async function forceRefreshAccessToken(): Promise<boolean> {
   return refreshAccessTokenOnce();
 }
 
-export async function logoutMobile() { const token = await getRefreshToken(); if (token) await fetch(`${API_URL}/api/auth/mobile/logout`, { method: "POST", headers: { authorization: `Bearer ${token}` } }); accessToken = null; await clearRefreshToken(); await clearDisplayName(); await clearApiBase(); API_URL = DEFAULT_API_URL; }
+export async function logoutMobile() { const token = await getRefreshToken(); if (token) await fetch(`${API_URL}/api/auth/mobile/logout`, { method: "POST", headers: { authorization: `Bearer ${token}` } }); accessToken = null; await clearRefreshToken(); await clearDisplayName(); await clearApiBase(); await clearPersonToken(); API_URL = DEFAULT_API_URL; }
 
 /**
  * Upload file qua XMLHttpRequest thay vì fetch(): Expo SDK 57's global fetch

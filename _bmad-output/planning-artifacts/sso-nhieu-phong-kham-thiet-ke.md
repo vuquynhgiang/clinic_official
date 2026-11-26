@@ -2,7 +2,7 @@
 title: 'Một tài khoản cho nhiều phòng khám (SSO) - thiết kế'
 type: 'planning'
 created: '2026-11-26'
-status: 'đã duyệt (2026-11-26); bước 1-4 xong (web); bước 5 (mobile) chưa làm'
+status: 'đã duyệt (2026-11-26); bước 1-5 xong; bước 6 (test bảo mật đầu-cuối) chưa làm'
 related: 'ecosystem-spike-t6-tai-khoan.md (phương án C), gop-tenant-id-ke-hoach.md'
 ---
 
@@ -98,7 +98,7 @@ Menu tài khoản trong TH Clinic có **"Đổi đơn vị"**: mở trang chọn
 1. Màn đăng nhập có lựa chọn "Tài khoản hệ thống": gõ email và mật khẩu, app gọi Ecosystem lấy phiên người và danh sách phòng khám.
 2. Chọn phòng khám: app sinh `code_verifier` (PKCE), gọi `/sso/authorize` dạng API, nhận mã.
 3. App gửi mã và `code_verifier` tới `https://<slug>.<gốc>/api/auth/mobile/sso`. TH Clinic đổi mã như bước 6 (kèm kiểm tra PKCE), trả access và refresh token như đăng nhập mobile hiện nay.
-4. App lưu **nhiều phiên theo từng máy chủ** trong SecureStore và có màn chuyển đơn vị. Phiên người của Ecosystem cũng được lưu để thêm phòng khám mà không gõ lại mật khẩu.
+4. App lưu phiên người của Ecosystem (8 giờ) trong SecureStore và có màn chuyển đơn vị. **Đã làm (khác bản nháp):** mỗi lúc giữ một phiên phòng khám; đổi phòng khám thì thu hồi phiên cũ và lấy phiên mới bằng phiên người, không gõ lại mật khẩu (trong 8 giờ). Giữ nhiều phiên song song để chuyển tức thì thì để sau nếu cần.
 
 ### 5.4 Mời nhân sự
 

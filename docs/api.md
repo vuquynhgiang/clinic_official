@@ -31,6 +31,7 @@ Mọi endpoint nằm dưới `src/app/api/` (Next.js route handler, `runtime = "
 | POST | `/api/auth/login` | `{ username, password }` → đặt cookie session, trả `{ doctor: { displayName } }` |
 | GET | `/api/auth/sso/start` | Đăng nhập một lần (SSO): đặt cookie `thclinic_sso_state` (HttpOnly, 5 phút), chuyển sang `<ECOSYSTEM_PORTAL_URL>/sso/authorize?tenant_id&redirect_uri&state` |
 | GET | `/api/auth/sso/callback` | `?code&state` từ Ecosystem: so `state` với cookie, đổi mã qua `POST <ECOSYSTEM_URL>/sso/token` (header `x-service-key`), tìm tài khoản theo `external_subject` (chưa có thì tạo, tính hạn ngạch `max_users`, không có mật khẩu cục bộ dùng được; đã khóa thì từ chối), tạo session như đăng nhập thường rồi chuyển về `/`. Lỗi chuyển về `/login?sso_error=state\|denied\|locked\|quota\|unavailable\|not_configured`. Thiết kế: `_bmad-output/planning-artifacts/sso-nhieu-phong-kham-thiet-ke.md` |
+| POST | `/api/auth/mobile/sso` | App mobile: `{ code, codeVerifier }` (mã lấy từ Ecosystem `POST /sso/authorize` kèm `code_challenge` S256). Đổi mã như bản web (cùng `redirect_uri` của phòng khám, kèm PKCE), trả `{ accessToken, refreshToken, expiresIn, user }` như `/api/auth/mobile/login`. Gói không có `ALLOW_MOBILE`: 403; lỗi SSO: `SSO_DENIED\|SSO_LOCKED\|SSO_QUOTA` (401), `SSO_UNAVAILABLE` (503) |
 | POST | `/api/auth/logout` | Thu hồi session, xóa cookie, redirect `/login` |
 | GET | `/api/auth/session` | `{ authenticated, doctor }` |
 | POST | `/api/auth/change-password` | `{ currentPassword, newPassword }` (tối thiểu 12 ký tự); thu hồi các session khác |

@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as startRoute } from "@/app/api/auth/sso/start/route";
 import { GET as callbackRoute } from "@/app/api/auth/sso/callback/route";
+import { POST as mobileSsoRoute } from "@/app/api/auth/mobile/sso/route";
 import { getAuthenticatedDoctor } from "@/server/auth/application/auth-service";
 import { SSO_STATE_COOKIE } from "@/server/auth/application/sso-login";
 import { SESSION_COOKIE } from "@/server/auth/domain/session";
@@ -149,5 +150,35 @@ describe("đăng nhập một lần (SSO) từ Ecosystem", () => {
     expect((await callbackWithState()).headers.get("location")).toBe(`${ORIGIN}/login?sso_error=unavailable`);
     expect(await prisma.authSession.count()).toBe(0);
     expect(await prisma.doctorAccount.count()).toBe(0);
+  });
+
+  describe("app mobile (PKCE)", () => {
+    const VERIFIER = "v".repeat(43);
+    const mobile = (body: unknown) =>
+      mobileSsoRoute(new Request(`${ORIGIN}/api/auth/mobile/sso`, { method: "POST", headers: { host: "pk-a.localhost:3020", "content-type": "application/json" }, body: JSON.stringify(body) }));
+
+    it("đổi mã kèm codeVerifier, trả token như đăng nhập mobile; token dùng được", async () => {
+      const who = identity();
+      const fetchMock = ecosystemReturns(who);
+      const response = await mobile({ code: "code-from-ecosystem-123", codeVerifier: VERIFIER });
+      expect(response.status).toBe(200);
+      const body = await response.json() as { accessToken: string; refreshToken: string; user: { displayName: string } };
+      expect(body.user.displayName).toBe(who.email);
+      expect(JSON.parse((fetchMock.mock.calls[0] as unknown as [string, RequestInit])[1].body as string)).toEqual({ code: "code-from-ecosystem-123", redirect_uri: CALLBACK, code_verifier: VERIFIER });
+      const doctor = await getAuthenticatedDoctor(prisma, body.accessToken);
+      expect(doctor?.id).toBe((await prisma.doctorAccount.findFirstOrThrow({ where: { externalSubject: who.tenant_user_id } })).id);
+    });
+
+    it("thiếu codeVerifier: 400, không gọi Ecosystem; Ecosystem từ chối: 401; gói không có app mobile: 403", async () => {
+      const fetchMock = ecosystemReturns(identity());
+      expect((await mobile({ code: "code-from-ecosystem-123" })).status).toBe(400);
+      expect(fetchMock).not.toHaveBeenCalled();
+      ecosystemReturns({ code: "ERR_SSO_INVALID_GRANT" }, 401);
+      const denied = await mobile({ code: "code-from-ecosystem-123", codeVerifier: VERIFIER });
+      expect([denied.status, (await denied.json() as { error: { code: string } }).error.code]).toEqual([401, "SSO_DENIED"]);
+      mocks.entitlement = { source: "live", fetchedAt: new Date(), entitlement: { tenantId: TENANT, businessType: "CLINIC", status: "ACTIVE", validUntil: null, flags: { ALLOW_MOBILE: false }, quotas: {}, issuedAt: "x", ttlSeconds: 300 } } satisfies EntitlementState;
+      expect((await mobile({ code: "code-from-ecosystem-123", codeVerifier: VERIFIER })).status).toBe(403);
+      expect(await prisma.authSession.count()).toBe(0);
+    });
   });
 });

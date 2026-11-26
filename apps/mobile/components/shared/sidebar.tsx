@@ -2,10 +2,11 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Animated, Dimensions, Modal, Pressable, ScrollView, StyleSheet, Switch, Text, TouchableOpacity, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { ChevronDown, ChevronRight, ChevronUp, History, LogOut, Moon, Settings2, ShieldCheck, UserRound, X, type LucideIcon } from "lucide-react-native";
+import { ArrowLeftRight, ChevronDown, ChevronRight, ChevronUp, History, LogOut, Moon, Settings2, ShieldCheck, UserRound, X, type LucideIcon } from "lucide-react-native";
 import { useTheme } from "../../lib/theme";
 import { getDisplayName } from "../../lib/auth";
 import { logoutMobile } from "../../lib/api";
+import { hasSystemSession } from "../../lib/ecosystem-sso";
 import { LogoMark } from "./logo-mark";
 
 const DRAWER_WIDTH = Math.min(Dimensions.get("window").width * 0.82, 340);
@@ -44,12 +45,15 @@ export function Sidebar({ visible, onClose }: { visible: boolean; onClose: () =>
   const [accountOpen, setAccountOpen] = useState(true);
   const [prefsOpen, setPrefsOpen] = useState(true);
   const [mounted, setMounted] = useState(visible);
+  // Đăng nhập bằng tài khoản hệ thống còn phiên: cho đổi phòng khám mà không gõ lại mật khẩu.
+  const [canSwitch, setCanSwitch] = useState(false);
   const translateX = useRef(new Animated.Value(DRAWER_WIDTH)).current;
 
   useEffect(() => {
     if (visible) {
       setMounted(true);
       getDisplayName().then((name) => setDisplayName(name ?? "")).catch(() => {});
+      hasSystemSession().then(setCanSwitch).catch(() => setCanSwitch(false));
       Animated.timing(translateX, { toValue: 0, duration: 240, useNativeDriver: true }).start();
     } else if (mounted) {
       Animated.timing(translateX, { toValue: DRAWER_WIDTH, duration: 200, useNativeDriver: true }).start(({ finished }) => { if (finished) setMounted(false); });
@@ -99,6 +103,13 @@ export function Sidebar({ visible, onClose }: { visible: boolean; onClose: () =>
                     <ChevronRight size={18} color={tokens.muted} />
                   </TouchableOpacity>
                 ))}
+                {canSwitch ? (
+                  <TouchableOpacity activeOpacity={0.7} onPress={() => openRoute("/chon-don-vi")} style={styles.switchRow} accessibilityRole="button">
+                    <ArrowLeftRight size={18} color={tokens.muted} />
+                    <Text style={[styles.switchLabel, { color: tokens.text }]}>Đổi phòng khám</Text>
+                    <ChevronRight size={18} color={tokens.muted} />
+                  </TouchableOpacity>
+                ) : null}
               </View>
             ) : null}
             <GroupHeader Icon={Settings2} title="Tùy chọn" open={prefsOpen} onToggle={() => setPrefsOpen((value) => !value)} />

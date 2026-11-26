@@ -39,8 +39,11 @@ export function ssoConfig(env: NodeJS.ProcessEnv = tenantEnv()): { apiUrl: strin
   return apiUrl && webUrl && serviceKey ? { apiUrl, webUrl, serviceKey } : null;
 }
 
-/** Đổi mã lấy thành viên đã đăng nhập. Ecosystem từ chối (mã sai, đã dùng, hết hạn, của phòng khám khác) thì báo `denied`. */
-export async function redeemSsoCode(code: string, redirectUri: string, fetchFn: typeof fetch = fetch): Promise<SsoIdentity> {
+/**
+ * Đổi mã lấy thành viên đã đăng nhập. Ecosystem từ chối (mã sai, đã dùng, hết hạn, của phòng khám khác, PKCE sai) thì báo `denied`.
+ * `codeVerifier`: PKCE của app mobile (mã được cấp kèm `code_challenge`).
+ */
+export async function redeemSsoCode(code: string, redirectUri: string, fetchFn: typeof fetch = fetch, codeVerifier?: string): Promise<SsoIdentity> {
   const cfg = ssoConfig();
   if (!cfg) throw new SsoLoginError("not_configured");
   let response: Response;
@@ -48,7 +51,7 @@ export async function redeemSsoCode(code: string, redirectUri: string, fetchFn: 
     response = await fetchFn(`${cfg.apiUrl}/sso/token`, {
       method: "POST",
       headers: { "content-type": "application/json", "x-service-key": cfg.serviceKey },
-      body: JSON.stringify({ code, redirect_uri: redirectUri }),
+      body: JSON.stringify({ code, redirect_uri: redirectUri, ...(codeVerifier ? { code_verifier: codeVerifier } : {}) }),
       signal: AbortSignal.timeout(5_000),
     });
   } catch {

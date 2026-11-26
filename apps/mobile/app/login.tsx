@@ -2,11 +2,12 @@ import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Dimensions, Image, Keyboard, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, TouchableWithoutFeedback, View, type TextInputProps } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { router } from "expo-router";
-import { ArrowRight, Check, Eye, EyeOff, Lock, User } from "lucide-react-native";
+import { ArrowRight, Check, Eye, EyeOff, Lock, Mail, User } from "lucide-react-native";
 import AsyncStorage from "@react-native-async-storage/async-storage";
 import { StatusBar } from "expo-status-bar";
 import type { ReactNode } from "react";
 import { loginMobile } from "../lib/api";
+import { enterClinic, systemLogin, systemLoginAvailable } from "../lib/ecosystem-sso";
 import { useTheme } from "../lib/theme";
 import { LogoMark } from "../components/shared/logo-mark";
 
@@ -45,6 +46,8 @@ export default function LoginScreen() {
   const [username, setUsername] = useState(""); const [password, setPassword] = useState(""); const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
   const [remember, setRemember] = useState(false);
+  // Tài khoản hệ thống: một email cho mọi phòng khám (SSO). Tài khoản phòng khám: tên@phòng-khám như trước.
+  const [system, setSystem] = useState(false);
 
   useEffect(() => {
     AsyncStorage.getItem(REMEMBER_KEY).then((saved) => { if (saved) { setUsername(saved); setRemember(true); } }).catch(() => {});
@@ -53,6 +56,15 @@ export default function LoginScreen() {
   async function submit() {
     setLoading(true);
     try {
+      if (system) {
+        const clinics = await systemLogin(username, password);
+        if (remember) await AsyncStorage.setItem(REMEMBER_KEY, username).catch(() => {});
+        else await AsyncStorage.removeItem(REMEMBER_KEY).catch(() => {});
+        if (clinics.length === 0) { Alert.alert("Chưa có phòng khám", "Tài khoản của bạn chưa thuộc phòng khám nào dùng được trên app."); return; }
+        if (clinics.length === 1) { await enterClinic(clinics[0]); router.replace("/(tabs)"); return; }
+        router.replace("/chon-don-vi");
+        return;
+      }
       await loginMobile(username, password);
       if (remember) await AsyncStorage.setItem(REMEMBER_KEY, username).catch(() => {});
       else await AsyncStorage.removeItem(REMEMBER_KEY).catch(() => {});
@@ -81,8 +93,9 @@ export default function LoginScreen() {
 
               <View style={[styles.card, { marginTop: -(HERO_HEIGHT - CARD_TOP), marginHorizontal: CARD_INSET, backgroundColor: w.card, borderRadius: 60 * SCALE, shadowOpacity: isDark ? 0 : 0.08 }]}>
                 <LoginField
-                  w={w} label="Tên đăng nhập" placeholder="Nhập tên đăng nhập" value={username} onChangeText={setUsername}
-                  autoCapitalize="none" autoCorrect={false} editable={!loading} prefix={<User size={19} color={w.muted} />}
+                  w={w} label={system ? "Email" : "Tên đăng nhập"} placeholder={system ? "Nhập email" : "Nhập tên đăng nhập"} value={username} onChangeText={setUsername}
+                  autoCapitalize="none" autoCorrect={false} keyboardType={system ? "email-address" : "default"} editable={!loading}
+                  prefix={system ? <Mail size={19} color={w.muted} /> : <User size={19} color={w.muted} />}
                 />
                 <LoginField
                   w={w} label="Mật khẩu" placeholder="Nhập mật khẩu" value={password} onChangeText={setPassword}
@@ -115,6 +128,14 @@ export default function LoginScreen() {
                     </>
                   )}
                 </Pressable>
+
+                {systemLoginAvailable() ? (
+                  <Pressable onPress={() => setSystem((value) => !value)} disabled={loading} hitSlop={8} accessibilityRole="button" style={styles.switchMode}>
+                    <Text style={[styles.switchModeText, { color: w.accent }]}>
+                      {system ? "Đăng nhập bằng tài khoản phòng khám" : "Đăng nhập bằng tài khoản hệ thống"}
+                    </Text>
+                  </Pressable>
+                ) : null}
 
                 <View style={styles.noteRow}>
                   <View style={[styles.noteLine, { backgroundColor: w.line }]} />
@@ -151,6 +172,8 @@ const styles = StyleSheet.create({
   button: { height: 56, borderRadius: 28, flexDirection: "row", alignItems: "center", justifyContent: "center", shadowOpacity: 0.3, shadowRadius: 12, shadowOffset: { width: 0, height: 6 }, elevation: 4 },
   buttonText: { fontSize: 19, fontWeight: "800", color: "#FFFFFF" },
   arrow: { position: "absolute", right: 8, width: 40, height: 40, borderRadius: 20, backgroundColor: "#FFFFFF", alignItems: "center", justifyContent: "center" },
+  switchMode: { alignItems: "center", marginTop: 18 },
+  switchModeText: { fontSize: 15, fontWeight: "700" },
   noteRow: { flexDirection: "row", alignItems: "center", justifyContent: "center", marginTop: 24, gap: 12 },
   noteLine: { flex: 1, height: 1 },
   noteText: { fontSize: 13 },
