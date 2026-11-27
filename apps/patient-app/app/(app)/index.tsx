@@ -1,4 +1,5 @@
 import { useCallback, useRef } from "react";
+import { clinicLabel } from "@/lib/records";
 import { Pressable, RefreshControl, ScrollView, Text, View } from "react-native";
 import { router, useFocusEffect } from "expo-router";
 import { AlarmClock, Building2, CalendarClock, ClipboardList, FileText, Pill, UserRoundCheck, UserRoundPen, type LucideIcon } from "lucide-react-native";
@@ -81,7 +82,7 @@ export default function Home() {
                       <Text style={{ fontSize: 10, fontFamily: FONT.semibold, color: colors.warning }}>thg {Number(month)}</Text>
                     </View>
                     <View style={{ flex: 1 }}>
-                      <Text numberOfLines={1} style={{ fontSize: 15, fontFamily: FONT.bold, color: colors.text }}>{item.clinicName ?? "Phòng khám"}</Text>
+                      <Text numberOfLines={1} style={{ fontSize: 15, fontFamily: FONT.bold, color: colors.text }}>{clinicLabel(item.clinicName)}</Text>
                       <Text style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted, marginTop: 2 }}>{item.label}</Text>
                     </View>
                   </View>

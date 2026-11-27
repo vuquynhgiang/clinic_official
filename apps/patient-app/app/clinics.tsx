@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { clinicLabel } from "@/lib/records";
 import { View } from "react-native";
 import { AppText, Button, Card, confirmAction, Empty, Hint, Loading, Screen, Tag } from "@/components/ui";
 import { formatDate, profileTitle } from "@/lib/format";
@@ -14,7 +15,7 @@ export default function Clinics() {
   const nameOf = (profileId: string) => { const found = profiles.find((item) => item.id === profileId); return found ? profileTitle(found) : ""; };
 
   async function revoke(linkId: string, clinicName: string | null) {
-    if (!(await confirmAction("Ngừng chia sẻ?", `${clinicName ?? "Phòng khám"} sẽ không gửi thêm lịch sử cho bạn, và lịch sử đã nhận từ nơi này sẽ bị xóa khỏi ứng dụng. Bạn có thể xác nhận lại sau.`, "Ngừng chia sẻ"))) return;
+    if (!(await confirmAction("Ngừng chia sẻ?", `${clinicLabel(clinicName)} sẽ không gửi thêm lịch sử cho bạn, và lịch sử đã nhận từ nơi này sẽ bị xóa khỏi ứng dụng. Bạn có thể xác nhận lại sau.`, "Ngừng chia sẻ"))) return;
     setBusy(linkId); setFailure(null);
     try { await patient.revokeLink(linkId); await reload(); } catch (caught) { setFailure(errorMessage(caught)); } finally { setBusy(null); }
   }
@@ -26,7 +27,7 @@ export default function Clinics() {
       {loading && !data ? <Loading /> : items.length === 0 ? <Empty title="Chưa liên kết đơn vị nào" hint="Khi bạn xác nhận hồ sơ khám trùng số điện thoại, phòng khám sẽ hiện ở đây." /> : items.map((item) => (
         <Card key={item.linkId} style={item.status === "REVOKED" ? { opacity: 0.7 } : undefined}>
           <View style={{ flexDirection: "row", justifyContent: "space-between", alignItems: "center", gap: 8 }}>
-            <AppText kind="heading">{item.clinicName ?? "Phòng khám"}</AppText>
+            <AppText kind="heading">{clinicLabel(item.clinicName)}</AppText>
             <Tag label={item.status === "LINKED" ? "Đang chia sẻ" : "Đã ngừng"} tone={item.status === "LINKED" ? "primary" : "neutral"} />
           </View>
           <AppText kind="muted">Hồ sơ: {nameOf(item.profileId)}</AppText>

@@ -13,7 +13,7 @@ import { loadTaken } from "@/lib/dose-actions";
 import { formatDate } from "@/lib/format";
 import { loadPlans, loadSettings } from "@/lib/reminder-store";
 import { DEFAULT_SETTINGS, doseProgress, SLOTS, todayLocal, trackingPlan, type PrescriptionPlan, type ReminderSettings } from "@/lib/reminders";
-import { EMPTY_RX_FILTER, filterPrescriptions, hasRxFilter, prescriptionCounters, presetRange, RANGE_PRESETS, rxClinicsOf, rxSheetCount, sameRange, type PrescriptionFilter, type PrescriptionItem } from "@/lib/records";
+import { clinicLabel, EMPTY_RX_FILTER, filterPrescriptions, hasRxFilter, prescriptionCounters, presetRange, RANGE_PRESETS, rxClinicsOf, rxSheetCount, sameRange, type PrescriptionFilter, type PrescriptionItem } from "@/lib/records";
 import { fetchAllTimeline } from "@/lib/records-fetch";
 import { loadStopped, RX_STATUS_LABEL, rxStatus } from "@/lib/rx-status";
 import { deviceStore } from "@/lib/storage";
@@ -126,7 +126,7 @@ export default function Prescriptions() {
                   </View>
                   {lines.slice(0, 3).map((line, index) => <Text key={index} numberOfLines={1} style={{ fontSize: 13, fontFamily: FONT.regular, color: colors.text }}>• {line.medicineName}<Text style={{ color: colors.muted }}>  {line.quantity.toLocaleString("vi-VN")} {line.unit.toLowerCase()}</Text></Text>)}
                   {lines.length > 3 ? <Text style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>và {lines.length - 3} thuốc khác</Text> : null}
-                  <Text numberOfLines={1} style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>{item.clinicName ?? item.payload.clinicName ?? "Phòng khám"}{item.payload.nationalCodes.length > 0 ? " · Có mã đơn thuốc quốc gia" : ""}</Text>
+                  <Text numberOfLines={1} style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>{clinicLabel(item.clinicName, item.payload.clinicName)}{item.payload.nationalCodes.length > 0 ? " · Có mã đơn thuốc quốc gia" : ""}</Text>
                   {progress && progress.total > 0 ? <Text style={{ fontSize: 12, fontFamily: FONT.semibold, color: progress.done === progress.total ? colors.primary : colors.muted }}>Hôm nay: {progress.done}/{progress.total} buổi</Text> : null}
                 </View>
               </Pressable>

@@ -61,11 +61,22 @@ describe("đồng bộ app bệnh nhân: chỉ mục khớp", () => {
     const client = fakeClient();
     await runPatientAppSync(prisma, client);
     expect(await runPatientAppSync(prisma, client)).toMatchObject({ status: "OK", pushed: 0 });
-    expect(client.indexCalls).toHaveLength(1);
+    expect(client.indexCalls).toHaveLength(1); // chưa có tên phòng khám: không gửi thêm gì
     await prisma.patient.update({ where: { id: first.id }, data: { phoneNormalized: "0911111111" } });
     await patient(3);
     expect(await runPatientAppSync(prisma, client)).toMatchObject({ pushed: 2 });
     expect(client.indexCalls[1].items.map((item) => item.fullName).sort()).toEqual(["Bệnh nhân 1", "Bệnh nhân 3"]);
+  });
+
+  it("không hồ sơ nào đổi vẫn gửi tên phòng khám (danh sách rỗng), để đổi tên hay phòng khám mới chưa có tên lúc đầu đều cập nhật sang app", async () => {
+    await patient(1);
+    await setPatientAppEnabled(prisma, true);
+    const client = fakeClient();
+    await runPatientAppSync(prisma, client); // lần đầu: chưa đặt tên doanh nghiệp
+    expect(client.indexCalls[0].clinicName).toBeNull();
+    await prisma.tenantSettings.create({ data: { id: 1, businessName: "Phòng khám Giang Vu", stages: {} } });
+    expect(await runPatientAppSync(prisma, client)).toMatchObject({ status: "OK", pushed: 0 });
+    expect(client.indexCalls[1]).toEqual({ clinicName: "Phòng khám Giang Vu", items: [] });
   });
 
   it("nhiều hơn một lô thì đẩy lần lượt và con trỏ đi đến hồ sơ cuối", async () => {

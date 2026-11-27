@@ -14,7 +14,7 @@ import { fetchAllTimeline } from "@/lib/records-fetch";
 import { useSession } from "@/lib/session";
 import { useTheme } from "@/lib/theme";
 import { errorMessage } from "@/lib/use-load";
-import { clinicsOf, doctorsOf, EMPTY_VISIT_FILTER, filterVisits, hasVisitFilter, presetRange, RANGE_PRESETS, sameRange, sheetFilterCount, visitCounters, type VisitFilter, type VisitItem } from "@/lib/records";
+import { clinicLabel, clinicsOf, doctorsOf, EMPTY_VISIT_FILTER, filterVisits, hasVisitFilter, presetRange, RANGE_PRESETS, sameRange, sheetFilterCount, visitCounters, type VisitFilter, type VisitItem } from "@/lib/records";
 
 /** Hồ sơ sức khoẻ: các lần khám của hồ sơ đang chọn, có tìm kiếm và lọc, dựng giống phần Hồ sơ sức khoẻ trong màn Hồ sơ sức khoẻ nhân của app TH Clinic. */
 export default function Records() {
@@ -112,7 +112,7 @@ export default function Records() {
                         <Text numberOfLines={1} style={{ flex: 1, fontSize: 15, fontFamily: FONT.bold, color: colors.text }}>{p.visitCode ?? "Lần khám"}<Text style={{ fontSize: 13, fontFamily: FONT.regular }}>  ·  Lần {ordinal}</Text></Text>
                         <Text style={{ fontSize: 12, fontFamily: FONT.semibold, color: colors.primary }}>Hoàn thành</Text>
                       </View>
-                      <Text numberOfLines={1} style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>Phòng khám: {visit.clinicName ?? p.clinicName ?? "—"}</Text>
+                      <Text numberOfLines={1} style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>Phòng khám: {clinicLabel(visit.clinicName, p.clinicName)}</Text>
                       <View style={{ flexDirection: "row", alignItems: "center", gap: 8 }}>
                         <Text numberOfLines={1} style={{ flex: 1, fontSize: 13, fontFamily: FONT.regular, color: summary ? colors.text : colors.muted }}>{summary || "Chưa có kết luận"}</Text>
                         {p.revisitDate ? (

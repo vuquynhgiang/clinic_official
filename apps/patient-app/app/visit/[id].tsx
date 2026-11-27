@@ -9,7 +9,7 @@ import { Hint, Loading, Screen, Tag } from "@/components/ui";
 import { FONT } from "@/lib/fonts";
 import { formatDate, formatMoney } from "@/lib/format";
 import { lineImages } from "@/lib/patient-api";
-import { prescriptionsOfVisit } from "@/lib/records";
+import { clinicLabel, prescriptionsOfVisit } from "@/lib/records";
 import { fetchAllTimeline } from "@/lib/records-fetch";
 import { useOverview } from "@/lib/overview";
 import { useSession } from "@/lib/session";
@@ -66,7 +66,7 @@ export default function VisitDetail() {
             <Text style={{ flex: 1, fontSize: 18, fontFamily: FONT.bold, color: colors.text }}>{p.visitCode ?? "Lần khám"}</Text>
             <Tag label="Hoàn thành" tone="primary" />
           </View>
-          <Text numberOfLines={1} style={{ fontSize: 13, fontFamily: FONT.regular, color: colors.muted }}>{visit.clinicName ?? p.clinicName ?? "Phòng khám"}</Text>
+          <Text numberOfLines={1} style={{ fontSize: 13, fontFamily: FONT.regular, color: colors.muted }}>{clinicLabel(visit.clinicName, p.clinicName)}</Text>
           <Text numberOfLines={1} style={{ fontSize: 12, fontFamily: FONT.regular, color: colors.muted }}>{formatDate(p.visitDate)}{p.doctorName ? ` · ${p.doctorName}` : ""}</Text>
         </View>
       </View>

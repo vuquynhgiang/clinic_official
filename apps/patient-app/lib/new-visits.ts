@@ -1,5 +1,5 @@
 import type { KeyValueStore } from "./kv";
-import type { VisitItem } from "./records";
+import { clinicLabel, type VisitItem } from "./records";
 
 /** Lần khám mới phòng khám vừa hoàn thành mà bệnh nhân chưa xem; đủ thông tin để hiện trên chuông và thông báo. */
 export type NewVisit = { id: string; visitCode: string | null; clinicName: string | null; visitDate: string };
@@ -20,7 +20,7 @@ export async function loadVisitState(store: KeyValueStore, profileId: string): P
 }
 export const saveVisitState = (store: KeyValueStore, profileId: string, state: VisitState) => store.set(key(profileId), JSON.stringify({ seen: state.seen.slice(-MAX_IDS), notified: state.notified.slice(-MAX_IDS) }));
 
-const toNewVisit = (item: VisitItem): NewVisit => ({ id: item.id, visitCode: item.payload.visitCode, clinicName: item.clinicName ?? item.payload.clinicName, visitDate: item.payload.visitDate });
+const toNewVisit = (item: VisitItem): NewVisit => ({ id: item.id, visitCode: item.payload.visitCode, clinicName: clinicLabel(item.clinicName, item.payload.clinicName), visitDate: item.payload.visitDate });
 
 /**
  * So các lần khám hiện có với trạng thái đã lưu. Lần đầu tiên (chưa có trạng thái) chỉ ghi mốc: các lần khám có sẵn không bị coi là mới.

@@ -1,4 +1,5 @@
 import type { PrismaClient } from "@/generated/prisma/client";
+import { currentTenantId } from "@/server/tenancy/tenant-context";
 import { upsertBy } from "@/server/shared/upsert";
 import { buildSaleEvents, buildVisitEvents, type PatientEvent } from "./event-builders";
 import { backfillPatient } from "./outbox";
@@ -44,7 +45,11 @@ export async function runPatientAppSync(prisma: PrismaClient, client: PatientApi
   try {
     const settings = await prisma.tenantSettings.findUnique({ where: { id: 1 }, select: { businessName: true } });
     const identity = await prisma.printIdentity.findUnique({ where: { id: 1 }, select: { displayName: true } });
-    const clinicName = settings?.businessName?.trim() || identity?.displayName?.trim() || null;
+    // Phòng khám mới cấp phát (database dùng chung) chưa đặt tên doanh nghiệp lẫn tên trên mẫu in: dùng tên phòng khám của tenant,
+    // để app bệnh nhân không hiện một đơn vị không tên (và bộ lọc theo đơn vị không bỏ sót nó).
+    const tenantId = currentTenantId();
+    const tenantName = tenantId ? (await prisma.tenant.findUnique({ where: { id: tenantId }, select: { name: true } }))?.name?.trim() : null;
+    const clinicName = settings?.businessName?.trim() || identity?.displayName?.trim() || tenantName || null;
 
     let pushed = 0, morePending = false;
     let cursorAt = state.indexCursorAt, cursorId = state.indexCursorId;
@@ -70,6 +75,9 @@ export async function runPatientAppSync(prisma: PrismaClient, client: PatientApi
       if (patients.length < INDEX_BATCH) break;
       if (batch === MAX_BATCHES_PER_RUN - 1) morePending = true;
     }
+    // Không có hồ sơ nào đổi thì vẫn gửi tên phòng khám (danh sách rỗng): tên doanh nghiệp đổi, hay phòng khám mới chưa có tên
+    // lúc gửi lần đầu, cũng cập nhật được sang app bệnh nhân mà không phải đợi hồ sơ bệnh nhân nào thay đổi.
+    if (pushed === 0 && clinicName) await client.putIndex(clinicName, []);
 
     let linksPulled = 0;
     let linksCursor = Number(state.linksCursor);

@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { clinicLabel } from "@/lib/records";
 import { Pressable, ScrollView, Switch, Text, TouchableOpacity, View } from "react-native";
 import { Circle, CircleCheck, CirclePause, CircleSlash, Play, QrCode } from "lucide-react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -201,7 +202,7 @@ export default function PrescriptionDetail() {
   const status = rxStatus(data, new Date(), stopped);
   const divider = { borderBottomWidth: 1, borderBottomColor: colors.border };
   const slotGroups = tab === "all" ? [] : slotMedicines(p, tab);
-  const clinicName = data.clinicName ?? p.clinicName ?? "Phòng khám";
+  const clinicName = clinicLabel(data.clinicName, p.clinicName);
   const openQr = () => router.push({ pathname: "/prescription-qr", params: { id: data.id } });
   const slotLabel = SLOTS.find((slot) => slot.key === tab)?.label ?? "";
   return (

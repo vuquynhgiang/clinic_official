@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { RxLine } from "./patient-api";
-import { prescriptionsOfVisit, ageLabel, clinicsOf, doctorsOf, EMPTY_RX_FILTER, EMPTY_VISIT_FILTER, filterPrescriptions, filterRxRows, filterVisits, hasRxFilter, hasVisitFilter, isRxActive, presetRange, prescriptionCounters, rxClinicsOf, rxRows, rxSheetCount, sheetFilterCount, visitCounters, type PrescriptionItem, type VisitItem } from "./records";
+import { clinicLabel, UNNAMED_CLINIC, prescriptionsOfVisit, ageLabel, clinicsOf, doctorsOf, EMPTY_RX_FILTER, EMPTY_VISIT_FILTER, filterPrescriptions, filterRxRows, filterVisits, hasRxFilter, hasVisitFilter, isRxActive, presetRange, prescriptionCounters, rxClinicsOf, rxRows, rxSheetCount, sheetFilterCount, visitCounters, type PrescriptionItem, type VisitItem } from "./records";
 
 const visit = (id: string, date: string, extra: Partial<VisitItem["payload"]> = {}, clinic: string | null = "TH Clinic"): VisitItem => ({
   id, type: "VISIT", status: "CONFIRMED", occurredAt: `${date}T03:00:00Z`, clinicName: clinic,
@@ -119,3 +119,23 @@ describe("prescriptionsOfVisit", () => {
     expect(prescriptionsOfVisit(visit("v-c", null, "Phòng khám Việt Mỹ"), [rx("r-c", null, "Phòng khám Việt Mỹ")])).toEqual([]);
   });
 });
+
+describe("đơn vị chưa đặt tên", () => {
+  // Phòng khám mới gửi dữ liệu khi chưa có tên: trước đây bị loại khỏi bộ lọc đơn vị và hiện "Phòng khám: —".
+  const visitAt = (clinicName: string | null, payloadClinic: string | null) => ({ id: `v-${clinicName}-${payloadClinic}`, occurredAt: "2026-11-27T06:51:35.796Z", clinicName, payload: { visitCode: "PK271126-001", visitDate: "2026-11-27", clinicName: payloadClinic, doctorName: null, diagnosis: null, diagnoses: [], conclusion: null, recommendation: null, revisitDate: null } }) as unknown as VisitItem;
+
+  it("tên rỗng hay null đều ra nhãn dự phòng; tên hiện tại của phòng khám được ưu tiên", () => {
+    expect(clinicLabel(null, null)).toBe(UNNAMED_CLINIC);
+    expect(clinicLabel("", "  ")).toBe(UNNAMED_CLINIC);
+    expect(clinicLabel("", "PK Giang Vu")).toBe("PK Giang Vu");
+    expect(clinicLabel("Tên mới", "Tên cũ")).toBe("Tên mới");
+  });
+
+  it("vẫn có trong danh sách đơn vị để lọc, và lọc theo nó ra đúng phiếu khám", () => {
+    const visits = [visitAt("TH Clinic", "TH Clinic"), visitAt("", null)];
+    expect(clinicsOf(visits)).toEqual(["TH Clinic", UNNAMED_CLINIC]);
+    expect(filterVisits(visits, { ...EMPTY_VISIT_FILTER, clinics: [UNNAMED_CLINIC] }).map((visit) => visit.clinicName)).toEqual([""]);
+    expect(visitCounters(visits).clinics).toBe(2);
+  });
+});
+

@@ -21,7 +21,11 @@ export const sheetFilterCount = (filter: VisitFilter) => (filter.range.from || f
 const stripAccents = (value: string) => value.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/đ/g, "d").replace(/Đ/g, "D").toLowerCase();
 const matches = (haystack: string, query: string) => stripAccents(haystack).includes(stripAccents(query.trim()));
 const dateOf = (visit: VisitItem) => visit.payload.visitDate || visit.occurredAt.slice(0, 10);
-const clinicOf = (visit: VisitItem) => visit.clinicName ?? visit.payload.clinicName;
+/** Nhãn khi phòng khám chưa đặt tên: vẫn hiện và lọc được như một đơn vị, thay vì bị bỏ sót. */
+export const UNNAMED_CLINIC = "Phòng khám chưa đặt tên";
+/** Tên đơn vị để hiển thị và lọc: tên đầu tiên không rỗng (tên phòng khám hiện tại trước, tên lúc gửi dữ liệu sau). */
+export const clinicLabel = (...names: Array<string | null | undefined>): string => names.find((name) => !!name && name.trim() !== "")?.trim() ?? UNNAMED_CLINIC;
+const clinicOf = (visit: VisitItem) => clinicLabel(visit.clinicName, visit.payload.clinicName);
 
 /** Ngày lịch (YYYY-MM-DD) lùi `days` ngày so với ngày lịch của `now` (giờ máy). */
 function daysAgo(now: Date, days: number): string { return todayLocal(new Date(now.getFullYear(), now.getMonth(), now.getDate() - days)); }
@@ -74,10 +78,10 @@ export function visitCounters(visits: VisitItem[]) {
  */
 export function prescriptionsOfVisit(visit: VisitItem, prescriptions: PrescriptionItem[]): PrescriptionItem[] {
   const visitId = visit.payload.visitId;
-  const clinic = visit.clinicName ?? visit.payload.clinicName;
+  const clinic = clinicOf(visit);
   return prescriptions.filter((item) => {
     if (visitId && item.payload.visitId) return item.payload.visitId === visitId;
-    return !!visit.payload.visitCode && item.payload.visitCode === visit.payload.visitCode && (item.clinicName ?? item.payload.clinicName) === clinic;
+    return !!visit.payload.visitCode && item.payload.visitCode === visit.payload.visitCode && clinicLabel(item.clinicName, item.payload.clinicName) === clinic;
   });
 }
 
@@ -97,7 +101,7 @@ export function doctorsOf(visits: VisitItem[]): string[] {
 
 /** Tên các đơn vị (phòng khám) có trong danh sách lần khám. */
 export function clinicsOf(visits: VisitItem[]): string[] {
-  return [...new Set(visits.map((visit) => visit.clinicName ?? visit.payload.clinicName).filter((name): name is string => !!name))];
+  return [...new Set(visits.map(clinicOf))];
 }
 
 /** `focus`: chỉ hiện các toa có id trong danh sách (vd các toa của một buổi uống thuốc, mở từ Home); `label` là chữ trên chip để bỏ lọc; `slot` là buổi (sáng/trưa/chiều/tối) để mở chi tiết toa đúng tab buổi đó. */
@@ -107,7 +111,7 @@ export const hasRxFilter = (filter: PrescriptionFilter) => filter.query.trim() !
 export const rxSheetCount = (filter: PrescriptionFilter) => (filter.range.from || filter.range.to ? 1 : 0) + (filter.clinics.length > 0 ? 1 : 0) + (filter.withCode ? 1 : 0);
 
 const rxDate = (item: PrescriptionItem) => item.payload.visitDate || item.occurredAt.slice(0, 10);
-const rxClinic = (item: PrescriptionItem) => item.clinicName ?? item.payload.clinicName;
+const rxClinic = (item: PrescriptionItem) => clinicLabel(item.clinicName, item.payload.clinicName);
 const addDaysTo = (day: string, days: number) => { const [y, m, d] = day.split("-").map(Number); return new Date(Date.UTC(y, m - 1, d + days)).toISOString().slice(0, 10); };
 
 /** Toa còn trong đợt dùng thuốc: có dòng thuốc nào mà ngày kê cộng số ngày dùng vẫn chưa qua hôm nay. */
