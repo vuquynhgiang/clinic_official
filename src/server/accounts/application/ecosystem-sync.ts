@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { fetchEcosystemStaff, type StaffResult } from "@/server/entitlement/staff-client";
+import { tenantEnv } from "@/server/tenancy/tenant-config";
 
 /** Lúc đăng nhập hoặc làm mới phiên chỉ chờ Ecosystem tối đa chừng này; quá hạn thì dùng bản chụp đã lưu, không chặn người dùng. */
 export const LOGIN_SYNC_TIMEOUT_MS = 3_000;
@@ -55,7 +56,7 @@ export async function syncAccountWithEcosystem(prisma: PrismaClient, account: { 
   if (!account.externalSubject) return "skipped";
   const now = (options.now ?? (() => new Date()))();
   if (options.onlyIfStale && account.rolesSyncedAt && now.getTime() - account.rolesSyncedAt.getTime() < RESYNC_AFTER_MS) return "skipped";
-  const staff = await (options.fetchStaff ?? (() => fetchEcosystemStaff(process.env, LOGIN_SYNC_TIMEOUT_MS)))();
+  const staff = await (options.fetchStaff ?? (() => fetchEcosystemStaff(tenantEnv(), LOGIN_SYNC_TIMEOUT_MS)))();
   if (staff.source !== "ok") return "skipped";
   const { lockedIds } = await applyEcosystemStaff(prisma, staff, account.id);
   return lockedIds.includes(account.id) ? "locked" : "synced";

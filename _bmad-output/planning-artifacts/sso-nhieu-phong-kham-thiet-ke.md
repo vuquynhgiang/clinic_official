@@ -2,7 +2,7 @@
 title: 'Một tài khoản cho nhiều phòng khám (SSO) - thiết kế'
 type: 'planning'
 created: '2026-11-26'
-status: 'đã duyệt (2026-11-26); bước 1-5 xong; bước 6 (test bảo mật đầu-cuối) chưa làm'
+status: 'đã duyệt (2026-11-26); bước 1-6 xong (2026-11-27)'
 related: 'ecosystem-spike-t6-tai-khoan.md (phương án C), gop-tenant-id-ke-hoach.md'
 ---
 
@@ -175,3 +175,13 @@ Theo đề xuất:
 - Chưa đọc kỹ cách web Ecosystem lưu token (`apps/web/lib/api.ts` dùng `tokenStore`) nên chưa chốt phiên người lưu ở cookie hay bộ nhớ.
 - Chưa kiểm tra việc chuyển dữ liệu khi `tenant_users` có dữ liệu thật trên production (số lượng, email trùng sót lại từ trước khi có kiểm tra).
 - Ước lượng là đọc code mà ra, chưa tách task chi tiết.
+
+## 12. Kết quả bước 6 (kiểm thử đầu-cuối)
+
+`scripts/e2e/sso-e2e.sh` (cách chạy: `docs/development.md`) chạy 17 kịch bản qua HTTP thật giữa Ecosystem, dịch vụ cấp phát và TH Clinic; đạt 17/17. Hai lỗi thật đã được tìm ra và sửa:
+
+1. **Leo thang đặc quyền (Ecosystem):** khi một NHÂN VIÊN chấp nhận lời mời vào phòng khám đã cấp phát, Ecosystem chạy lại cấp phát TH Clinic: mật khẩu tài khoản `admin` bị đặt thành mật khẩu của nhân viên, phiên của chủ bị thu hồi và khóa dịch vụ bị xoay (TH Clinic mất kết nối). Sửa: chỉ cấp phát khi người chấp nhận là chủ và phòng khám chưa được cấp phát; có test hồi quy.
+2. **Khóa nhân viên không có hiệu lực ở database dùng chung (TH Clinic):** đồng bộ lúc đăng nhập/làm mới phiên đọc biến môi trường chung thay vì cấu hình của phòng khám, nên bị bỏ qua; nhân viên đã bị khóa bên Ecosystem vẫn làm mới được phiên. Sửa: dùng `tenantEnv()`; có test hồi quy (lỗi khi bỏ bản sửa).
+
+Chưa kiểm thử: trình duyệt thật (các trang web chỉ được kiểm qua HTTP), app mobile trên thiết bị, HTTPS/tên miền thật, tải lớn.
+

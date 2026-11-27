@@ -108,3 +108,14 @@ Theo dõi chi tiết trong [`_bmad-output/implementation-artifacts/code-review-2
 - `GET /api/inventory/receipts` giờ phân trang cùng contract `page`/`pageSize`/`search`/`total`/`totalPages` như 3 loại phiếu kho còn lại.
 - `prescriptions.total_amount_vnd`: bỏ việc tính lại từ `prescription_lines` ở tầng đọc, chỉ còn một nguồn duy nhất là cột đã lưu; thêm validate chặn tổng vượt giới hạn `Int32` trước khi ghi thay vì để Postgres báo lỗi overflow.
 - Unique index của `lots` (`medicine_id`, `lot_number`, `expired_date`) đổi sang `NULLS NOT DISTINCT` (migration `20260927000001_lot_expiry_nulls_not_distinct`), chặn trùng lô khi `expired_date` là NULL.
+
+## Kiểm thử SSO đầu-cuối (TH Clinic + Ecosystem)
+
+`scripts/e2e/sso-e2e.sh` dựng ba dịch vụ thật (Ecosystem API ở 3012, dịch vụ cấp phát ở 4011, TH Clinic chế độ dùng chung ở 3021) trên hai DB riêng tạo lại mỗi lần chạy (`thclinic_sso_e2e` trên cụm test của `.env.test`, `medpharma_sso_e2e` trên cụm DB test của Ecosystem), rồi chạy `scripts/e2e/sso-e2e.mjs`: cấp phát và kích hoạt, một lần đăng nhập vào hai phòng khám, cách ly dữ liệu, các kiểu tấn công (state, phát lại mã, mã của phòng khám khác, redirect lạ, khóa dịch vụ giả), PKCE mobile, khóa nhân viên, Ecosystem ngừng hoạt động.
+
+```bash
+ECOSYSTEM_DIR=/đường/dẫn/EcosystemClinic [ECO_ENV_FILE=/đường/dẫn/.env.test-của-Ecosystem] scripts/e2e/sso-e2e.sh
+```
+
+Cần: PostgreSQL test của cả hai bên và Redis của Ecosystem đang chạy, cổng 3012/4011/3021 trống, `*.localhost` phân giải về máy (macOS mặc định có). `next dev` có thể thêm `.next-e2e` vào `tsconfig.json`: hoàn lại trước khi commit.
+
