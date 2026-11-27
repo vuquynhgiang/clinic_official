@@ -18,7 +18,8 @@ import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/
 import { useHydrated } from "@/app/components/use-hydrated";
 import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
-import { AppstoreOutlined, ControlOutlined, EnvironmentOutlined, PaperClipOutlined, PlusOutlined, ScanOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, ControlOutlined, EnvironmentOutlined, PaperClipOutlined, PlusOutlined, ScanOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, UploadOutlined } from "@ant-design/icons";
+import { DocumentImportDialog } from "@/app/components/document-import-dialog";
 import { useTableColumns } from "@/app/table-preferences";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
@@ -127,6 +128,7 @@ function LocationView({ lines, locations, medicines, extraLocationIds, onExtraCh
 export function ReceiptManagement({ locations, medicines, suppliers: initialSuppliers }: { locations: LocationOption[]; medicines: Option[]; suppliers: Supplier[] }) {
   const nav = useSectionNav(["info", "detail"]);
   const can = useCan();
+  const [excelOpen, setExcelOpen] = useState(false);
   const [items, setItems] = useState<ReceiptItem[]>([]);
   const createKeyRef = useRef<string | null>(null);
   const [open, setOpen] = useState(false);
@@ -368,6 +370,8 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
           <PageHeading title="Danh sách phiếu nhập kho" note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo mã phiếu, vị trí hoặc thuốc; lọc theo trạng thái phiếu." />
           <Space>
             <Button icon={<ScanOutlined />} onClick={() => router.push("/inventory/receipts/ocr")}>Tạo từ ảnh (OCR)</Button>
+            <Button icon={<UploadOutlined />} onClick={() => setExcelOpen(true)} disabled={!can("stock.receive")} title={can("stock.receive") ? "Tạo phiếu nhập nháp từ file .xlsx hoặc .csv (dùng được cho tồn đầu kỳ)" : READ_ONLY_HINT}>Tạo từ Excel</Button>
+            <DocumentImportDialog kind="receipt" open={excelOpen} onClose={() => setExcelOpen(false)} onCreated={() => void load(1, submittedSearch)} />
             <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate} disabled={!can("stock.receive")} title={can("stock.receive") ? undefined : READ_ONLY_HINT}><PlusOutlined /> Thêm mới</button>
           </Space>
         </Flex>

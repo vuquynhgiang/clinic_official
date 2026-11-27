@@ -16,7 +16,8 @@ import { ClinicTable } from "@/app/components/clinic-table";
 import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/components/std-form-nav";
 import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
-import { PlusOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined } from "@ant-design/icons";
+import { PlusOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, UploadOutlined } from "@ant-design/icons";
+import { DocumentImportDialog } from "@/app/components/document-import-dialog";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
 
@@ -45,6 +46,7 @@ function normalizeItem(kind: DocumentKind, item: DocumentItem): DocumentItem {
 export function InventoryDocumentManagement({ kind, initialItems, initialTotal, initialTotalPages, initialNextCode, stockOptions, locations }: { kind: DocumentKind; initialItems: DocumentItem[]; initialTotal: number; initialTotalPages: number; initialNextCode: string; stockOptions: StockOption[]; locations: LocationOption[] }) {
   const nav = useSectionNav(["info", "detail"]);
   const can = useCan();
+  const [excelOpen, setExcelOpen] = useState(false);
   void initialTotalPages;
   const route = kind === "COUNT" ? "count" : kind === "TRANSFER" ? "transfers" : "dispatch";
   const title = kind === "COUNT" ? "Kiểm kê" : kind === "TRANSFER" ? "Chuyển kho" : "Xuất kho";
@@ -263,6 +265,8 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <PageHeading title={<>{title}</>} note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo mã phiếu, lý do hoặc thuốc; lọc theo trạng thái phiếu." />
           <Space>
+            <Button icon={<UploadOutlined />} onClick={() => setExcelOpen(true)} disabled={!can("stock.adjust")} title={can("stock.adjust") ? "Tạo phiếu nháp từ file .xlsx hoặc .csv" : READ_ONLY_HINT}>Tạo từ Excel</Button>
+            <DocumentImportDialog kind={kind === "COUNT" ? "count" : kind === "TRANSFER" ? "transfer" : "dispatch"} open={excelOpen} onClose={() => setExcelOpen(false)} onCreated={() => void load(1)} />
             <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={resetForm} disabled={!can("stock.adjust")} title={can("stock.adjust") ? undefined : READ_ONLY_HINT}><PlusOutlined /> Thêm mới</button>
           </Space>
         </Flex>

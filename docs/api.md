@@ -136,6 +136,19 @@ Body khi tạo hoặc sửa. Ngày có thể gửi bằng field chung `date` ho�
 { "dispatchDate": "2026-09-25", "dispatchType": "HUY" | "TRA_NHA_CUNG_CAP", "supplierName": "...", "reason": "...", "lines": [{ "locationId", "medicineId", "lotId", "quantity": 1 }] }
 ```
 
+## Nhập file Excel/CSV
+
+Code: `src/server/imports/`, giao diện `src/app/components/import-dialog.tsx` (bệnh nhân, danh mục thuốc) và `document-import-dialog.tsx` (phiếu kho). `kind` ∈ `patients` (quyền `patient.manage`), `medicines` (`catalog.manage` + `stock.cost.view`), `receipt` (`stock.receive`), `count`, `transfer`, `dispatch` (`stock.adjust`).
+
+| Method | Path | Mô tả |
+|---|---|---|
+| GET | `/api/imports/:kind/template` | File mẫu .xlsx: sheet "Dữ liệu" (tiêu đề, cột bắt buộc có `*`, một dòng ví dụ) và "Hướng dẫn" |
+| POST | `/api/imports/:kind/preview` | multipart `file` (.xlsx/.csv, ≤ 5 MB, ≤ 2.000 dòng). Đọc sheet đầu, khớp cột theo TÊN (không dấu, hoa thường, tên gọi khác). Trả `{ batchId, rows: [{ rowNumber, status: ok\|duplicate\|error, errors, values, summary, duplicates? }], counts, ignoredColumns }`. Không ghi gì |
+| POST | `/api/imports/:kind/commit` | Chỉ `patients`, `medicines`: `{ batchId, rows: [{ rowNumber, values, action: create\|overwrite\|skip, targetId? }] }` → `{ results: [{ rowNumber, outcome: created\|updated\|skipped\|failed, message? }] }`. Mỗi dòng kiểm tra lại từ đầu (không tin dữ liệu gửi lên), độc lập với dòng khác; `create` dòng đang trùng bị từ chối; `overwrite` chỉ ghi vào bản ghi đang trùng, ô trống và cột vắng giữ nguyên dữ liệu cũ. Bệnh nhân tạo mới idempotent theo `batchId` + số dòng. Ghi audit `import.<kind>` |
+
+- Trùng: bệnh nhân theo quy tắc của màn thêm bệnh nhân (giấy tờ định danh, hoặc số điện thoại / ngày sinh kèm họ tên); thuốc theo mã vạch đang hiệu lực hoặc tên (không dấu, hoa thường). Mặc định dòng trùng là Bỏ qua.
+- Phiếu kho: một file là các dòng của MỘT phiếu. Xem trước đối chiếu thuốc (mã vạch hoặc tên), vị trí (mã), lô (số lô; trống thì chỉ tự chọn khi có đúng một lô còn hàng ở vị trí đó), báo vượt tồn (chuyển, xuất); `values.line` là đúng dạng dòng của API tạo phiếu. Giao diện tạo phiếu NHÁP qua `POST /api/inventory/receipts|count|transfers|dispatch` (giữ nguyên kiểm tra và sổ cái), người dùng xác nhận như phiếu tạo tay. Giá nhập trống chỉ lấy giá mua trong danh mục khi người dùng có `stock.cost.view`; không có thì là lỗi.
+
 ## Kho: ghi trực tiếp 🔒
 
 | Method | Path | Mô tả |

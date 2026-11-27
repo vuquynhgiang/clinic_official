@@ -24,7 +24,8 @@ import {
   Alert, Button, Checkbox, Popover, DatePicker, Form, Input, Modal, Select, Space, Tooltip, Typography, Flex,
   type TableColumnsType,
 } from "antd";
-import { EditOutlined, PlusOutlined, ControlOutlined, WarningOutlined, FileTextOutlined } from "@ant-design/icons";
+import { EditOutlined, PlusOutlined, ControlOutlined, WarningOutlined, FileTextOutlined, UploadOutlined } from "@ant-design/icons";
+import { RecordImportDialog } from "@/app/components/import-dialog";
 import dayjs, { type Dayjs } from "dayjs";
 import { apiErrorMessage, apiFetch, isUnauthorized } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
@@ -116,6 +117,7 @@ export function PatientsWorkspace({
 }) {
   const nav = useSectionNav(["info", "ids", "guardian"]);
   const can = useCan();
+  const [importOpen, setImportOpen] = useState(false);
   const router = useRouter();
   const [form] = Form.useForm<FormValues>();
   const hydrated = useHydrated();
@@ -360,11 +362,14 @@ export function PatientsWorkspace({
       )}
 
 
+      <RecordImportDialog kind="patients" title="Bệnh nhân" open={importOpen} onClose={() => setImportOpen(false)} onImported={() => void load(1)} />
+
       {/* Table card */}
       <div>
         <Flex align="flex-end" justify="space-between" gap={16} style={{ marginBottom: 20 }} wrap>
           <PageHeading title="Danh sách hồ sơ" note="Dùng biểu tượng tìm kiếm cạnh chuông để tìm theo mã hồ sơ, tên hoặc số điện thoại." />
           <Space>
+            <Button icon={<UploadOutlined />} onClick={() => setImportOpen(true)} disabled={!can("patient.manage")} title={can("patient.manage") ? "Nhập danh sách bệnh nhân từ file .xlsx hoặc .csv" : READ_ONLY_HINT}>Nhập Excel</Button>
             <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate} disabled={!can("patient.manage")} title={can("patient.manage") ? undefined : READ_ONLY_HINT}>
               <PlusOutlined /> Thêm mới
             </button>

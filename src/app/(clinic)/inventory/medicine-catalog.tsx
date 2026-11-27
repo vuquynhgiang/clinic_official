@@ -9,6 +9,7 @@ import { useRouter } from "next/navigation";
 import { calculateDefaultSalePrice } from "@/server/medicine/domain/medicine-command";
 import { Alert, AutoComplete, Button, Card, Flex, Form, Image, Input, InputNumber, Modal, Select, Space, Tag, Tooltip, Typography, Upload } from "antd";
 import { ClinicTable } from "@/app/components/clinic-table";
+import { RecordImportDialog } from "@/app/components/import-dialog";
 import { useHydrated } from "@/app/components/use-hydrated";
 import { ModalTitle } from "@/app/components/modal-title";
 import { PlusOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, DeleteOutlined, StarOutlined, UploadOutlined } from "@ant-design/icons";
@@ -28,6 +29,7 @@ type PendingImage = { file: File; previewUrl: string };
 
 export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: Medicine[]; initialTotal: number; initialTotalPages?: number }) {
   const can = useCan();
+  const [catalogImportOpen, setCatalogImportOpen] = useState(false);
   const router = useRouter();
   const [items, setItems] = useState<Medicine[]>(initialItems);
   const [submittedSearch, setSubmittedSearch] = useState("");
@@ -307,6 +309,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
             <input ref={importInput} type="file" accept=".csv,text/csv" hidden style={{ display: "none" }} onChange={(event) => { const file = event.target.files?.[0]; if (file) void importNationalData(file); }} />
             <Tooltip title="CSV UTF-8 có cột Mã vạch hoặc Tên thuốc kèm Số đăng ký, Hoạt chất, Hàm lượng, Dạng bào chế, Nhóm kê đơn, Đơn vị kê đơn, Đường dùng"><Button icon={<UploadOutlined />} loading={importing} disabled={!can("catalog.manage")} onClick={() => importInput.current?.click()}>Nhập dữ liệu đơn thuốc quốc gia</Button></Tooltip>
             <Tooltip title="Chỉ để chạy thử luồng"><Button disabled={!can("catalog.manage")} onClick={() => void assignTempRegistration()}>Gán mã tạm</Button></Tooltip>
+            <Button icon={<UploadOutlined />} onClick={() => setCatalogImportOpen(true)} disabled={!can("catalog.manage") || !can("stock.cost.view")} title={can("catalog.manage") && can("stock.cost.view") ? "Thêm hoặc cập nhật thuốc từ file .xlsx hoặc .csv" : READ_ONLY_HINT}>Nhập Excel</Button>
             <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate} disabled={!can("catalog.manage")} title={can("catalog.manage") ? undefined : READ_ONLY_HINT}><PlusOutlined /> Thêm mới</button>
           </Space>
         </Flex>
@@ -323,6 +326,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
         />
       </div>
 
+      <RecordImportDialog kind="medicines" title="Danh mục thuốc" open={catalogImportOpen} onClose={() => setCatalogImportOpen(false)} onImported={() => void load(1)} />
       {hydrated && <Modal open={modalOpen} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"}</ModalTitle>} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width="min(720px, calc(100vw - 32px))" centered destroyOnHidden forceRender>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         
