@@ -10,5 +10,5 @@ export default async function DiagnosisCatalogPage() {
   if (!await requirePagePermission("catalog.view")) return null;
   const prisma = getPrismaClient();
   const [forms, summary] = await Promise.all([listTreatmentForms(prisma, { includeInactive: true }), getIcd10Summary(prisma)]);
-  return <DiagnosisCatalogView initialForms={forms} initialSummary={summary} />;
+  return <DiagnosisCatalogView initialForms={forms} initialSummary={summary} platformManaged={process.env.TENANCY_MODE === "shared"} />;
 }

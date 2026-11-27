@@ -60,9 +60,10 @@ export async function auditTenancy(connectionString, appRole = "thclinic_app") {
         if ((await client.query("SELECT has_table_privilege($1, $2, $3) AS ok", [appRole, t.relname, privilege])).rows[0].ok) add("error", `${appRole} có quyền ${privilege} trên ${t.relname}.`);
       }
     }
-    for (const t of ["tenants", "tenant_domains"]) {
+    // Bảng dùng chung (không tenant_id) chỉ được đọc: ghi được thì một phòng khám sửa được dữ liệu của mọi phòng khám.
+    for (const t of tables.filter((table) => GLOBAL_TABLES.has(table.relname) && table.relname !== "_prisma_migrations").map((table) => table.relname)) {
       for (const privilege of ["INSERT", "UPDATE", "DELETE"]) {
-        if ((await client.query("SELECT has_table_privilege($1, $2, $3) AS ok", [appRole, t, privilege])).rows[0].ok) add("error", `${appRole} có quyền ${privilege} trên ${t} (chỉ được đọc).`);
+        if ((await client.query("SELECT has_table_privilege($1, $2, $3) AS ok", [appRole, t, privilege])).rows[0].ok) add("error", `${appRole} có quyền ${privilege} trên ${t} (bảng dùng chung, chỉ được đọc).`);
       }
     }
     if ((await client.query("SELECT has_schema_privilege($1, 'public', 'CREATE') AS ok", [appRole])).rows[0].ok) add("error", `${appRole} tạo được đối tượng trong schema public.`);

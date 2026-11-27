@@ -6,7 +6,7 @@ import { POST as runRoute } from "@/app/api/reports/run/route";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { setPermissionResolver } from "@/server/reports/application/permissions";
 import { getPrismaClient, disconnectPrisma } from "@/server/db/prisma";
-import { resetTestDatabase } from "../inventory/test-database";
+import { resetTestDatabase, createTestProvince, deleteTestProvinces } from "../inventory/test-database";
 
 vi.mock("@/server/auth/application/session-guard", () => ({ getCurrentDoctor: vi.fn() }));
 
@@ -27,9 +27,9 @@ beforeEach(async () => {
   const doctor = await prisma.doctorAccount.create({ data: { username: `d-${randomUUID()}`, displayName: "Bác sĩ An", passwordHash: "h" } });
   mockedDoctor.mockResolvedValue({ id: doctor.id, username: doctor.username, displayName: doctor.displayName, sessionId: "s" });
   // Tỉnh/thành là dữ liệu tham chiếu dùng chung, không bị reset: dùng mã riêng của test và dọn sau.
-  await prisma.province.deleteMany({ where: { code: { startsWith: "TST-" } } });
-  const hcm = await prisma.province.create({ data: { code: "TST-A", name: "Tỉnh Thử A" } });
-  const hn = await prisma.province.create({ data: { code: "TST-B", name: "Tỉnh Thử B" } });
+  await deleteTestProvinces(prisma, "TST-");
+  const hcm = await createTestProvince(prisma, "TST-A", "Tỉnh Thử A");
+  const hn = await createTestProvince(prisma, "TST-B", "Tỉnh Thử B");
   const mkPatient = (code: string, fullName: string, extra: Record<string, unknown>) => prisma.patient.create({ data: { patientCode: code, fullName, ...extra } as never });
   const a = await mkPatient("BN-1", "Nguyễn Văn A", { gender: "MALE", birthDate: day("1990-09-21"), phoneRaw: "0901", provinceId: hcm.id });
   const b = await mkPatient("BN-2", "Trần Thị B", { gender: "FEMALE", birthYear: 2000, provinceId: hcm.id });
@@ -46,7 +46,7 @@ beforeEach(async () => {
   await mkVisit("PK-5", c.id, "2026-09-16", "CANCELLED", 888_000, 0);
   await mkVisit("PK-6", c.id, "2026-07-01", "CONFIRMED", 400_000, 0); // ngoài 30 ngày và ngoài tháng này
 });
-afterAll(async () => { vi.useRealTimers(); setPermissionResolver(null); await resetTestDatabase(prisma); await prisma.province.deleteMany({ where: { code: { startsWith: "TST-" } } }); await disconnectPrisma(); });
+afterAll(async () => { vi.useRealTimers(); setPermissionResolver(null); await resetTestDatabase(prisma); await deleteTestProvinces(prisma, "TST-"); await disconnectPrisma(); });
 
 describe("dataset bệnh nhân", () => {
   it("tính tuổi, số lượt khám và lần khám gần nhất chỉ trên phiếu hoàn thành", async () => {

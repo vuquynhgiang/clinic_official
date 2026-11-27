@@ -11,7 +11,8 @@ export default defineConfig({
     include: ["tests/**/*.test.ts"],
     // Test của proxy gọi trực tiếp với NextRequest không có tên miền tenant: ở chế độ nhiều tenant proxy trả 404 theo thiết kế
     // (đã có test riêng ở tests/tenancy/tenant-routing.test.ts và kiểm tra chạy thật bằng next dev).
-    exclude: ["tests/tenancy/**", "tests/auth/proxy.integration.test.ts", "tests/entitlement/read-only-guard.test.ts", "**/node_modules/**"],
+    // diagnosis-catalog: phòng khám tự nhập ICD-10 chỉ có ở database riêng; ở database dùng chung bị chặn (kiểm tra ở tests/tenancy/operations.test.ts).
+    exclude: ["tests/tenancy/**", "tests/auth/proxy.integration.test.ts", "tests/entitlement/read-only-guard.test.ts", "tests/clinical/diagnosis-catalog.integration.test.ts", "**/node_modules/**"],
     globalSetup: ["tests/tenancy/shared-global-setup.ts"],
     setupFiles: ["tests/tenancy/shared-setup.ts"],
     fileParallelism: false,

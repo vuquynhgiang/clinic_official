@@ -12,6 +12,8 @@ const MAX_BYTES = 5 * 1024 * 1024;
 async function postHandler(request: Request): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
+  // Database dùng chung: danh mục mã bệnh dùng chung cho mọi phòng khám, chỉ quản trị nền tảng được nạp (scripts/tenancy/icd10-import.mjs).
+  if (process.env.TENANCY_MODE === "shared") return Response.json({ error: { code: "PLATFORM_MANAGED", message: "Danh mục mã bệnh dùng chung do quản trị hệ thống cập nhật; phòng khám không nhập được." } }, { status: 403 });
   try {
     const file = (await request.formData()).get("file");
     if (!(file instanceof File)) throw new CatalogDomainError("VALIDATION_ERROR", "Chọn file CSV danh mục mã bệnh.");

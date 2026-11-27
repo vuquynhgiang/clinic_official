@@ -41,6 +41,10 @@ GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO thclinic_
 GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO thclinic_app;
 -- Bảng tenant do chủ bảng quản lý (cấp tenant mới); ứng dụng chỉ được đọc.
 REVOKE INSERT, UPDATE, DELETE ON tenants, tenant_domains FROM thclinic_app;
+-- Danh mục tham chiếu dùng chung (không tenant_id): mọi phòng khám chỉ được ĐỌC. Nếu không, một phòng khám nhập/sửa danh mục
+-- sẽ đổi dữ liệu của mọi phòng khám khác. Quản trị nền tảng nạp bằng lệnh chạy quyền quản trị (scripts/tenancy/icd10-import.mjs,
+-- seed địa chỉ).
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON provinces, wards, icd10_chapters, icd10_codes FROM thclinic_app;
 GRANT EXECUTE ON FUNCTION app_tenant(), app_tenant_default(), app_begin(uuid) TO thclinic_app;
 
 -- Hàm SECURITY DEFINER chép dữ liệu nạp sẵn vào MỌI tenant theo UUID tùy ý: chỉ chủ bảng (script cấp tenant) được gọi,

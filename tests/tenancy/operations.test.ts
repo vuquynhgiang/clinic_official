@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { randomBytes, randomUUID } from "node:crypto";
 import { Client } from "pg";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { verifyPassword } from "@/server/auth/domain/password";
 import { PrismaInventoryRepository } from "@/server/inventory/adapters/prisma-inventory-repository";
 import { fingerprintLedgerCommand, parseLedgerCommand } from "@/server/inventory/domain/ledger-command";
@@ -17,7 +17,13 @@ import { deleteTenant, exportTenant, provisionTenant, setTenantStatus } from "..
 // @ts-expect-error script .mjs không có khai báo kiểu
 import { createProvisionServer, provisionFromPlatform } from "../../scripts/tenancy/provision-server.mjs";
 import { hashPassword } from "@/server/auth/domain/password";
+// @ts-expect-error script .mjs không có khai báo kiểu
+import { importIcd10Platform } from "../../scripts/tenancy/icd10-import.mjs";
+import { POST as icdImportRoute } from "@/app/api/catalogs/icd10/import/route";
+import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { adminUrl, appUrl, buildTenancyDatabase } from "./tenancy-database";
+
+vi.mock("@/server/auth/application/session-guard", () => ({ getCurrentDoctor: vi.fn() }));
 
 process.env.TENANT_CONFIG_KEY = randomBytes(32).toString("base64");
 const admin = new Client({ connectionString: adminUrl() });
@@ -225,3 +231,58 @@ describe("cấp phát từ nền tảng (Ecosystem)", () => {
     expect(() => createProvisionServer({ databaseUrl: adminUrl(), token: "ngan" })).toThrow(/32 ký tự/);
   });
 });
+
+describe("danh mục tham chiếu dùng chung (ICD-10, địa chỉ) chỉ quản trị nền tảng được ghi", () => {
+  const asApp = async (sql: string, params: unknown[] = []) => {
+    const app = new Client({ connectionString: appUrl() });
+    await app.connect();
+    try { return await app.query(sql, params); } finally { await app.end(); }
+  };
+
+  it("vai trò ứng dụng đọc được nhưng không thêm, sửa, xóa được ICD-10 và tỉnh/xã", async () => {
+    await asApp("SELECT count(*) FROM icd10_codes");
+    for (const sql of [
+      "INSERT INTO icd10_codes (code, name, active, updated_at) VALUES ('Z99.9', 'Phòng khám tự thêm', true, now())",
+      "UPDATE icd10_codes SET name = 'đổi' WHERE true",
+      "DELETE FROM icd10_codes WHERE true",
+      "UPDATE icd10_chapters SET name = 'đổi' WHERE true",
+      "UPDATE provinces SET name = 'đổi' WHERE true",
+      "DELETE FROM wards WHERE true",
+    ]) await expect(asApp(sql), sql).rejects.toThrow(/permission denied/);
+  });
+
+  it("audit báo lỗi nếu vai trò ứng dụng được cấp lại quyền ghi một bảng dùng chung", async () => {
+    await admin.query("GRANT INSERT ON icd10_codes TO thclinic_app");
+    expect((await errors()).some((m: string) => m.includes("INSERT trên icd10_codes"))).toBe(true);
+    await admin.query("REVOKE INSERT ON icd10_codes FROM thclinic_app");
+    expect(await errors()).toEqual([]);
+  });
+
+  it("ở database dùng chung, phòng khám nhập file ICD-10 bị từ chối rõ ràng (403), không ghi gì", async () => {
+    vi.stubEnv("TENANCY_MODE", "shared");
+    vi.stubEnv("RBAC_MODE", "off");
+    vi.mocked(getCurrentDoctor).mockResolvedValue({ id: randomUUID(), username: "chu", displayName: "Chủ", sessionId: "s", isOwner: true, roles: [] });
+    try {
+      const form = new FormData();
+      form.append("file", new File(["Mã,Tên\nZ99.8,Thử\n"], "icd.csv"));
+      const response = await icdImportRoute(new Request("http://localhost/api/catalogs/icd10/import", { method: "POST", body: form }));
+      expect(response.status).toBe(403);
+      expect((await response.json()).error.code).toBe("PLATFORM_MANAGED");
+      expect((await admin.query("SELECT count(*)::int AS n FROM icd10_codes WHERE code = 'Z99.8'")).rows[0].n).toBe(0);
+    } finally {
+      vi.unstubAllEnvs();
+    }
+  });
+
+  it("quản trị nền tảng nạp bằng lệnh (cùng logic đọc file): mọi phòng khám thấy ngay; chạy lại thì cập nhật tên", async () => {
+    const first = await importIcd10Platform(adminUrl(), "Mã bệnh,Tên bệnh\nJ00,Viêm mũi họng cấp\nXX,sai\nM25.5,Đau khớp\n");
+    expect(first).toMatchObject({ rows: 3, skipped: 1 });
+    expect(first.added + first.updated).toBe(2);
+    const seen = await runWithTenant(randomUUID(), () => prisma.icd10Code.findMany({ where: { code: { in: ["J00", "M25.5"] } }, orderBy: { code: "asc" }, select: { code: true, name: true } }));
+    expect(seen).toEqual([{ code: "J00", name: "Viêm mũi họng cấp" }, { code: "M25.5", name: "Đau khớp" }]);
+    const again = await importIcd10Platform(adminUrl(), "J00,Viêm mũi họng cấp tính\n");
+    expect(again).toMatchObject({ added: 0, updated: 1 });
+    await expect(importIcd10Platform(appUrl(), "J00,x\n")).rejects.toThrow(/quản trị/); // vai trò ứng dụng không chạy được lệnh
+  });
+});
+

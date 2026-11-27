@@ -12,7 +12,8 @@ import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscr
 import type { IcdImportResult, IcdSearchItem, IcdSummary, TreatmentFormView } from "@/server/clinical/application/diagnosis-catalog";
 
 /** Danh mục chung cho đơn thuốc quốc gia: hình thức điều trị (bật tắt từng mã) và ICD-10 (chương, tìm mã bệnh, nhập file CSV). */
-export function DiagnosisCatalogView({ initialForms, initialSummary }: { initialForms: TreatmentFormView[]; initialSummary: IcdSummary }) {
+/** `platformManaged`: database dùng chung, danh mục mã bệnh dùng chung cho mọi phòng khám, chỉ quản trị hệ thống cập nhật (ẩn nút nhập). */
+export function DiagnosisCatalogView({ initialForms, initialSummary, platformManaged = false }: { initialForms: TreatmentFormView[]; initialSummary: IcdSummary; platformManaged?: boolean }) {
   const { message } = App.useApp();
   const locked = useWriteLocked("catalog.manage", useSubscriptionReadOnly());
   const [forms, setForms] = useState(initialForms);
@@ -92,12 +93,12 @@ export function DiagnosisCatalogView({ initialForms, initialSummary }: { initial
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 12, flexWrap: "wrap", marginBottom: 8 }}>
         <span style={{ color: "var(--muted)", fontSize: 13 }}>
-          {summary.total === 0 ? "Chưa có mã bệnh nào. Nhập file CSV danh mục mã bệnh để chọn được chẩn đoán trên phiếu khám (bác sĩ vẫn nhập tay được mã đúng dạng ICD-10)." : <>Đã có <strong style={{ color: "var(--ink)" }}>{summary.total.toLocaleString("vi-VN")}</strong> mã bệnh{summary.unassigned > 0 ? `, ${summary.unassigned} mã chưa thuộc chương nào` : ""}.</>}
+          {summary.total === 0 ? (platformManaged ? "Chưa có mã bệnh nào. Danh mục mã bệnh dùng chung do quản trị hệ thống cập nhật; bác sĩ vẫn nhập tay được mã đúng dạng ICD-10." : "Chưa có mã bệnh nào. Nhập file CSV danh mục mã bệnh để chọn được chẩn đoán trên phiếu khám (bác sĩ vẫn nhập tay được mã đúng dạng ICD-10).") : <>Đã có <strong style={{ color: "var(--ink)" }}>{summary.total.toLocaleString("vi-VN")}</strong> mã bệnh{summary.unassigned > 0 ? `, ${summary.unassigned} mã chưa thuộc chương nào` : ""}.{platformManaged ? " Danh mục dùng chung, do quản trị hệ thống cập nhật." : ""}</>}
         </span>
-        <span>
+        {!platformManaged && <span>
           <input ref={input} type="file" accept=".csv,text/csv" hidden style={{ display: "none" }} onChange={(event) => { const file = event.target.files?.[0]; if (file) void importFile(file); }} />
           <Button icon={<UploadOutlined />} loading={importing} disabled={locked} title={locked ? READ_ONLY_HINT : "File CSV UTF-8 có cột Mã và Tên bệnh"} onClick={() => input.current?.click()}>Nhập file CSV</Button>
-        </span>
+        </span>}
       </div>
       {report && (
         <Alert

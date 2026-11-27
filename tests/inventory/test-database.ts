@@ -14,6 +14,32 @@ async function deleteTenantLedger(): Promise<void> {
   }
 }
 
+/**
+ * Tỉnh mẫu cho test. Tỉnh/xã là danh mục dùng chung: ở database dùng chung chỉ quản trị nền tảng được ghi (vai trò ứng dụng
+ * chỉ đọc), nên test nạp bằng kết nối quản trị như ngoài thực tế; database riêng dùng Prisma như trước.
+ */
+export async function createTestProvince(prisma: PrismaClient, code: string, name: string): Promise<{ id: string }> {
+  if (process.env.TENANCY_TEST !== "shared") return prisma.province.create({ data: { code, name }, select: { id: true } });
+  const admin = new Client({ connectionString: process.env.TENANCY_ADMIN_URL });
+  await admin.connect();
+  try {
+    return (await admin.query("INSERT INTO provinces (id, code, name, updated_at) VALUES (gen_random_uuid(), $1, $2, now()) ON CONFLICT (code) DO UPDATE SET name = EXCLUDED.name, updated_at = now() RETURNING id", [code, name])).rows[0];
+  } finally {
+    await admin.end();
+  }
+}
+
+export async function deleteTestProvinces(prisma: PrismaClient, codePrefix: string): Promise<void> {
+  if (process.env.TENANCY_TEST !== "shared") { await prisma.province.deleteMany({ where: { code: { startsWith: codePrefix } } }); return; }
+  const admin = new Client({ connectionString: process.env.TENANCY_ADMIN_URL });
+  await admin.connect();
+  try {
+    await admin.query("DELETE FROM provinces p WHERE p.code LIKE $1 AND NOT EXISTS (SELECT 1 FROM patients x WHERE x.province_id = p.id)", [`${codePrefix}%`]);
+  } finally {
+    await admin.end();
+  }
+}
+
 export function assertSafeTestDatabase(): void {
   const connectionString = process.env.DATABASE_URL;
 
@@ -44,7 +70,8 @@ export async function resetTestDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.tenantSettings.deleteMany();
   await prisma.printIdentity.deleteMany();
   await prisma.nationalRxSettings.deleteMany();
-  await prisma.icd10Code.deleteMany();
+  // ICD-10 là danh mục dùng chung: ở database dùng chung vai trò ứng dụng không được ghi (và các file test chạy song song dùng chung nó).
+  if (process.env.TENANCY_TEST !== "shared") await prisma.icd10Code.deleteMany();
   await prisma.treatmentForm.updateMany({ data: { active: false } });
   await prisma.treatmentForm.updateMany({ where: { code: { in: ["01", "02", "05", "07", "08"] } }, data: { active: true } }); // trạng thái nạp sẵn của migration
   await prisma.printTemplate.deleteMany();
