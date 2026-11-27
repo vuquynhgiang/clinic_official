@@ -8,6 +8,10 @@ const unitToPrisma = UNIT_CODE_BY_LABEL;
 const typeToPrisma = { "Thuốc uống": "ORAL", "Thuốc tiêm": "INJECTABLE", "Dụng cụ y tế": "MEDICAL_DEVICE" } as const;
 const unitFromPrisma: Record<PrismaMedicineBaseUnit, MedicineRecord["unitBase"]> = UNIT_LABEL_BY_CODE;
 const typeFromPrisma: Record<PrismaMedicineType, MedicineRecord["medicineType"]> = { ORAL: "Thuốc uống", INJECTABLE: "Thuốc tiêm", MEDICAL_DEVICE: "Dụng cụ y tế" };
+/** Bảng national_drugs là bản sao toàn cục (không khóa ngoại): kiểm tra id liên kết tồn tại trước khi ghi. */
+async function assertNationalDrug(transaction: Pick<PrismaClient, "nationalDrug">, id: string | null | undefined) {
+  if (id && !(await transaction.nationalDrug.findUnique({ where: { id }, select: { id: true } }))) throw new MedicineDomainError("VALIDATION_ERROR", "Thuốc trong danh mục quốc gia không tồn tại.");
+}
 type PrismaMedicineRecord = Omit<MedicineRecord, "unitBase" | "medicineType"> & { unitBase: PrismaMedicineBaseUnit; medicineType: PrismaMedicineType };
 
 function toRecord(medicine: PrismaMedicineRecord): MedicineRecord { return { ...medicine, unitBase: unitFromPrisma[medicine.unitBase], medicineType: typeFromPrisma[medicine.medicineType] }; }
@@ -39,6 +43,7 @@ export class PrismaMedicineRepository implements MedicineRepository {
 
   async create(input: MedicineInput, actorId: string): Promise<MedicineRecord> {
     return this.prisma.$transaction(async (transaction) => {
+      await assertNationalDrug(transaction, input.nationalDrugId);
       const medicine = await transaction.medicine.create({ data: toPrismaInput(input) });
       await transaction.medicineSpecification.create({ data: { medicineId: medicine.id, barcode: input.barcode ?? null, unitBase: unitToPrisma[input.unitBase], conversionUnit: input.conversionUnit, effectiveFrom: medicine.createdAt } });
       await transaction.auditEvent.create({ data: { actorId, action: "MEDICINE_CREATED", objectType: "Medicine", objectId: medicine.id } });
@@ -49,6 +54,7 @@ export class PrismaMedicineRepository implements MedicineRepository {
   async update(id: string, input: MedicineInput, actorId: string): Promise<MedicineRecord> {
     return this.prisma.$transaction(async (transaction) => {
       const current = await transaction.medicine.findUniqueOrThrow({ where: { id } });
+      await assertNationalDrug(transaction, input.nationalDrugId);
       const specificationChanged = current.barcode !== (input.barcode ?? null) || current.unitBase !== unitToPrisma[input.unitBase] || current.conversionUnit !== input.conversionUnit;
       const medicine = await transaction.medicine.update({ where: { id }, data: toPrismaInput(input) });
       if (specificationChanged) {

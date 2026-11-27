@@ -44,7 +44,7 @@ REVOKE INSERT, UPDATE, DELETE ON tenants, tenant_domains FROM thclinic_app;
 -- Danh mục tham chiếu dùng chung (không tenant_id): mọi phòng khám chỉ được ĐỌC. Nếu không, một phòng khám nhập/sửa danh mục
 -- sẽ đổi dữ liệu của mọi phòng khám khác. Quản trị nền tảng nạp bằng lệnh chạy quyền quản trị (scripts/tenancy/icd10-import.mjs,
 -- seed địa chỉ).
-REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON provinces, wards, icd10_chapters, icd10_codes FROM thclinic_app;
+REVOKE INSERT, UPDATE, DELETE, TRUNCATE ON provinces, wards, icd10_chapters, icd10_codes, national_drugs, national_drug_sync_state FROM thclinic_app;
 GRANT EXECUTE ON FUNCTION app_tenant(), app_tenant_default(), app_begin(uuid) TO thclinic_app;
 
 -- Hàm SECURITY DEFINER chép dữ liệu nạp sẵn vào MỌI tenant theo UUID tùy ý: chỉ chủ bảng (script cấp tenant) được gọi,

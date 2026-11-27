@@ -13,6 +13,8 @@ export type MedicineRecord = {
   conversionUnit: number;
   reorderThreshold: number;
   registrationNumber: string | null;
+  /** Liên kết tới danh mục thuốc dùng chung (bản sao national_drugs). */
+  nationalDrugId: string | null;
   activeIngredient: string | null;
   strength: string | null;
   dosageForm: string | null;

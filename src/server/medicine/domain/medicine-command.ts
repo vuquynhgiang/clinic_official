@@ -36,6 +36,8 @@ export const MedicineInputSchema = z.object({
   purchasePrice: z.number().int("Giá mua phải là số nguyên.").nonnegative("Giá mua không được âm.").max(2147483647, "Giá mua vượt giới hạn."),
   conversionUnit: z.number().int("Đơn vị quy đổi phải là số nguyên.").min(1, "Đơn vị quy đổi tối thiểu là 1.").max(2147483647, "Đơn vị quy đổi vượt giới hạn."),
   reorderThreshold: z.number().int("Ngưỡng tồn phải là số nguyên.").nonnegative("Ngưỡng tồn không được âm.").max(2147483647, "Ngưỡng tồn vượt giới hạn."),
+  /** Liên kết tới danh mục thuốc dùng chung; vắng mặt = giữ liên kết cũ, null = gỡ liên kết. */
+  nationalDrugId: z.string().uuid("Thuốc trong danh mục quốc gia không hợp lệ.").nullable().optional(),
   registrationNumber: z.preprocess((value) => (typeof value === "string" ? (value.trim() === "" ? null : normalizeRegistrationNumber(value)) : value), z.string().refine(isValidRegistrationNumber, "Số đăng ký gồm 3 đến 20 ký tự chữ, số hoặc dấu gạch (ví dụ VD-12345-19).").nullable().optional()),
   activeIngredient: nationalText("Hoạt chất", 500),
   strength: nationalText("Hàm lượng", 100),

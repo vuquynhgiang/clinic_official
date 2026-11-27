@@ -12,7 +12,7 @@ import { parseArgs } from "node:util";
 
 const pg = createRequire(path.join(process.cwd(), "package.json"))("pg");
 const q = (name) => `"${name.replace(/"/g, '""')}"`;
-const GLOBAL_TABLES = new Set(["provinces", "wards", "icd10_chapters", "icd10_codes", "tenants", "tenant_domains", "_prisma_migrations"]);
+const GLOBAL_TABLES = new Set(["provinces", "wards", "icd10_chapters", "icd10_codes", "national_drugs", "national_drug_sync_state", "tenants", "tenant_domains", "_prisma_migrations"]);
 
 export async function auditTenancy(connectionString, appRole = "thclinic_app") {
   const client = new pg.Client({ connectionString });

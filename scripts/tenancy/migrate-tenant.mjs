@@ -22,6 +22,8 @@ const pg = createRequire(path.join(process.cwd(), "package.json"))("pg");
 
 const SKIP_TABLES = new Set(["auth_sessions", "_prisma_migrations"]);
 const GLOBAL_TABLES = ["provinces", "wards", "icd10_chapters", "icd10_codes"];
+/** Bảng dùng chung đồng bộ thẳng từ Ecosystem (national-drugs-sync.mjs) vào từng database: không chép từ nguồn. */
+const SYNCED_GLOBAL_TABLES = ["national_drugs", "national_drug_sync_state"];
 const BATCH = 500;
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const q = (name) => `"${name.replace(/"/g, '""')}"`;
@@ -69,7 +71,7 @@ export async function migrateTenant(options) {
       WHERE n.nspname = 'public' AND c.relkind = 'r' ORDER BY c.relname`)).rows.map((r) => r.relname).filter((t) => !SKIP_TABLES.has(t));
     const untenanted = (await target.query(`SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = 'public' AND c.relkind = 'r'
       AND NOT EXISTS (SELECT 1 FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attname = 'tenant_id' AND NOT a.attisdropped)`)).rows.map((r) => r.relname);
-    const allowedShared = new Set([...GLOBAL_TABLES, "tenants", "tenant_domains", "_prisma_migrations"]);
+    const allowedShared = new Set([...GLOBAL_TABLES, ...SYNCED_GLOBAL_TABLES, "tenants", "tenant_domains", "_prisma_migrations"]);
     const unexpected = untenanted.filter((t) => !allowedShared.has(t));
     if (unexpected.length || tenantTables.length === 0) fail(`Đích chưa có lược đồ nhiều tenant (bảng thiếu tenant_id: ${unexpected.join(", ") || "tất cả"}).`);
     const columns = async (client, table) => (await client.query("SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = $1 ORDER BY ordinal_position", [table])).rows.map((r) => r.column_name);

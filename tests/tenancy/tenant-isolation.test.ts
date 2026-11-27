@@ -64,7 +64,7 @@ describe("nền tảng nhiều tenant (RLS)", () => {
       FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
       WHERE n.nspname = 'public' AND c.relkind = 'r' AND c.relname <> '_prisma_migrations'`)).rows;
     const shared = tables.filter((t) => !t.has_tenant).map((t) => t.relname).sort();
-    expect(shared).toEqual(["icd10_chapters", "icd10_codes", "provinces", "tenant_domains", "tenants", "wards"]);
+    expect(shared).toEqual(["icd10_chapters", "icd10_codes", "national_drug_sync_state", "national_drugs", "provinces", "tenant_domains", "tenants", "wards"]);
     expect(tables.filter((t) => t.has_tenant && !(t.rls && t.forced)).map((t) => t.relname)).toEqual([]);
 
     const loose = (await admin.query(`

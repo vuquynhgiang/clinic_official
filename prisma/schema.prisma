@@ -586,6 +586,8 @@ model Medicine {
   description         String?          @db.Text
   /// Dữ liệu cho đơn thuốc quốc gia: số đăng ký lưu hành (`ma_thuoc`, tối đa 20 ký tự), hoạt chất và hàm lượng (`biet_duoc`), dạng bào chế, nhóm kê đơn (c thường, h hướng thần và tiền chất, n gây nghiện, y y học cổ truyền), đơn vị kê đơn nhỏ nhất (viên, gói...; `conversionUnit` là số đơn vị này trong một đơn vị cơ sở), đường dùng.
   registrationNumber  String?          @map("registration_number") @db.VarChar(20)
+  /// Liên kết tới danh mục thuốc dùng chung (bản sao national_drugs); thông tin tham khảo đọc qua liên kết, không chép.
+  nationalDrugId      String?          @map("national_drug_id") @db.Uuid
   activeIngredient    String?          @map("active_ingredient") @db.VarChar(500)
   strength            String?          @db.VarChar(100)
   dosageForm          String?          @map("dosage_form") @db.VarChar(100)
@@ -1781,3 +1783,43 @@ model TenantDomain {
   @@index([tenantId])
   @@map("tenant_domains")
 }
+
+/// Bản sao CHỈ ĐỌC của danh mục thuốc dùng chung (bản gốc ở Ecosystem, dữ liệu công bố của Cục Quản lý Dược). Bảng dùng chung:
+/// không tenant_id; chỉ tiến trình đồng bộ quyền quản trị được ghi (scripts/tenancy/national-drugs-sync.mjs).
+model NationalDrug {
+  id                         String    @id @db.Uuid
+  nationalCode               String    @unique @map("national_code") @db.VarChar(30)
+  registrationNumber         String?   @map("registration_number") @db.VarChar(30)
+  previousRegistrationNumber String?   @map("previous_registration_number") @db.VarChar(30)
+  name                       String    @db.VarChar(500)
+  activeIngredient           String?   @map("active_ingredient")
+  strength                   String?   @db.VarChar(200)
+  dosageForm                 String?   @map("dosage_form") @db.VarChar(200)
+  packaging                  String?
+  standard                   String?   @db.VarChar(200)
+  shelfLife                  String?   @map("shelf_life") @db.VarChar(100)
+  registrantCompany          String?   @map("registrant_company")
+  registrantCountry          String?   @map("registrant_country") @db.VarChar(100)
+  manufacturerCompany        String?   @map("manufacturer_company")
+  manufacturerCountry        String?   @map("manufacturer_country") @db.VarChar(100)
+  decisionNumber             String?   @map("decision_number") @db.VarChar(60)
+  issuedOn                   DateTime? @map("issued_on") @db.Date
+  expiresOn                  DateTime? @map("expires_on") @db.Date
+  withdrawn                  Boolean   @default(false)
+  isActive                   Boolean   @default(true) @map("is_active")
+  sourceUpdatedAt            DateTime  @map("source_updated_at") @db.Timestamptz(6)
+  syncedAt                   DateTime  @default(now()) @map("synced_at") @db.Timestamptz(6)
+
+  @@index([registrationNumber], map: "national_drugs_registration_number_idx")
+  @@map("national_drugs")
+}
+
+model NationalDrugSyncState {
+  id        Int       @id @default(1)
+  cursor    String?   @db.VarChar(100)
+  lastRunAt DateTime? @map("last_run_at") @db.Timestamptz(6)
+  lastError String?   @map("last_error") @db.VarChar(500)
+
+  @@map("national_drug_sync_state")
+}
+

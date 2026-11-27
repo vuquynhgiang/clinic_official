@@ -12,7 +12,7 @@ import { requireTenantId } from "./tenant-context";
  */
 type AnyFn = (...args: unknown[]) => unknown;
 /** Model dùng chung (không có tenant_id, không RLS): truy cập được cả khi chưa biết tenant (tra tenant theo tên miền, danh mục). */
-const GLOBAL_MODELS = new Set(["tenant", "tenantDomain", "province", "ward", "icd10Chapter", "icd10Code"]);
+const GLOBAL_MODELS = new Set(["tenant", "tenantDomain", "province", "ward", "icd10Chapter", "icd10Code", "nationalDrug", "nationalDrugSyncState"]);
 const RAW = Symbol("rawPrismaPromise");
 const RAW_METHODS = new Set(["$queryRaw", "$executeRaw", "$queryRawUnsafe", "$executeRawUnsafe"]);
 

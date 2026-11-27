@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { PrismaMedicineRepository } from "@/server/medicine/adapters/prisma-medicine-repository";
+import { findNationalDrugByRegistration } from "@/server/medicine/application/national-drug-service";
 import { createMedicine, parseMedicineFilter, updateMedicine, type MedicineRecord } from "@/server/medicine/application/medicine-service";
 import { MedicineDomainError, MedicineInputSchema, MedicineTypeSchema } from "@/server/medicine/domain/medicine-command";
 import { PRESCRIPTION_GROUP_LABEL, PRESCRIPTION_GROUPS } from "@/shared/medicine-national";
@@ -114,6 +115,12 @@ export async function previewMedicineImport(prisma: PrismaClient, table: ImportT
 }
 
 /** Ghi các dòng đã chọn, mỗi dòng độc lập và kiểm tra lại từ đầu (xem `commitPatientImport`). */
+/** Tự liên kết danh mục quốc gia khi số đăng ký khớp một thuốc chuẩn; không khớp thì giữ liên kết cũ (không gửi khóa). */
+async function withNationalLink<T extends { registrationNumber?: string | null }>(prisma: PrismaClient, input: T): Promise<T & { nationalDrugId?: string }> {
+  const drug = await findNationalDrugByRegistration(prisma, input.registrationNumber);
+  return drug ? { ...input, nationalDrugId: drug.id } : input;
+}
+
 export async function commitMedicineImport(prisma: PrismaClient, actorId: string, decisions: CommitDecision<MedicineImportValues>[]): Promise<CommitResult[]> {
   const repository = new PrismaMedicineRepository(prisma);
   const results: CommitResult[] = [];
@@ -127,7 +134,7 @@ export async function commitMedicineImport(prisma: PrismaClient, actorId: string
         if (candidates.length) { results.push({ rowNumber: decision.rowNumber, outcome: "failed", message: "Đã có thuốc trùng; chọn ghi đè hoặc bỏ qua." }); continue; }
         const fresh = MedicineInputSchema.safeParse(toInput(decision.values));
         if (!fresh.success) { results.push({ rowNumber: decision.rowNumber, outcome: "failed", message: zodMessages(fresh.error.issues, LABELS).join(" ") }); continue; }
-        const created = await createMedicine(fresh.data, actorId, repository);
+        const created = await createMedicine(await withNationalLink(prisma, fresh.data), actorId, repository);
         results.push({ rowNumber: decision.rowNumber, outcome: "created", id: created.id });
         continue;
       }
@@ -135,7 +142,7 @@ export async function commitMedicineImport(prisma: PrismaClient, actorId: string
       if (!target) { results.push({ rowNumber: decision.rowNumber, outcome: "failed", message: "Thuốc cần ghi đè không còn trùng với dòng này." }); continue; }
       const merged = MedicineInputSchema.safeParse(toInput(decision.values, target));
       if (!merged.success) { results.push({ rowNumber: decision.rowNumber, outcome: "failed", message: zodMessages(merged.error.issues, LABELS).join(" ") }); continue; }
-      const updated = await updateMedicine(target.id, merged.data, actorId, repository);
+      const updated = await updateMedicine(target.id, await withNationalLink(prisma, merged.data), actorId, repository);
       results.push({ rowNumber: decision.rowNumber, outcome: "updated", id: updated.id });
     } catch (error) {
       if (error instanceof MedicineDomainError) results.push({ rowNumber: decision.rowNumber, outcome: "failed", message: error.message });

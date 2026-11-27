@@ -28,6 +28,13 @@ Nguồn (`https://dichvucong.dav.gov.vn/congbothuoc/index`, Cục Quản lý Dư
 
 **Phát hiện kèm theo (lỗi có sẵn, cần sửa riêng):** ở database dùng chung, `icd10_codes` là bảng dùng chung nhưng màn "Nhập file CSV" mã bệnh của TỪNG phòng khám (`diagnosis-catalog.ts`) ghi thẳng vào đó, nên một phòng khám nhập file làm đổi danh mục mã bệnh của mọi phòng khám. Danh mục thuốc dùng chung trong thiết kế này tránh đúng lỗi đó (mục 8); ICD-10 nên đi theo cùng mô hình.
 
+**Cập nhật sau khi khảo sát nguồn (2026-11-27):**
+- Nút "Excel" chỉ hiện với tài khoản được cấp quyền (`ng-if="vm.excelPermission"`), nên người dùng thường không thấy.
+- Trang lấy dữ liệu qua API công khai `POST https://dichvucong.dav.gov.vn/api/services/app/soDangKy/GetAllPublicServerPaging` (thân: `filterText`, `SoDangKyThuoc` bộ lọc, `KichHoat: true`, `skipCount`, `maxResultCount`), trả `{ result: { totalCount, items } }`. Riêng từ khóa "Paracetamol" có 2.233 kết quả.
+- Mỗi bản ghi có: số đăng ký (`soDangKy`, `soDangKyCu`), tên thuốc, hoạt chất, hàm lượng (có thể trống), dạng bào chế, quy cách đóng gói, tiêu chuẩn, tuổi thọ, công ty đăng ký và sản xuất kèm nước và địa chỉ, số quyết định, đợt cấp, **ngày cấp và ngày hết hạn số đăng ký**, cờ **đã rút số đăng ký** (`isDaRutSoDangKy`), phân loại. Như vậy cảnh báo số đăng ký hết hạn hoặc bị rút LÀM ĐƯỢC.
+- Bộ mẫu 50 thuốc (Paracetamol, Amoxicillin, Ibuprofen, Omeprazole, Metformin, Cetirizin) đã lấy bằng 6 request để làm dữ liệu thử.
+- Chưa quyết: nạp TOÀN BỘ danh mục qua API này (nhiều nghìn trang) hay xin dữ liệu chính thức từ Cục. API không có điều khoản sử dụng công bố; nếu nạp qua API thì chạy chậm, giãn cách, ngoài giờ cao điểm, chỉ từ phía quản trị nền tảng, và ghi rõ nguồn.
+
 ## 3. Quyết định kiến trúc (đề xuất)
 
 1. **Bản gốc ở Ecosystem** (`drug_catalog`), đúng D30/D31: nền tảng là nơi quản lý dữ liệu dùng chung; super admin nạp và sửa trên trang quản trị.
@@ -136,7 +143,7 @@ Theo đề xuất: (1) bản gốc ở Ecosystem, TH Clinic giữ bản sao ch�
 
 ## 11. Chưa xác minh
 
-- Định dạng thật của file Excel từ nút "Excel" của trang nguồn (tên cột, số dòng tối đa mỗi lần xuất, có cần đăng nhập không), và điều kiện sử dụng dữ liệu (trang không có điều khoản; chỉ có "Chính sách bảo mật").
+- Điều kiện sử dụng dữ liệu (trang không có điều khoản; chỉ có "Chính sách bảo mật"); tổng số bản ghi của toàn bộ nguồn; giới hạn tốc độ của API.
 - Tổng số bản ghi của nguồn (trang không hiển thị khi chưa chạy JavaScript).
 - Danh mục thuốc không kê đơn có xuất được tương tự không.
 - Ước lượng là đọc code mà ra, chưa tách task chi tiết.
