@@ -15,7 +15,13 @@ export type TenantRuntimeConfig = {
   storagePrefix: string;
 };
 
-const storage = new AsyncLocalStorage<{ tenantId: string; config?: TenantRuntimeConfig }>();
+/**
+ * MỘT kho ngữ cảnh cho cả tiến trình. Next đóng gói proxy và các route thành nhiều bundle, mỗi bundle có bản sao riêng của
+ * module này; Prisma client lại là singleton dùng chung (globalThis). Nếu mỗi bundle có kho riêng, client do bundle route tạo
+ * trước sẽ không thấy tenant mà proxy đặt (vd khi proxy làm mới phiên) và mọi truy cập báo "ngoài ngữ cảnh tenant".
+ */
+type TenantStore = AsyncLocalStorage<{ tenantId: string; config?: TenantRuntimeConfig }>;
+const storage: TenantStore = ((globalThis as unknown as { thClinicTenantStorage?: TenantStore }).thClinicTenantStorage ??= new AsyncLocalStorage());
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
