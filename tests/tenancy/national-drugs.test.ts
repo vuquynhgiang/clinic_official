@@ -3,6 +3,9 @@ import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 // @ts-expect-error script .mjs không có khai báo kiểu
 import { syncNationalDrugs } from "../../scripts/tenancy/national-drugs-sync.mjs";
+// @ts-expect-error script .mjs không có khai báo kiểu
+import { createProvisionServer } from "../../scripts/tenancy/provision-server.mjs";
+import type { AddressInfo } from "node:net";
 import { PrismaMedicineRepository } from "@/server/medicine/adapters/prisma-medicine-repository";
 import { createMedicine, updateMedicine } from "@/server/medicine/application/medicine-service";
 import { getNationalDrug, searchNationalDrugs } from "@/server/medicine/application/national-drug-service";
@@ -17,6 +20,7 @@ const admin = new Client({ connectionString: adminUrl() });
 const A = randomUUID();
 const B = randomUUID();
 const KEY = "khoa-dich-vu";
+const PROVISION_TOKEN = "t".repeat(40);
 const TODAY = "2026-11-27";
 
 /** Ecosystem giả: phân trang 3 dòng/trang theo con trỏ "updated_at|id", giống `GET /catalog/drugs/changes`. */
@@ -25,7 +29,7 @@ function fakeEcosystem(items: Item[]) {
   const calls: string[] = [];
   const fetchFn = async (url: string, init: { headers: Record<string, string> }) => {
     calls.push(url);
-    if (init.headers["x-service-key"] !== KEY) return new Response("{}", { status: 401 });
+    if (init.headers["x-service-key"] !== KEY && init.headers.authorization !== `Bearer ${PROVISION_TOKEN}`) return new Response("{}", { status: 401 });
     const after = new URL(url).searchParams.get("after");
     const sorted = [...items].sort((a, b) => `${a.updated_at}|${a.id}`.localeCompare(`${b.updated_at}|${b.id}`));
     const rest = after ? sorted.filter((item) => `${item.updated_at}|${item.id}` > after) : sorted;
@@ -118,5 +122,40 @@ describe("danh mục thuốc dùng chung (bản sao từ Ecosystem)", () => {
     expect(results.map((r) => r.outcome)).toEqual(["created", "created"]);
     const rows = await runWithTenant(A, () => prisma.medicine.findMany({ where: { id: { in: results.map((r) => r.id!) } }, select: { name: true, nationalDrugId: true }, orderBy: { name: "asc" } }));
     expect(rows).toEqual([{ name: "Amox nhập file", nationalDrugId: drug(4).id }, { name: "Thuốc ngoài danh mục", nationalDrugId: null }]);
+  });
+
+  it("nút Đồng bộ ngay của Super Admin: dịch vụ cấp phát kéo về bằng token cấp phát, trả trạng thái; chạy chồng thì 409", async () => {
+    const eco = fakeEcosystem([...Array.from({ length: 7 }, (_, i) => drug(i + 1)), drug(10, { updated_at: "2026-11-25 09:00:00.000001+00" })]);
+    const server = createProvisionServer({ databaseUrl: adminUrl(), token: PROVISION_TOKEN, ecosystemUrl: "http://eco.test", fetchFn: eco.fetchFn });
+    await new Promise<void>((resolve) => server.listen(0, resolve));
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const call = (path: string, method = "POST", token = PROVISION_TOKEN) => fetch(`${base}${path}`, { method, headers: { authorization: `Bearer ${token}` } });
+    try {
+      expect((await call("/national-drugs/sync", "POST", "sai".repeat(14))).status).toBe(401);
+
+      const response = await call("/national-drugs/sync");
+      expect(response.status).toBe(200);
+      const body = await response.json();
+      expect(body).toMatchObject({ synced: 1, status: { total: 8, lastError: null } });
+      expect(body.status.lastRunAt).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+      expect(eco.calls.length).toBeGreaterThan(0);
+
+      const status = await (await call("/national-drugs/status", "GET")).json();
+      expect(status).toMatchObject({ total: 8, usable: 7 }); // thuốc 3 đã rút số đăng ký
+
+      const holder = new Client({ connectionString: adminUrl() });
+      await holder.connect();
+      await holder.query("SELECT pg_advisory_lock(7315002)"); // giả lập một lần đồng bộ khác đang chạy
+      try {
+        const busy = await call("/national-drugs/sync");
+        expect(busy.status).toBe(409);
+        expect((await busy.json()).error).toBe("SYNC_RUNNING");
+        expect((await admin.query("SELECT last_error FROM national_drug_sync_state")).rows[0].last_error).toBeNull(); // không ghi đè trạng thái
+      } finally {
+        await holder.end();
+      }
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
   });
 });

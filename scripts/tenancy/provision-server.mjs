@@ -12,6 +12,9 @@
  *     vào đúng tài khoản này thay vì tạo tài khoản thứ hai.
  *     Idempotent theo tenantId: tenant đã có thì cập nhật tên, khóa dịch vụ và mật khẩu chủ (Ecosystem là nơi chủ đặt mật khẩu).
  *   POST /status      { tenantId, status: ACTIVE | SUSPENDED }
+ *   POST /national-drugs/sync    kéo danh mục thuốc dùng chung từ Ecosystem ngay (nút "Đồng bộ ngay" của Super Admin);
+ *                                cần ECOSYSTEM_URL, xác thực ngược lại Ecosystem bằng chính PROVISION_TOKEN. 409 nếu đang chạy.
+ *   GET  /national-drugs/status  số thuốc trong bản sao, lần chạy gần nhất, lỗi gần nhất
  *   GET  /health
  *
  * Mật khẩu không đi qua dịch vụ này ở dạng rõ: nhận sẵn băm scrypt cùng định dạng với `src/server/auth/domain/password.ts`.
@@ -22,6 +25,7 @@ import { timingSafeEqual } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { encryptSecret } from "./secret-box.mjs";
+import { nationalDrugSyncStatus, syncNationalDrugs, SyncRunningError } from "./national-drugs-sync.mjs";
 
 const pg = createRequire(path.join(process.cwd(), "package.json"))("pg");
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -146,7 +150,18 @@ async function readJson(request) {
   }
 }
 
-export function createProvisionServer({ databaseUrl, token }) {
+async function syncDrugsFromPlatform(databaseUrl, ecosystemUrl, token, fetchFn) {
+  if (!ecosystemUrl) throw new ProvisionError(503, "NOT_CONFIGURED", "Dịch vụ cấp phát chưa đặt ECOSYSTEM_URL.");
+  try {
+    const result = await syncNationalDrugs({ url: databaseUrl, ecosystemUrl, bearer: token, fetchFn });
+    return { ...result, status: await nationalDrugSyncStatus(databaseUrl) };
+  } catch (error) {
+    if (error instanceof SyncRunningError) throw new ProvisionError(409, "SYNC_RUNNING", error.message);
+    throw new ProvisionError(502, "SYNC_FAILED", error instanceof Error ? error.message : "Đồng bộ thất bại.");
+  }
+}
+
+export function createProvisionServer({ databaseUrl, token, ecosystemUrl, fetchFn = fetch }) {
   if (!token || token.length < 32) throw new Error("PROVISION_TOKEN cần tối thiểu 32 ký tự.");
   return createServer(async (request, response) => {
     const send = (status, body) => {
@@ -158,6 +173,8 @@ export function createProvisionServer({ databaseUrl, token }) {
       if (!authorized(request.headers.authorization, token)) return send(401, { error: "UNAUTHORIZED" });
       if (request.method === "POST" && request.url === "/provision") return send(200, await provisionFromPlatform(databaseUrl, await readJson(request)));
       if (request.method === "POST" && request.url === "/status") return send(200, await setStatusFromPlatform(databaseUrl, await readJson(request)));
+      if (request.method === "POST" && request.url === "/national-drugs/sync") return send(200, await syncDrugsFromPlatform(databaseUrl, ecosystemUrl, token, fetchFn));
+      if (request.method === "GET" && request.url === "/national-drugs/status") return send(200, await nationalDrugSyncStatus(databaseUrl));
       return send(404, { error: "NOT_FOUND" });
     } catch (error) {
       if (error instanceof ProvisionError) return send(error.status, { error: error.code, message: error.message });
@@ -170,6 +187,6 @@ export function createProvisionServer({ databaseUrl, token }) {
 if (import.meta.url === `file://${process.argv[1]}`) {
   const databaseUrl = process.env.TARGET_ADMIN_DATABASE_URL;
   if (!databaseUrl) { console.error("Cần TARGET_ADMIN_DATABASE_URL."); process.exit(1); }
-  const server = createProvisionServer({ databaseUrl, token: process.env.PROVISION_TOKEN ?? "" });
+  const server = createProvisionServer({ databaseUrl, token: process.env.PROVISION_TOKEN ?? "", ecosystemUrl: process.env.ECOSYSTEM_URL });
   server.listen(Number(process.env.PORT ?? 4010), () => console.log(`provision-server lắng nghe cổng ${process.env.PORT ?? 4010}`));
 }

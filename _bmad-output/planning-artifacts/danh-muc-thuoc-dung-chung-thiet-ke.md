@@ -100,6 +100,7 @@ Trang mới **"Danh mục thuốc dùng chung"** trong khu vực quản trị n�
 - TH Clinic kéo theo con trỏ trong `national_drug_sync_state`. **Ghi vào bảng dùng chung cần quyền mà vai trò ứng dụng không có** (giống `tenants`): việc kéo chạy trong tiến trình có quyền quản trị: thêm vào dịch vụ cấp phát (`provision-server`) một tác vụ định kỳ, hoặc một lệnh chạy theo lịch. Ứng dụng web chỉ đọc.
 - Tần suất: mỗi ngày một lần, và chạy ngay khi super admin vừa nạp file (Ecosystem gọi một endpoint "có cập nhật" của dịch vụ cấp phát; lỗi thì đợi lượt hằng ngày).
 - Lần đầu kéo toàn bộ theo trang.
+- **Đã làm (27/11/2026):** nút "Đồng bộ ngay" ở Super Admin (thanh công cụ danh sách danh mục thuốc và sau khi nạp file), kèm trạng thái bản sao (số thuốc, lần đồng bộ, lỗi gần nhất). Ecosystem gọi `POST /national-drugs/sync` / `GET /national-drugs/status` của dịch vụ cấp phát bằng token cấp phát; dịch vụ kéo `changes` bằng chính token đó (Ecosystem nhận token cấp phát như một khóa máy chủ nền tảng), nên không cần khóa dịch vụ của phòng khám nào. Khóa tư vấn chặn chạy chồng (409). Mỗi lần bấm ghi audit `drug_catalog.sync`. Chưa làm: lịch chạy hằng ngày, tự đồng bộ ngay sau khi nạp file (hiện là một nút bấm tiếp).
 
 ## 7. Dùng trong TH Clinic
 

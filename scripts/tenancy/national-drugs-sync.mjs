@@ -9,6 +9,10 @@
  * Kéo các dòng đổi sau con trỏ (Ecosystem `GET /catalog/drugs/changes`), ghi từng trang và con trỏ trong cùng một giao dịch:
  * hỏng giữa chừng thì lần sau chạy tiếp từ trang chưa ghi. Database riêng (một phòng khám) chạy lệnh này cho từng database.
  * Nên chạy hằng ngày (cron) và ngay sau khi quản trị nền tảng nạp file mới.
+ *
+ * Xác thực với Ecosystem: khóa dịch vụ (`serviceKey`, header x-service-key) hoặc token cấp phát nền tảng (`bearer`, dùng khi
+ * Super Admin bấm "Đồng bộ ngay": provision-server chạy hàm này). Khóa tư vấn (advisory lock) chặn hai lần chạy chồng nhau
+ * trên cùng database: lần sau trả lỗi `SYNC_RUNNING` thay vì chờ.
  */
 import { createRequire } from "node:module";
 import path from "node:path";
@@ -22,20 +26,29 @@ const COLUMNS = [
 const PAGE_SIZE = 500;
 const MAX_PAGES = 1_000;
 
-export async function syncNationalDrugs({ url, ecosystemUrl, serviceKey, fetchFn = fetch }) {
-  if (!ecosystemUrl || !serviceKey) throw new Error("Cần ECOSYSTEM_URL và ECOSYSTEM_CATALOG_KEY.");
+const LOCK_KEY = 7_315_002; // khóa tư vấn riêng của đồng bộ danh mục thuốc
+
+export class SyncRunningError extends Error {
+  constructor() { super("Đang có một lần đồng bộ khác chạy."); this.code = "SYNC_RUNNING"; }
+}
+
+export async function syncNationalDrugs({ url, ecosystemUrl, serviceKey, bearer, fetchFn = fetch }) {
+  if (!ecosystemUrl || (!serviceKey && !bearer)) throw new Error("Cần ECOSYSTEM_URL và ECOSYSTEM_CATALOG_KEY.");
+  const auth = serviceKey ? { "x-service-key": serviceKey } : { authorization: `Bearer ${bearer}` };
   const client = new pg.Client({ connectionString: url });
   await client.connect();
-  let synced = 0, pages = 0;
+  let synced = 0, pages = 0, locked = false;
   try {
     if (!(await client.query("SELECT rolsuper FROM pg_roles WHERE rolname = current_user")).rows[0].rolsuper) throw new Error("Cần kết nối bằng vai trò quản trị (superuser).");
+    locked = (await client.query("SELECT pg_try_advisory_lock($1) AS ok", [LOCK_KEY])).rows[0].ok;
+    if (!locked) throw new SyncRunningError();
     await client.query("INSERT INTO national_drug_sync_state (id) VALUES (1) ON CONFLICT (id) DO NOTHING");
     let cursor = (await client.query("SELECT cursor FROM national_drug_sync_state WHERE id = 1")).rows[0].cursor;
     for (; pages < MAX_PAGES; pages++) {
       const query = new URLSearchParams({ limit: String(PAGE_SIZE), ...(cursor ? { after: cursor } : {}) });
       let response;
       try {
-        response = await fetchFn(`${ecosystemUrl.replace(/\/+$/, "")}/catalog/drugs/changes?${query}`, { headers: { "x-service-key": serviceKey }, signal: AbortSignal.timeout(30_000) });
+        response = await fetchFn(`${ecosystemUrl.replace(/\/+$/, "")}/catalog/drugs/changes?${query}`, { headers: auth, signal: AbortSignal.timeout(30_000) });
       } catch {
         throw new Error("Không kết nối được Ecosystem.");
       }
@@ -66,8 +79,24 @@ export async function syncNationalDrugs({ url, ecosystemUrl, serviceKey, fetchFn
     }
     return { synced, pages: pages + 1 };
   } catch (error) {
-    await client.query("UPDATE national_drug_sync_state SET last_run_at = now(), last_error = $1 WHERE id = 1", [String(error.message).slice(0, 500)]).catch(() => {});
+    // Lần chạy bị từ chối vì đang có lần khác chạy thì không ghi đè trạng thái của lần đang chạy.
+    if (!(error instanceof SyncRunningError)) await client.query("UPDATE national_drug_sync_state SET last_run_at = now(), last_error = $1 WHERE id = 1", [String(error.message).slice(0, 500)]).catch(() => {});
     throw error;
+  } finally {
+    if (locked) await client.query("SELECT pg_advisory_unlock($1)", [LOCK_KEY]).catch(() => {});
+    await client.end();
+  }
+}
+
+/** Trạng thái bản sao: số thuốc, lần chạy gần nhất, lỗi gần nhất (để hiển thị ở Super Admin). */
+export async function nationalDrugSyncStatus(url) {
+  const client = new pg.Client({ connectionString: url });
+  await client.connect();
+  try {
+    const row = (await client.query(`SELECT (SELECT count(*)::int FROM national_drugs) AS total,
+      (SELECT count(*)::int FROM national_drugs WHERE is_active AND NOT withdrawn) AS usable,
+      s.last_run_at, s.last_error FROM (SELECT 1) one LEFT JOIN national_drug_sync_state s ON s.id = 1`)).rows[0];
+    return { total: row.total, usable: row.usable, lastRunAt: row.last_run_at ? row.last_run_at.toISOString() : null, lastError: row.last_error ?? null };
   } finally {
     await client.end();
   }
