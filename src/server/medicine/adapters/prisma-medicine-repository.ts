@@ -29,7 +29,8 @@ export class PrismaMedicineRepository implements MedicineRepository {
 
   async list(filter: MedicineFilter): Promise<MedicineListResult> {
     const where = {
-      ...(filter.search ? { name: { contains: filter.search, mode: "insensitive" as const } } : {}),
+      // Tìm theo tên, mã thuốc (đầu chuỗi) hoặc barcode (đúng).
+      ...(filter.search ? { OR: [{ name: { contains: filter.search, mode: "insensitive" as const } }, { code: { startsWith: filter.search.trim().toUpperCase() } }, { barcode: filter.search.trim() }] } : {}),
       ...(filter.active === "all" ? {} : { active: filter.active === "active" }),
       ...(filter.nationalGaps ? nationalGapWhere : {}),
     };
@@ -44,6 +45,7 @@ export class PrismaMedicineRepository implements MedicineRepository {
   async create(input: MedicineInput, actorId: string): Promise<MedicineRecord> {
     return this.prisma.$transaction(async (transaction) => {
       await assertNationalDrug(transaction, input.nationalDrugId);
+      if (input.code && await transaction.medicine.findFirst({ where: { code: input.code }, select: { id: true } })) throw new MedicineDomainError("CONFLICT", `Mã thuốc ${input.code} đã tồn tại.`);
       const medicine = await transaction.medicine.create({ data: toPrismaInput(input) });
       await transaction.medicineSpecification.create({ data: { medicineId: medicine.id, barcode: input.barcode ?? null, unitBase: unitToPrisma[input.unitBase], conversionUnit: input.conversionUnit, effectiveFrom: medicine.createdAt } });
       await transaction.auditEvent.create({ data: { actorId, action: "MEDICINE_CREATED", objectType: "Medicine", objectId: medicine.id } });
@@ -56,7 +58,9 @@ export class PrismaMedicineRepository implements MedicineRepository {
       const current = await transaction.medicine.findUniqueOrThrow({ where: { id } });
       await assertNationalDrug(transaction, input.nationalDrugId);
       const specificationChanged = current.barcode !== (input.barcode ?? null) || current.unitBase !== unitToPrisma[input.unitBase] || current.conversionUnit !== input.conversionUnit;
-      const medicine = await transaction.medicine.update({ where: { id }, data: toPrismaInput(input) });
+      const data = toPrismaInput(input);
+      delete data.code; // mã thuốc không sửa được (database cũng chặn bằng trigger)
+      const medicine = await transaction.medicine.update({ where: { id }, data });
       if (specificationChanged) {
         const now = new Date();
         await transaction.medicineSpecification.updateMany({ where: { medicineId: id, effectiveTo: null, effectiveFrom: { lte: now } }, data: { effectiveTo: now } });
@@ -105,7 +109,7 @@ export class PrismaMedicineRepository implements MedicineRepository {
       if (overlap) throw new MedicineDomainError("CONFLICT", "Khoảng hiệu lực quy cách bị chồng lấn.");
       if (input.barcode) {
         const barcodeOverlap = await transaction.medicineSpecification.findFirst({ where: { barcode: input.barcode, effectiveFrom: { lt: end }, AND: [{ OR: [{ effectiveTo: null }, { effectiveTo: { gt: input.effectiveFrom } }] }] } });
-        if (barcodeOverlap) throw new MedicineDomainError("CONFLICT", "Mã thuốc đã tồn tại trong thời gian hiệu lực.");
+        if (barcodeOverlap) throw new MedicineDomainError("CONFLICT", "Barcode đã tồn tại trong thời gian hiệu lực.");
       }
       const specification = await transaction.medicineSpecification.create({ data: { medicineId, barcode: input.barcode ?? null, unitBase: unitToPrisma[input.unitBase], conversionUnit: input.conversionUnit, effectiveFrom: input.effectiveFrom, effectiveTo: input.effectiveTo ?? null } });
       if (input.effectiveFrom <= new Date() && !input.effectiveTo) await transaction.medicine.update({ where: { id: medicineId }, data: { barcode: input.barcode ?? null, unitBase: unitToPrisma[input.unitBase], conversionUnit: input.conversionUnit } });

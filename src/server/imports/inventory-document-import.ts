@@ -16,7 +16,7 @@ export type InventoryDocumentKind = (typeof INVENTORY_DOCUMENT_KINDS)[number];
 
 type Key = "medicine" | "lot" | "expiry" | "quantity" | "purchasePrice" | "location" | "destination" | "actualQty";
 
-const medicineColumn: ColumnSpec<Key> = { key: "medicine", header: "Thuốc", aliases: ["Tên thuốc", "Mã vạch", "Mã thuốc", "Tên hàng"], required: true, hint: "Tên thuốc đúng như trong danh mục, hoặc mã vạch.", example: "Paracetamol 500mg" };
+const medicineColumn: ColumnSpec<Key> = { key: "medicine", header: "Thuốc", aliases: ["Tên thuốc", "Mã vạch", "Barcode", "Mã thuốc", "Tên hàng"], required: true, hint: "Mã thuốc (T00001…), barcode hoặc tên thuốc đúng như trong danh mục.", example: "Paracetamol 500mg" };
 const lotColumn = (required: boolean): ColumnSpec<Key> => ({ key: "lot", header: "Số lô", aliases: ["Lô"], required, hint: required ? "Bắt buộc." : "Bỏ trống nếu thuốc chỉ có một lô còn hàng ở vị trí đó.", example: "L2401" });
 const locationColumn = (header: string, required = true): ColumnSpec<Key> => ({ key: "location", header, aliases: header === "Vị trí" ? ["Mã vị trí", "Kho", "Vị trí kho"] : ["Vị trí", "Mã vị trí nguồn", "Từ vị trí"], required, hint: required ? "Mã vị trí, như trong màn Vị trí kho." : "Mã vị trí. Bỏ trống thì chia vị trí sau trên phiếu nháp.", example: "A1-01" });
 
@@ -56,12 +56,15 @@ class Lookup {
   async medicine(raw: string): Promise<{ medicine?: MedicineRecord; error?: string }> {
     let matches = this.medicines.get(raw);
     if (!matches) {
-      const byBarcode = await this.repository.lookupBarcode(raw);
-      matches = byBarcode ? [byBarcode.medicine] : (await this.repository.list(parseMedicineFilter({ search: raw, active: "active", pageSize: 100 }))).items.filter((item) => looseKey(item.name) === looseKey(raw));
+      // Ưu tiên mã thuốc nội bộ, rồi barcode đang hiệu lực, rồi tên (không phân biệt dấu, hoa thường).
+      const listed = (await this.repository.list(parseMedicineFilter({ search: raw, active: "active", pageSize: 100 }))).items;
+      const byCode = listed.filter((item) => item.code === raw.trim().toUpperCase());
+      const byBarcode = byCode.length ? null : await this.repository.lookupBarcode(raw);
+      matches = byCode.length ? byCode : byBarcode ? [byBarcode.medicine] : listed.filter((item) => looseKey(item.name) === looseKey(raw));
       this.medicines.set(raw, matches);
     }
     if (matches.length === 0) return { error: `Không tìm thấy thuốc "${raw}" (đang dùng) trong danh mục.` };
-    if (matches.length > 1) return { error: `Có ${matches.length} thuốc cùng tên "${raw}"; dùng mã vạch để chọn đúng thuốc.` };
+    if (matches.length > 1) return { error: `Có ${matches.length} thuốc cùng tên "${raw}"; dùng mã thuốc (T00001…) để chọn đúng thuốc.` };
     return { medicine: matches[0] };
   }
 

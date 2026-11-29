@@ -12,9 +12,10 @@ import { countRows, zodMessages, type CommitDecision, type CommitResult, type Im
 
 /** Nhập danh mục thuốc (không đụng tồn kho). Trùng theo mã vạch hoặc tên thì người dùng chọn ghi đè hay bỏ qua. */
 
-type Key = "name" | "unitBase" | "medicineType" | "conversionUnit" | "price" | "purchasePrice" | "reorderThreshold" | "barcode" | "registrationNumber" | "activeIngredient" | "strength" | "dosageForm" | "prescriptionGroup" | "prescribingUnit" | "administrationRoute" | "storageCondition" | "description";
+type Key = "code" | "name" | "unitBase" | "medicineType" | "conversionUnit" | "price" | "purchasePrice" | "reorderThreshold" | "barcode" | "registrationNumber" | "activeIngredient" | "strength" | "dosageForm" | "prescriptionGroup" | "prescribingUnit" | "administrationRoute" | "storageCondition" | "description";
 
 export const MEDICINE_COLUMNS: ReadonlyArray<ColumnSpec<Key>> = [
+  { key: "code", header: "Mã thuốc", aliases: ["Mã", "Mã hàng", "Mã sản phẩm"], hint: "Bỏ trống để hệ thống tự cấp (T00001…). Có mã cũ (vd từ AppSheet) thì giữ nguyên mã đó; mã đã cấp không đổi được.", example: "" },
   { key: "name", header: "Tên thuốc", aliases: ["Tên", "Tên sản phẩm", "Tên hàng"], required: true, hint: "Bắt buộc.", example: "Paracetamol 500mg" },
   { key: "unitBase", header: "Đơn vị", aliases: ["Đơn vị tính", "ĐVT", "Đơn vị cơ sở"], required: true, hint: `Một trong: ${MEDICINE_BASE_UNIT_LABELS.join(", ")}.`, example: "Hộp" },
   { key: "conversionUnit", header: "Quy đổi", aliases: ["Đơn vị quy đổi", "Số viên/đơn vị", "Hệ số quy đổi"], hint: "Số đơn vị nhỏ nhất trong một đơn vị (vd 1 hộp = 100 viên thì ghi 100). Trống = 1.", example: 100 },
@@ -22,7 +23,7 @@ export const MEDICINE_COLUMNS: ReadonlyArray<ColumnSpec<Key>> = [
   { key: "purchasePrice", header: "Giá mua", aliases: ["Giá nhập", "Đơn giá nhập"], required: true, hint: "Giá mua một đơn vị (theo cột Đơn vị), số nguyên (đồng).", example: 120000 },
   { key: "medicineType", header: "Loại", aliases: ["Loại thuốc"], hint: `${MedicineTypeSchema.options.join(", ")}. Trống = Thuốc uống.`, example: "Thuốc uống" },
   { key: "reorderThreshold", header: "Ngưỡng tồn", aliases: ["Tồn tối thiểu", "Mức tồn tối thiểu"], hint: "Báo sắp hết hàng khi tồn dưới mức này. Trống = 0.", example: 50 },
-  { key: "barcode", header: "Mã vạch", aliases: ["Mã thuốc", "Barcode"], hint: "Dùng để nhận biết thuốc trùng.", example: "8934567890123" },
+  { key: "barcode", header: "Barcode", aliases: ["Mã vạch"], hint: "Dùng để quét và nhận biết thuốc trùng.", example: "8934567890123" },
   { key: "registrationNumber", header: "Số đăng ký", aliases: ["SĐK"], hint: "Ví dụ VD-12345-19.", example: "" },
   { key: "activeIngredient", header: "Hoạt chất", hint: "", example: "Paracetamol" },
   { key: "strength", header: "Hàm lượng", hint: "", example: "500mg" },
@@ -73,16 +74,18 @@ function toInput(values: MedicineImportValues, base?: MedicineRecord): Record<st
   return input;
 }
 
-/** Thuốc trùng: cùng mã vạch (đang hiệu lực), hoặc cùng tên (không phân biệt dấu, hoa thường), kể cả thuốc đã ngừng. */
-async function duplicatesOf(repository: PrismaMedicineRepository, name: string, barcode: string | null | undefined): Promise<MedicineRecord[]> {
+/** Thuốc trùng: cùng mã thuốc, cùng barcode (đang hiệu lực), hoặc cùng tên (không phân biệt dấu, hoa thường), kể cả thuốc đã ngừng. */
+async function duplicatesOf(repository: PrismaMedicineRepository, name: string, barcode: string | null | undefined, code?: string | null): Promise<MedicineRecord[]> {
   const found = new Map<string, MedicineRecord>();
+  const normalizedCode = code?.trim().toUpperCase();
+  if (normalizedCode) for (const item of (await repository.list(parseMedicineFilter({ search: normalizedCode, active: "all", pageSize: 100 }))).items) if (item.code === normalizedCode) found.set(item.id, item);
   if (barcode) { const hit = await repository.lookupBarcode(barcode); if (hit) found.set(hit.medicine.id, hit.medicine); }
   const byName = await repository.list(parseMedicineFilter({ search: name, active: "all", pageSize: 100 }));
   for (const item of byName.items) if (looseKey(item.name) === looseKey(name)) found.set(item.id, item);
   return [...found.values()];
 }
 
-const describe = (medicine: MedicineRecord) => ({ id: medicine.id, label: medicine.name, detail: [medicine.unitBase, medicine.barcode, medicine.active ? null : "đã ngừng dùng"].filter(Boolean).join(" · ") });
+const describe = (medicine: MedicineRecord) => ({ id: medicine.id, label: medicine.name, detail: [medicine.code, medicine.unitBase, medicine.barcode, medicine.active ? null : "đã ngừng dùng"].filter(Boolean).join(" · ") });
 
 export async function previewMedicineImport(prisma: PrismaClient, table: ImportTable): Promise<ImportPreview<MedicineImportValues>> {
   const { mapping, missing } = mapColumns(table.headers, MEDICINE_COLUMNS);
@@ -91,19 +94,22 @@ export async function previewMedicineImport(prisma: PrismaClient, table: ImportT
   const repository = new PrismaMedicineRepository(prisma);
   const seenNames = new Map<string, number>();
   const seenBarcodes = new Map<string, number>();
+  const seenCodes = new Map<string, number>();
   const rows: PreviewRow<MedicineImportValues>[] = [];
   for (const row of table.rows) {
     const { values, errors } = readRow(pickCells(row, mapping), present);
-    const summary = [values.name, values.unitBase, values.barcode].filter(Boolean).join(" · ");
+    const summary = [values.code, values.name, values.unitBase, values.barcode].filter(Boolean).join(" · ");
     if (errors.length) { rows.push({ rowNumber: row.rowNumber, status: "error", errors, values, summary }); continue; }
     const name = typeof values.name === "string" ? values.name : "";
     const barcode = typeof values.barcode === "string" ? values.barcode : null;
+    const code = typeof values.code === "string" ? values.code.trim().toUpperCase() : null;
     if (!name) { rows.push({ rowNumber: row.rowNumber, status: "error", errors: ["Tên thuốc là bắt buộc."], values, summary }); continue; }
-    const earlier = seenNames.get(looseKey(name)) ?? (barcode ? seenBarcodes.get(barcode) : undefined);
+    const earlier = seenNames.get(looseKey(name)) ?? (barcode ? seenBarcodes.get(barcode) : undefined) ?? (code ? seenCodes.get(code) : undefined);
     if (earlier) { rows.push({ rowNumber: row.rowNumber, status: "error", errors: [`Trùng với dòng ${earlier} trong file.`], values, summary }); continue; }
     seenNames.set(looseKey(name), row.rowNumber);
     if (barcode) seenBarcodes.set(barcode, row.rowNumber);
-    const candidates = await duplicatesOf(repository, name, barcode);
+    if (code) seenCodes.set(code, row.rowNumber);
+    const candidates = await duplicatesOf(repository, name, barcode, code);
     // Dòng trùng sẽ được ghép vào thuốc đang có (cột vắng giữ nguyên), nên kiểm tra dữ liệu SAU khi ghép, không phải như tạo mới.
     const parsed = MedicineInputSchema.safeParse(toInput(values, candidates[0]));
     if (!parsed.success) { rows.push({ rowNumber: row.rowNumber, status: "error", errors: zodMessages(parsed.error.issues, LABELS), values, summary }); continue; }
@@ -129,7 +135,7 @@ export async function commitMedicineImport(prisma: PrismaClient, actorId: string
     try {
       const name = typeof decision.values.name === "string" ? decision.values.name.trim() : "";
       if (!name) { results.push({ rowNumber: decision.rowNumber, outcome: "failed", message: "Tên thuốc là bắt buộc." }); continue; }
-      const candidates = await duplicatesOf(repository, name, typeof decision.values.barcode === "string" ? decision.values.barcode : null);
+      const candidates = await duplicatesOf(repository, name, typeof decision.values.barcode === "string" ? decision.values.barcode : null, typeof decision.values.code === "string" ? decision.values.code : null);
       if (decision.action === "create") {
         if (candidates.length) { results.push({ rowNumber: decision.rowNumber, outcome: "failed", message: "Đã có thuốc trùng; chọn ghi đè hoặc bỏ qua." }); continue; }
         const fresh = MedicineInputSchema.safeParse(toInput(decision.values));

@@ -13,7 +13,7 @@ export const MedicineTypeSchema = z.enum(["Thuốc uống", "Thuốc tiêm", "D�
 /** purchasePrice là giá mua theo đơn vị bán (vd theo Hộp); kết quả trả về là giá bán theo Cái (đơn vị cơ sở). */
 export function calculateDefaultSalePrice(purchasePrice: number, conversionUnit: number) { return Math.round((purchasePrice / conversionUnit) * 1.2); }
 export const MedicineSpecificationInputSchema = z.object({
-  barcode: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().trim().max(100, "Mã thuốc tối đa 100 ký tự.").nullable().optional()),
+  barcode: z.preprocess((value) => typeof value === "string" && value.trim() === "" ? null : value, z.string().trim().max(100, "Barcode tối đa 100 ký tự.").nullable().optional()),
   unitBase: MedicineBaseUnitSchema,
   conversionUnit: z.number().int("Đơn vị quy đổi phải là số nguyên.").min(1, "Đơn vị quy đổi tối thiểu là 1."),
   effectiveFrom: z.coerce.date(),
@@ -23,10 +23,17 @@ export const MedicineSpecificationInputSchema = z.object({
   if (value.effectiveTo && value.effectiveTo <= value.effectiveFrom) context.addIssue({ code: z.ZodIssueCode.custom, path: ["effectiveTo"], message: "Thời điểm kết thúc phải sau thời điểm bắt đầu." });
 });
 
+/** Mã thuốc nội bộ: chữ in hoa, số, dấu chấm, gạch; tối đa 20 ký tự. Bỏ trống thì database tự cấp T00001, T00002... */
+export const MEDICINE_CODE_PATTERN = /^[A-Z0-9][A-Z0-9._-]{0,19}$/;
 export const MedicineInputSchema = z.object({
+  /** Chỉ dùng khi TẠO (vd nhập Excel giữ mã cũ từ AppSheet); mã đã cấp không sửa được (sửa thuốc bỏ qua trường này). */
+  code: z.preprocess(
+    (value) => (typeof value === "string" ? (value.trim() === "" ? undefined : value.trim().toUpperCase()) : value ?? undefined),
+    z.string().regex(MEDICINE_CODE_PATTERN, "Mã thuốc chỉ gồm chữ, số, dấu chấm hoặc gạch, tối đa 20 ký tự.").optional(),
+  ),
   barcode: z.preprocess(
     (value) => typeof value === "string" && value.trim() === "" ? null : value,
-    z.string().trim().max(100, "Mã thuốc tối đa 100 ký tự.").nullable().optional(),
+    z.string().trim().max(100, "Barcode tối đa 100 ký tự.").nullable().optional(),
   ),
   name: z.string().trim().min(1, "Tên thuốc là bắt buộc.").max(200),
   medicineType: MedicineTypeSchema.default("Thuốc uống"),

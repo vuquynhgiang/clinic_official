@@ -124,4 +124,5 @@ export async function resetTestDatabase(prisma: PrismaClient): Promise<void> {
   await prisma.warehouse.deleteMany();
   await prisma.branch.deleteMany();
   await prisma.medicine.deleteMany();
+  await prisma.medicineCodeCounter.deleteMany();
 }

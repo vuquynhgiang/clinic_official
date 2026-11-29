@@ -579,6 +579,8 @@ enum MedicineType {
 
 model Medicine {
   id                  String           @id @default(uuid()) @db.Uuid
+  /// Mã nội bộ T00001... do DB cấp (trigger medicines_assign_code) khi tạo, không sửa được; duy nhất theo tenant. Tách khỏi barcode.
+  code                String           @unique @default(dbgenerated("''::character varying")) @db.VarChar(20)
   barcode             String?          @unique @db.VarChar(100)
   name                String           @db.VarChar(200)
   medicineType        MedicineType     @default(ORAL) @map("medicine_type")
@@ -1823,3 +1825,13 @@ model NationalDrugSyncState {
   @@map("national_drug_sync_state")
 }
 
+/// Bộ đếm cấp mã thuốc T00001... theo tenant (một dòng id = 1); chỉ trigger medicines_assign_code ghi.
+model MedicineCodeCounter {
+  id        Int @id @default(1)
+  lastValue Int @map("last_value")
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "medicine_code_counters_tenant_idx")
+  @@map("medicine_code_counters")
+}

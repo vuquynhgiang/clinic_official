@@ -24,7 +24,7 @@ import type { NationalDrugView } from "@/server/medicine/application/national-dr
 const { Text } = Typography;
 const { TextArea } = Input;
 
-type Medicine = { nationalDrugId?: string | null; registrationNumber?: string | null; activeIngredient?: string | null; strength?: string | null; dosageForm?: string | null; prescriptionGroup?: string; prescribingUnit?: string | null; administrationRoute?: string | null; storageCondition?: string; id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: MedicineBaseUnitLabel; description: string | null; imageKey?: string | null; price: number; purchasePrice: number; conversionUnit: number; reorderThreshold: number; active: boolean };
+type Medicine = { code: string; nationalDrugId?: string | null; registrationNumber?: string | null; activeIngredient?: string | null; strength?: string | null; dosageForm?: string | null; prescriptionGroup?: string; prescribingUnit?: string | null; administrationRoute?: string | null; storageCondition?: string; id: string; barcode: string | null; name: string; medicineType: "Thuốc uống" | "Thuốc tiêm" | "Dụng cụ y tế"; unitBase: MedicineBaseUnitLabel; description: string | null; imageKey?: string | null; price: number; purchasePrice: number; conversionUnit: number; reorderThreshold: number; active: boolean };
 type MedicineSpecification = { id: string; medicineId: string; barcode: string | null; unitBase: Medicine["unitBase"]; conversionUnit: number; effectiveFrom: string; effectiveTo: string | null };
 type MedicineImage = { id: string; isDefault: boolean; url: string; thumbnailUrl: string; size?: number };
 type PendingImage = { file: File; previewUrl: string };
@@ -63,6 +63,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   const [form] = Form.useForm();
   /** Liên kết danh mục quốc gia của thuốc đang sửa/tạo (id gửi lên server) và thông tin để hiển thị. */
   const [nationalDrugId, setNationalDrugId] = useState<string | null>(null);
+  const [editingCode, setEditingCode] = useState<string | null>(null);
   const [nationalDrug, setNationalDrug] = useState<NationalDrugView | null>(null);
   const hydrated = useHydrated();
   const confirm = useConfirm();
@@ -93,7 +94,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
 
   // Thanh tìm kiếm chung (icon cạnh chuông): từ khóa theo tên thuốc, bộ lọc trạng thái dùng; chọn cả hai trạng thái = tất cả.
   const searchConfig = useMemo<SearchConfig>(() => ({
-    placeholder: "Tên thuốc",
+    placeholder: "Tên, mã thuốc hoặc barcode",
     groups: [{ key: "active", options: [{ value: "active", label: "Đang dùng" }, { value: "inactive", label: "Ngừng dùng" }] }],
     state: { query: submittedSearch, filters: { active: active === "all" ? [] : [active] } },
     onChange: (next) => {
@@ -111,7 +112,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     setEditingId(null); 
     setImages([]); setPendingFiles([]); setPendingDeleteIds([]); setPendingDefaultId(null);
     setSpecifications([]); 
-    setNationalDrugId(null); setNationalDrug(null);
+    setNationalDrugId(null); setNationalDrug(null); setEditingCode(null);
     form.resetFields();
     form.setFieldsValue({ medicineType: "Thuốc uống", unitBase: "Hộp", conversionUnit: 1, purchasePrice: 0, price: 0, reorderThreshold: 0, prescriptionGroup: "c", storageCondition: "NORMAL" });
     setSaleTouched(false); 
@@ -133,7 +134,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     setPendingFiles([]); setPendingDeleteIds([]); setPendingDefaultId(null);
     void loadImages(item.id);
     void loadSpecifications(item.id); 
-    setNationalDrugId(item.nationalDrugId ?? null); setNationalDrug(null);
+    setNationalDrugId(item.nationalDrugId ?? null); setNationalDrug(null); setEditingCode(item.code);
     if (item.nationalDrugId) void loadNationalDrug(item.nationalDrugId);
     form.setFieldsValue({ 
       barcode: item.barcode ?? "", 
@@ -275,7 +276,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
 
   const columns = [
     { title: "Ảnh", width: 64, render: (_: unknown, r: Medicine) => r.imageKey ? <Image width={36} height={36} style={{ objectFit: "cover", borderRadius: 6 }} src={`/api/medicines/${r.id}/image?size=thumb`} preview={{ src: `/api/medicines/${r.id}/image` }} alt={`Ảnh ${r.name}`} /> : <Text type="secondary">—</Text> },
-    { title: "Mã thuốc", dataIndex: "barcode", width: 120, render: (v: string) => <Text strong>{v || "—"}</Text> },
+    { title: "Mã thuốc", width: 140, render: (_: unknown, r: Medicine) => <span className="cell-stack"><Text strong>{r.code}</Text>{r.barcode && <Text type="secondary" style={{ fontSize: 12 }}>{r.barcode}</Text>}</span> },
     { title: "Tên thuốc", width: 220, render: (_: unknown, r: Medicine) => <div className="medicine-name-cell"><Text strong>{r.name}</Text>{r.description && <Text type="secondary" className="medicine-description">{r.description}</Text>}</div> },
     { title: "Loại", dataIndex: "medicineType", width: 130 },
     { title: "Đơn thuốc quốc gia", width: 160, render: (_: unknown, r: Medicine) => {
@@ -364,7 +365,8 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
           <Form.Item label="Tra danh mục quốc gia" extra={nationalDrug ? <NationalDrugInfo drug={nationalDrug} onUnlink={() => { setNationalDrugId(null); setNationalDrug(null); }} /> : nationalDrugId ? <Text type="secondary" style={{ fontSize: 12 }}>Đã liên kết danh mục quốc gia.</Text> : "Chọn để điền sẵn tên, số đăng ký, hoạt chất, hàm lượng, dạng bào chế và gợi ý quy cách."}>
             <NationalDrugSearch onPick={pickNationalDrug} />
           </Form.Item>
-          <Form.Item name="barcode" label="Mã thuốc"><Input placeholder="Quét barcode hoặc nhập tay" maxLength={100} /></Form.Item>
+          <Form.Item label="Mã thuốc" extra={editingId ? undefined : "Hệ thống tự cấp khi lưu, không sửa được sau đó."}><Text strong={Boolean(editingCode)} type={editingCode ? undefined : "secondary"}>{editingCode ?? "Tự cấp (T00001…)"}</Text></Form.Item>
+          <Form.Item name="barcode" label="Barcode"><Input placeholder="Quét barcode hoặc nhập tay" maxLength={100} /></Form.Item>
           <Form.Item name="name" label="Tên thuốc" rules={[{ required: true, message: "Nhập tên thuốc" }]}><Input maxLength={200} /></Form.Item>
           <Form.Item name="medicineType" label="Loại" rules={[{ required: true }]}>
             <Select>

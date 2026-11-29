@@ -69,7 +69,7 @@ describe("Medicine catalog", () => {
 
   it("từ chối giá hoặc ngưỡng tồn âm trước khi ghi", () => {
     expect(parseMedicineInput({ ...valid, barcode: "   " }).barcode).toBeNull();
-    expect(() => parseMedicineInput({ ...valid, barcode: "x".repeat(101) })).toThrow("Mã thuốc tối đa 100 ký tự.");
+    expect(() => parseMedicineInput({ ...valid, barcode: "x".repeat(101) })).toThrow("Barcode tối đa 100 ký tự.");
     expect(() => parseMedicineInput({ ...valid, price: -1 })).toThrow("Giá bán không được âm.");
     expect(() => parseMedicineInput({ ...valid, reorderThreshold: -1 })).toThrow("Ngưỡng tồn không được âm.");
   });

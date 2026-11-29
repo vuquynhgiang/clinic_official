@@ -16,7 +16,7 @@ export type StockRecord = {
   locationId: string;
   qtyOnHand: number;
   updatedAt: Date;
-  medicine: { id: string; barcode: string | null; name: string; unitBase: MedicineBaseUnitLabel; active: boolean; imageKey: string | null };
+  medicine: { id: string; code: string; barcode: string | null; name: string; unitBase: MedicineBaseUnitLabel; active: boolean; imageKey: string | null };
   lot: { id: string; lotNumber: string; expiredDate: Date | null };
   location: { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
   status: StockStatus;
@@ -31,7 +31,7 @@ export type ProductStockRecord = {
   // qtyOnHand (cộng cả lô hết hạn/inactive), dùng khi cần biết số thực sự có thể xuất.
   usableQtyOnHand: number;
   updatedAt: Date;
-  medicine: { id: string; barcode: string | null; name: string; unitBase: MedicineBaseUnitLabel; active: boolean; imageKey: string | null };
+  medicine: { id: string; code: string; barcode: string | null; name: string; unitBase: MedicineBaseUnitLabel; active: boolean; imageKey: string | null };
   status: ProductStockStatus;
 };
 

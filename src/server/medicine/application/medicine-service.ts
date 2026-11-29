@@ -12,6 +12,8 @@ export type MedicineRecord = {
   purchasePrice: number;
   conversionUnit: number;
   reorderThreshold: number;
+  /** Mã nội bộ T00001... (database cấp khi tạo, không đổi). */
+  code: string;
   registrationNumber: string | null;
   /** Liên kết tới danh mục thuốc dùng chung (bản sao national_drugs). */
   nationalDrugId: string | null;

@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 function errorResponse(error: unknown): Response {
   if (error instanceof MedicineDomainError) return domainErrorResponse(error);
   if (isPrismaErrorCode(error, "P2025")) return Response.json({ error: { code: "NOT_FOUND", message: "Không tìm thấy thuốc." } }, { status: 404 });
-  if (isPrismaErrorCode(error, "P2002")) return Response.json({ error: { code: "DUPLICATE_BARCODE", message: "Mã thuốc đã tồn tại trong thời gian hiệu lực." } }, { status: 409 });
+  if (isPrismaErrorCode(error, "P2002")) return Response.json({ error: { code: "DUPLICATE_BARCODE", message: "Barcode đã tồn tại trong thời gian hiệu lực." } }, { status: 409 });
   return internalErrorResponse("medicine_api_unhandled_error", error, "Không thể xử lý danh mục thuốc.");
 }
 

@@ -12,7 +12,7 @@ import { EyeOutlined, MedicineBoxOutlined, CheckCircleOutlined, StopOutlined } f
 
 const { Text } = Typography;
 
-type MedicineSummary = { id: string; barcode: string | null; name: string; unitBase: MedicineBaseUnitLabel; active: boolean; imageKey: string | null };
+type MedicineSummary = { id: string; code?: string; barcode: string | null; name: string; unitBase: MedicineBaseUnitLabel; active: boolean; imageKey: string | null };
 type ProductStockItem = { scope: "product"; id: string; medicineId: string; qtyOnHand: number; updatedAt: string; medicine: MedicineSummary; status: { medicineActive: boolean } };
 /** Vị trí của một dòng tồn (bản rút gọn). */
 type StockLocation = { id: string; code: string; warehouse: string; shelfCode: string; level: number; active: boolean };
@@ -152,7 +152,7 @@ export function StockManagement({ initialItems, initialView = "product", initial
   }
 
   const productColumns = [
-    { title: "Mã thuốc", width: 140, render: (_: unknown, r: ProductStockItem) => r.medicine.barcode || "—" },
+    { title: "Mã thuốc", width: 140, render: (_: unknown, r: ProductStockItem) => r.medicine.code ?? r.medicine.barcode ?? "—" },
     { title: "Thuốc", width: 280, render: (_: unknown, r: ProductStockItem) => medicineCell(r.medicine) },
     { title: "Số lượng", dataIndex: "qtyOnHand", width: 120, align: "right" as const, render: (v: number) => <Text strong>{formatNumber(v)}</Text> },
     { title: "Đơn vị cơ sở", width: 120, render: () => "Cái" },
