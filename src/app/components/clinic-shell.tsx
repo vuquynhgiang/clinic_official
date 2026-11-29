@@ -272,7 +272,8 @@ export function ClinicShell({ children, displayName, cashierEnabled = false, par
         </div>
       </Sider>
 
-      <Layout style={{ marginLeft: collapsed ? 80 : 248, transition: "margin-left 0.2s" }}>
+      {/* minWidth 0: khung nội dung không tự giãn theo bảng rộng (bảng cuộn ngang trong khung của nó, trang không tràn ở màn 13 inch). */}
+      <Layout style={{ marginLeft: collapsed ? 80 : 248, transition: "margin-left 0.2s", minWidth: 0 }}>
         <div style={{ position: "fixed", top: 14, right: 24, zIndex: 15, display: "flex", alignItems: "center", gap: 4 }}>
           <GlobalSearch />
           <Popover open={notifOpen} onOpenChange={setNotifOpen} title="Thông báo" content={<NotificationContent state={notifState} error={notifError} loading={notifLoading} onClose={() => setNotifOpen(false)} onAcknowledge={(alert) => void acknowledgeAlert(alert)} />} trigger="click" placement="bottomRight">
@@ -281,7 +282,7 @@ export function ClinicShell({ children, displayName, cashierEnabled = false, par
               </Badge>
             </Popover>
         </div>
-        <Content style={{ padding: "64px 32px 64px", width: "100%" }}>
+        <Content style={{ padding: "64px 32px 64px", width: "100%", minWidth: 0 }}>
           <SubscriptionBanner notice={subscriptionNotice} />
           <SubscriptionReadOnlyProvider readOnly={subscriptionReadOnly}>{children}</SubscriptionReadOnlyProvider>
         </Content>

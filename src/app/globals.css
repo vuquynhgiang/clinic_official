@@ -682,6 +682,8 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 .clinic-table-column-picker { margin-left: auto; display: inline-flex; align-items: center; border: 0; border-radius: 6px; background: transparent; padding: 4px 6px; color: var(--muted); cursor: pointer; font-size: 15px; }
 .clinic-table-column-picker:hover { background: var(--muted-surface); color: var(--ink); }
 /* Danh sách bệnh nhân: chữ lớn hơn, hàng thoáng (khớp .assistant-suggestion của Trợ lý AI: 14px, đệm dọc 16px). */
+/* Bảng (luôn có cuộn ngang) không được làm giãn khung chứa: lấp đầy chiều ngang có sẵn và cuộn bên trong, để trang không tràn ở màn nhỏ (13 inch). */
+.clinic-table.ant-table-wrapper { contain: inline-size; width: 100%; }
 .clinic-table.list-table .ant-table-tbody > tr > td { padding: 16px 12px; font-size: 14px; line-height: 1.5715; }
 .clinic-table.list-table .ant-table-tbody > tr > td .ant-typography { font-size: 14px; }
 /* Nút antd toàn hệ thống theo kiểu viên thuốc của Calendar (trừ nút chỉ có icon/văn bản/link và trang Trợ lý AI). */
