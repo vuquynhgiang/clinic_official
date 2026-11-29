@@ -20,6 +20,7 @@ import { PlusOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutline
 import { DocumentImportDialog } from "@/app/components/document-import-dialog";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
+import { useHydrated } from "@/app/components/use-hydrated";
 
 const { Text } = Typography;
 const { TextArea } = Input;
@@ -77,6 +78,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
   
   const [form] = Form.useForm();
   const confirm = useConfirm();
+  const hydrated = useHydrated();
 
   // Thanh tìm kiếm chung (icon cạnh chuông): từ khóa mã phiếu/lý do/thuốc + lọc trạng thái phiếu.
   const searchConfig = useMemo<SearchConfig>(() => ({
@@ -283,7 +285,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
         />
       </div>
 
-      <Modal open={open} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`}</ModalTitle>} onCancel={closeForm} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width="min(940px, calc(100vw - 32px))" centered destroyOnHidden forceRender>
+      {hydrated && <Modal open={open} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? `Sửa phiếu ${title.toLowerCase()}` : `Thêm phiếu ${title.toLowerCase()}`}</ModalTitle>} onCancel={closeForm} onOk={save} okText={editingId ? "Lưu thay đổi" : "Lưu phiếu nháp"} width="min(940px, calc(100vw - 32px))" centered destroyOnHidden forceRender>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         
         <SectionTabs nav={nav} items={[{ key: "info", label: "Thông tin phiếu" }, { key: "detail", label: `Chi tiết ${kind === "COUNT" ? "tồn kho" : "thuốc"}` }]} />
@@ -352,7 +354,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
           </div>
         </Form>
         </SectionScroll>
-      </Modal>
+      </Modal>}
 
       {detailPickerOpen && <DetailPicker route={route} stockOptions={stockOptions} selectedIds={selectedStockIds} search={detailSearch} onSearchChange={setDetailSearch} onToggle={(id) => setSelectedStockIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])} onConfirm={confirmDetailPicker} onClose={() => setDetailPickerOpen(false)} />}
     </div>
