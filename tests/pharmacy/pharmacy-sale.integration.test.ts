@@ -12,6 +12,8 @@ import { createPatient } from "@/server/clinical/application/patient-service";
 import { createPrescriptionLine } from "@/server/clinical/application/prescription-service";
 import { createVisit } from "@/server/clinical/application/visit-service";
 import { PrismaPharmacyRepository } from "@/server/pharmacy/prisma-pharmacy-repository";
+import { POST as previewRoute } from "@/app/api/pharmacy/preview/route";
+
 import { resetTestDatabase } from "../inventory/test-database";
 
 vi.mock("@/server/auth/application/session-guard", () => ({ getCurrentDoctor: vi.fn() }));
@@ -193,3 +195,55 @@ describe("mở lại hoặc hủy phiếu khám khi đã bán thuốc", () => {
     expect((await prisma.visit.findUniqueOrThrow({ where: { id: visit.id } })).status).toBe("DRAFT");
   });
 });
+
+describe("quầy dược: sửa sau code review", () => {
+  it("dòng mua ngoài không hiện để bán, không bán được; phiếu chỉ còn thuốc mua ngoài không nằm trong danh sách chờ", async () => {
+    const visit = await newVisit();
+    const a = await med("Thuốc bán", 1000);
+    const x = await med("Thuốc mua ngoài", 5000);
+    const lineA = (await createPrescriptionLine(visit.id, { medicineId: a.id, quantityBase: 2 }, doctorId, prescriptions)).lines[0];
+    const lineX = (await createPrescriptionLine(visit.id, { medicineId: x.id, quantityBase: 3, externalPurchase: true }, doctorId, prescriptions)).lines.find((line) => line.medicineId === x.id)!;
+    await addStock(a.id, "LOT-S", iso(200), 10, `LOC-S${seq}`);
+    await addStock(x.id, "LOT-X", iso(200), 10, `LOC-X${seq}`);
+    expect((await post(completeRoute, visit.id, `c-${++k}`)).status).toBe(200);
+
+    const detail = await pharmacy.getVisitDetail(visit.id);
+    expect(detail.lines.map((line) => line.medicineName)).toEqual(["Thuốc bán"]);
+    await expect(pharmacy.createSale({ visitId: visit.id, items: [{ prescriptionLineId: lineX.id, quantity: 3 }], paymentMethod: "CASH" }, doctorId, "sale-ext")).rejects.toThrow(/mua ngoài/);
+    await expect(pharmacy.preview(visit.id, [{ prescriptionLineId: lineX.id, quantity: 1 }])).rejects.toThrow(/mua ngoài/);
+
+    await pharmacy.createSale({ visitId: visit.id, items: [{ prescriptionLineId: lineA.id, quantity: 2 }], paymentMethod: "CASH" }, doctorId, "sale-ext-ok");
+    expect((await pharmacy.listPending("")).some((item) => item.visitId === visit.id)).toBe(false); // chỉ còn dòng mua ngoài
+  });
+
+  it("chọn lô không hợp lệ qua route trả lỗi rõ ràng (4xx), không phải 500", async () => {
+    const { visit, lineA, stockB } = await completedVisit();
+    const response = await previewRoute(new Request("http://localhost/api/pharmacy/preview", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ visitId: visit.id, items: [{ prescriptionLineId: lineA.id, quantity: 2 }], allocations: [{ prescriptionLineId: lineA.id, stockId: stockB.id, quantity: 2 }] }) }));
+    expect(response.status).toBeGreaterThanOrEqual(400);
+    expect(response.status).toBeLessThan(500);
+    expect((await response.json()).error.message).toBeTruthy();
+  });
+
+  it("gửi lại cùng khóa nhưng khác nội dung thì báo xung đột, không trả phiếu cũ như thể đã ghi nội dung mới", async () => {
+    const { visit, lineA, stockA } = await completedVisit();
+    const input = { visitId: visit.id, items: [{ prescriptionLineId: lineA.id, quantity: 3 }], paymentMethod: "CASH" as const };
+    const first = await pharmacy.createSale(input, doctorId, "sale-hash");
+    expect((await pharmacy.createSale({ ...input, items: [...input.items] }, doctorId, "sale-hash")).id).toBe(first.id); // cùng nội dung: trả phiếu cũ
+    await expect(pharmacy.createSale({ ...input, items: [{ prescriptionLineId: lineA.id, quantity: 5 }] }, doctorId, "sale-hash")).rejects.toThrow(/nội dung khác/);
+    await expect(pharmacy.createSale({ ...input, paymentMethod: "TRANSFER" }, doctorId, "sale-hash")).rejects.toThrow(/nội dung khác/);
+    expect(await qty(stockA.id)).toBe(22);
+    expect(await prisma.pharmacySale.count()).toBe(1);
+  });
+
+  it("hai quầy bán đồng thời (phiếu bán đầu ngày, cùng lô) đều thành công nhờ tự chạy lại, mã BT không trùng", async () => {
+    const one = await completedVisit();
+    const two = await completedVisit();
+    const [a, b] = await Promise.all([
+      pharmacy.createSale({ visitId: one.visit.id, items: [{ prescriptionLineId: one.lineA.id, quantity: 2 }], paymentMethod: "CASH" }, doctorId, "sale-par-1"),
+      pharmacy.createSale({ visitId: two.visit.id, items: [{ prescriptionLineId: two.lineA.id, quantity: 2 }], paymentMethod: "CASH" }, doctorId, "sale-par-2"),
+    ]);
+    expect(new Set([a.saleCode, b.saleCode]).size).toBe(2);
+    expect(await prisma.pharmacySale.count()).toBe(2);
+  });
+});
+

@@ -1530,6 +1530,8 @@ model PharmacySale {
   voidedBy       String?       @map("voided_by") @db.Uuid
   voidReason     String?       @map("void_reason") @db.Text
   idempotencyKey String        @unique @map("idempotency_key") @db.VarChar(100)
+  /// Hash nội dung yêu cầu bán (cùng khóa idempotency mà khác nội dung thì từ chối); NULL ở phiếu tạo trước khi có cột này.
+  requestHash    String?       @map("request_hash") @db.Char(64)
 
   prescription Prescription       @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
   lines        PharmacySaleLine[]

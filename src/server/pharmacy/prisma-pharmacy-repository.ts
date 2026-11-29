@@ -6,6 +6,7 @@ import { clinicToday, clinicTodayDate } from "@/shared/clinic-date";
 import { allocateFefo, allocateManual, type FefoAvailableCandidate, type FefoPreviewLine, type FefoPrescriptionLine } from "../inventory/application/fefo-preview-service";
 import { loadFefoCandidates } from "../inventory/adapters/fefo-candidates";
 import { postLedgerEntryInTransaction } from "../inventory/adapters/prisma-inventory-repository";
+import { withTransactionRetry } from "../inventory/application/post-ledger-entry";
 import { PharmacyDomainError, type CreateSaleInput } from "./pharmacy-command";
 
 export type SaleAllocation = { lotId: string; lotNumber: string; expiryDate: string | null; locationId: string; locationCode: string; quantityBase: number };
@@ -37,8 +38,11 @@ async function soldByLine(client: Prisma.TransactionClient | PrismaClient, lineI
   return new Map(rows.map((row) => [row.prescriptionLineId, row._sum.quantity ?? 0]));
 }
 
+/** Dòng bán được ở quầy dược: bỏ dòng "mua ngoài" (bác sĩ đã chỉ định bệnh nhân mua ở nơi khác, vd thuốc có lô quá hạn/sắp hết hạn). */
+const sellable = <T extends { externalPurchase: boolean }>(lines: T[]) => lines.filter((line) => !line.externalPurchase);
+
 function toLines(prescription: PrescriptionForSale, sold: Map<string, number>): SaleLineView[] {
-  return prescription.lines.map((line) => {
+  return sellable(prescription.lines).map((line) => {
     const soldQuantity = sold.get(line.id) ?? 0;
     return { prescriptionLineId: line.id, medicineId: line.medicineId, medicineName: line.medicine.name, unit: unitOf(line.medicine), prescribed: line.quantityBase, sold: soldQuantity, remaining: Math.max(0, line.quantityBase - soldQuantity), unitPrice: line.unitPriceSnapshot, notes: line.notes };
   });
@@ -58,6 +62,7 @@ async function planSale(transaction: Prisma.TransactionClient, prescription: Pre
   for (const item of items) {
     const line = lineById.get(item.prescriptionLineId);
     if (!line) throw new PharmacyDomainError("NOT_FOUND", "Dòng toa không thuộc phiếu khám này.");
+    if (line.externalPurchase) throw new PharmacyDomainError("CONFLICT", `${line.medicine.name}: bác sĩ chỉ định mua ngoài, không bán tại quầy dược.`);
     const remaining = line.quantityBase - (sold.get(line.id) ?? 0);
     if (item.quantity > remaining) throw new PharmacyDomainError("CONFLICT", `${line.medicine.name}: còn lại ${Math.max(0, remaining)} chưa bán, không thể bán ${item.quantity}.`);
     requested.push({ id: line.id, prescriptionId: prescription.id, medicineId: line.medicineId, quantityBase: item.quantity, medicine: { id: line.medicine.id, name: line.medicine.name, active: line.medicine.active } });
@@ -89,6 +94,13 @@ function toPreview(plan: Awaited<ReturnType<typeof planSale>>, quantities: Map<s
   return { fullyAvailable: plan.allocated.every((entry: FefoPreviewLine) => entry.fullyAvailable), total: lines.reduce((sum, line) => sum + line.amount, 0), lines };
 }
 
+/** Hash nội dung bán: thứ tự dòng và phân bổ không quan trọng. */
+function saleRequestHash(input: CreateSaleInput): string {
+  const items = [...input.items].map((item) => `${item.prescriptionLineId}:${item.quantity}`).sort();
+  const allocations = [...(input.allocations ?? [])].map((item) => `${item.prescriptionLineId}:${item.stockId}:${item.quantity}`).sort();
+  return createHash("sha256").update(JSON.stringify({ visitId: input.visitId, paymentMethod: input.paymentMethod, items, allocations })).digest("hex");
+}
+
 export class PrismaPharmacyRepository {
   constructor(private readonly prisma: PrismaClient) {}
 
@@ -98,7 +110,7 @@ export class PrismaPharmacyRepository {
     const prescriptions = await this.prisma.prescription.findMany({
       where: {
         billedWithVisit: false, visit: { status: "CONFIRMED", ...(term ? { OR: [{ visitCode: { contains: term, mode: "insensitive" } }, { patient: { fullName: { contains: term, mode: "insensitive" } } }, { patient: { patientCode: { contains: term, mode: "insensitive" } } }, { patient: { phoneRaw: { contains: term } } }] } : {}) },
-        lines: { some: {} },
+        lines: { some: { externalPurchase: false } },
       },
       include: { visit: { include: { patient: true } }, lines: { include: { medicine: true } } },
       orderBy: { updatedAt: "desc" }, take: 200,
@@ -147,10 +159,13 @@ export class PrismaPharmacyRepository {
 
   /** Bán thuốc: xuất kho FEFO (ghi ledger) và ghi phiếu bán thuốc kèm thanh toán trong cùng một giao dịch Serializable. Thiếu tồn ở bất kỳ dòng nào thì không ghi gì. */
   async createSale(input: CreateSaleInput, actorId: string, idempotencyKey: string): Promise<SaleView> {
-    return this.prisma.$transaction(async (transaction) => {
+    const requestHash = saleRequestHash(input);
+    // Xung đột tuần tự (hai quầy cùng bán một lô) hoặc trùng mã BT đầu ngày: chạy lại; an toàn vì kiểm tra idempotency nằm trong giao dịch.
+    return withTransactionRetry(() => this.prisma.$transaction(async (transaction) => {
       const existing = await transaction.pharmacySale.findUnique({ where: { idempotencyKey }, include: { lines: true } });
       if (existing) {
         if (existing.visitId !== input.visitId) throw new PharmacyDomainError("CONFLICT", "Khóa idempotency đã được dùng cho lượt khám khác.");
+        if (existing.requestHash && existing.requestHash !== requestHash) throw new PharmacyDomainError("CONFLICT", "Yêu cầu bán thuốc này đã được ghi với nội dung khác. Tải lại phiếu để xem phiếu bán đã tạo.");
         return (await this.viewSale(transaction, existing.id));
       }
       // Khóa toa để hai phiếu bán không cùng "ăn" một số lượng còn lại.
@@ -164,7 +179,7 @@ export class PrismaPharmacyRepository {
       const sequenceDate = clinicTodayDate();
       const sequenceNumber = await allocateDailySequence(transaction, "pharmacy_sale_sequences", sequenceDate);
       const saleCode = `BT${saleDateCode(sequenceDate)}-${String(sequenceNumber).padStart(3, "0")}`;
-      const sale = await transaction.pharmacySale.create({ data: { saleCode, visitId: input.visitId, prescriptionId: prescription.id, paymentMethod: input.paymentMethod, soldBy: actorId, idempotencyKey } });
+      const sale = await transaction.pharmacySale.create({ data: { saleCode, visitId: input.visitId, prescriptionId: prescription.id, paymentMethod: input.paymentMethod, soldBy: actorId, idempotencyKey, requestHash } });
 
       for (const entry of plan.allocated as FefoPreviewLine[]) {
         const line = plan.lineById.get(entry.lineId)!;
@@ -181,12 +196,12 @@ export class PrismaPharmacyRepository {
       await enqueuePatientAppChange(transaction, prescription.visit.patientId, "SALE", sale.id);
       await transaction.auditEvent.create({ data: { actorId, action: "PHARMACY_SALE_CREATED", objectType: "PharmacySale", objectId: sale.id, metadata: { saleCode, visitId: input.visitId, lineCount: input.items.length, total, paymentMethod: input.paymentMethod } } });
       return this.viewSale(transaction, sale.id);
-    }, TX);
+    }, TX));
   }
 
   /** Hủy phiếu bán thuốc: hoàn kho bằng bút toán NHAP mới đúng lô/vị trí đã xuất (không sửa/xóa bút toán cũ), đánh dấu VOID. Hoàn tiền do dược sĩ làm ngoài hệ thống, lý do được lưu. */
   async voidSale(saleId: string, reason: string, actorId: string): Promise<SaleView> {
-    return this.prisma.$transaction(async (transaction) => {
+    return withTransactionRetry(() => this.prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw(Prisma.sql`SELECT id FROM pharmacy_sales WHERE id = ${saleId}::uuid FOR UPDATE`);
       const sale = await transaction.pharmacySale.findUnique({ where: { id: saleId }, include: { lines: true } });
       if (!sale) throw new PharmacyDomainError("NOT_FOUND", "Không tìm thấy phiếu bán thuốc.");
@@ -214,7 +229,7 @@ export class PrismaPharmacyRepository {
       if (saleVisit) await enqueuePatientAppChange(transaction, saleVisit.patientId, "SALE", sale.id);
       await transaction.auditEvent.create({ data: { actorId, action: "PHARMACY_SALE_VOIDED", objectType: "PharmacySale", objectId: sale.id, metadata: { saleCode: sale.saleCode, visitId: sale.visitId, reasonLength: reason.length } } });
       return this.viewSale(transaction, sale.id);
-    }, TX);
+    }, TX));
   }
 
   private async viewSale(client: Prisma.TransactionClient | PrismaClient, saleId: string): Promise<SaleView> {
