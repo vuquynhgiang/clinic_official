@@ -2,6 +2,7 @@ import { schedulePatientAppSync } from "@/server/patient-app/auto-sync";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { assertNationalRxPrescribableIfHasLines, NationalRxBlockedError } from "@/server/integrations/national-rx/prescribable";
 import { getPrismaClient } from "@/server/db/prisma";
+import { assertExpiringMedicinesBoughtOutside, PrescriptionExpiryError } from "@/server/clinical/application/prescription-expiry";
 import { completeVisit } from "@/server/inventory/application/dispense-prescription-service";
 import { PrismaDispensePrescriptionRepository } from "@/server/inventory/adapters/prisma-dispense-prescription-repository";
 import { DispensePrescriptionDomainError } from "@/server/inventory/domain/dispense-prescription-command";
@@ -22,11 +23,12 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
   try {
     const { id } = await context.params;
     await assertNationalRxPrescribableIfHasLines(getPrismaClient(), id);
+    await assertExpiringMedicinesBoughtOutside(getPrismaClient(), id);
     const result = await completeVisit(id, doctor.id, idempotencyKey, new PrismaDispensePrescriptionRepository(getPrismaClient()));
     schedulePatientAppSync({ force: true });
     return Response.json({ item: result });
   } catch (error) {
-    if (error instanceof DispensePrescriptionDomainError || error instanceof NationalRxBlockedError) return domainErrorResponse(error);
+    if (error instanceof DispensePrescriptionDomainError || error instanceof NationalRxBlockedError || error instanceof PrescriptionExpiryError) return domainErrorResponse(error);
     if (error instanceof InventoryDomainError) return domainErrorResponse(error);
     return internalErrorResponse("clinical_visit_complete_unhandled_error", error, "Không thể hoàn thành phiếu khám.");
   }

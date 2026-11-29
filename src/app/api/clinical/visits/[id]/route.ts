@@ -4,6 +4,7 @@ import { PrismaVisitRepository } from "@/server/clinical/adapters/prisma-visit-r
 import { getVisitPaymentInfo } from "@/server/clinical/application/payment-info";
 import { getVisit, updateVisit } from "@/server/clinical/application/visit-service";
 import { VisitDomainError } from "@/server/clinical/domain/visit-command";
+import { assertExpiringMedicinesBoughtOutside, PrescriptionExpiryError } from "@/server/clinical/application/prescription-expiry";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 import { guardRoute } from "@/server/authz/guards";
 import { redactVisit, visitAccessFor } from "@/server/authz/visit-access";
@@ -36,10 +37,12 @@ async function putHandler(request: Request, context: { params: Promise<{ id: str
   let input: unknown;
   try { input = await request.json(); } catch { return Response.json({ error: { code: "VALIDATION_ERROR", message: "JSON request không hợp lệ." } }, { status: 400 }); }
   try {
-    const item = await updateVisit((await context.params).id, input, doctor.id, new PrismaVisitRepository(getPrismaClient()));
+    const id = (await context.params).id;
+    await assertExpiringMedicinesBoughtOutside(getPrismaClient(), id);
+    const item = await updateVisit(id, input, doctor.id, new PrismaVisitRepository(getPrismaClient()));
     return Response.json({ item: redactVisit(serializeVisit(item), await visitAccessFor(doctor, "PUT /api/clinical/visits/:id")) });
   } catch (error) {
-    if (error instanceof VisitDomainError) return domainErrorResponse(error);
+    if (error instanceof VisitDomainError || error instanceof PrescriptionExpiryError) return domainErrorResponse(error);
     return internalErrorResponse("clinical_visit_update_unhandled_error", error, "Không thể cập nhật lượt khám.");
   }
 }

@@ -1,4 +1,5 @@
 import { clinicDateFor } from "../domain/inventory-alert-command";
+import { withTransactionRetry } from "./post-ledger-entry";
 import { parseDispenseVisitId, parseDispenseIdempotencyKey, parseCancelReason, DispensePrescriptionDomainError } from "../domain/dispense-prescription-command";
 
 export type DispenseResult = { prescriptionId: string; visitId: string };
@@ -26,7 +27,9 @@ export interface VisitStockRepository {
  */
 export async function completeVisit(visitId: unknown, actorId: string, idempotencyKey: unknown, repository: DispensePrescriptionRepository, options?: { now?: Date }): Promise<DispenseResult> {
   const clinicDate = clinicDateFor(options?.now ?? new Date());
-  return repository.completeVisit(parseDispenseVisitId(visitId), actorId, parseDispenseIdempotencyKey(idempotencyKey), clinicDate);
+  const id = parseDispenseVisitId(visitId), key = parseDispenseIdempotencyKey(idempotencyKey);
+  // Xung đột tuần tự với thao tác đồng thời (vd thêm chỉ định cận lâm sàng) thì chạy lại; an toàn vì idempotent theo khóa.
+  return withTransactionRetry(() => repository.completeVisit(id, actorId, key, clinicDate));
 }
 
 /**

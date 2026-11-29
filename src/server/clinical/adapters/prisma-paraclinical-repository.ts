@@ -29,6 +29,9 @@ async function toOrders(prisma: PrismaClient | Prisma.TransactionClient, rows: O
 async function lockVisit(transaction: Prisma.TransactionClient, visitId: string): Promise<{ status: string; visitCode: string | null }> {
   const rows = await transaction.$queryRaw<Array<{ status: string; visit_code: string | null }>>(Prisma.sql`SELECT status::text AS status, visit_code FROM clinical_visits WHERE id = ${visitId}::uuid FOR UPDATE`);
   if (!rows[0]) throw new ParaclinicalDomainError("NOT_FOUND", "Không tìm thấy lượt khám.");
+  // Chạm dòng lượt khám (không chỉ khóa): hoàn thành phiếu chạy Serializable và chụp dữ liệu từ lúc chờ khóa, nên nếu chỉ khóa thì nó
+  // không thấy chỉ định vừa thêm và vẫn chốt phiếu còn chỉ định mở. Dòng bị sửa thì Postgres báo xung đột tuần tự, hoàn thành chạy lại và thấy chỉ định.
+  await transaction.$executeRaw(Prisma.sql`UPDATE clinical_visits SET updated_at = now() WHERE id = ${visitId}::uuid`);
   return { status: rows[0].status, visitCode: rows[0].visit_code };
 }
 /** Chỉ định tạo lúc cấu hình thu trước chỉ thực hiện được khi đã thu đủ tiền cận lâm sàng của phiếu. */

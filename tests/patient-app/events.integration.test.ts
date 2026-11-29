@@ -60,7 +60,7 @@ afterAll(async () => { await resetTestDatabase(prisma); await disconnectPrisma()
 const med = (name: string) => prisma.medicine.create({ data: { name, unitBase: "PIECE", price: 1000, conversionUnit: 1, prescribingUnit: "Viên", activeIngredient: "Paracetamol", strength: "500mg", administrationRoute: "Uống" } });
 async function addStock(medicineId: string, qty: number) {
   const location = await prisma.location.create({ data: { code: `LOC-${++seq}`, warehouse: "Kho", storageType: "THUONG" } });
-  const lot = await prisma.lot.create({ data: { medicineId, lotNumber: `LOT-${seq}`, expiredDate: new Date(`${iso(90)}T00:00:00.000Z`), firstReceivedDate: new Date(`${iso(-30)}T00:00:00.000Z`) } });
+  const lot = await prisma.lot.create({ data: { medicineId, lotNumber: `LOT-${seq}`, expiredDate: new Date(`${iso(455)}T00:00:00.000Z`) /* > 90 ngày: không buộc kê mua ngoài (prescription-expiry) */, firstReceivedDate: new Date(`${iso(-30)}T00:00:00.000Z`) } });
   await prisma.stockByLocation.create({ data: { medicineId, lotId: lot.id, locationId: location.id, qtyOnHand: qty } });
 }
 /** Phiếu khám nháp có một dòng toa, đủ liều theo buổi; chưa hoàn thành. */

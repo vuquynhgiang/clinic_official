@@ -39,9 +39,10 @@ async function newVisit() {
   return createVisit({ patientId: patient.id, visitDate: TODAY, serviceFee: 50000 }, doctorId, new PrismaVisitRepository(prisma), { idempotencyKey: `v-ph-${seq}`, today: TODAY });
 }
 const med = (name: string, price = 1000) => prisma.medicine.create({ data: { name, unitBase: "PIECE", price, conversionUnit: 1, prescribingUnit: "Viên" } });
+// Dời hạn thêm 365 ngày: lô ≤ 90 ngày tới hạn buộc kê "mua ngoài" (prescription-expiry); giữ nguyên thứ tự hạn để FEFO vẫn được kiểm tra.
 async function addStock(medicineId: string, lot: string, expiry: string, qty: number, code: string) {
   const location = await prisma.location.create({ data: { code, warehouse: `Kho ${code}`, storageType: "THUONG" } });
-  const l = await prisma.lot.create({ data: { medicineId, lotNumber: lot, expiredDate: new Date(`${expiry}T00:00:00.000Z`), firstReceivedDate: new Date(`${iso(-30)}T00:00:00.000Z`) } });
+  const l = await prisma.lot.create({ data: { medicineId, lotNumber: lot, expiredDate: new Date(Date.parse(`${expiry}T00:00:00.000Z`) + 365 * 86_400_000), firstReceivedDate: new Date(`${iso(-30)}T00:00:00.000Z`) } });
   return prisma.stockByLocation.create({ data: { medicineId, lotId: l.id, locationId: location.id, qtyOnHand: qty } });
 }
 const params = (id: string) => ({ params: Promise.resolve({ id }) });
