@@ -12,13 +12,14 @@ import { ClinicTable } from "@/app/components/clinic-table";
 import { RecordImportDialog } from "@/app/components/import-dialog";
 import { useHydrated } from "@/app/components/use-hydrated";
 import { ModalTitle } from "@/app/components/modal-title";
-import { PlusOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, DeleteOutlined, StarOutlined, UploadOutlined } from "@ant-design/icons";
+import { PlusOutlined, EditOutlined, StopOutlined, CheckCircleOutlined, DeleteOutlined, StarOutlined, UploadOutlined, CloudDownloadOutlined } from "@ant-design/icons";
 import { ADMINISTRATION_ROUTE_SUGGESTIONS, medicineNationalGaps, PRESCRIBING_UNIT_SUGGESTIONS, PRESCRIPTION_GROUP_LABEL, PRESCRIPTION_GROUPS, REGISTRATION_LOOKUP_URL, normalizeRegistrationNumber, isValidRegistrationNumber } from "@/shared/medicine-national";
 import dayjs from "dayjs";
 import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/components/std-form-nav";
 import { MEDICINE_BASE_UNIT_LABELS, SINGLE_BASE_UNIT, type MedicineBaseUnitLabel } from "@/shared/medicine-units";
 import { useConfirm } from "@/app/confirm";
 import { NationalDrugInfo, NationalDrugSearch } from "./national-drug-picker";
+import { NationalDrugBulkModal } from "./national-drug-bulk-modal";
 import type { NationalDrugView } from "@/server/medicine/application/national-drug-service";
 
 const { Text } = Typography;
@@ -32,6 +33,7 @@ type PendingImage = { file: File; previewUrl: string };
 export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: Medicine[]; initialTotal: number; initialTotalPages?: number }) {
   const can = useCan();
   const [catalogImportOpen, setCatalogImportOpen] = useState(false);
+  const [nationalBulkOpen, setNationalBulkOpen] = useState(false);
   const router = useRouter();
   const [items, setItems] = useState<Medicine[]>(initialItems);
   const [submittedSearch, setSubmittedSearch] = useState("");
@@ -40,9 +42,6 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
   const [total, setTotal] = useState(initialTotal);
   const [onlyGaps, setOnlyGaps] = useState(false);
   const [gapCount, setGapCount] = useState(0);
-  const [importing, setImporting] = useState(false);
-  const [importReport, setImportReport] = useState<{ updated: number; unchanged: number; notFound: string[]; errors: string[] } | null>(null);
-  const importInput = useRef<HTMLInputElement>(null);
   const formNav = useSectionNav(["general", "national", "price"]);
   
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -246,28 +245,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     } catch { setListError("Không thể kết nối để kích hoạt lại thuốc."); }
   }
 
-  async function assignTempRegistration() {
-    if (!await confirm({ title: "Gán mã đăng ký tạm?", content: "Thuốc chưa có số đăng ký sẽ nhận mã TAM-xxxxxxxx để chạy thử. Phải thay bằng số thật trước khi gửi lên hệ thống quốc gia.", okText: "Gán mã tạm", cancelText: "Hủy" })) return;
-    setListError("");
-    const response = await fetch("/api/medicines/national-data/temp-registration", { method: "POST" }).catch(() => null);
-    const body = await response?.json().catch(() => null) as { item?: { assigned: number }; error?: { message?: string } } | null;
-    if (!response?.ok || !body?.item) { setListError(body?.error?.message ?? "Không thể gán mã tạm."); return; }
-    setImportReport({ updated: body.item.assigned, unchanged: 0, notFound: [], errors: [] });
-    await load(1);
-  }
 
-  async function importNationalData(file: File) {
-    setImporting(true); setListError(""); setImportReport(null);
-    const data = new FormData();
-    data.append("file", file);
-    const response = await fetch("/api/medicines/national-data/import", { method: "POST", body: data }).catch(() => null);
-    setImporting(false);
-    if (importInput.current) importInput.current.value = "";
-    const body = await response?.json().catch(() => null) as { item?: { updated: number; unchanged: number; notFound: string[]; errors: string[] }; error?: { message?: string } } | null;
-    if (!response?.ok || !body?.item) { setListError(body?.error?.message ?? "Không thể nhập dữ liệu thuốc."); return; }
-    setImportReport(body.item);
-    await load(1);
-  }
 
   async function uploadImage(file: File) { if (!editingId) return; if (pendingFiles.length + images.length - pendingDeleteIds.length >= 4) throw new Error("Mỗi thuốc chỉ được tối đa 4 ảnh."); setPendingFiles((current) => [...current, { file, previewUrl: URL.createObjectURL(file) }]); }
 
@@ -319,13 +297,6 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
     <div className="medicine-catalog-page">
       {listError && <Alert type="error" title={listError} showIcon closable onClose={() => setListError("")} style={{ marginBottom: 0 }} />}
       
-      {importReport && (
-        <Alert
-          type={importReport.errors.length > 0 || importReport.notFound.length > 0 ? "warning" : "success"} showIcon closable onClose={() => setImportReport(null)}
-          title={`Đã cập nhật ${importReport.updated} thuốc, ${importReport.unchanged} thuốc không đổi, ${importReport.notFound.length} dòng không tìm thấy thuốc, ${importReport.errors.length} dòng lỗi.`}
-          description={[...importReport.errors, ...importReport.notFound.map((line) => `Không tìm thấy: ${line}`)].length > 0 ? <div>{[...importReport.errors, ...importReport.notFound.map((line) => `Không tìm thấy thuốc - ${line}`)].map((line) => <div key={line}>{line}</div>)}</div> : undefined}
-        />
-      )}
 
       <div className="medicine-catalog-panel">
         <Flex align="center" justify="space-between" gap={16} style={{ marginBottom: 12 }} wrap>
@@ -334,10 +305,8 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
             {gapCount > 0 && <> · <a onClick={() => setOnlyGaps((value) => !value)}>{onlyGaps ? "Hiện tất cả" : `${gapCount} thuốc còn thiếu dữ liệu đơn thuốc quốc gia`}</a></>}
           </span>
           <Space>
-            <input ref={importInput} type="file" accept=".csv,text/csv" hidden style={{ display: "none" }} onChange={(event) => { const file = event.target.files?.[0]; if (file) void importNationalData(file); }} />
-            <Tooltip title="CSV UTF-8 có cột Mã vạch hoặc Tên thuốc kèm Số đăng ký, Hoạt chất, Hàm lượng, Dạng bào chế, Nhóm kê đơn, Đơn vị kê đơn, Đường dùng"><Button icon={<UploadOutlined />} loading={importing} disabled={!can("catalog.manage")} onClick={() => importInput.current?.click()}>Nhập dữ liệu đơn thuốc quốc gia</Button></Tooltip>
-            <Tooltip title="Chỉ để chạy thử luồng"><Button disabled={!can("catalog.manage")} onClick={() => void assignTempRegistration()}>Gán mã tạm</Button></Tooltip>
-            <Button icon={<UploadOutlined />} onClick={() => setCatalogImportOpen(true)} disabled={!can("catalog.manage") || !can("stock.cost.view")} title={can("catalog.manage") && can("stock.cost.view") ? "Thêm hoặc cập nhật thuốc từ file .xlsx hoặc .csv" : READ_ONLY_HINT}>Nhập Excel</Button>
+            <Button icon={<CloudDownloadOutlined />} onClick={() => setNationalBulkOpen(true)} disabled={!can("catalog.manage") || !can("stock.cost.view")} title={can("catalog.manage") && can("stock.cost.view") ? "Chọn nhiều thuốc từ danh mục Cục QLD, hoàn thiện thông tin rồi thêm một lần" : READ_ONLY_HINT}>Thêm từ danh mục quốc gia</Button>
+            <Button icon={<UploadOutlined />} onClick={() => setCatalogImportOpen(true)} disabled={!can("catalog.manage") || !can("stock.cost.view")} title={can("catalog.manage") && can("stock.cost.view") ? "Thêm hoặc cập nhật thuốc từ file .xlsx hoặc .csv (kể cả bổ sung số đăng ký, hoạt chất cho đơn thuốc quốc gia); có file mẫu" : READ_ONLY_HINT}>Nhập Excel</Button>
             <button type="button" className="gcal-pill gcal-pill-primary gcal-create" onClick={openCreate} disabled={!can("catalog.manage")} title={can("catalog.manage") ? undefined : READ_ONLY_HINT}><PlusOutlined /> Thêm mới</button>
           </Space>
         </Flex>
@@ -355,6 +324,7 @@ export function MedicineCatalog({ initialItems, initialTotal }: { initialItems: 
       </div>
 
       <RecordImportDialog kind="medicines" title="Danh mục thuốc" open={catalogImportOpen} onClose={() => setCatalogImportOpen(false)} onImported={() => void load(1)} />
+      {hydrated && <NationalDrugBulkModal open={nationalBulkOpen} onClose={() => setNationalBulkOpen(false)} onCreated={() => void load(1)} />}
       {hydrated && <Modal open={modalOpen} title={<ModalTitle icon={editingId ? <EditOutlined /> : <PlusOutlined />}>{editingId ? "Sửa thông tin thuốc" : "Thêm thuốc vào danh mục"}</ModalTitle>} onCancel={resetForm} onOk={submit} confirmLoading={saving} okText={editingId ? "Lưu thay đổi" : "Thêm thuốc"} width="min(720px, calc(100vw - 32px))" centered destroyOnHidden forceRender>
         {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
         

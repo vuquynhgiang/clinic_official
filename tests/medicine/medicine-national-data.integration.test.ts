@@ -4,7 +4,7 @@ import { hashPassword } from "@/server/auth/domain/password";
 import { resetTestDatabase } from "../inventory/test-database";
 import { PrismaMedicineRepository } from "@/server/medicine/adapters/prisma-medicine-repository";
 import { createMedicine, listMedicines, updateMedicine } from "@/server/medicine/application/medicine-service";
-import { assignTemporaryRegistrationNumbers, importMedicineNationalDataCsv } from "@/server/medicine/application/medicine-national-import";
+import { commitMedicineImport, previewMedicineImport } from "@/server/imports/medicine-import";
 
 const prisma = getPrismaClient();
 const repository = new PrismaMedicineRepository(prisma);
@@ -56,54 +56,29 @@ describe("dữ liệu thuốc cho đơn thuốc quốc gia", () => {
   });
 });
 
-describe("nhập hàng loạt dữ liệu đơn thuốc quốc gia từ CSV", () => {
-  it("khớp theo mã vạch rồi tên, cập nhật các ô có dữ liệu, ô trống giữ nguyên, đọc nhóm kê đơn bằng chữ", async () => {
+/** Bổ sung dữ liệu đơn thuốc quốc gia cho thuốc đang có bằng "Nhập Excel" (thay chức năng nhập CSV riêng và "Gán mã tạm" đã bỏ). */
+describe("cập nhật dữ liệu đơn thuốc quốc gia qua Nhập Excel danh mục thuốc", () => {
+  const table = (headers: string[], rows: Array<Array<string | number | null>>) => ({ headers, rows: rows.map((cells, index) => ({ rowNumber: index + 2, cells: Object.fromEntries(headers.map((header, column) => [header, cells[column] ?? null])) })) });
+
+  it("file chỉ có cột nhận ra thuốc + cột quốc gia: khớp theo Mã thuốc, Barcode hoặc Tên; ô trống giữ nguyên; giá và đơn vị không đổi", async () => {
     const a = await make({ barcode: "8930001", name: "Thuốc A", activeIngredient: "Giữ nguyên" });
     const b = await make({ name: "Thuốc B" });
-    const csv = "Mã vạch;Tên thuốc;Số đăng ký;Hoạt chất;Hàm lượng;Nhóm kê đơn;Đơn vị kê đơn;Đường dùng\n8930001;;vd-1-19;;500mg;Thường;Viên;Uống\n;thuốc b;VN-22-20;Amoxicillin;;Hướng thần;Viên;\n";
-    const result = await importMedicineNationalDataCsv(prisma, csv, doctorId);
-    expect(result).toMatchObject({ rows: 2, updated: 2, unchanged: 0, notFound: [], errors: [] });
-    expect(await prisma.medicine.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({ registrationNumber: "VD-1-19", activeIngredient: "Giữ nguyên", strength: "500mg", prescriptionGroup: "c", prescribingUnit: "Viên", administrationRoute: "Uống" });
+    const c = await make({ name: "Thuốc C" });
+    const preview = await previewMedicineImport(prisma, table(
+      ["Mã thuốc", "Barcode", "Tên thuốc", "Số đăng ký", "Hoạt chất", "Hàm lượng", "Nhóm kê đơn", "Đơn vị kê đơn", "Đường dùng"],
+      [[null, "8930001", null, "vd-1-19", null, "500mg", "Thuốc thường", "Viên", "Uống"], [null, null, "thuốc b", "VN-22-20", "Amoxicillin", null, "Hướng thần và tiền chất", "Viên", null], [c.code, null, null, "VD-3-21", null, null, null, null, null]],
+    ) as never);
+    expect(preview.rows.map((row) => row.status)).toEqual(["duplicate", "duplicate", "duplicate"]);
+    const results = await commitMedicineImport(prisma, doctorId, preview.rows.map((row) => ({ rowNumber: row.rowNumber, action: "overwrite" as const, targetId: row.duplicates![0].id, values: row.values })));
+    expect(results.map((result) => result.outcome)).toEqual(["updated", "updated", "updated"]);
+    expect(await prisma.medicine.findUniqueOrThrow({ where: { id: a.id } })).toMatchObject({ registrationNumber: "VD-1-19", activeIngredient: "Giữ nguyên", strength: "500mg", prescriptionGroup: "c", prescribingUnit: "Viên", administrationRoute: "Uống", price: 1200, purchasePrice: 1000, unitBase: "BOX" });
     expect(await prisma.medicine.findUniqueOrThrow({ where: { id: b.id } })).toMatchObject({ registrationNumber: "VN-22-20", activeIngredient: "Amoxicillin", prescriptionGroup: "h" });
-    expect((await importMedicineNationalDataCsv(prisma, csv, doctorId))).toMatchObject({ updated: 0, unchanged: 2 }); // nhập lại không đổi gì
-    expect(await prisma.auditEvent.count({ where: { action: "MEDICINE_NATIONAL_DATA_IMPORTED" } })).toBe(1);
+    expect((await prisma.medicine.findUniqueOrThrow({ where: { id: c.id } })).registrationNumber).toBe("VD-3-21");
   });
 
-  it("báo dòng không tìm thấy thuốc, số đăng ký sai, nhóm kê đơn lạ; dòng lỗi không làm hỏng dòng đúng", async () => {
-    await make({ barcode: "1", name: "Thuốc A" });
-    await make({ barcode: "2", name: "Thuốc B" });
-    await make({ barcode: "3", name: "Thuốc C" });
-    const csv = "Mã vạch,Số đăng ký,Nhóm kê đơn\n1,VD-1-19,c\n2,!!,c\n3,VD-3-19,xyz\n999,VD-9-19,c\n";
-    const result = await importMedicineNationalDataCsv(prisma, csv, doctorId);
-    expect(result.updated).toBe(1);
-    expect(result.errors).toHaveLength(2);
-    expect(result.errors.join(" ")).toMatch(/Dòng 3.*số đăng ký/);
-    expect(result.errors.join(" ")).toMatch(/Dòng 4.*nhóm kê đơn/);
-    expect(result.notFound).toEqual(["Dòng 5: 999"]);
-    expect((await prisma.medicine.findFirstOrThrow({ where: { barcode: "1" } })).registrationNumber).toBe("VD-1-19");
-    expect((await prisma.medicine.findFirstOrThrow({ where: { barcode: "3" } })).registrationNumber).toBeNull();
-  });
-
-  it("từ chối file thiếu cột tìm thuốc hoặc không có cột dữ liệu", async () => {
-    await expect(importMedicineNationalDataCsv(prisma, "Số đăng ký\nVD-1-19\n", doctorId)).rejects.toThrow(/Mã vạch hoặc Tên thuốc/);
-    await expect(importMedicineNationalDataCsv(prisma, "Tên thuốc,Ghi chú\nA,x\n", doctorId)).rejects.toThrow(/cột dữ liệu/);
-    await expect(importMedicineNationalDataCsv(prisma, "Tên thuốc\n", doctorId)).rejects.toThrow(/dòng dữ liệu/);
-  });
-
-  it("gán mã đăng ký tạm cho thuốc chưa có SĐK, giữ nguyên SĐK thật, vẫn tính là thiếu dữ liệu và chạy lại không đổi", async () => {
-    const real = await make({ name: "Thuốc có SĐK", registrationNumber: "VD-1-19", activeIngredient: "X", prescribingUnit: "Viên" });
-    const missing = await make({ name: "Thuốc chưa SĐK", activeIngredient: "Y", prescribingUnit: "Viên" });
-    const device = await make({ name: "Bơm tiêm", medicineType: "Dụng cụ y tế" });
-
-    expect(await assignTemporaryRegistrationNumbers(prisma, doctorId)).toEqual({ assigned: 1 });
-    expect((await prisma.medicine.findUniqueOrThrow({ where: { id: real.id } })).registrationNumber).toBe("VD-1-19");
-    expect((await prisma.medicine.findUniqueOrThrow({ where: { id: device.id } })).registrationNumber).toBeNull();
-    const temp = (await prisma.medicine.findUniqueOrThrow({ where: { id: missing.id } })).registrationNumber!;
-    expect(temp).toMatch(/^TAM-[0-9A-F]{8}$/);
-    expect(await assignTemporaryRegistrationNumbers(prisma, doctorId)).toEqual({ assigned: 0 });
-    expect((await prisma.medicine.findUniqueOrThrow({ where: { id: missing.id } })).registrationNumber).toBe(temp);
-
-    const gaps = await listMedicines({ active: "all", nationalGaps: "1" }, repository);
-    expect(gaps.items.map((item) => item.name)).toEqual(["Thuốc chưa SĐK"]);
+  it("thuốc mới vẫn cần Tên; dòng không nhận ra thuốc báo lỗi; file không có cột nhận ra thuốc bị từ chối", async () => {
+    const preview = await previewMedicineImport(prisma, table(["Mã thuốc", "Số đăng ký"], [["T09999", "VD-9-99"], [null, "VD-8-88"]]) as never);
+    expect(preview.rows.map((row) => row.errors[0])).toEqual(["Không tìm thấy thuốc theo Mã thuốc/Barcode; thuốc mới cần Tên thuốc.", "Cần Mã thuốc, Barcode hoặc Tên thuốc để nhận ra thuốc."]);
+    await expect(previewMedicineImport(prisma, table(["Số đăng ký", "Hoạt chất"], [["VD-1-19", "X"]]) as never)).rejects.toThrow(/ít nhất một cột để nhận ra thuốc/);
   });
 });

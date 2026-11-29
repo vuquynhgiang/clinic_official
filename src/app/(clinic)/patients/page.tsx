@@ -11,13 +11,17 @@ function toPatientProps(item: Awaited<ReturnType<typeof listPatients>>["items"][
   return { ...item, birthDate: item.birthDate?.toISOString() ?? null, createdAt: item.createdAt.toISOString(), updatedAt: item.updatedAt.toISOString() };
 }
 
-export default async function PatientsPage({ searchParams }: { searchParams: Promise<{ patientId?: string | string[] }> }) {
+export default async function PatientsPage({ searchParams }: { searchParams: Promise<{ patientId?: string | string[]; history?: string | string[] }> }) {
   const doctor = await requirePagePermission("patient.view");
   if (!doctor) return null;
   const repository = new PrismaPatientRepository(getPrismaClient());
   const initial = await listPatients({ page: 1, pageSize: 10, search: "" }, repository);
-  const requestedPatientId = (await searchParams).patientId;
-  const patientId = Array.isArray(requestedPatientId) ? requestedPatientId[0] : requestedPatientId;
+  const params = await searchParams;
+  const first = (value: string | string[] | undefined) => (Array.isArray(value) ? value[0] : value);
+  const patientId = first(params.patientId);
   const selected = patientId ? await getPatient(patientId, repository).catch(() => null) : null;
-  return <PatientsWorkspace initialItems={initial.items.map(toPatientProps)} initialTotal={initial.total} initialTotalPages={initial.totalPages} initialSelectedPatient={selected ? toPatientProps(selected) : null} />;
+  // ?history=<id>: mở sẵn popup lịch sử khám (quay lại từ một phiếu khám đã mở trong popup đó).
+  const historyId = first(params.history);
+  const historyPatient = historyId ? await getPatient(historyId, repository).catch(() => null) : null;
+  return <PatientsWorkspace initialItems={initial.items.map(toPatientProps)} initialTotal={initial.total} initialTotalPages={initial.totalPages} initialSelectedPatient={selected ? toPatientProps(selected) : null} initialHistoryPatient={historyPatient ? toPatientProps(historyPatient) : null} />;
 }

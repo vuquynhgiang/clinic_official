@@ -14,6 +14,9 @@ import { BodySiteHistory } from "@/app/components/body-site-history";
 import { ClinicTable } from "@/app/components/clinic-table";
 import { useCan } from "@/app/components/permissions";
 import { bodySiteLabel, type BodySiteValue } from "@/shared/body-regions";
+
+/** Tạm ẩn trường "Vị trí" (bản đồ cơ thể) trên phiếu khám (29/11/2026). Dữ liệu đã lưu giữ nguyên và vẫn gửi lại khi lưu phiếu; bật lại bằng true. */
+const SHOW_BODY_SITES = false;
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { formatClinicTime } from "@/shared/queue-timing";
 import type { VisitPageData } from "@/server/clinical/application/visit-page";
@@ -263,14 +266,16 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
                 {editing ? <InputNumber variant="borderless" min={0.1} max={500} step={0.1} precision={1} value={draft.weightKg} onChange={(value) => set("weightKg", value === null ? null : Number(value))} style={{ width: "100%" }} /> : visit.weightKg !== null ? `${visit.weightKg.toLocaleString("vi-VN")} kg` : <Empty />}
               </Field>
               <Field label="Lý do khám" wide>{editing ? <Input.TextArea variant="borderless" autoSize={{ minRows: 1, maxRows: 4 }} maxLength={500} value={draft.reasonForVisit} onChange={(event) => set("reasonForVisit", event.target.value)} /> : orEmpty(visit.reasonForVisit)}</Field>
-              <Field label="Vị trí" wide>
-                {editing ? (
-                  <div style={{ display: "grid", gap: 8 }}>
-                    <BodyMapPicker value={draft.bodySites} onChange={(next) => set("bodySites", next)} />
-                    <BodySiteHistory patientId={creating ? patient?.id ?? null : visit.patient.id} excludeVisitId={creating ? null : visit.id} selected={draft.bodySites} />
-                  </div>
-                ) : visit.bodySites.length > 0 ? <Flex gap={6} wrap>{visit.bodySites.map((site) => <Tag key={`${site.regionCode}:${site.side}`} color="processing" style={{ marginInlineEnd: 0 }}>{bodySiteLabel(site)}</Tag>)}</Flex> : <Empty />}
-              </Field>
+              {SHOW_BODY_SITES && (
+                <Field label="Vị trí" wide>
+                  {editing ? (
+                    <div style={{ display: "grid", gap: 8 }}>
+                      <BodyMapPicker value={draft.bodySites} onChange={(next) => set("bodySites", next)} />
+                      <BodySiteHistory patientId={creating ? patient?.id ?? null : visit.patient.id} excludeVisitId={creating ? null : visit.id} selected={draft.bodySites} />
+                    </div>
+                  ) : visit.bodySites.length > 0 ? <Flex gap={6} wrap>{visit.bodySites.map((site) => <Tag key={`${site.regionCode}:${site.side}`} color="processing" style={{ marginInlineEnd: 0 }}>{bodySiteLabel(site)}</Tag>)}</Flex> : <Empty />}
+                </Field>
+              )}
               <Field label="Chẩn đoán ICD-10" wide>
                 <DiagnosisEditor value={draft.diagnoses} onChange={(next) => set("diagnoses", next)} editing={editing} />
               </Field>

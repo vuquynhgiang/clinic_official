@@ -12,6 +12,8 @@ import { GlobalSearch } from "@/app/components/global-search";
 import { SubscriptionBanner } from "@/app/components/subscription-banner";
 import { SubscriptionReadOnlyProvider } from "@/app/components/subscription-read-only";
 import type { SubscriptionNotice } from "@/server/entitlement/subscription-notice";
+import { ClinicSwitchModal } from "./clinic-switch-modal";
+import { useBrandLogo } from "./brand";
 import {
   Layout, Menu, Avatar, Badge, Button, Popover, Spin, Typography, Switch,
   type MenuProps,
@@ -143,12 +145,13 @@ export const ASSISTANT_HISTORY_EVENT = "thclinic:assistant-open-history";
 
 function AssistantFab({ pathname }: { pathname: string }) {
   const [open, setOpen] = useState(false);
+  const logoUrl = useBrandLogo();
   const inner = (
     <>
       <span className="assistant-fab-halo" aria-hidden />
       <span className="assistant-fab-core" aria-hidden>
         {/* eslint-disable-next-line @next/next/no-img-element -- logo SVG tĩnh, không cần tối ưu ảnh của next/image */}
-        <img src="/th-clinic-logo.png" alt="" width={30} height={24} />
+        <img src={logoUrl} alt="" width={30} height={24} style={{ objectFit: "contain" }} />
       </span>
       <span className="assistant-fab-spark assistant-fab-spark-a" aria-hidden />
       <span className="assistant-fab-spark assistant-fab-spark-b" aria-hidden />
@@ -173,7 +176,7 @@ function AssistantFab({ pathname }: { pathname: string }) {
 }
 
 // --- Main shell ---
-export function ClinicShell({ children, displayName, cashierEnabled = false, paraclinicalActive = false, roleText = "Chủ phòng khám", subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true, switchClinicUrl = null }: { children: ReactNode; displayName: string; cashierEnabled?: boolean; paraclinicalActive?: boolean; roleText?: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean; switchClinicUrl?: string | null }) {
+export function ClinicShell({ children, displayName, cashierEnabled = false, paraclinicalActive = false, roleText = "Chủ phòng khám", subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true, canSwitchClinic = false, clinicName = null }: { children: ReactNode; displayName: string; cashierEnabled?: boolean; paraclinicalActive?: boolean; roleText?: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean; canSwitchClinic?: boolean; clinicName?: string | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -182,6 +185,8 @@ export function ClinicShell({ children, displayName, cashierEnabled = false, par
   const [notifError, setNotifError] = useState(false);
   const [notifLoading, setNotifLoading] = useState(false);
   const [accountOpen, setAccountOpen] = useState(false);
+  const [switchOpen, setSwitchOpen] = useState(false);
+  const logoUrl = useBrandLogo();
   const { theme, toggleTheme } = useTheme();
   const can = useCan();
   const menuItems = buildMenu(can, cashierEnabled, paraclinicalActive);
@@ -226,12 +231,20 @@ export function ClinicShell({ children, displayName, cashierEnabled = false, par
       >
         <button type="button" onClick={() => setCollapsed((c) => !c)} aria-label={collapsed ? "Mở sidebar" : "Thu sidebar"} aria-expanded={!collapsed} style={{ width: "100%", border: 0, background: "transparent", textAlign: "left", display: "flex", alignItems: "center", gap: 11, padding: collapsed ? "16px 0" : "16px 20px", justifyContent: collapsed ? "center" : "flex-start" }}>
           {/* eslint-disable-next-line @next/next/no-img-element -- logo SVG tĩnh, không cần tối ưu ảnh của next/image */}
-          <img src="/th-clinic-logo.png" alt="" width={34} height={28} style={{ flexShrink: 0, objectFit: "contain" }} />
+          <img src={logoUrl} alt="" width={34} height={28} style={{ flexShrink: 0, objectFit: "contain" }} />
           {!collapsed && (
-            <div>
-              <div style={{ color: "var(--ink)", fontFamily: '"Fira Code", monospace', fontSize: 13, fontWeight: 700, letterSpacing: "0.08em" }}>TH CLINIC</div>
-              <div style={{ color: "var(--muted)", fontSize: 11 }}>Clinical workspace</div>
-            </div>
+            clinicName ? (
+              // Tên phòng khám (tenant) thay chữ TH CLINIC; dòng dưới ghi nền tảng.
+              <div style={{ minWidth: 0, textAlign: "left" }} title={clinicName}>
+                <div style={{ color: "var(--ink)", fontSize: 14, fontWeight: 700, lineHeight: 1.3, display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{clinicName}</div>
+                <div style={{ color: "var(--muted)", fontSize: 11 }}>{/^th\s*clinic$/i.test(clinicName.trim()) ? "Clinical workspace" : "TH Clinic"}</div>
+              </div>
+            ) : (
+              <div>
+                <div style={{ color: "var(--ink)", fontFamily: '"Fira Code", monospace', fontSize: 13, fontWeight: 700, letterSpacing: "0.08em" }}>TH CLINIC</div>
+                <div style={{ color: "var(--muted)", fontSize: 11 }}>Clinical workspace</div>
+              </div>
+            )
           )}
         </button>
         <Menu mode="inline" theme="light" className="clinic-menu" selectedKeys={[active]} defaultOpenKeys={openKeys} items={menuItems} style={{ background: "transparent", border: "none" }} />
@@ -243,10 +256,10 @@ export function ClinicShell({ children, displayName, cashierEnabled = false, par
                 <Link href="/profile" onClick={() => setAccountOpen(false)} style={{ display: "flex", alignItems: "center", gap: 10, borderRadius: 8, padding: "8px 10px", color: "var(--ink)" }} className="account-menu-item">
                   <UserOutlined /> <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{displayName}</span>
                 </Link>
-                {switchClinicUrl && (
-                  <a href={switchClinicUrl} style={{ display: "flex", alignItems: "center", gap: 10, borderRadius: 8, padding: "8px 10px", color: "var(--ink)" }} className="account-menu-item">
+                {canSwitchClinic && (
+                  <button type="button" onClick={() => { setAccountOpen(false); setSwitchOpen(true); }} style={{ display: "flex", alignItems: "center", gap: 10, border: 0, borderRadius: 8, padding: "8px 10px", background: "transparent", color: "var(--ink)", cursor: "pointer", font: "inherit", textAlign: "left" }} className="account-menu-item">
                     <SwapOutlined /> <span>Đổi phòng khám</span>
-                  </a>
+                  </button>
                 )}
                 <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, padding: "8px 10px" }}>
                   <span>Giao diện {theme === "dark" ? "tối" : "sáng"}</span>
@@ -288,6 +301,7 @@ export function ClinicShell({ children, displayName, cashierEnabled = false, par
         </Content>
         {assistantEnabled && can("assistant.use") && <AssistantFab pathname={pathname} />}
       </Layout>
+      {canSwitchClinic && <ClinicSwitchModal open={switchOpen} onClose={() => setSwitchOpen(false)} />}
     </Layout>
   );
 }

@@ -10,7 +10,7 @@ import { allocateDocumentCode } from "@/server/shared/document-code-sequence";
 
 const locationSelect = { id: true, code: true, level: true, warehouse: true, shelfCode: true, active: true } as const;
 /** Dòng kèm thuốc và các phân bổ vị trí; dùng chung cho tạo, sửa và danh sách. */
-export const receiptLinesInclude = { include: { medicine: { select: { name: true, unitBase: true } }, allocations: { include: { location: { select: locationSelect } }, orderBy: { id: "asc" as const } } }, orderBy: { id: "asc" as const } } as const;
+export const receiptLinesInclude = { include: { medicine: { select: { name: true, unitBase: true, prescribingUnit: true } }, allocations: { include: { location: { select: locationSelect } }, orderBy: { id: "asc" as const } } }, orderBy: { id: "asc" as const } } as const;
 const receiptInclude = { supplier: { select: { id: true, name: true } }, lines: receiptLinesInclude } as const;
 const linesCreate = (lines: InventoryReceiptInput["lines"]) => lines.map(({ allocations, ...line }) => ({ ...line, allocations: { create: allocations } }));
 

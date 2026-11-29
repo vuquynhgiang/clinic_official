@@ -20,7 +20,7 @@ describe("gợi ý quy đổi từ quy cách đóng gói", () => {
     ["Chai 100 viên", "Chai", 100],
     ["Lọ 30 viên", "Lọ", 30],
   ])("%s → %s × %i", (packaging, unitBase, conversionUnit) => {
-    expect(suggestConversion(packaging)).toEqual({ unitBase, conversionUnit });
+    expect(suggestConversion(packaging)).toMatchObject({ unitBase, conversionUnit });
   });
 
   it.each([

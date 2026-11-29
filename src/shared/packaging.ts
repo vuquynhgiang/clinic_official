@@ -18,7 +18,8 @@ const unitOf = (word: string): MedicineBaseUnitLabel | null => {
 
 const CONTAINERS = new Set<MedicineBaseUnitLabel>(["Vỉ", "Túi", "Hộp"]);
 
-export type ConversionSuggestion = { unitBase: MedicineBaseUnitLabel; conversionUnit: number };
+/** prescribingUnit: đơn vị nhỏ nhất đếm được trong quy cách (Viên, Gói, Ống, Chai...), gợi ý cho "Đơn vị kê đơn". */
+export type ConversionSuggestion = { unitBase: MedicineBaseUnitLabel; conversionUnit: number; prescribingUnit: MedicineBaseUnitLabel };
 
 export function suggestConversion(packaging: string | null | undefined): ConversionSuggestion | null {
   const first = (packaging ?? "").split(/[;\n]|,\s+/u)[0]?.split(/\s+(?:và|kèm)\s|\(/u)[0]?.trim();
@@ -40,5 +41,5 @@ export function suggestConversion(packaging: string | null | undefined): Convers
   }
   if (!counted || CONTAINERS.has(counted)) return null;
   // Đơn vị lẻ "Cái" luôn quy đổi bằng 1 (quy tắc của danh mục thuốc).
-  return { unitBase, conversionUnit: unitBase === "Cái" ? 1 : conversion };
+  return { unitBase, conversionUnit: unitBase === "Cái" ? 1 : conversion, prescribingUnit: counted };
 }

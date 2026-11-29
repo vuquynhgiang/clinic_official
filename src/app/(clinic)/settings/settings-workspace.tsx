@@ -6,6 +6,7 @@ import { Alert, App, Button, Flex, Input, InputNumber, Switch, Tag, Tooltip, Typ
 import { SaveOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { useWriteLocked } from "@/app/components/permissions";
+import { BrandSection } from "./brand-section";
 import { READ_ONLY_HINT, useSubscriptionReadOnly } from "@/app/components/subscription-read-only";
 import { formatDateOnlyVi } from "@/shared/clinic-date";
 import { PRESET_LABELS, STAGE_LABELS, WORKFLOW_PRESETS, WORKFLOW_STAGES, type Stages, type StoredPreset, type WorkflowStage } from "@/shared/workflow";
@@ -22,7 +23,7 @@ const STAGE_HINT: Partial<Record<WorkflowStage, string>> = { DOCTOR: "Bắt bu�
 
 const row = { display: "grid", gridTemplateColumns: "180px minmax(0, 1fr)", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--line)" } as const;
 
-export function SettingsWorkspace({ initial }: { initial: Settings }) {
+export function SettingsWorkspace({ initial, brandColor = null }: { initial: Settings; brandColor?: string | null }) {
   const { message } = App.useApp();
   const subscriptionReadOnly = useSubscriptionReadOnly();
   // Tên doanh nghiệp và quy trình khám là hai quyền riêng (org.manage, workflow.manage).
@@ -127,6 +128,8 @@ export function SettingsWorkspace({ initial }: { initial: Settings }) {
           </span>
         </div>
       </section>
+
+      <BrandSection initialColor={brandColor} />
 
       {workflow && stages && (
         <section aria-labelledby="settings-workflow">

@@ -182,7 +182,7 @@ Màn **Cận lâm sàng** (kỹ thuật viên, quyền `paraclinical.perform`) c
 - Thuốc có thêm 7 trường: số đăng ký lưu hành (SĐK, dạng `VD-12345-19`, chuẩn hóa chữ hoa), hoạt chất, hàm lượng, dạng bào chế, nhóm kê đơn (`c` thường, `h` hướng thần, `n` gây nghiện, `y` YHCT; mặc định `c`), đơn vị kê đơn, đường dùng. Dụng cụ y tế không bắt buộc các trường này.
 - "Thiếu dữ liệu" = thuốc (không phải dụng cụ y tế) thiếu SĐK, hoạt chất hoặc đơn vị kê đơn (`medicineNationalGaps`, `src/shared/medicine-national.ts`). Danh mục có bộ lọc và bộ đếm thuốc còn thiếu.
 - Sửa thuốc theo mẫu partial: thiếu key = giữ nguyên, `null`/`""` = xóa, để client cũ không xóa nhầm.
-- Nhập CSV hàng loạt: `POST /api/medicines/national-data/import` (quyền `catalog.manage`, tối đa 2MB). Khớp thuốc theo tên, báo cáo cập nhật/không đổi/không tìm thấy/lỗi. Tên cột nhận cả có dấu lẫn không dấu.
+- Nhập hàng loạt (bổ sung SĐK, hoạt chất, hàm lượng, dạng bào chế, nhóm kê đơn, đơn vị kê đơn, đường dùng cho thuốc đang có): dùng "Nhập Excel" của danh mục thuốc (có file mẫu, xem trước, ghi đè dòng trùng). File chỉ cần một cột nhận ra thuốc (Mã thuốc, Barcode hoặc Tên) cùng các cột cần đổi; ô trống giữ nguyên. Tên, Đơn vị, Giá chỉ bắt buộc với thuốc mới. Đã bỏ API nhập CSV riêng `national-data/import`.
 - Chưa xác minh: `ma_thuoc` của đặc tả quốc gia có đúng là SĐK hay không; chưa có nguồn nạp danh mục dược quốc gia.
 
 ## Đơn thuốc quốc gia: S5 (liều có cấu trúc và mã đơn)
@@ -199,7 +199,7 @@ Màn **Cận lâm sàng** (kỹ thuật viên, quyền `paraclinical.perform`) c
 - Ánh xạ cần lưu ý: `ma_thuoc` = số đăng ký lưu hành (giả định, chưa xác nhận với Cục); `biet_duoc` = hoạt chất + hàm lượng; `so_luong` = số lượng dòng toa (đơn vị nhỏ nhất, cũng là đơn vị kê đơn), không nhân hệ số quy đổi; `cach_dung` = liều có cấu trúc + ghi chú; `hinh_thuc_dieu_tri` chỉ cho loại c (lấy mã danh mục làm số); loại h/n/y dựng một đợt dùng thuốc từ ngày khám đến số ngày dùng lớn nhất (`so_thang_thuoc` cho loại y = làm tròn lên số ngày / 30); `ma_so_the_bao_hiem_y_te` = 10 ký tự cuối của số thẻ; `ngay_gio_ke_don` theo giờ phòng khám.
 - API `GET /api/clinical/visits/:id/national-prescription` (quyền `prescription.view`, vì có dữ liệu bệnh nhân) trả `{ enabled, orders[] }`; cờ tắt thì không dựng. Tab Toa thuốc của phiếu khám hiện khối "Sẵn sàng gửi" từng đơn và nút "Xem nội dung gửi" (JSON chỉ đọc).
 - Báo cáo thiếu dữ liệu ở Thông tin doanh nghiệp: số thuốc thiếu SĐK/hoạt chất/đơn vị kê, bệnh nhân chưa có ngày sinh đầy đủ, trẻ dưới 72 tháng chưa có người giám hộ (`getNationalRxDataGaps`).
-- Mã đăng ký tạm: nút "Gán mã tạm" ở danh mục thuốc (`POST /api/medicines/national-data/temp-registration`, quyền `catalog.manage`) gán `TAM-` + 8 ký tự từ id cho thuốc chưa có SĐK (không đụng thuốc đã có SĐK hay dụng cụ y tế, chạy lại không đổi). Thuốc mang mã tạm vẫn được tính là thiếu dữ liệu và payload kèm cảnh báo `warnings`; **không được gửi lên hệ thống quốc gia thật** cho đến khi thay bằng số thật.
+- Mã đăng ký tạm (`TAM-...`): đã bỏ nút "Gán mã tạm" và API `national-data/temp-registration` (29/11/2026). Thuốc còn mang mã `TAM-` từ trước vẫn bị tính là thiếu dữ liệu cho tới khi thay bằng SĐK thật.
 - `hinh_thuc_dieu_tri` lấy mã danh mục hình thức điều trị (chuỗi `01` đến `13`) đổi thành số (`1` đến `13`).
 
 ## Gợi ý hồ sơ gần giống khi tạo bệnh nhân

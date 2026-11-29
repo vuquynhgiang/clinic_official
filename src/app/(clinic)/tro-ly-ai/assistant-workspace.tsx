@@ -1,6 +1,7 @@
 "use client";
+/* eslint-disable @next/next/no-img-element -- logo theo phòng khám tải từ API (/api/settings/brand/logo); bộ tối ưu ảnh của Next không gọi được đường dẫn có tenant. */
 
-import Image from "next/image";
+import { useBrandLogo } from "@/app/components/brand";
 import { Fragment, useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Alert, Button, Drawer, Dropdown, Empty, Flex, Input, Popconfirm, Progress, Skeleton, Spin, Table, Tooltip, Typography } from "antd";
 import { ArrowRightOutlined, ArrowUpOutlined, CloseCircleFilled, DeleteOutlined, PaperClipOutlined, PlusOutlined } from "@ant-design/icons";
@@ -99,6 +100,7 @@ function ResultCard({ card }: { card: Card }) {
 const TASKS_TAB = "can_lam";
 
 export function AssistantWorkspace({ tasksPanel, taskCount = 0, chatEnabled = true }: { chatEnabled?: boolean; tasksPanel?: ReactNode; taskCount?: number } = {}) {
+  const logoUrl = useBrandLogo();
   const [data, setData] = useState<SuggestionsResponse | null>(null);
   const [loadError, setLoadError] = useState("");
   const [category, setCategory] = useState(tasksPanel ? TASKS_TAB : "");
@@ -406,7 +408,7 @@ export function AssistantWorkspace({ tasksPanel, taskCount = 0, chatEnabled = tr
           <div className="assistant-hero">
             <div className="assistant-mascot" aria-hidden>
               <svg className="assistant-sparkles" viewBox="0 0 40 40" width="40" height="40"><g stroke="var(--primary)" strokeWidth="3" strokeLinecap="round" fill="none"><path d="M12 4 L16 12" /><path d="M24 2 L28 8" /><path d="M32 14 L38 17" /></g></svg>
-              <Image src="/th-clinic-logo.png" alt="" width={104} height={84} priority />
+              <img src={logoUrl} alt="" width={104} height={84} style={{ objectFit: "contain" }} />
               <span>Trợ lý kho</span>
             </div>
             <div>
@@ -428,7 +430,7 @@ export function AssistantWorkspace({ tasksPanel, taskCount = 0, chatEnabled = tr
                 {visibleSuggestions.map((suggestion) => (
                   <button key={suggestion.id} type="button" role="listitem" className="assistant-suggestion" onClick={() => pick(suggestion)} disabled={busy}>
                     <span className="assistant-suggestion-title">{suggestion.title}</span>
-                    <span className="assistant-chip"><Image src="/th-clinic-logo.png" alt="" width={16} height={13} />{suggestion.toolLabel}</span>
+                    <span className="assistant-chip"><img src={logoUrl} alt="" width={16} height={13} style={{ objectFit: "contain" }} />{suggestion.toolLabel}</span>
                     <ArrowRightOutlined rotate={-45} aria-hidden style={{ color: "var(--muted)" }} />
                   </button>
                 ))}

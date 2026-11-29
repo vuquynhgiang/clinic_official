@@ -12,7 +12,6 @@ function generateUUID(): string {
   return `${hex.slice(0, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}-${hex.slice(16, 20)}-${hex.slice(20)}`;
 }
 
-import { visitAmountDue } from "@/shared/visit-amount";
 import { HEALTH_ID_PATTERN, isValidInsuranceNumber, NATIONAL_ID_PATTERN, normalizeInsuranceNumber } from "@/shared/patient-identifiers";
 import { useCan } from "@/app/components/permissions";
 import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
@@ -20,6 +19,7 @@ import { PageHeading } from "@/app/components/page-heading";
 import { clinicToday as clinicTodayIso, formatDateOnlyVi } from "@/shared/clinic-date";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
+import { patientHistoryPath, visitLinkFrom } from "@/shared/visit-back";
 import {
   Alert, Button, Checkbox, Popover, DatePicker, Form, Input, Modal, Select, Space, Tooltip, Typography, Flex,
   type TableColumnsType,
@@ -29,7 +29,6 @@ import { RecordImportDialog } from "@/app/components/import-dialog";
 import dayjs, { type Dayjs } from "dayjs";
 import { apiErrorMessage, apiFetch, isUnauthorized } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
-import { BodySiteHistory } from "@/app/components/body-site-history";
 import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/components/std-form-nav";
 import { PatientSuggestions } from "./patient-suggestions";
 import { useHydrated } from "@/app/components/use-hydrated";
@@ -52,8 +51,7 @@ type Patient = {
   active: boolean; createdAt: string; updatedAt: string;
 };
 type Candidate = Pick<Patient, "id" | "patientCode" | "fullName" | "gender" | "birthDate" | "birthYear" | "phoneRaw">;
-type VisitSummary = { id: string; visitDate: string; reasonForVisit: string; conclusion: string; serviceFee: number; totalAmount: number; prescription: { totalAmount: number } };
-function totalFor(visit: VisitSummary) { return visit.totalAmount ?? visitAmountDue({ serviceFee: visit.serviceFee, prescriptionAmount: visit.prescription.totalAmount, paraclinicalAmount: 0 }); }
+type VisitSummary = { id: string; visitCode: string | null; status: "DRAFT" | "CONFIRMED" | "CANCELLED"; visitDate: string; diagnosis: string; diagnoses: Array<{ icdCode: string; icdName: string }>; conclusion: string };
 type FormValues = {
   fullName: string; gender: Patient["gender"];
   birthDate?: Dayjs | null; birthYear?: string | null;
@@ -67,7 +65,6 @@ function formatBirth(patient: Pick<Patient, "birthDate" | "birthYear">) {
   return "—";
 }
 
-function formatMoney(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 
 function buildPayload(values: FormValues, confirmDuplicate: boolean) {
   return {
@@ -111,9 +108,9 @@ function patientToFormValues(patient: Patient): FormValues {
 }
 
 export function PatientsWorkspace({
-  initialItems, initialTotal, initialTotalPages, initialSelectedPatient,
+  initialItems, initialTotal, initialTotalPages, initialSelectedPatient, initialHistoryPatient = null,
 }: {
-  initialItems: Patient[]; initialTotal: number; initialTotalPages: number; initialSelectedPatient?: Patient | null;
+  initialItems: Patient[]; initialTotal: number; initialTotalPages: number; initialSelectedPatient?: Patient | null; initialHistoryPatient?: Patient | null;
 }) {
   const nav = useSectionNav(["info", "ids", "guardian"]);
   const can = useCan();
@@ -241,7 +238,17 @@ export function PatientsWorkspace({
     setError(""); setCandidates([]); setConfirmDuplicate(false);
   }
 
+  // Mở sẵn popup lịch sử khi quay lại từ một phiếu khám đã mở trong popup (/patients?history=<id>).
+  useEffect(() => {
+    if (!initialHistoryPatient) return;
+    const timer = window.setTimeout(() => void openHistory(initialHistoryPatient), 0);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialHistoryPatient]);
+
   async function openHistory(patient: Patient) {
+    // Ghi popup đang mở vào địa chỉ trang (không tải lại trang) để mở phiếu khám rồi bấm quay lại thì về đúng popup này.
+    window.history.replaceState(window.history.state, "", patientHistoryPath(patient.id));
     setHistoryPatient(patient);
     setHistoryItems([]);
     setHistoryError("");
@@ -256,6 +263,7 @@ export function PatientsWorkspace({
   }
 
   function closeHistory() {
+    if (window.location.search.includes("history=")) window.history.replaceState(window.history.state, "", "/patients");
     setHistoryPatient(null);
     setHistoryItems([]);
     setHistoryError("");
@@ -576,19 +584,22 @@ export function PatientsWorkspace({
         width="min(900px, calc(100vw - 32px))" destroyOnHidden
       >
         {historyError && <Alert type="error" title={historyError} showIcon style={{ marginBottom: 16 }} />}
-        <div style={{ marginBottom: 16 }}>
-          <Text strong>Theo vị trí cơ thể</Text>
-          <BodySiteHistory patientId={historyPatient?.id ?? null} />
-        </div>
-        <ClinicTable
+        <ClinicTable<VisitSummary>
           dataSource={historyItems} rowKey="id" size="small" loading={historyLoading} pagination={false}
           locale={{ emptyText: "Chưa có lượt khám nào." }}
-          scroll={{ x: 700 }}
+          scroll={{ x: 760 }}
+          rowClassName={() => "is-clickable"}
+          onRow={(visit) => ({ onClick: () => historyPatient && router.push(visitLinkFrom(visit.id, patientHistoryPath(historyPatient.id))), title: "Mở phiếu khám" })}
           columns={[
+            { title: "Mã phiếu", dataIndex: "visitCode", width: 140, render: (code: string | null, visit: VisitSummary) => (
+              <span className="cell-stack"><Text strong>{code ?? "—"}</Text>{visit.status !== "CONFIRMED" && <Text type="secondary" style={{ fontSize: 12 }}>{visit.status === "DRAFT" ? "Nháp" : "Đã hủy"}</Text>}</span>) },
             { title: "Ngày khám", dataIndex: "visitDate", width: 110, render: (v: string) => formatDateOnlyVi(v) },
-            { title: "Lý do", dataIndex: "reasonForVisit", render: (v: string) => v || <Text type="secondary">—</Text> },
+            { title: "Chẩn đoán", render: (_: unknown, visit: VisitSummary) => {
+              // Chẩn đoán ICD-10 (mã và tên); phiếu cũ chưa có ICD thì dùng chẩn đoán văn bản.
+              const text = visit.diagnoses?.length ? visit.diagnoses.map((item) => `${item.icdCode} - ${item.icdName}`).join("; ") : visit.diagnosis;
+              return text ? <Text ellipsis={{ tooltip: text }}>{text}</Text> : <Text type="secondary">—</Text>;
+            } },
             { title: "Kết luận", dataIndex: "conclusion", render: (v: string) => v ? <Text ellipsis={{ tooltip: v }}>{v}</Text> : <Text type="secondary">—</Text> },
-            { title: "Tổng tiền", width: 120, align: "right" as const, render: (_: unknown, r: VisitSummary) => <Text strong>{formatMoney(totalFor(r))} ₫</Text> },
           ]}
         />
       </Modal>}

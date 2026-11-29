@@ -2,6 +2,7 @@
 
 import { locationLabel, locationSelectOptions, type LocationOption } from "@/shared/location-option";
 import { fillRemaining, groupByLocation, isFullyAllocated, maxAt, remainingQty, setAllocation, withLineQuantity, type Allocation } from "./receipt-allocations";
+import { defaultEntry, hasBaseUnitChoice, smallUnitOf, switchEntryUnit, toStored, type Entry } from "./receipt-entry-unit";
 import { useCan } from "@/app/components/permissions";
 import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
@@ -27,9 +28,9 @@ import { useRouter } from "next/navigation";
 
 const { Text } = Typography;
 
-type Option = { id: string; name?: string; code?: string; level?: number; unitBase?: string; prescribingUnit?: string | null; purchasePrice?: number; price?: number };
+type Option = { id: string; name?: string; code?: string; level?: number; unitBase?: string; conversionUnit?: number; prescribingUnit?: string | null; purchasePrice?: number; price?: number };
 /** Đơn vị tính của dòng nhập: số lượng tính theo đơn vị nhỏ nhất (đơn vị kê đơn, mặc định Cái). */
-const unitOf = (medicine?: Option) => medicine?.prescribingUnit?.trim() || "Cái";
+const unitOf = (medicine?: Option) => smallUnitOf(medicine);
 
 /** Cột bảng dòng thuốc (kéo thả đổi vị trí, kéo mép đổi độ rộng) và bảng danh sách phiếu (sắp xếp, đổi độ rộng, ẩn hiện). */
 const LINE_COLUMN_KEYS = ["medicine", "quantity", "unit", "lot", "expiry", "price", "amount"] as const;
@@ -46,16 +47,24 @@ type Supplier = { id: string; name: string; taxCode: string | null; phone: strin
 type Trace = { createdBy: string | null; createdAt: string | null; updatedBy: string | null; updatedAt: string | null };
 const dateTime = (iso: string | null) => iso ? new Intl.DateTimeFormat("vi-VN", { timeZone: "Asia/Ho_Chi_Minh", dateStyle: "short", timeStyle: "short" }).format(new Date(iso)) : "";
 const traceText = (who: string | null, at: string | null) => who || at ? <span className="cell-stack"><span>{who ?? "—"}</span><Text type="secondary" style={{ fontSize: 12 }}>{dateTime(at)}</Text></span> : "—";
-type ReceiptLine = { medicineId: string; lotNumber: string; expiredDate: string; quantity: string; purchasePrice: string; allocations: Allocation[] };
-type ReceiptItem = { id: string; receiptCode: string; receiptDate: string; notes?: string | null; status: "DRAFT" | "CONFIRMED" | "CLOSED"; attachments?: Array<{ id: string; fileName: string }>; supplier: { id: string; name: string } | null; trace: Trace; lines: Array<{ id: string; medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePrice: number; medicine: { name: string; unitBase: string }; allocations: Array<{ id: string; locationId: string; quantity: number; location: { id: string; code: string } }> }> };
+/** quantity/purchasePrice: theo đơn vị nhỏ nhất (giá trị được lưu); entry*: ô người dùng gõ, có thể theo đơn vị cơ sở (xem receipt-entry-unit.ts). */
+type ReceiptLine = Entry & { medicineId: string; lotNumber: string; expiredDate: string; quantity: string; purchasePrice: string; allocations: Allocation[] };
+type ReceiptItem = { id: string; receiptCode: string; receiptDate: string; notes?: string | null; status: "DRAFT" | "CONFIRMED" | "CLOSED"; attachments?: Array<{ id: string; fileName: string }>; supplier: { id: string; name: string } | null; trace: Trace; lines: Array<{ id: string; medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePrice: number; medicine: { name: string; unitBase: string; prescribingUnit?: string | null }; allocations: Array<{ id: string; locationId: string; quantity: number; location: { id: string; code: string } }> }> };
 
 function lotNumberForDate(value: string) { const [year, month, day] = value.split("-"); return `${day ?? ""}${month ?? ""}${year ?? ""}`; }
 function dateForInput(value: string) { return value.slice(0, 10); }
 function formatVnd(value: number) { return new Intl.NumberFormat("vi-VN").format(value); }
 export function toggleExpandedReceipt(currentId: string | null, nextId: string) { return currentId === nextId ? null : nextId; }
-// purchasePrice không auto-fill từ medicine.purchasePrice: giá mua mặc định của thuốc tính theo
-// đơn vị bán (vd theo Hộp), còn dòng phiếu nhập luôn nhập giá theo Cái (khớp quantity) — hai đơn vị khác nhau.
-function defaultLine(medicine?: Option, locationId?: string): ReceiptLine { return { medicineId: medicine?.id ?? "", lotNumber: "", expiredDate: "", quantity: "1", purchasePrice: "0", allocations: locationId ? [{ locationId, quantity: 1 }] : [] }; }
+/** Phần được lưu của dòng (theo đơn vị nhỏ nhất); ô nhập entry* chỉ dùng trên giao diện. */
+const storedLine = ({ medicineId, lotNumber, expiredDate, quantity, purchasePrice, allocations }: ReceiptLine) => ({ medicineId, lotNumber, expiredDate, quantity, purchasePrice, allocations });
+
+// Dòng mới: thuốc có quy đổi > 1 mặc định nhập theo đơn vị cơ sở (vd Hộp, như hóa đơn) với giá mua của danh mục (cũng theo đơn vị cơ sở);
+// giá trị lưu (quantity, purchasePrice) luôn quy về đơn vị nhỏ nhất.
+function defaultLine(medicine?: Option, locationId?: string): ReceiptLine {
+  const entry = defaultEntry(medicine);
+  const stored = toStored(entry, medicine?.conversionUnit);
+  return { ...entry, medicineId: medicine?.id ?? "", lotNumber: "", expiredDate: "", quantity: String(stored.quantity), purchasePrice: String(stored.purchasePrice), allocations: locationId ? [{ locationId, quantity: stored.quantity }] : [] };
+}
 
 /** Tóm tắt vị trí của một phiếu cho cột danh sách: mã vị trí duy nhất, hoặc "n vị trí" khi nhiều. */
 function locationSummary(item: ReceiptItem): string {
@@ -220,14 +229,24 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
 
   function openEdit(item: ReceiptItem) {
     createKeyRef.current = null; setEditingId(item.id); setError(""); setCode(item.receiptCode);
-    setLines(item.lines.map((line) => ({ medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: dateForInput(line.expiredDate), quantity: String(line.quantity), purchasePrice: String(line.purchasePrice), allocations: line.allocations.map((allocation) => ({ locationId: allocation.locationId, quantity: allocation.quantity })) })));
+    // Phiếu đã lưu mở lại theo đơn vị nhỏ nhất (đúng giá trị đã lưu); vẫn đổi sang đơn vị cơ sở được ở từng dòng.
+    setLines(item.lines.map((line) => ({ entryUnit: "small" as const, entryQuantity: line.quantity, entryPrice: line.purchasePrice, medicineId: line.medicineId, lotNumber: line.lotNumber, expiredDate: dateForInput(line.expiredDate), quantity: String(line.quantity), purchasePrice: String(line.purchasePrice), allocations: line.allocations.map((allocation) => ({ locationId: allocation.locationId, quantity: allocation.quantity })) })));
     setSelectedLineIndexes([]); setView("medicine"); setExtraLocationIds([]); setLineOpen({});
     form.setFieldsValue({ receiptDate: dayjs(item.receiptDate), notes: item.notes ?? "", supplierId: item.supplier?.id, defaultLocationId: undefined });
     setOpen(true);
   }
 
   function updateLine(index: number, changes: Partial<ReceiptLine>) { setLines((current) => current.map((line, lineIndex) => lineIndex === index ? { ...line, ...changes } : line)); }
-  function setLineQuantity(index: number, quantity: number) { setLines((current) => current.map((line, lineIndex) => lineIndex === index ? withLineQuantity(line, quantity) : line)); }
+  /** Đổi ô nhập (số lượng, giá, đơn vị) rồi quy về đơn vị nhỏ nhất; chia lại vị trí theo số lượng mới. */
+  function setEntry(index: number, change: (line: ReceiptLine, conversion: number | undefined) => Entry) {
+    setLines((current) => current.map((line, lineIndex) => {
+      if (lineIndex !== index) return line;
+      const conversion = medicines.find((item) => item.id === line.medicineId)?.conversionUnit;
+      const entry = change(line, conversion);
+      const stored = toStored(entry, conversion);
+      return withLineQuantity({ ...line, ...entry, purchasePrice: String(stored.purchasePrice) }, Math.max(1, stored.quantity));
+    }));
+  }
   function setLineAllocations(index: number, allocations: Allocation[]) { updateLine(index, { allocations }); }
   function openPicker() { setSelectedMedicineIds(lines.map((line) => line.medicineId)); setPickerSearch(""); setPickerOpen(true); }
   async function closeCreate() {
@@ -236,7 +255,6 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
   }
   function confirmPicker() { setLines(selectedMedicineIds.map((id) => lines.find((line) => line.medicineId === id) ?? defaultLine(medicines.find((medicine) => medicine.id === id), defaultLocationId || undefined))); setSelectedLineIndexes([]); setPickerOpen(false); }
   function removeSelectedLines() { setLines((current) => current.filter((_, index) => !selectedLineIndexes.includes(index))); setSelectedLineIndexes([]); }
-  function changePurchase(index: number, value: string) { updateLine(index, { purchasePrice: value }); }
 
   async function finalizeReceipt(item: ReceiptItem, action: "CONFIRM" | "CLOSE") {
     const message = action === "CONFIRM" ? `Xác nhận phiếu ${item.receiptCode} và ghi nhận nhập kho?` : `Đóng phiếu ${item.receiptCode} mà không ghi nhận nhập kho?`;
@@ -272,7 +290,8 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
         receiptDate: values.receiptDate.format("YYYY-MM-DD"),
         notes: values.notes,
         supplierId: values.supplierId ?? null,
-        lines: lines.map((line) => ({ ...line, allocations: line.allocations.filter((item) => item.locationId && item.quantity > 0), lotNumber: line.lotNumber || lotNumberForDate(values.receiptDate.format("YYYY-MM-DD")), quantity: Number(line.quantity), purchasePrice: Number(line.purchasePrice) }))
+        // Chỉ gửi giá trị theo đơn vị nhỏ nhất; ô nhập theo đơn vị cơ sở (entry*) chỉ dùng trên giao diện.
+        lines: lines.map(storedLine).map((line) => ({ ...line, allocations: line.allocations.filter((item) => item.locationId && item.quantity > 0), lotNumber: line.lotNumber || lotNumberForDate(values.receiptDate.format("YYYY-MM-DD")), quantity: Number(line.quantity), purchasePrice: Number(line.purchasePrice) }))
       };
       const result = await apiFetch(editingId ? `/api/inventory/receipts/${editingId}` : "/api/inventory/receipts", { method: editingId ? "PATCH" : "POST", body: payload, idempotencyKey: !editingId ? createKeyRef.current ?? undefined : undefined });
       if (!result.ok) { setError(apiErrorMessage(result, "Không thể lưu phiếu nhập kho.")); return; }
@@ -288,11 +307,26 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
   const lineCell = (key: LineColumnKey, r: ReceiptLine, i: number): React.ReactNode => {
     const medicine = medicines.find((item) => item.id === r.medicineId);
     if (key === "medicine") return medicine?.name ?? "—";
-    if (key === "quantity") return <InputNumber variant="underlined" min={1} value={r.quantity as unknown as number} onChange={(val) => setLineQuantity(i, Number(val) || 1)} style={{ width: "100%" }} />;
-    if (key === "unit") return unitOf(medicine);
+    if (key === "quantity") return (
+      <span className="cell-stack">
+        <InputNumber variant="underlined" min={1} precision={0} value={r.entryQuantity} onChange={(val) => setEntry(i, (line) => ({ ...line, entryQuantity: Number(val) || 1 }))} style={{ width: "100%" }} />
+        {r.entryUnit === "base" && <Text type="secondary" style={{ fontSize: 11 }}>= {formatVnd(Number(r.quantity))} {unitOf(medicine)}</Text>}
+      </span>);
+    if (key === "unit") return hasBaseUnitChoice(medicine) && medicine?.unitBase
+      ? <Select variant="underlined" size="small" style={{ width: "100%" }} value={r.entryUnit} aria-label={`Đơn vị nhập ${medicine.name ?? ""}`}
+          options={[{ value: "base", label: medicine.unitBase }, { value: "small", label: unitOf(medicine) }]}
+          onChange={(to: Entry["entryUnit"]) => setEntry(i, (line, conversion) => switchEntryUnit(line, conversion, to))} />
+      : unitOf(medicine);
     if (key === "lot") return <Input variant="underlined" value={r.lotNumber || lotNumberForDate(form.getFieldValue("receiptDate")?.format("YYYY-MM-DD") || clinicToday())} onChange={(e) => updateLine(i, { lotNumber: e.target.value })} />;
     if (key === "expiry") return <DatePicker variant="underlined" value={r.expiredDate ? dayjs(r.expiredDate) : null} format="DD/MM/YYYY" placeholder="Chọn hạn" onChange={(d) => updateLine(i, { expiredDate: d ? d.format("YYYY-MM-DD") : "" })} style={{ width: "100%" }} />;
-    if (key === "price") return <InputNumber variant="underlined" min={0} step={1000} value={r.purchasePrice as unknown as number} onChange={(val) => changePurchase(i, String(val || 0))} style={{ width: "100%" }} />;
+    if (key === "price") {
+      const stored = toStored(r, medicine?.conversionUnit);
+      return (
+        <span className="cell-stack">
+          <InputNumber variant="underlined" min={0} step={1000} value={r.entryPrice} onChange={(val) => setEntry(i, (line) => ({ ...line, entryPrice: Number(val) || 0 }))} style={{ width: "100%" }} />
+          {r.entryUnit === "base" && <Text type="secondary" style={{ fontSize: 11 }}>{stored.rounded ? "≈ " : "= "}{formatVnd(stored.purchasePrice)} ₫/{unitOf(medicine)}{stored.rounded ? ` · làm tròn, tổng lưu ${formatVnd(stored.storedTotal)} ₫` : ""}</Text>}
+        </span>);
+    }
     return `${formatVnd((Number(r.quantity) || 0) * (Number(r.purchasePrice) || 0))} ₫`;
   };
   const statusTag = (status: string) => <Tag color={status === "DRAFT" ? "warning" : status === "CONFIRMED" ? "green" : "default"} style={{ marginInlineEnd: 0 }}>{status === "DRAFT" ? "Nháp" : status === "CONFIRMED" ? "Đã xác nhận" : "Đã đóng"}</Tag>;
@@ -352,7 +386,7 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
           { title: "Hạn dùng", dataIndex: "expiredDate", width: 120, render: (v: string) => formatDateOnlyVi(v) },
           { title: "Số lượng", dataIndex: "quantity", width: 100, align: "right" as const },
           { title: "Vị trí", width: 260, render: (_: unknown, line: ReceiptItem["lines"][number]) => line.allocations.length === 0 ? <Text type="secondary">Chưa chia</Text> : line.allocations.map((allocation) => `${allocation.location.code} × ${allocation.quantity}`).join("; ") },
-          { title: "Đơn vị", width: 90, render: () => "Cái" },
+          { title: "Đơn vị", width: 90, render: (_: unknown, line: ReceiptItem["lines"][number]) => line.medicine.prescribingUnit?.trim() || "Cái" },
           { title: "Đơn giá (Giá mua)", dataIndex: "purchasePrice", width: 150, align: "right" as const, render: (v: number) => `${formatVnd(v)} ₫` },
           { title: "Trị giá", width: 150, align: "right" as const, render: (_: unknown, line: { quantity: number; purchasePrice: number }) => `${formatVnd(line.quantity * line.purchasePrice)} ₫` },
         ]}

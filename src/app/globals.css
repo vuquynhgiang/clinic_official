@@ -429,7 +429,10 @@ html.theme-pending #theme-pending-skeleton { display: flex; position: fixed; ins
 .clinic-table .ant-table-thead > tr > th::before { display: none !important; }
 .clinic-table .ant-table-tbody > tr > td { background: transparent !important; color: var(--ink); border-bottom: 1px solid var(--line) !important; }
 .clinic-table .ant-table-tbody > tr:hover > td { background: var(--muted-surface) !important; }
-.clinic-table .ant-table-cell-fix-right, .clinic-table .ant-table-cell-fix-left { background: var(--canvas) !important; }
+/* Cột cố định (antd 6: .ant-table-cell-fix, -fix-start/-fix-end) phải có nền đặc, nếu không chữ của cột cuộn qua sẽ đè lên. Đủ độ ưu tiên để thắng quy tắc ô trong suốt ở trên. */
+.clinic-table .ant-table-thead > tr > th.ant-table-cell-fix, .clinic-table .ant-table-tbody > tr > td.ant-table-cell-fix { background: var(--canvas) !important; }
+.clinic-table .ant-table-tbody > tr:hover > td.ant-table-cell-fix, .clinic-table .ant-table-tbody > tr.ant-table-row-selected > td.ant-table-cell-fix { background: var(--muted-surface) !important; }
+.ant-modal .clinic-table .ant-table-thead > tr > th.ant-table-cell-fix, .ant-modal .clinic-table .ant-table-tbody > tr:not(:hover):not(.ant-table-row-selected) > td.ant-table-cell-fix { background: var(--surface) !important; }
 .clinic-table .ant-pagination .ant-pagination-item { background: transparent !important; border-color: transparent !important; }
 .clinic-table .ant-pagination .ant-pagination-item a { color: var(--ink) !important; }
 .clinic-table .ant-pagination .ant-pagination-item-active { border-color: var(--primary) !important; }
@@ -685,6 +688,16 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 /* Kê toa: thuốc có lô quá hạn (đỏ) / sắp hết hạn (vàng) trong popup chọn thuốc và dòng toa. */
 .rx-expiry-expired > td, .rx-expiry-expired:hover > td { background: color-mix(in srgb, var(--danger) 14%, transparent) !important; }
 .rx-expiry-expiring > td, .rx-expiry-expiring:hover > td { background: color-mix(in srgb, var(--warning) 18%, transparent) !important; }
+/* Dòng bảng bấm được để mở chi tiết (vd lịch sử khám của bệnh nhân). */
+.clinic-table .ant-table-tbody > tr.is-clickable { cursor: pointer; }
+/* Popup "Đổi phòng khám": mỗi phòng khám một dòng bấm được. */
+.clinic-switch-list { display: grid; gap: 4px; margin-top: 4px; }
+.clinic-switch-item { display: flex; align-items: center; gap: 12px; width: 100%; padding: 10px 12px; border: 1px solid transparent; border-radius: 10px; background: transparent; color: var(--ink); cursor: pointer; font: inherit; }
+.clinic-switch-item:hover:not(:disabled), .clinic-switch-item:focus-visible { background: var(--muted-surface); outline: none; }
+.clinic-switch-item.is-current { border-color: var(--primary); background: var(--primary-tint); cursor: default; }
+.clinic-switch-item:disabled { cursor: progress; }
+.clinic-switch-avatar { display: inline-grid; place-items: center; flex: none; width: 36px; height: 36px; border-radius: 10px; background: var(--primary-tint); color: var(--primary-dark); font-weight: 700; }
+.clinic-switch-item.is-current .clinic-switch-avatar { background: var(--primary); color: var(--surface); }
 /* Bảng (luôn có cuộn ngang) không được làm giãn khung chứa: lấp đầy chiều ngang có sẵn và cuộn bên trong, để trang không tràn ở màn nhỏ (13 inch). */
 .clinic-table.ant-table-wrapper { contain: inline-size; width: 100%; }
 .clinic-table.list-table .ant-table-tbody > tr > td { padding: 16px 12px; font-size: 14px; line-height: 1.5715; }

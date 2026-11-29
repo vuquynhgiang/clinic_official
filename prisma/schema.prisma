@@ -1835,3 +1835,32 @@ model MedicineCodeCounter {
   @@index([tenantId], map: "medicine_code_counters_tenant_idx")
   @@map("medicine_code_counters")
 }
+
+/// Idempotency của lưu hàng loạt thuốc (POST /api/medicines/bulk): gửi lại cùng khóa + cùng nội dung trả các thuốc đã tạo.
+model MedicineBulkRequest {
+  idempotencyKey String   @id @map("idempotency_key") @db.VarChar(100)
+  requestHash    String   @map("request_hash") @db.Char(64)
+  medicineIds    Json     @map("medicine_ids")
+  createdAt      DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "medicine_bulk_requests_tenant_idx")
+  @@map("medicine_bulk_requests")
+}
+
+/// Nhận diện thương hiệu của phòng khám (một dòng id = 1 mỗi tenant): logo ở thanh bên và avatar Trợ lý, màu chủ đạo (#rrggbb chữ thường).
+/// Trống = mặc định TH Clinic. Bảng màu sáng/tối sinh từ `color` (src/shared/brand-palette.ts).
+model TenantBranding {
+  id              Int      @id @default(1)
+  logoKey         String?  @map("logo_key") @db.VarChar(500)
+  logoContentType String?  @map("logo_content_type") @db.VarChar(100)
+  color           String?  @db.VarChar(7)
+  updatedBy       String?  @map("updated_by") @db.Uuid
+  updatedAt       DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
+
+  @@index([tenantId], map: "tenant_branding_tenant_idx")
+  @@map("tenant_branding")
+}

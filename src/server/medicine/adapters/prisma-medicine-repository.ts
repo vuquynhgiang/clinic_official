@@ -1,4 +1,4 @@
-import type { PrismaClient } from "@/generated/prisma/client";
+import type { Prisma, PrismaClient } from "@/generated/prisma/client";
 import type { MedicineBaseUnit as PrismaMedicineBaseUnit, MedicineType as PrismaMedicineType } from "@/generated/prisma/enums";
 import { UNIT_CODE_BY_LABEL, UNIT_LABEL_BY_CODE } from "@/shared/medicine-units";
 import type { MedicineRepository, MedicineListResult, MedicineRecord, MedicineSpecificationRecord } from "../application/medicine-service";
@@ -11,6 +11,14 @@ const typeFromPrisma: Record<PrismaMedicineType, MedicineRecord["medicineType"]>
 /** Bảng national_drugs là bản sao toàn cục (không khóa ngoại): kiểm tra id liên kết tồn tại trước khi ghi. */
 async function assertNationalDrug(transaction: Pick<PrismaClient, "nationalDrug">, id: string | null | undefined) {
   if (id && !(await transaction.nationalDrug.findUnique({ where: { id }, select: { id: true } }))) throw new MedicineDomainError("VALIDATION_ERROR", "Thuốc trong danh mục quốc gia không tồn tại.");
+}
+async function createInTransaction(transaction: Prisma.TransactionClient, input: MedicineInput, actorId: string): Promise<MedicineRecord> {
+  await assertNationalDrug(transaction, input.nationalDrugId);
+  if (input.code && await transaction.medicine.findFirst({ where: { code: input.code }, select: { id: true } })) throw new MedicineDomainError("CONFLICT", `Mã thuốc ${input.code} đã tồn tại.`);
+  const medicine = await transaction.medicine.create({ data: toPrismaInput(input) });
+  await transaction.medicineSpecification.create({ data: { medicineId: medicine.id, barcode: input.barcode ?? null, unitBase: unitToPrisma[input.unitBase], conversionUnit: input.conversionUnit, effectiveFrom: medicine.createdAt } });
+  await transaction.auditEvent.create({ data: { actorId, action: "MEDICINE_CREATED", objectType: "Medicine", objectId: medicine.id } });
+  return toRecord(medicine as PrismaMedicineRecord);
 }
 type PrismaMedicineRecord = Omit<MedicineRecord, "unitBase" | "medicineType"> & { unitBase: PrismaMedicineBaseUnit; medicineType: PrismaMedicineType };
 
@@ -43,14 +51,39 @@ export class PrismaMedicineRepository implements MedicineRepository {
   }
 
   async create(input: MedicineInput, actorId: string): Promise<MedicineRecord> {
+    return this.prisma.$transaction((transaction) => createInTransaction(transaction, input, actorId));
+  }
+
+  /** Tạo cả lô trong MỘT transaction (lỗi một dòng thì không ghi dòng nào); mã thuốc do trigger cấp lần lượt. Có idempotency. */
+  async createMany(inputs: MedicineInput[], actorId: string, idempotencyKey: string, requestHash: string): Promise<{ items: MedicineRecord[]; replayed: boolean }> {
     return this.prisma.$transaction(async (transaction) => {
-      await assertNationalDrug(transaction, input.nationalDrugId);
-      if (input.code && await transaction.medicine.findFirst({ where: { code: input.code }, select: { id: true } })) throw new MedicineDomainError("CONFLICT", `Mã thuốc ${input.code} đã tồn tại.`);
-      const medicine = await transaction.medicine.create({ data: toPrismaInput(input) });
-      await transaction.medicineSpecification.create({ data: { medicineId: medicine.id, barcode: input.barcode ?? null, unitBase: unitToPrisma[input.unitBase], conversionUnit: input.conversionUnit, effectiveFrom: medicine.createdAt } });
-      await transaction.auditEvent.create({ data: { actorId, action: "MEDICINE_CREATED", objectType: "Medicine", objectId: medicine.id } });
-      return toRecord(medicine);
+      const existing = await transaction.medicineBulkRequest.findUnique({ where: { idempotencyKey } });
+      if (existing) {
+        if (existing.requestHash !== requestHash) throw new MedicineDomainError("CONFLICT", "Khóa idempotency đã được dùng cho dữ liệu khác.");
+        const ids = existing.medicineIds as string[];
+        const rows = await transaction.medicine.findMany({ where: { id: { in: ids } } });
+        return { items: ids.map((id) => toRecord(rows.find((row) => row.id === id)!)), replayed: true };
+      }
+      const items: MedicineRecord[] = [];
+      for (const input of inputs) items.push(await createInTransaction(transaction, input, actorId));
+      await transaction.medicineBulkRequest.create({ data: { idempotencyKey, requestHash, medicineIds: items.map((item) => item.id) } });
+      return { items, replayed: false };
     });
+  }
+
+  async replayBulk(idempotencyKey: string, requestHash: string): Promise<MedicineRecord[] | null> {
+    const existing = await this.prisma.medicineBulkRequest.findUnique({ where: { idempotencyKey } });
+    if (!existing) return null;
+    if (existing.requestHash !== requestHash) throw new MedicineDomainError("CONFLICT", "Khóa idempotency đã được dùng cho dữ liệu khác.");
+    const ids = existing.medicineIds as string[];
+    const rows = await this.prisma.medicine.findMany({ where: { id: { in: ids } } });
+    return ids.map((id) => toRecord(rows.find((row) => row.id === id) as PrismaMedicineRecord));
+  }
+
+  /** Thuốc đang có trong danh mục (kể cả đã ngừng) trùng liên kết quốc gia hoặc số đăng ký. */
+  async findByNationalOrRegistration(nationalDrugIds: string[], registrationNumbers: string[]) {
+    if (nationalDrugIds.length === 0 && registrationNumbers.length === 0) return [];
+    return this.prisma.medicine.findMany({ where: { OR: [{ nationalDrugId: { in: nationalDrugIds } }, { registrationNumber: { in: registrationNumbers } }] }, select: { id: true, code: true, name: true, nationalDrugId: true, registrationNumber: true } });
   }
 
   async update(id: string, input: MedicineInput, actorId: string): Promise<MedicineRecord> {
