@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useRef, useState } from "react";
-import { Alert, App, Button, Switch, Tabs, Tag } from "antd";
+import { Note } from "@/app/components/note";
+import { App, Button, Switch, Tabs, Tag } from "antd";
 import { UploadOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch, fetchWithRefresh } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
@@ -101,11 +102,10 @@ export function DiagnosisCatalogView({ initialForms, initialSummary, platformMan
         </span>}
       </div>
       {report && (
-        <Alert
-          type={report.skipped > 0 ? "warning" : "success"} showIcon style={{ marginBottom: 8 }}
-          title={`Đã nhập ${(report.added + report.updated).toLocaleString("vi-VN")} mã (mới ${report.added.toLocaleString("vi-VN")}, cập nhật ${report.updated.toLocaleString("vi-VN")}), bỏ qua ${report.skipped} dòng.`}
-          description={report.errors.length > 0 ? <div>{report.errors.map((line) => <div key={line}>{line}</div>)}</div> : undefined}
-        />
+        <div style={{ marginBottom: 8 }}>
+          <Note>{`Đã nhập ${(report.added + report.updated).toLocaleString("vi-VN")} mã (mới ${report.added.toLocaleString("vi-VN")}, cập nhật ${report.updated.toLocaleString("vi-VN")}), bỏ qua ${report.skipped} dòng.`}</Note>
+          {report.errors.map((line) => <Note key={line} tone="danger">{line}</Note>)}
+        </div>
       )}
       {results !== null ? (
         <ClinicTable<IcdSearchItem> rowKey="code" dataSource={results} pagination={false} sticky={{ offsetHeader: headerOffset }} locale={{ emptyText: "Không có mã bệnh phù hợp." }} columns={[{ title: "Mã", dataIndex: "code", width: 100 }, { title: "Tên bệnh", dataIndex: "name" }]} />
@@ -125,7 +125,7 @@ export function DiagnosisCatalogView({ initialForms, initialSummary, platformMan
 
   return (
     <div style={{ display: "grid", gap: 8 }}>
-      {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
+      {error && <Note tone="danger">{error}</Note>}
 
       <Tabs
         className="catalog-subtabs" activeKey={tab} onChange={(key) => setTab(key as "forms" | "icd")}

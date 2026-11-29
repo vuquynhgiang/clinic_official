@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { App, Alert, Button, Form, Input, Modal, Switch, Tag, Tooltip, Typography, type TableColumnsType } from "antd";
+import { Note } from "@/app/components/note";
+import { App, Button, Form, Input, Modal, Switch, Tag, Tooltip, Typography, type TableColumnsType } from "antd";
 import { EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
@@ -65,7 +66,7 @@ export function BranchesView({ initial }: { initial: Branch[] }) {
         title={<ModalTitle icon={editing === "new" ? <PlusOutlined /> : <EditOutlined />}>{editing === "new" ? "Thêm chi nhánh" : "Sửa chi nhánh"}</ModalTitle>}
         okText="Lưu" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submit()}
       >
-        {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
+        {error && <Note tone="danger" style={{ marginBottom: 12 }}>{error}</Note>}
         <Form form={form} {...STD_FORM_PROPS}>
           <Form.Item name="code" label="Mã" extra={editing === "new" ? "Để trống để tự cấp (CN-01, CN-02…); không đổi được sau khi tạo." : undefined}>
             <Input maxLength={20} disabled={editing !== "new"} />

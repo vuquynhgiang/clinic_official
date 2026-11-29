@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { Alert, App, Button, Popconfirm, Segmented, Space, Switch, Tag } from "antd";
+import { Note } from "@/app/components/note";
+import { App, Button, Popconfirm, Segmented, Space, Switch, Tag } from "antd";
 import { ArrowDownOutlined, ArrowUpOutlined, CloseOutlined, PlusOutlined, SaveOutlined, UndoOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { SignersEditor } from "./signers-editor";
@@ -72,7 +73,7 @@ export function PrintTemplateEditor({ initial, locked }: { initial: TemplateItem
         <span style={{ color: "var(--muted)", fontSize: 13 }}>Chọn trường thông tin và người ký cho từng loại phiếu. Nội dung chính của phiếu (bảng thuốc, kết quả, tiền...) giữ nguyên.</span>
       </div>
       <Segmented<PrintDocType> value={docType} onChange={selectDocType} options={PRINT_DOC_TYPES.map((type) => ({ value: type, label: PRINT_DOC_LABEL[type] }))} style={{ width: "fit-content", maxWidth: "100%", overflowX: "auto" }} />
-      {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
+      {error && <Note tone="danger">{error}</Note>}
 
       <div className="print-settings-grid" style={{ display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", gap: 24, alignItems: "start" }}>
         <div style={{ display: "grid", gap: 16 }}>

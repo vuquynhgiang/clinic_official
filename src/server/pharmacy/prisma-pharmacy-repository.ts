@@ -2,7 +2,7 @@ import { enqueuePatientAppChange } from "@/server/patient-app/outbox";
 import { allocateDailySequence } from "@/server/shared/upsert";
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-import { clinicToday, clinicTodayDate } from "@/shared/clinic-date";
+import { clinicDayRange, clinicToday, clinicTodayDate } from "@/shared/clinic-date";
 import { allocateFefo, allocateManual, type FefoAvailableCandidate, type FefoPreviewLine, type FefoPrescriptionLine } from "../inventory/application/fefo-preview-service";
 import { loadFefoCandidates } from "../inventory/adapters/fefo-candidates";
 import { postLedgerEntryInTransaction } from "../inventory/adapters/prisma-inventory-repository";
@@ -116,12 +116,18 @@ export class PrismaPharmacyRepository {
       orderBy: { updatedAt: "desc" }, take: 200,
     });
     const sold = await soldByLine(this.prisma, prescriptions.flatMap((p) => p.lines.map((line) => line.id)));
-    return prescriptions.flatMap((prescription) => {
+    // Giờ hoàn thành thật = lần hoàn thành phiếu mới nhất (mỗi lần hoàn thành ghi một prescription_dispense_requests);
+    // prescription.updatedAt đổi theo mọi lần sửa toa sau đó (vd cấp mã đơn quốc gia) nên không dùng để hiển thị/sắp xếp.
+    const completions = await this.prisma.prescriptionDispenseRequest.groupBy({ by: ["visitId"], where: { visitId: { in: prescriptions.map((p) => p.visitId) } }, _max: { createdAt: true } });
+    const completedAt = new Map(completions.map((row) => [row.visitId, row._max.createdAt]));
+    const completedOf = (prescription: (typeof prescriptions)[number]) => (completedAt.get(prescription.visitId) ?? prescription.visit.updatedAt).toISOString();
+    const pending = prescriptions.flatMap((prescription) => {
       const lines = toLines(prescription, sold);
       const open = lines.filter((line) => line.remaining > 0);
       if (open.length === 0) return [];
-      return [{ visitId: prescription.visitId, visitCode: prescription.visit.visitCode, patientCode: prescription.visit.patient.patientCode, patientName: prescription.visit.patient.fullName, completedAt: prescription.updatedAt.toISOString(), lineCount: lines.length, remainingLineCount: open.length, remainingAmount: open.reduce((sum, line) => sum + line.remaining * line.unitPrice, 0) }];
+      return [{ visitId: prescription.visitId, visitCode: prescription.visit.visitCode, patientCode: prescription.visit.patient.patientCode, patientName: prescription.visit.patient.fullName, completedAt: completedOf(prescription), lineCount: lines.length, remainingLineCount: open.length, remainingAmount: open.reduce((sum, line) => sum + line.remaining * line.unitPrice, 0) }];
     });
+    return pending.sort((a, b) => b.completedAt.localeCompare(a.completedAt));
   }
 
   async getVisitDetail(visitId: string): Promise<VisitSaleDetail> {
@@ -243,13 +249,17 @@ export class PrismaPharmacyRepository {
     const term = filter.search.trim();
     const sales = await this.prisma.pharmacySale.findMany({
       where: {
-        ...(filter.date ? { soldAt: { gte: new Date(`${filter.date}T00:00:00+07:00`), lt: new Date(new Date(`${filter.date}T00:00:00+07:00`).getTime() + 86_400_000) } } : {}),
+        ...(filter.date ? (() => { const day = clinicDayRange(filter.date); return { soldAt: { gte: day.start, lt: day.end } }; })() : {}),
         ...(term ? { OR: [{ saleCode: { contains: term, mode: "insensitive" } }, { prescription: { visit: { visitCode: { contains: term, mode: "insensitive" } } } }, { prescription: { visit: { patient: { fullName: { contains: term, mode: "insensitive" } } } } }, { prescription: { visit: { patient: { patientCode: { contains: term, mode: "insensitive" } } } } }] } : {}),
       },
-      orderBy: [{ soldAt: "desc" }, { id: "desc" }], take: 100, select: { id: true },
+      // Một truy vấn kèm toa và bệnh nhân (trước đây mỗi phiếu hai truy vấn: khoảng 200 truy vấn cho 100 phiếu).
+      orderBy: [{ soldAt: "desc" }, { id: "desc" }], take: 100,
+      include: { lines: true, prescription: { include: { visit: { include: { patient: true } }, lines: { include: { medicine: true } } } } },
     });
     const views: SaleView[] = [];
-    for (const sale of sales) views.push(await this.viewSale(this.prisma, sale.id));
+    for (const { prescription, ...sale } of sales) {
+      views.push(...(await this.toSaleViews([sale], { visitCode: prescription.visit.visitCode, patientName: prescription.visit.patient.fullName, patientCode: prescription.visit.patient.patientCode }, prescription)));
+    }
     return views;
   }
 }

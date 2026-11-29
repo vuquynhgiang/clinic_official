@@ -71,3 +71,21 @@ describe("ngày phiếu kiểm kê/chuyển kho/xuất kho", () => {
     expect(dateValue({ date: "2026-09-21", reason: "Chuyển", lines: [] }, "TRANSFER").toISOString()).toBe("2026-09-21T00:00:00.000Z");
   });
 });
+
+describe("clinicDayRange: một ngày lịch thành khoảng thời điểm theo timezone phòng khám", () => {
+  it("Asia/Ho_Chi_Minh: 00:00 giờ phòng khám = 17:00 UTC hôm trước; đủ 24 giờ", async () => {
+    const { clinicDayRange } = await import("@/shared/clinic-date");
+    const { start, end } = clinicDayRange("2026-11-30");
+    expect(start.toISOString()).toBe("2026-11-29T17:00:00.000Z");
+    expect(end.toISOString()).toBe("2026-11-30T17:00:00.000Z");
+  });
+
+  it("timezone có giờ mùa hè tính đúng offset của từng ngày (không cố định +07:00)", async () => {
+    const { clinicDayRange } = await import("@/shared/clinic-date");
+    const summer = clinicDayRange("2026-07-01", "Europe/Berlin");
+    expect(summer.start.toISOString()).toBe("2026-06-30T22:00:00.000Z");
+    const switchDay = clinicDayRange("2026-03-29", "Europe/Berlin"); // ngày đổi giờ: 23 giờ
+    expect((switchDay.end.getTime() - switchDay.start.getTime()) / 3_600_000).toBe(23);
+  });
+});
+

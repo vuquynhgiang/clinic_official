@@ -42,3 +42,25 @@ export function formatDateOnlyVi(value: string | null | undefined): string {
 export function clinicTodayDate(now = new Date()): Date {
   return dateOnlyToDate(clinicToday(now));
 }
+
+/** Offset của timezone tại một thời điểm, dạng "+07:00". */
+function zoneOffset(at: Date, timeZone: string): string {
+  const name = new Intl.DateTimeFormat("en-US", { timeZone, timeZoneName: "longOffset" }).formatToParts(at).find((part) => part.type === "timeZoneName")?.value ?? "GMT";
+  const match = /GMT([+-]\d{2}):?(\d{2})?/.exec(name);
+  return match ? `${match[1]}:${match[2] ?? "00"}` : "+00:00";
+}
+
+/**
+ * Khoảng thời điểm [start, end) của một ngày lịch "YYYY-MM-DD" theo timezone phòng khám, để lọc cột timestamptz (vd giờ bán thuốc).
+ * Offset lấy theo đúng ngày đó (đúng cả với timezone có giờ mùa hè), không viết cứng "+07:00".
+ */
+export function clinicDayRange(date: string, timeZone = CLINIC_TIME_ZONE): { start: Date; end: Date } {
+  // Offset lấy tại chính thời điểm 00:00 địa phương (đoán bằng offset lúc 00:00 UTC rồi tính lại một lần), để ngày đổi giờ mùa hè vẫn đúng.
+  const startOf = (day: string) => {
+    const guess = new Date(`${day}T00:00:00${zoneOffset(new Date(`${day}T00:00:00Z`), timeZone)}`);
+    return new Date(`${day}T00:00:00${zoneOffset(guess, timeZone)}`);
+  };
+  const next = dateOnlyToDate(date);
+  next.setUTCDate(next.getUTCDate() + 1);
+  return { start: startOf(date), end: startOf(dateToDateOnly(next)) };
+}

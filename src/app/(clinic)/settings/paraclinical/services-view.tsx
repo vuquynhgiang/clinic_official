@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, App, Button, Form, Input, InputNumber, Modal, Select, Switch, Tag, Tooltip, type TableColumnsType } from "antd";
+import { App, Button, Form, Input, InputNumber, Modal, Select, Switch, Tag, Tooltip, type TableColumnsType } from "antd";
 import { EditOutlined, PlusOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
@@ -78,7 +78,7 @@ export function ParaclinicalServicesView({ active, initial }: { active: boolean;
         title={<ModalTitle icon={editing === "new" ? <PlusOutlined /> : <EditOutlined />}>{editing === "new" ? "Thêm dịch vụ" : "Sửa dịch vụ"}</ModalTitle>}
         okText="Lưu" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submit()}
       >
-        {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
+        {error && <Note tone="danger" style={{ marginBottom: 12 }}>{error}</Note>}
         <SectionTabs nav={nav} items={[{ key: "info", label: "Thông tin dịch vụ" }, { key: "print", label: "Mẫu in kết quả" }]} />
         <SectionScroll nav={nav}>
         <Form form={form} {...STD_FORM_PROPS}>

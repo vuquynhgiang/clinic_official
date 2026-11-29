@@ -237,7 +237,7 @@ export function OperationManagement({ stockOptions, locations, initialOperations
           </Row>
 
           {reviewing ? (
-            <Card type="inner" title={<><Text type="secondary" style={{ fontSize: 12 }}>TÓM TẮT TRƯỚC XÁC NHẬN</Text></>} style={{ background: "#fafafa" }}>
+            <Card type="inner" title={<><Text type="secondary" style={{ fontSize: 12 }}>TÓM TẮT TRƯỚC XÁC NHẬN</Text></>} style={{ background: "var(--muted-surface)" }}>
               {selectedTarget && (
                 <div style={{ marginBottom: 12 }}>
                   <Text strong>Operation gốc: {actionLabels[selectedTarget.operationType]} · {formatDate(selectedTarget.createdAt)}</Text>

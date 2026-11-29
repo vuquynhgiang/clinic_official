@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
+import { Note } from "@/app/components/note";
 import { useState } from "react";
-import { Alert, App, Button, Flex, Input, InputNumber, Switch, Tag, Tooltip, Typography, Select } from "antd";
+import { App, Button, Flex, Input, InputNumber, Switch, Tag, Tooltip, Typography, Select } from "antd";
 import { SaveOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { useWriteLocked } from "@/app/components/permissions";
@@ -70,7 +71,7 @@ export function SettingsWorkspace({ initial, brandColor = null }: { initial: Set
       <Flex align="center" justify="flex-end" gap={16} wrap>
         <Button type="primary" icon={<SaveOutlined />} onClick={() => void save()} loading={saving} disabled={!dirty || readOnly} title={readOnly ? READ_ONLY_HINT : undefined}>Lưu</Button>
       </Flex>
-      {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
+      {error && <Note tone="danger">{error}</Note>}
 
       <section aria-labelledby="settings-business">
         <h2 id="settings-business" style={{ fontSize: 16, margin: "0 0 4px" }}>Thông tin doanh nghiệp</h2>

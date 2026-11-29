@@ -67,7 +67,7 @@ export function BrandSection({ initialColor }: { initialColor: string | null }) 
             return (
               <Tooltip key={preset.color} title={preset.label}>
                 <button type="button" aria-label={preset.label} aria-pressed={selected} disabled={locked || busy !== null} onClick={() => void saveColor(preset.color === DEFAULT_BRAND_COLOR ? null : preset.color)}
-                  style={{ width: 28, height: 28, borderRadius: 999, border: selected ? "2px solid var(--ink)" : "2px solid transparent", outline: "1px solid var(--line)", background: preset.color, color: "#fff", cursor: locked ? "not-allowed" : "pointer", display: "inline-grid", placeItems: "center", padding: 0 }}>
+                  style={{ width: 28, height: 28, borderRadius: 999, border: selected ? "2px solid var(--ink)" : "2px solid transparent", outline: "1px solid var(--line)", background: preset.color, color: "var(--on-primary)", cursor: locked ? "not-allowed" : "pointer", display: "inline-grid", placeItems: "center", padding: 0 }}>
                   {selected && <CheckOutlined style={{ fontSize: 12 }} />}
                 </button>
               </Tooltip>

@@ -245,5 +245,23 @@ describe("quầy dược: sửa sau code review", () => {
     expect(new Set([a.saleCode, b.saleCode]).size).toBe(2);
     expect(await prisma.pharmacySale.count()).toBe(2);
   });
+
+  it("lịch sử bán lọc theo ngày của phòng khám; danh sách chờ hiện đúng giờ hoàn thành, không đổi khi toa bị sửa sau đó", async () => {
+    const { visit, lineA } = await completedVisit();
+    const completion = (await prisma.prescriptionDispenseRequest.findFirstOrThrow({ where: { visitId: visit.id }, orderBy: { createdAt: "desc" } })).createdAt;
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    await prisma.prescription.update({ where: { visitId: visit.id }, data: { updatedAt: new Date() } }); // vd cấp mã đơn quốc gia sau khi hoàn thành
+    const pending = (await pharmacy.listPending("")).find((item) => item.visitId === visit.id)!;
+    expect(pending.completedAt).toBe(completion.toISOString());
+
+    const sale = await pharmacy.createSale({ visitId: visit.id, items: [{ prescriptionLineId: lineA.id, quantity: 1 }], paymentMethod: "CASH" }, doctorId, "sale-history");
+    const { clinicToday } = await import("@/shared/clinic-date");
+    const today = clinicToday();
+    const yesterday = new Date(`${today}T00:00:00Z`); yesterday.setUTCDate(yesterday.getUTCDate() - 1);
+    expect((await pharmacy.listSales({ search: "", date: today })).map((item) => item.saleCode)).toContain(sale.saleCode);
+    expect((await pharmacy.listSales({ search: "", date: yesterday.toISOString().slice(0, 10) })).map((item) => item.saleCode)).not.toContain(sale.saleCode);
+    const listed = (await pharmacy.listSales({ search: sale.saleCode, date: null }))[0];
+    expect(listed).toMatchObject({ saleCode: sale.saleCode, patientCode: sale.patientCode, total: sale.total, lines: [{ medicineName: "Thuốc A", quantity: 1 }] });
+  });
 });
 

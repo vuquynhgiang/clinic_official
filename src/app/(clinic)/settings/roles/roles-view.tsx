@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, App, Button, Checkbox, Collapse, Flex, Popconfirm, Tag, Typography } from "antd";
+import { Note } from "@/app/components/note";
+import { App, Button, Checkbox, Collapse, Flex, Popconfirm, Tag, Typography } from "antd";
 import { UndoOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { useWriteLocked } from "@/app/components/permissions";
@@ -41,7 +42,7 @@ export function RolesView({ initial, holders }: { initial: RoleView[]; holders: 
 
   return (
     <div style={{ display: "grid", gap: 12 }}>
-      {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
+      {error && <Note tone="danger">{error}</Note>}
       <Collapse
         ghost items={roles.map((role) => ({
           key: role.role,

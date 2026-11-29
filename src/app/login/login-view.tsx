@@ -15,7 +15,7 @@ const features = [
 
 function BrandMark({ size = 40, fontSize = 14 }: { size?: number; fontSize?: number }) {
   return (
-    <div style={{ display: "grid", width: size, height: size, placeItems: "center", flexShrink: 0, borderRadius: size / 3.5, background: "var(--primary)", color: "#fff", fontFamily: '"Fira Code", monospace', fontSize, fontWeight: 700 }}>TH</div>
+    <div style={{ display: "grid", width: size, height: size, placeItems: "center", flexShrink: 0, borderRadius: size / 3.5, background: "var(--primary)", color: "var(--on-primary)", fontFamily: '"Fira Code", monospace', fontSize, fontWeight: 700 }}>TH</div>
   );
 }
 
@@ -57,13 +57,13 @@ export function LoginView({ ssoEnabled, initialError }: { ssoEnabled: boolean; i
         <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
           <BrandMark size={48} fontSize={15} />
           <div>
-            <Text style={{ display: "block", color: "#fff", fontFamily: '"Fira Code", monospace', fontSize: 12, fontWeight: 700, letterSpacing: "0.13em" }}>TH CLINIC</Text>
-            <Text style={{ color: "#ffffffb3", fontSize: 13 }}>Clinical workspace</Text>
+            <Text style={{ display: "block", color: "var(--on-primary)", fontFamily: '"Fira Code", monospace', fontSize: 12, fontWeight: 700, letterSpacing: "0.13em" }}>TH CLINIC</Text>
+            <Text style={{ color: "var(--on-primary-muted)", fontSize: 13 }}>Clinical workspace</Text>
           </div>
         </div>
         <div>
-          <Title level={2} style={{ color: "#fff", marginBottom: 12 }}>Vận hành phòng khám gọn nhẹ, chính xác</Title>
-          <Text style={{ color: "#ffffffcc", fontSize: 15 }}>
+          <Title level={2} style={{ color: "var(--on-primary)", marginBottom: 12 }}>Vận hành phòng khám gọn nhẹ, chính xác</Title>
+          <Text style={{ color: "var(--on-primary-soft)", fontSize: 15 }}>
             Quản lý hồ sơ bệnh nhân, tồn kho thuốc và báo cáo vận hành trong một hệ thống duy nhất.
           </Text>
         </div>
@@ -72,8 +72,8 @@ export function LoginView({ ssoEnabled, initialError }: { ssoEnabled: boolean; i
             <div className="login-feature-item" key={feature.title}>
               <span className="login-feature-icon">{feature.icon}</span>
               <div>
-                <Text strong style={{ display: "block", color: "#fff" }}>{feature.title}</Text>
-                <Text style={{ color: "#ffffffb3", fontSize: 13 }}>{feature.description}</Text>
+                <Text strong style={{ display: "block", color: "var(--on-primary)" }}>{feature.title}</Text>
+                <Text style={{ color: "var(--on-primary-muted)", fontSize: 13 }}>{feature.description}</Text>
               </div>
             </div>
           ))}

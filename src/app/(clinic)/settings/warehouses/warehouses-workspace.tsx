@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { App, Alert, Button, Form, Input, InputNumber, Modal, Select, Switch, Tabs, Tag, Tooltip, Tree, Typography, type TableColumnsType, type TreeDataNode } from "antd";
+import { App, Button, Form, Input, InputNumber, Modal, Select, Switch, Tabs, Tag, Tooltip, Tree, Typography, type TableColumnsType, type TreeDataNode } from "antd";
 import { EditOutlined, PlusOutlined, StopOutlined, CheckCircleOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
@@ -205,7 +205,7 @@ export function WarehousesWorkspace({ branches, initialWarehouses }: { branches:
       )}
 
       <Modal open={whEditing !== null} onCancel={() => setWhEditing(null)} destroyOnHidden centered width={560} title={<ModalTitle icon={whEditing === "new" ? <PlusOutlined /> : <EditOutlined />}>{whEditing === "new" ? "Thêm kho" : "Sửa kho"}</ModalTitle>} okText="Lưu" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitWarehouse()}>
-        {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
+        {error && <Note tone="danger" style={{ marginBottom: 12 }}>{error}</Note>}
         <Form form={whForm} {...STD_FORM_PROPS}>
           <Form.Item name="code" label="Mã kho" extra={whEditing === "new" ? "Để trống để tự cấp (KHO-01…); không đổi được sau khi tạo." : undefined}><Input maxLength={30} disabled={whEditing !== "new"} /></Form.Item>
           <Form.Item name="name" label="Tên kho" rules={[{ required: true, message: "Nhập tên kho." }]}><Input maxLength={200} /></Form.Item>
@@ -214,7 +214,7 @@ export function WarehousesWorkspace({ branches, initialWarehouses }: { branches:
       </Modal>
 
       <Modal open={nodeTarget !== null} onCancel={() => setNodeTarget(null)} destroyOnHidden centered width={600} title={<ModalTitle icon={creating ? <PlusOutlined /> : <EditOutlined />}>{creating ? `Thêm ${nodeKindLabel.toLowerCase()}` : `Sửa ${nodeKindLabel.toLowerCase()}`}</ModalTitle>} okText="Lưu" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitNode()}>
-        {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
+        {error && <Note tone="danger" style={{ marginBottom: 12 }}>{error}</Note>}
         <Form form={nodeForm} {...STD_FORM_PROPS}>
           {editingZone && <Form.Item name="zoneType" label="Loại khu vực" rules={[{ required: true, message: "Chọn loại khu vực." }]}><Select options={zoneOptions} /></Form.Item>}
           {creating && <Form.Item name="code" label="Mã" extra={`Để trống để tự đánh số; ${nodeTarget?.mode === "create" && nodeTarget.parent?.kind === "LEVEL" ? "mã vị trí trong tầng, vd 01" : "duy nhất trong cùng cấp"}.`}><Input maxLength={30} /></Form.Item>}
@@ -224,7 +224,7 @@ export function WarehousesWorkspace({ branches, initialWarehouses }: { branches:
       </Modal>
 
       <Modal open={climateOpen} onCancel={() => setClimateOpen(false)} destroyOnHidden centered width={560} title={<ModalTitle icon={<PlusOutlined />}>Ghi nhật ký nhiệt độ, độ ẩm</ModalTitle>} okText="Lưu" cancelText="Đóng" okButtonProps={{ loading: saving }} onOk={() => void submitClimate()}>
-        {error && <Alert type="error" showIcon title={error} style={{ marginBottom: 12 }} />}
+        {error && <Note tone="danger" style={{ marginBottom: 12 }}>{error}</Note>}
         <Form form={climateForm} {...STD_FORM_PROPS}>
           <Form.Item name="zoneId" label="Khu vực" extra={zones.length ? undefined : "Kho chưa có khu vực: ghi cho toàn kho."}>
             <Select allowClear placeholder="Toàn kho" options={zones.map((zone) => ({ value: zone.id, label: `${zone.code} · ${ZONE_INFO[zone.zoneType ?? "GENERAL"].label} (${CONDITION_INFO[zoneCondition(zone.zoneType)].minC}-${CONDITION_INFO[zoneCondition(zone.zoneType)].maxC}°C)` }))} />

@@ -13,6 +13,7 @@ function generateUUID(): string {
 }
 
 import { HEALTH_ID_PATTERN, isValidInsuranceNumber, NATIONAL_ID_PATTERN, normalizeInsuranceNumber } from "@/shared/patient-identifiers";
+import { Note } from "@/app/components/note";
 import { useCan } from "@/app/components/permissions";
 import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
@@ -21,7 +22,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { patientHistoryPath, visitLinkFrom } from "@/shared/visit-back";
 import {
-  Alert, Button, Checkbox, Popover, DatePicker, Form, Input, Modal, Select, Space, Tooltip, Typography, Flex,
+  Button, Checkbox, Popover, DatePicker, Form, Input, Modal, Select, Space, Tooltip, Typography, Flex,
   type TableColumnsType,
 } from "antd";
 import { EditOutlined, PlusOutlined, ControlOutlined, WarningOutlined, FileTextOutlined, UploadOutlined } from "@ant-design/icons";
@@ -366,7 +367,7 @@ export function PatientsWorkspace({
   return (
     <div style={{ display: "grid", gap: 20 }}>
       {error && !modalOpen && (
-        <Alert type="error" title={error} showIcon closable onClose={() => setError("")} style={{ marginBottom: 0 }} />
+        <Note tone="danger">{error}</Note>
       )}
 
 
@@ -438,18 +439,13 @@ export function PatientsWorkspace({
         destroyOnHidden
         forceRender
       >
-        {error && <Alert type="error" title={error} showIcon style={{ marginBottom: 16 }} />}
+        {error && <Note tone="danger" style={{ marginBottom: 16 }}>{error}</Note>}
 
         {/* Duplicate warning */}
         {candidates.length > 0 && (
-          <Alert
-            type="warning"
-            icon={<WarningOutlined />}
-            showIcon
-            style={{ marginBottom: 16 }}
-            title={editing ? "Thông tin cập nhật trùng hồ sơ khác" : "Phát hiện hồ sơ có khả năng trùng"}
-            description={
-              <div>
+          <div role="alert" style={{ marginBottom: 16, display: "grid", gap: 2 }}>
+            <Text strong style={{ color: "var(--warning)" }}><WarningOutlined /> {editing ? "Thông tin cập nhật trùng hồ sơ khác" : "Phát hiện hồ sơ có khả năng trùng"}</Text>
+            <div>
                 <Text type="secondary" style={{ fontSize: 13 }}>
                   Kiểm tra các hồ sơ dưới đây. Hệ thống không tự merge.
                 </Text>
@@ -468,8 +464,7 @@ export function PatientsWorkspace({
                   </button>
                 )}
               </div>
-            }
-          />
+          </div>
         )}
 
         <SectionTabs nav={nav} items={[{ key: "info", label: "Thông tin bệnh nhân" }, { key: "ids", label: "Định danh và bảo hiểm" }, { key: "guardian", label: "Người giám hộ" }]} />
@@ -583,7 +578,7 @@ export function PatientsWorkspace({
         title={<ModalTitle icon={<FileTextOutlined />}>{`Lịch sử khám - ${historyPatient?.fullName ?? ""}`}</ModalTitle>}
         width="min(900px, calc(100vw - 32px))" destroyOnHidden
       >
-        {historyError && <Alert type="error" title={historyError} showIcon style={{ marginBottom: 16 }} />}
+        {historyError && <Note tone="danger" style={{ marginBottom: 16 }}>{historyError}</Note>}
         <ClinicTable<VisitSummary>
           dataSource={historyItems} rowKey="id" size="small" loading={historyLoading} pagination={false}
           locale={{ emptyText: "Chưa có lượt khám nào." }}

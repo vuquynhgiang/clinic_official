@@ -123,9 +123,9 @@ export function ScreenCaptureModal({ open, onClose, onCapture, captured }: { ope
           <Button loading={opening} onClick={() => void openDevice(undefined)}>Dùng cổng capture (thiết bị video)</Button>
           {devices.length > 0 && <Select style={{ minWidth: 220 }} value={deviceId} options={devices.map((item) => ({ value: item.deviceId, label: item.label }))} onChange={(value) => void openDevice(value)} />}
         </Space>
-        <div style={{ background: "#000", borderRadius: 8, minHeight: 240, display: "grid", placeItems: "center", overflow: "hidden" }}>
+        <div style={{ background: "var(--media-bg)", borderRadius: 8, minHeight: 240, display: "grid", placeItems: "center", overflow: "hidden" }}>
           <video ref={video} muted playsInline style={{ width: "100%", maxHeight: "55vh", objectFit: "contain", display: live ? "block" : "none" }} />
-          {!live && <span style={{ color: "#9aa", padding: 24, textAlign: "center" }}>{!opening ? "Chọn nguồn hình để bắt đầu" : slow ? "Trình duyệt đang chờ bạn cho phép dùng camera: bấm “Cho phép” ở hộp hỏi quyền cạnh thanh địa chỉ (hoặc biểu tượng camera trên thanh địa chỉ)." : "Đang mở thiết bị video…"}</span>}
+          {!live && <span style={{ color: "var(--on-media-muted)", padding: 24, textAlign: "center" }}>{!opening ? "Chọn nguồn hình để bắt đầu" : slow ? "Trình duyệt đang chờ bạn cho phép dùng camera: bấm “Cho phép” ở hộp hỏi quyền cạnh thanh địa chỉ (hoặc biểu tượng camera trên thanh địa chỉ)." : "Đang mở thiết bị video…"}</span>}
         </div>
         {error && <span style={{ color: "var(--danger)", fontSize: 13 }}>{error}</span>}
         <Button type="primary" size="large" icon={<CameraOutlined />} disabled={!live} loading={busy} onClick={() => void snap()}>Chụp ảnh</Button>

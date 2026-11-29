@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Alert, App, Button, Flex, Form, Input, Modal, Popconfirm, Select, Switch, Tag, Tooltip, Typography, type TableColumnsType } from "antd";
+import { App, Button, Flex, Form, Input, Modal, Popconfirm, Select, Switch, Tag, Tooltip, Typography, type TableColumnsType } from "antd";
 import { ExportOutlined, IdcardOutlined, KeyOutlined, LockOutlined, PlusOutlined, SafetyCertificateOutlined, UnlockOutlined } from "@ant-design/icons";
 import { apiErrorMessage, apiFetch } from "@/app/api-client";
 import { ClinicTable } from "@/app/components/clinic-table";
@@ -137,15 +137,15 @@ export function StaffWorkspace({ initial, branchNames, portalHref }: { initial: 
           <Button type="primary" icon={<PlusOutlined />} onClick={() => openCreate()} disabled={readOnly || (maxUsers !== null && activeUsers >= maxUsers)} title={readOnly ? READ_ONLY_HINT : maxUsers !== null && activeUsers >= maxUsers ? "Đã đủ hạn ngạch của gói. Khóa bớt tài khoản để thêm mới." : undefined}>Thêm nhân viên</Button>
         </Flex>
       </Flex>
-      {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} />}
+      {error && <Note tone="danger">{error}</Note>}
       {view.ecosystem === "unavailable" && <Note>Không kết nối được quản trị hệ thống nên chưa đối chiếu được danh sách nhân sự. Quản lý tài khoản tại đây vẫn dùng bình thường.</Note>}
       {view.unlinkedStaff.length > 0 && (
-        <Alert
-          type="info" showIcon title={`${view.unlinkedStaff.length} nhân sự ở quản trị hệ thống chưa có tài khoản TH Clinic`}
-          description={<div style={{ display: "grid", gap: 4, marginTop: 4 }}>{view.unlinkedStaff.map((member) => (
+        <div style={{ display: "grid", gap: 4 }}>
+          <Note>{`${view.unlinkedStaff.length} nhân sự ở quản trị hệ thống chưa có tài khoản TH Clinic`}</Note>
+          <div style={{ display: "grid", gap: 4, marginTop: 4 }}>{view.unlinkedStaff.map((member) => (
             <Flex key={member.id} align="center" gap={8}><span>{member.email}</span><Text type="secondary" style={{ fontSize: 12 }}>{STAFF_STATUS[member.status]}</Text><Button size="small" onClick={() => openCreate(member)} disabled={readOnly}>Tạo tài khoản</Button></Flex>
-          ))}</div>}
-        />
+          ))}</div>
+        </div>
       )}
       <ClinicTable<Account> className="list-table" rowKey="id" columns={columns} dataSource={view.accounts} pagination={false} />
 
