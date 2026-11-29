@@ -263,5 +263,30 @@ describe("quầy dược: sửa sau code review", () => {
     const listed = (await pharmacy.listSales({ search: sale.saleCode, date: null }))[0];
     expect(listed).toMatchObject({ saleCode: sale.saleCode, patientCode: sale.patientCode, total: sale.total, lines: [{ medicineName: "Thuốc A", quantity: 1 }] });
   });
+
+  it("hủy phiếu bán hoàn kho qua hàm ghi sổ dùng chung, vẫn hoàn được khi vị trí và thuốc đã ngừng dùng", async () => {
+    const { visit, lineA, stockA } = await completedVisit();
+    const sale = await pharmacy.createSale({ visitId: visit.id, items: [{ prescriptionLineId: lineA.id, quantity: 4 }], paymentMethod: "CASH" }, doctorId, "sale-restock");
+    expect(await qty(stockA.id)).toBe(21);
+    const stock = await prisma.stockByLocation.findUniqueOrThrow({ where: { id: stockA.id } });
+    await prisma.location.update({ where: { id: stock.locationId }, data: { active: false } });
+    await prisma.medicine.update({ where: { id: stock.medicineId }, data: { active: false } });
+    await pharmacy.voidSale(sale.id, "Khách trả lại", doctorId);
+    expect(await qty(stockA.id)).toBe(25);
+    const restock = await prisma.inventoryLedger.findMany({ where: { type: "NHAP", reason: { contains: sale.saleCode } } });
+    expect(restock.map((entry) => entry.qtyDelta)).toEqual([4]);
+  });
+
+  it("hủy phiếu bán idempotent: gửi lại cùng khóa và lý do trả kết quả cũ, không hoàn kho lần hai; khác khóa hoặc khác lý do thì báo đã hủy", async () => {
+    const { visit, lineA, stockA } = await completedVisit();
+    const sale = await pharmacy.createSale({ visitId: visit.id, items: [{ prescriptionLineId: lineA.id, quantity: 3 }], paymentMethod: "CASH" }, doctorId, "sale-void-idem");
+    const first = await pharmacy.voidSale(sale.id, "Nhập nhầm", doctorId, "void-key-1");
+    const again = await pharmacy.voidSale(sale.id, "Nhập nhầm", doctorId, "void-key-1");
+    expect(again).toMatchObject({ id: first.id, status: "VOID" });
+    expect(await qty(stockA.id)).toBe(25);
+    await expect(pharmacy.voidSale(sale.id, "Lý do khác", doctorId, "void-key-1")).rejects.toThrow(/đã được hủy/);
+    await expect(pharmacy.voidSale(sale.id, "Nhập nhầm", doctorId, "void-key-2")).rejects.toThrow(/đã được hủy/);
+    await expect(pharmacy.voidSale(sale.id, "Nhập nhầm", doctorId)).rejects.toThrow(/đã được hủy/);
+  });
 });
 

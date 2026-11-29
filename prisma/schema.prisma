@@ -1532,6 +1532,8 @@ model PharmacySale {
   idempotencyKey String        @unique @map("idempotency_key") @db.VarChar(100)
   /// Hash nội dung yêu cầu bán (cùng khóa idempotency mà khác nội dung thì từ chối); NULL ở phiếu tạo trước khi có cột này.
   requestHash    String?       @map("request_hash") @db.Char(64)
+  /// Khóa idempotency của lần hủy (gửi lại cùng khóa + cùng lý do thì trả kết quả hủy cũ).
+  voidIdempotencyKey String?   @map("void_idempotency_key") @db.VarChar(100)
 
   prescription Prescription       @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
   lines        PharmacySaleLine[]

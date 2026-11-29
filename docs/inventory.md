@@ -21,6 +21,8 @@ Phiếu nhập, phiếu kiểm kê, phiếu chuyển, phiếu xuất và **nghi�
 
 **Ngoại lệ có chủ đích:** phần **reverse** của `CORRECTION` (đảo ngược ledger của operation gốc khi sửa sai) **không** đi qua `postLedgerEntryInTransaction`, nên không bị guard `active` — dùng hàm riêng `applyReversalLedger` trong `adapters/prisma-inventory-operation-repository.ts` (cùng logic cập nhật số dư có điều kiện, nhưng bỏ qua check active). Lý do: sửa sai một giao dịch lịch sử không nên bị chặn chỉ vì vị trí/thuốc đó đã ngừng dùng sau này — nếu không sẽ không thể correction những operation cũ tại các vị trí đã "khai tử".
 
+**Hoàn kho** (hủy phiếu bán thuốc, mở lại/hủy phiếu khám theo quy trình cũ) **đi qua** `postLedgerEntryInTransaction` với tùy chọn `{ restock: true }`: chỉ nhận `NHAP` dương, bỏ qua kiểm tra vị trí/thuốc đang hoạt động và quy tắc khu vực (sửa sai lịch sử không bị chặn bởi trạng thái hiện tại), còn idempotency, cập nhật tồn không âm và ghi sổ cùng giao dịch dùng chung đường với ghi thường. Chỉ bước reverse của `CORRECTION` còn tự ghi (số lượng có thể âm, đánh dấu `isReversal`).
+
 ## Loại biến động
 
 | `type` | Dấu `qty_delta` | Sinh ra bởi |

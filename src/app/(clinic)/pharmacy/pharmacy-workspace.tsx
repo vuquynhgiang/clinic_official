@@ -53,12 +53,14 @@ export function PharmacyWorkspace() {
 
   function voidSale(sale: SaleView) {
     let reason = "";
+    // Một khóa cho hộp thoại này: bấm lại sau khi mất phản hồi không bị báo "đã hủy trước đó".
+    const idempotencyKey = generateUUID();
     modal.confirm({
       title: `Hủy phiếu bán thuốc ${sale.saleCode}?`, okText: "Hủy phiếu và hoàn kho", cancelText: "Không hủy", okButtonProps: { danger: true },
       content: (<div style={{ display: "grid", gap: 8 }}><Note>Kho được hoàn lại đúng lô và vị trí đã xuất. Hoàn tiền cho bệnh nhân làm ngoài hệ thống; lý do được lưu lại.</Note><Input.TextArea rows={2} maxLength={500} placeholder="Lý do hủy (bắt buộc)" onChange={(event) => { reason = event.target.value; }} /></div>),
       onOk: async () => {
         if (reason.trim().length < 3) { message.error("Nhập lý do hủy (tối thiểu 3 ký tự)."); throw new Error("reason"); }
-        const response = await apiFetch(`/api/pharmacy/sales/${sale.id}/void`, { method: "POST", body: { reason: reason.trim() } });
+        const response = await apiFetch(`/api/pharmacy/sales/${sale.id}/void`, { method: "POST", body: { reason: reason.trim() }, idempotencyKey });
         if (!response.ok) { message.error(apiErrorMessage(response, "Không thể hủy phiếu bán thuốc.")); throw new Error("void"); }
         message.success(`Đã hủy phiếu ${sale.saleCode} và hoàn kho.`); setViewSale(null); void load();
       },

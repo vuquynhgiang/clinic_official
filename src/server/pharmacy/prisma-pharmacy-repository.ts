@@ -206,31 +206,26 @@ export class PrismaPharmacyRepository {
   }
 
   /** Hủy phiếu bán thuốc: hoàn kho bằng bút toán NHAP mới đúng lô/vị trí đã xuất (không sửa/xóa bút toán cũ), đánh dấu VOID. Hoàn tiền do dược sĩ làm ngoài hệ thống, lý do được lưu. */
-  async voidSale(saleId: string, reason: string, actorId: string): Promise<SaleView> {
+  async voidSale(saleId: string, reason: string, actorId: string, idempotencyKey?: string): Promise<SaleView> {
     return withTransactionRetry(() => this.prisma.$transaction(async (transaction) => {
       await transaction.$queryRaw(Prisma.sql`SELECT id FROM pharmacy_sales WHERE id = ${saleId}::uuid FOR UPDATE`);
       const sale = await transaction.pharmacySale.findUnique({ where: { id: saleId }, include: { lines: true } });
       if (!sale) throw new PharmacyDomainError("NOT_FOUND", "Không tìm thấy phiếu bán thuốc.");
-      if (sale.status === "VOID") throw new PharmacyDomainError("CONFLICT", "Phiếu bán thuốc này đã được hủy trước đó.");
+      if (sale.status === "VOID") {
+        // Gửi lại đúng lần hủy (mất phản hồi rồi bấm lại): trả kết quả cũ, không hoàn kho lần hai.
+        if (idempotencyKey && sale.voidIdempotencyKey === idempotencyKey && sale.voidReason === reason) return this.viewSale(transaction, sale.id);
+        throw new PharmacyDomainError("CONFLICT", "Phiếu bán thuốc này đã được hủy trước đó.");
+      }
       for (const line of sale.lines) {
         for (const [index, allocation] of toAllocations(line.allocations).entries()) {
           if (!(allocation.quantityBase > 0)) continue;
-          // Cố ý KHÔNG chặn theo vị trí/thuốc đã ngừng dùng: hoàn kho một giao dịch cũ không nên bị chặn bởi trạng thái hiện tại.
-          await transaction.$executeRaw(Prisma.sql`
-            INSERT INTO "stock_by_location" ("id", "location_id", "medicine_id", "lot_id", "qty_on_hand", "updated_at")
-            VALUES (gen_random_uuid(), ${allocation.locationId}::uuid, ${line.medicineId}::uuid, ${allocation.lotId}::uuid, 0, CURRENT_TIMESTAMP)
-            ON CONFLICT ("location_id", "medicine_id", "lot_id") DO NOTHING
-          `);
-          await transaction.$executeRaw(Prisma.sql`
-            UPDATE "stock_by_location" SET "qty_on_hand" = "qty_on_hand" + ${allocation.quantityBase}, "updated_at" = CURRENT_TIMESTAMP
-            WHERE "location_id" = ${allocation.locationId}::uuid AND "medicine_id" = ${line.medicineId}::uuid AND "lot_id" = ${allocation.lotId}::uuid
-          `);
           const key = createHash("sha256").update(`pharmacy-void:${sale.id}:${line.id}:${index}`).digest("hex").slice(0, 100);
           const hash = createHash("sha256").update(`pharmacy-void-line:${sale.id}:${line.id}:${allocation.locationId}:${allocation.lotId}:${allocation.quantityBase}`).digest("hex");
-          await transaction.inventoryLedger.create({ data: { type: "NHAP", locationId: allocation.locationId, medicineId: line.medicineId, lotId: allocation.lotId, qtyDelta: allocation.quantityBase, idempotencyKey: key, requestHash: hash, performedBy: actorId, reason: `Hoàn kho do hủy phiếu bán thuốc ${sale.saleCode}: ${reason}`.slice(0, 2000) } });
+          // Hoàn kho qua hàm ghi sổ dùng chung (restock: không chặn theo vị trí/thuốc đã ngừng dùng, ngoại lệ trong AGENTS.md).
+          await postLedgerEntryInTransaction(transaction, { type: "NHAP", locationId: allocation.locationId, medicineId: line.medicineId, lotId: allocation.lotId, qtyDelta: allocation.quantityBase, idempotencyKey: key, performedBy: actorId, reason: `Hoàn kho do hủy phiếu bán thuốc ${sale.saleCode}: ${reason}`.slice(0, 2000) }, hash, {}, { restock: true });
         }
       }
-      await transaction.pharmacySale.update({ where: { id: sale.id }, data: { status: "VOID", voidedAt: new Date(), voidedBy: actorId, voidReason: reason } });
+      await transaction.pharmacySale.update({ where: { id: sale.id }, data: { status: "VOID", voidedAt: new Date(), voidedBy: actorId, voidReason: reason, voidIdempotencyKey: idempotencyKey ?? null } });
       const saleVisit = await transaction.visit.findUnique({ where: { id: sale.visitId }, select: { patientId: true } });
       if (saleVisit) await enqueuePatientAppChange(transaction, saleVisit.patientId, "SALE", sale.id);
       await transaction.auditEvent.create({ data: { actorId, action: "PHARMACY_SALE_VOIDED", objectType: "PharmacySale", objectId: sale.id, metadata: { saleCode: sale.saleCode, visitId: sale.visitId, reasonLength: reason.length } } });

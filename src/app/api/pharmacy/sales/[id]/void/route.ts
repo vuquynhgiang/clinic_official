@@ -15,7 +15,10 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
     const id = (await context.params).id;
     if (!/^[0-9a-fA-F-]{36}$/.test(id)) throw new PharmacyDomainError("VALIDATION_ERROR", "Mã phiếu bán thuốc không hợp lệ.");
     const { reason } = parseOrThrow(VoidSaleSchema, await readJson(request), "Lý do hủy không hợp lệ.");
-    const item = await new PrismaPharmacyRepository(getPrismaClient()).voidSale(id.toLowerCase(), reason, doctor.id);
+    // Idempotency-Key (khuyến nghị): gửi lại cùng khóa + cùng lý do thì trả kết quả hủy cũ.
+    const key = request.headers.get("idempotency-key")?.trim() || undefined;
+    if (key && key.length > 100) throw new PharmacyDomainError("VALIDATION_ERROR", "Idempotency-Key tối đa 100 ký tự.");
+    const item = await new PrismaPharmacyRepository(getPrismaClient()).voidSale(id.toLowerCase(), reason, doctor.id, key);
     schedulePatientAppSync({ force: true });
     return Response.json({ item });
   } catch (error) { return pharmacyErrorResponse(error, "pharmacy_sale_void_unhandled_error"); }

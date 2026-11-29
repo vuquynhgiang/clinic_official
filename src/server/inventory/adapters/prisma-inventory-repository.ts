@@ -33,6 +33,12 @@ export async function postLedgerEntryInTransaction(
   command: LedgerCommand,
   requestHash: string,
   relations: { operationId?: string | null; adjustmentId?: string | null } = {},
+  /**
+   * `restock`: hoàn kho một giao dịch xuất cũ (hủy phiếu bán thuốc, mở lại/hủy phiếu khám theo quy trình cũ) về đúng lô/vị trí đã xuất.
+   * Cố ý bỏ qua kiểm tra vị trí/thuốc đang hoạt động và quy tắc khu vực (ngoại lệ trong AGENTS.md): sửa sai lịch sử không nên bị chặn
+   * bởi trạng thái hiện tại. Mọi bước còn lại (idempotency, cập nhật tồn không âm, ghi sổ cùng giao dịch) đi chung đường với ghi thường.
+   */
+  options: { restock?: boolean } = {},
 ): Promise<PostLedgerResult> {
   const existing = await transaction.inventoryLedger.findUnique({ where: { idempotencyKey: command.idempotencyKey } });
   if (existing) {
@@ -44,8 +50,12 @@ export async function postLedgerEntryInTransaction(
     transaction.lot.findFirst({ where: { id: command.lotId, medicineId: command.medicineId }, select: { id: true, medicine: { select: { active: true, storageCondition: true } } } }),
   ]);
   if (!location || !lot) throw new InventoryDomainError("VALIDATION_ERROR", "Vị trí, thuốc hoặc lô không hợp lệ.");
-  if (!location.active || !lot.medicine.active) throw new InventoryDomainError("INACTIVE_REFERENCE", "Chỉ được ghi nhận biến động tại vị trí và thuốc đang hoạt động.");
-  assertZoneRules(zoneOfLocation(location)?.zoneType ?? null, command, lot.medicine.storageCondition);
+  if (options.restock) {
+    if (command.type !== "NHAP" || command.qtyDelta <= 0) throw new InventoryDomainError("VALIDATION_ERROR", "Hoàn kho chỉ nhận bút toán NHAP số lượng dương.");
+  } else {
+    if (!location.active || !lot.medicine.active) throw new InventoryDomainError("INACTIVE_REFERENCE", "Chỉ được ghi nhận biến động tại vị trí và thuốc đang hoạt động.");
+    assertZoneRules(zoneOfLocation(location)?.zoneType ?? null, command, lot.medicine.storageCondition);
+  }
   await transaction.$executeRaw(Prisma.sql`
     INSERT INTO "stock_by_location" ("id", "location_id", "medicine_id", "lot_id", "qty_on_hand", "updated_at")
     VALUES (gen_random_uuid(), ${command.locationId}::uuid, ${command.medicineId}::uuid, ${command.lotId}::uuid, 0, CURRENT_TIMESTAMP)

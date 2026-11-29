@@ -1,4 +1,5 @@
 import { enqueuePatientAppChange } from "@/server/patient-app/outbox";
+import { postLedgerEntryInTransaction } from "./prisma-inventory-repository";
 import { createHash } from "node:crypto";
 import { clinicToday } from "@/shared/clinic-date";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
@@ -135,18 +136,8 @@ export class PrismaDispensePrescriptionRepository implements DispensePrescriptio
       for (const [index, item] of restored.entries()) {
         const ledgerKey = createHash("sha256").update(`visit-${mode.toLowerCase()}:${idempotencyKey}:${index}:${item.locationId}:${item.lotId}`).digest("hex").slice(0, 100);
         const ledgerHash = createHash("sha256").update(`visit-${mode.toLowerCase()}-line:${visitId}:${item.locationId}:${item.lotId}:${item.quantityBase}`).digest("hex");
-        // Cố ý KHÔNG chặn theo vị trí/thuốc đã ngừng dùng (giống bước reverse của Correction): hoàn kho sửa sai một giao dịch
-        // cũ không nên bị chặn bởi trạng thái hiện tại của vị trí hay thuốc.
-        await transaction.$executeRaw(Prisma.sql`
-          INSERT INTO "stock_by_location" ("id", "location_id", "medicine_id", "lot_id", "qty_on_hand", "updated_at")
-          VALUES (gen_random_uuid(), ${item.locationId}::uuid, ${item.medicineId}::uuid, ${item.lotId}::uuid, 0, CURRENT_TIMESTAMP)
-          ON CONFLICT ("location_id", "medicine_id", "lot_id") DO NOTHING
-        `);
-        await transaction.$executeRaw(Prisma.sql`
-          UPDATE "stock_by_location" SET "qty_on_hand" = "qty_on_hand" + ${item.quantityBase}, "updated_at" = CURRENT_TIMESTAMP
-          WHERE "location_id" = ${item.locationId}::uuid AND "medicine_id" = ${item.medicineId}::uuid AND "lot_id" = ${item.lotId}::uuid
-        `);
-        await transaction.inventoryLedger.create({ data: { type: "NHAP", locationId: item.locationId, medicineId: item.medicineId, lotId: item.lotId, qtyDelta: item.quantityBase, idempotencyKey: ledgerKey, requestHash: ledgerHash, performedBy: actorId, reason: ledgerReason } });
+        // Hoàn kho qua hàm ghi sổ dùng chung (restock: không chặn theo vị trí/thuốc đã ngừng dùng, ngoại lệ trong AGENTS.md).
+        await postLedgerEntryInTransaction(transaction, { type: "NHAP", locationId: item.locationId, medicineId: item.medicineId, lotId: item.lotId, qtyDelta: item.quantityBase, idempotencyKey: ledgerKey, performedBy: actorId, reason: ledgerReason }, ledgerHash, {}, { restock: true });
       }
 
       // Đánh dấu các lần hoàn thành vừa được hoàn kho để lần mở lại/hủy sau không hoàn trùng.
