@@ -26,13 +26,13 @@ npm run dev:mobile -- --clear
 Điện thoại và máy tính phải cùng mạng LAN. Trong `apps/mobile/.env`, đặt địa chỉ web mà điện thoại truy cập được:
 
 ```env
-EXPO_PUBLIC_API_URL=http://192.168.1.9:3000
+EXPO_PUBLIC_API_URL=http://192.168.1.9:3020
 ```
 
 Đăng nhập bằng tài khoản hệ thống (một email cho mọi phòng khám, SSO): đặt thêm địa chỉ API Ecosystem mà máy truy cập được. Bỏ trống thì app chỉ có đăng nhập tài khoản phòng khám như cũ.
 
 ```
-EXPO_PUBLIC_ECOSYSTEM_API_URL=http://192.168.1.9:3002
+EXPO_PUBLIC_ECOSYSTEM_API_URL=http://192.168.1.9:3000
 ```
 
 Mở QR code bằng Expo Go. Nếu port Metro `8081` bị chiếm, `npm run dev:all` sẽ in lệnh `taskkill /PID <PID> /T /F` để bạn tự dừng tiến trình.
@@ -45,7 +45,7 @@ The app contains the navigation shell, login screen, secure refresh-token storag
 npm run dev:mobile -- --clear
 ```
 
-Set `EXPO_PUBLIC_API_URL` to a host reachable from the phone (for example `http://192.168.1.9:3000`). Mobile auth uses dedicated JSON-token endpoints:
+Set `EXPO_PUBLIC_API_URL` to a host reachable from the phone (for example `http://192.168.1.9:3020`). Mobile auth uses dedicated JSON-token endpoints:
 
 - `POST /api/auth/mobile/login`
 - `POST /api/auth/mobile/refresh`

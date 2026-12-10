@@ -1,6 +1,6 @@
 import { clearApiBase, clearDisplayName, clearPersonToken, clearRefreshToken, getRefreshToken, getSavedApiBase, saveApiBase, saveDisplayName, saveRefreshToken } from "./auth";
 
-const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://192.168.1.9:3000";
+const DEFAULT_API_URL = process.env.EXPO_PUBLIC_API_URL ?? "http://192.168.1.9:3020";
 const TENANT_SCHEME = process.env.EXPO_PUBLIC_TENANT_SCHEME ?? "https";
 /** Tên miền gốc để mở rộng dạng ngắn `tên@slug` thành `slug.<gốc>`, ví dụ `thclinic.vn`. */
 const TENANT_BASE_DOMAIN = (process.env.EXPO_PUBLIC_TENANT_BASE_DOMAIN ?? "").trim().toLowerCase();

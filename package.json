@@ -8,7 +8,7 @@
   },
   "scripts": {
     "dev": "npm run dev:web",
-    "dev:web": "next dev --hostname 0.0.0.0",
+    "dev:web": "next dev --hostname 0.0.0.0 --port 3020",
     "dev:mobile": "npm --prefix apps/mobile run start -- --lan",
     "dev:all": "node scripts/dev-all.mjs",
     "build": "npm run db:generate && next build",
