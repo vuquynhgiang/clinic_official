@@ -24,6 +24,7 @@ import { createServer } from "node:http";
 import { timingSafeEqual } from "node:crypto";
 import { createRequire } from "node:module";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { encryptSecret } from "./secret-box.mjs";
 import { nationalDrugSyncStatus, syncNationalDrugs, SyncRunningError } from "./national-drugs-sync.mjs";
 
@@ -184,7 +185,8 @@ export function createProvisionServer({ databaseUrl, token, ecosystemUrl, fetchF
   });
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// pathToFileURL: trên Windows `file://${argv[1]}` ra `file://D:\...`, không bao giờ bằng `file:///D:/...` nên server không khởi động.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const databaseUrl = process.env.TARGET_ADMIN_DATABASE_URL;
   if (!databaseUrl) { console.error("Cần TARGET_ADMIN_DATABASE_URL."); process.exit(1); }
   const server = createProvisionServer({ databaseUrl, token: process.env.PROVISION_TOKEN ?? "", ecosystemUrl: process.env.ECOSYSTEM_URL });
