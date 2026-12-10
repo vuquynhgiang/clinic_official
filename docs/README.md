@@ -14,7 +14,8 @@ TH Clinic đang chuyển dần từ AppSheet/Google Sheets sang ứng dụng Nex
 
 | Tài liệu | Nội dung |
 |---|---|
-| [architecture.md](architecture.md) | Stack, cấu trúc thư mục, phân lớp domain → application → adapter, transaction, idempotency, retry, xác thực |
+| [architecture.md](architecture.md) | Stack, cấu trúc thư mục, bounded context, đường đi của request (proxy → guard → service → repository), nhiều tenant, xác thực, phân quyền và gói cước, transaction, idempotency, retry, tích hợp |
+| [kien-truc-he-sinh-thai.md](kien-truc-he-sinh-thai.md) | Kiến trúc toàn hệ sinh thái: TH Clinic, Ecosystem API, patient-api, hợp đồng giữa các backend |
 | [data-model.md](data-model.md) | Các bảng theo nhóm nghiệp vụ, ràng buộc và trigger ở database, migration |
 | [inventory.md](inventory.md) | Ledger và số dư tồn, phiếu nhập/kiểm kê/chuyển kho/xuất kho, operation và correction, cấp mã phiếu, FEFO, cảnh báo, báo cáo |
 | [inventory-flows.md](inventory-flows.md) | Luồng quản lý kho theo màn hình: menu → route → API → điều gì xảy ra ở backend, cho từng nghiệp vụ kho |
