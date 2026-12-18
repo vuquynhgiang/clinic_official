@@ -16,6 +16,7 @@
  */
 import { createRequire } from "node:module";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 
 const pg = createRequire(path.join(process.cwd(), "package.json"))("pg");
 const COLUMNS = [
@@ -102,7 +103,8 @@ export async function nationalDrugSyncStatus(url) {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// pathToFileURL: trên Windows `file://${argv[1]}` ra `file://D:\...`, không bao giờ bằng `file:///D:/...` nên script thoát mà không chạy.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   syncNationalDrugs({ url: process.env.TARGET_ADMIN_DATABASE_URL, ecosystemUrl: process.env.ECOSYSTEM_URL, serviceKey: process.env.ECOSYSTEM_CATALOG_KEY })
     .then((result) => console.log(`Đã đồng bộ ${result.synced} thuốc (${result.pages} trang).`))
     .catch((error) => { console.error(error.message); process.exit(1); });

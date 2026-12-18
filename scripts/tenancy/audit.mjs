@@ -8,6 +8,7 @@
  */
 import { createRequire } from "node:module";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import { parseArgs } from "node:util";
 
 const pg = createRequire(path.join(process.cwd(), "package.json"))("pg");
@@ -106,7 +107,8 @@ export async function auditTenancy(connectionString, appRole = "thclinic_app") {
   }
 }
 
-if (import.meta.url === `file://${process.argv[1]}`) {
+// pathToFileURL: trên Windows `file://${argv[1]}` ra `file://D:\...`, không bao giờ bằng `file:///D:/...` nên script thoát mà không chạy.
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const { values } = parseArgs({ options: { "app-role": { type: "string" } } });
   const url = process.env.TARGET_ADMIN_DATABASE_URL;
   if (!url) { console.error("Cần TARGET_ADMIN_DATABASE_URL."); process.exit(1); }
