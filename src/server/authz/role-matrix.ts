@@ -16,7 +16,7 @@ export const ROLE_PERMISSIONS: Record<AssignableRole, readonly Permission[]> = {
   DOCTOR: ["patient.view", "appointment.view", "queue.view", "queue.manage", "visit.view", "visit.write", "visit.complete", "visit.clinical.view", "paraclinical.view", "prescription.view", "billing.view", "paraclinical.order", "paraclinical.perform", "catalog.view", "assistant.use"],
   TECHNICIAN: ["patient.view", "visit.view", "paraclinical.view", "paraclinical.perform"],
   CASHIER: ["patient.view", "queue.view", "visit.view", "billing.view", "payment.collect", "report.view", "dataset.payment"],
-  PHARMACIST: ["visit.view", "prescription.view", "visit.complete", "pharmacy.dispense", "catalog.view", "catalog.manage", "stock.view", "report.view", "dataset.inventory", "assistant.use"],
+  PHARMACIST: ["visit.view", "prescription.view", "pharmacy.dispense", "catalog.view", "catalog.manage", "stock.view", "report.view", "dataset.inventory", "assistant.use"],
   STOREKEEPER: ["catalog.view", "catalog.manage", "stock.view", "stock.cost.view", "stock.receive", "stock.adjust", "report.view", "dataset.inventory", "assistant.use"],
 };
 

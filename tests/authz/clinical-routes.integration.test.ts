@@ -65,7 +65,7 @@ const CASES: Case[] = [
   { route: `clinical/queue/${ID}/call`, method: "POST", needs: ["queue.manage"], allow: ["MANAGER", "RECEPTIONIST", "DOCTOR"] },
   { route: "clinical/visits", method: "GET", needs: ["visit.view"], allow: ["MANAGER", "DOCTOR", "TECHNICIAN", "CASHIER", "PHARMACIST"] },
   { route: "clinical/visits", method: "POST", needs: ["visit.write"], allow: ["MANAGER", "DOCTOR"] },
-  { route: `clinical/visits/${ID}/complete`, method: "POST", needs: ["visit.complete"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] },
+  { route: `clinical/visits/${ID}/complete`, method: "POST", needs: ["visit.complete"], allow: ["MANAGER", "DOCTOR"] },
   { route: `clinical/visits/${ID}/reopen`, method: "POST", needs: ["visit.reopen"], allow: ["MANAGER"] },
   { route: `clinical/visits/${ID}/cancel`, method: "POST", needs: ["visit.reopen"], allow: ["MANAGER"] },
   { route: `clinical/visits/${ID}/stock-deductions`, method: "GET", needs: ["prescription.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] }, // thuộc nhóm Toa thuốc của phiếu khám

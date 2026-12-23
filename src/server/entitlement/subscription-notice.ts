@@ -23,7 +23,7 @@ export function describeSubscription(state: EntitlementState, today: string): Su
     case "ARCHIVED":
       return { tone: "danger", message: "Thuê bao đã lưu trữ: hệ thống chỉ cho xem, không thể thêm hoặc sửa dữ liệu. Liên hệ quản trị viên để khôi phục." };
     case "GRACE_PERIOD":
-      return { tone: "warning", message: "Thuê bao đã hết hạn và đang trong thời gian ân hạn. Vui lòng gia hạn sớm để tránh bị tạm ngưng." };
+      return { tone: "warning", message: "Thuê bao đã hết hạn và đang trong thời gian ân hạn: phòng khám vẫn dùng đầy đủ, nhưng hết ân hạn sẽ chỉ còn xem được dữ liệu. Liên hệ quản trị viên để gia hạn." };
     default: {
       if (!entitlement.validUntil) return null;
       const daysLeft = daysBetween(today, entitlement.validUntil);

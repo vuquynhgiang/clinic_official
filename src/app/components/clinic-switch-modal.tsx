@@ -8,7 +8,7 @@ import { roleSummary } from "@/shared/ecosystem-roles";
 import type { ClinicSwitchResult, SwitchableClinic } from "@/server/auth/application/clinic-switch";
 
 const { Text } = Typography;
-const STATUS_LABEL: Record<string, string> = { TRIAL: "Dùng thử", ACTIVE: "Đang hoạt động", GRACE_PERIOD: "Đang gia hạn", SUSPENDED: "Tạm ngưng" };
+const STATUS_LABEL: Record<string, string> = { TRIAL: "Dùng thử", ACTIVE: "Đang hoạt động", GRACE_PERIOD: "Ân hạn", SUSPENDED: "Tạm ngưng" };
 const MESSAGE: Record<Exclude<ClinicSwitchResult["kind"], "ok">, string> = {
   not_configured: "Phòng khám này chưa bật đăng nhập bằng tài khoản hệ thống.",
   local_account: "Bạn đang dùng tài khoản riêng của phòng khám này. Đăng nhập bằng tài khoản hệ thống (email) để đổi qua lại các phòng khám.",

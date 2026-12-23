@@ -35,7 +35,7 @@ describe("ma trận vai trò → quyền (rbac-spec mục 5)", () => {
   });
 
   it("các quyết định đã duyệt ở mục 11", () => {
-    expect(holders("visit.complete")).toEqual(["OWNER", "MANAGER", "DOCTOR", "PHARMACIST"]);
+    expect(holders("visit.complete")).toEqual(["OWNER", "MANAGER", "DOCTOR"]);
     expect(holders("visit.reopen")).toEqual(["OWNER", "MANAGER"]);
     expect(holders("stock.cost.view")).toEqual(["OWNER", "MANAGER", "STOREKEEPER"]);
     expect(holders("report.manage")).toEqual(["OWNER"]);

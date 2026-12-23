@@ -44,7 +44,7 @@ Mỗi tài khoản chỉ làm được những việc đúng vai trò của mìn
 |---|---|---|
 | Bệnh nhân | `patient.view`, `patient.manage` | xem; tạo/sửa hồ sơ |
 | Lịch hẹn, phòng chờ | `appointment.view`, `appointment.manage`, `queue.view`, `queue.manage` | xem; tạo/sửa/hủy/đánh dấu đến/vắng; cấp, gọi, hủy số |
-| Khám bệnh | `visit.view`, `visit.write`, `visit.complete`, `visit.reopen` | xem phiếu; tạo/sửa phiếu nháp, kê toa, đính kèm; hoàn thành (trừ kho FEFO); mở lại và hủy phiếu đã hoàn thành |
+| Khám bệnh | `visit.view`, `visit.write`, `visit.complete`, `visit.reopen` | xem phiếu; tạo/sửa phiếu nháp, kê toa, đính kèm; hoàn thành (chốt phiếu và toa; từ khi có Quầy dược không còn trừ kho); mở lại và hủy phiếu đã hoàn thành |
 | Danh mục thuốc | `catalog.view`, `catalog.manage` | xem; thêm/sửa thuốc, ảnh, quy cách |
 | Kho | `stock.view`, `stock.cost.view`, `stock.receive`, `stock.adjust` | xem tồn, thẻ kho, báo cáo tồn; **xem giá nhập/giá vốn**; tạo/duyệt/đóng phiếu nhập; kiểm kê, chuyển kho, xuất hủy/trả nhà cung cấp, correction |
 | Báo cáo | `report.view`, `report.create`, `report.manage`, `dataset.inventory`, `dataset.clinical` | giữ nguyên nghĩa hiện có; `dataset.*` là quyền xem dữ liệu của dataset |
@@ -67,7 +67,7 @@ Vai trò lấy nguyên từ Ecosystem; chỉ ánh xạ sang quyền của TH Cli
 | `queue.manage` | ✓ | ✓ | ✓ | ✓ (gọi số) | – | – | – | – |
 | `visit.view` | ✓ | ✓ | – | ✓ | ✓ | ✓ | ✓ | – |
 | `visit.write` | ✓ | ✓ | – | ✓ | – | – | – | – |
-| `visit.complete` | ✓ | ✓ | – | ✓ | – | – | ✓ | – |
+| `visit.complete` | ✓ | ✓ | – | ✓ | – | – | – | – |
 | `visit.reopen` | ✓ | ✓ | – | – | – | – | – | – |
 | `catalog.view` | ✓ | ✓ | – | ✓ | – | – | ✓ | ✓ |
 | `catalog.manage` | ✓ | ✓ | – | – | – | – | ✓ | ✓ |
@@ -86,7 +86,7 @@ Vai trò lấy nguyên từ Ecosystem; chỉ ánh xạ sang quyền của TH Cli
 | `audit.view` | ✓ | – | – | – | – | – | – | – |
 | `org.view`, `subscription.view` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-Ghi chú về các chỗ chưa chắc (cần chốt ở mục 11): `visit.complete` của DOCTOR **và** PHARMACIST vì ở quy trình Express bác sĩ hoàn thành và trừ kho, ở quy trình có chặng Cấp thuốc thì dược sĩ; `visit.reopen` chỉ cho quản lý trở lên vì hoàn kho là thao tác ghi sổ; `stock.cost.view` loại bỏ khỏi dược sĩ; `queue.view` của CASHIER để thấy ai vừa khám xong khi chặng Thu ngân bật.
+Ghi chú về các chỗ chưa chắc (cần chốt ở mục 11): `visit.complete` của DOCTOR **và** PHARMACIST vì ở quy trình Express bác sĩ hoàn thành và trừ kho, ở quy trình có chặng Cấp thuốc thì dược sĩ (**đã bỏ khỏi PHARMACIST**, quyết định D49 của Ecosystem ngày 2026-12-23: hoàn thành phiếu không còn trừ kho, dược sĩ xuất kho ở Quầy dược bằng `pharmacy.dispense`); `visit.reopen` chỉ cho quản lý trở lên vì hoàn kho là thao tác ghi sổ; `stock.cost.view` loại bỏ khỏi dược sĩ; `queue.view` của CASHIER để thấy ai vừa khám xong khi chặng Thu ngân bật.
 
 Quyền hiệu lực còn bị **chặn bởi cờ gói**: `assistant.use` cần `ALLOW_ASSISTANT`; `stock.*` và `dataset.inventory` cần `ALLOW_INVENTORY` (danh mục thuốc `catalog.*` **không** gắn cờ kho vì kê toa cần tra thuốc kể cả khi gói không có kho); truy cập bằng app mobile cần `ALLOW_MOBILE` (nối cờ ở bước R6).
 
