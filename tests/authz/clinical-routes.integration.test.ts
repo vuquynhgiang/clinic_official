@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readdirSync, statSync } from "node:fs";
-import { join, relative } from "node:path";
+import { join, relative, sep } from "node:path";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient, disconnectPrisma } from "@/server/db/prisma";
@@ -18,6 +18,8 @@ const GROUPS = ["clinical", "reminders", "addresses", "inventory", "medicines"];
 const METHODS = ["GET", "POST", "PUT", "PATCH", "DELETE"] as const;
 // Route cố ý không bọc quyền: đường ghi ledger cũ chỉ để phát triển và kiểm thử, tự chặn khi NODE_ENV=production (fail closed) và không có người dùng đăng nhập.
 const UNGUARDED = new Set(["inventory/ledger/route.ts"]);
+/** Đường dẫn tương đối dùng dấu "/" trên mọi hệ điều hành (Windows trả "\\"), để so được với UNGUARDED. */
+const routePath = (file: string) => relative(API_ROOT, file).split(sep).join("/");
 function routeFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => { const full = join(dir, name); return statSync(full).isDirectory() ? routeFiles(full) : name === "route.ts" ? [full] : []; });
 }
@@ -39,11 +41,11 @@ describe("phủ quyền cho route lâm sàng (RBAC R3)", () => {
     expect(files.length).toBeGreaterThan(55);
     const missing: string[] = [];
     for (const file of files) {
-      if (UNGUARDED.has(relative(API_ROOT, file))) continue;
+      if (UNGUARDED.has(routePath(file))) continue;
       const routeModule = await load(file);
       for (const method of METHODS) {
         const handler = routeModule[method];
-        if (handler && (!Array.isArray(handler.guardedBy) || handler.guardedBy.length === 0)) missing.push(`${method} ${relative(API_ROOT, file)}`);
+        if (handler && (!Array.isArray(handler.guardedBy) || handler.guardedBy.length === 0)) missing.push(`${method} ${routePath(file)}`);
       }
     }
     expect(missing).toEqual([]);

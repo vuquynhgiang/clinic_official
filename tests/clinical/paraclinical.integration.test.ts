@@ -3,7 +3,7 @@ import sharp from "sharp";
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.hoisted(() => {
-  process.env.FILE_STORAGE_ROOT = `${process.env.TMPDIR ?? "/tmp"}/thclinic-paraclinical-test`;
+  process.env.FILE_STORAGE_ROOT = `${process.env.TMPDIR ?? process.env.TEMP ?? "/tmp"}/thclinic-paraclinical-test`;
   process.env.FILE_STORAGE_PROVIDER = "local";
 });
 
