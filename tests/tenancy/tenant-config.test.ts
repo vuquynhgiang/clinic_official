@@ -34,6 +34,7 @@ describe("cấu hình theo tenant ở database dùng chung", () => {
   const A = randomUUID();
   const B = randomUUID();
   const C = randomUUID();
+  const D = randomUUID();
   const admin = new Client({ connectionString: adminUrl() });
   const tenant = createTenantPrisma(appUrl(), 5);
   const prisma = tenant.client;
@@ -43,7 +44,7 @@ describe("cấu hình theo tenant ở database dùng chung", () => {
     await buildTenancyDatabase();
     await admin.connect();
     await admin.query("INSERT INTO tenants (id, name, ecosystem_service_key_enc, patient_api_url, assistant_enabled, storage_prefix, updated_at) VALUES ($1::uuid,'A',$2,'http://patient-a',true,$1::text,now()), ($3::uuid,'B',NULL,NULL,NULL,$3::text,now())", [A, encryptSecret("key-A"), B]);
-    await admin.query("INSERT INTO tenants (id, name, status, storage_prefix, updated_at) VALUES ($1::uuid,'C','SUSPENDED',$1::text,now())", [C]);
+    await admin.query("INSERT INTO tenants (id, name, status, storage_prefix, updated_at) VALUES ($1::uuid,'C','SUSPENDED',$1::text,now()), ($2::uuid,'D','ARCHIVED',$2::text,now())", [C, D]);
     process.env.ECOSYSTEM_SERVICE_KEY = "khoa-chung-trong-env"; // phải KHÔNG bị dùng khi đã có cấu hình tenant
     process.env.ECOSYSTEM_URL = "http://ecosystem.test";
     process.env.ASSISTANT_ENABLED = "false";
@@ -57,10 +58,11 @@ describe("cấu hình theo tenant ở database dùng chung", () => {
     await admin.end();
   });
 
-  it("nạp cấu hình đã giải mã; tenant không tồn tại hoặc bị tạm ngưng thì lỗi", async () => {
+  it("nạp cấu hình đã giải mã; tenant tạm ngưng vẫn nạp (chỉ xem, ADR D48); tenant không tồn tại hoặc đã lưu trữ thì lỗi", async () => {
     clearTenantConfigCache();
     expect(await loadTenantConfig(A, prisma)).toMatchObject({ ecosystemServiceKey: "key-A", patientApiUrl: "http://patient-a", assistantEnabled: true, storagePrefix: A });
-    await expect(loadTenantConfig(C, prisma)).rejects.toBeInstanceOf(TenantNotFoundError);
+    expect(await loadTenantConfig(C, prisma)).toMatchObject({ storagePrefix: C });
+    await expect(loadTenantConfig(D, prisma)).rejects.toBeInstanceOf(TenantNotFoundError);
     await expect(loadTenantConfig(randomUUID(), prisma)).rejects.toBeInstanceOf(TenantNotFoundError);
   });
 

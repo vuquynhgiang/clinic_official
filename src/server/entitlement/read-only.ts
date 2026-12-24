@@ -1,11 +1,21 @@
 import type { Entitlement } from "./entitlement-client";
 
 export const SUBSCRIPTION_READ_ONLY_CODE = "SUBSCRIPTION_READ_ONLY";
-export const SUBSCRIPTION_READ_ONLY_MESSAGE = "Phòng khám đang ở chế độ chỉ xem do thuê bao tạm ngưng hoặc đã lưu trữ. Liên hệ quản trị viên để gia hạn.";
+export const SUBSCRIPTION_READ_ONLY_MESSAGE = "Phòng khám đang ở chế độ chỉ xem do thuê bao tạm ngưng. Liên hệ quản trị viên để gia hạn.";
+export const SUBSCRIPTION_ARCHIVED_CODE = "SUBSCRIPTION_ARCHIVED";
+export const SUBSCRIPTION_ARCHIVED_MESSAGE = "Phòng khám đã được lưu trữ và không còn sử dụng được. Liên hệ quản trị viên MedPharma nếu cần khôi phục.";
 
-/** Thuê bao tạm ngưng (SUSPENDED) hoặc đã lưu trữ (ARCHIVED) thì chỉ được xem. TRIAL, ACTIVE, GRACE_PERIOD dùng đầy đủ. */
+/**
+ * Thuê bao tạm ngưng (SUSPENDED) thì chỉ được xem. TRIAL, ACTIVE, GRACE_PERIOD dùng đầy đủ. ARCHIVED không phải chỉ xem mà chặn hẳn
+ * (`isArchivedStatus`, ADR D48 của EcosystemClinic).
+ */
 export function isReadOnlyStatus(status: Entitlement["status"] | undefined): boolean {
-  return status === "SUSPENDED" || status === "ARCHIVED";
+  return status === "SUSPENDED";
+}
+
+/** Phòng khám đã lưu trữ: không phục vụ, kể cả đọc. */
+export function isArchivedStatus(status: Entitlement["status"] | undefined): boolean {
+  return status === "ARCHIVED";
 }
 
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);

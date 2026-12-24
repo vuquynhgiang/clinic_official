@@ -124,7 +124,7 @@ export async function deleteTenant({ url, tenantId, confirm, exportDir }) {
       await client.query("SET LOCAL session_replication_role = replica"); // sổ cái chặn DELETE bằng trigger; xóa tenant là ngoại lệ có chủ đích
       const tenant = (await client.query("SELECT status FROM tenants WHERE id = $1 FOR UPDATE", [tenantId])).rows[0];
       if (!tenant) fail("Không tìm thấy tenant.");
-      if (tenant.status !== "SUSPENDED") fail("Chỉ xóa tenant đang tạm ngưng (SUSPENDED).");
+      if (tenant.status !== "SUSPENDED" && tenant.status !== "ARCHIVED") fail("Chỉ xóa tenant đang tạm ngưng (SUSPENDED) hoặc đã lưu trữ (ARCHIVED).");
       const deleted = {};
       for (const table of await tenantTables(client)) {
         const expected = manifest.tables[table];

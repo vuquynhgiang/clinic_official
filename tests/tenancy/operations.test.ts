@@ -222,6 +222,8 @@ describe("cấp phát từ nền tảng (Ecosystem)", () => {
       expect(JSON.stringify(await invalid.json())).not.toContain("scrypt$");
       expect((await call("/status", { tenantId: id, status: "SUSPENDED" })).status).toBe(200);
       expect((await admin.query("SELECT status FROM tenants WHERE id = $1", [id])).rows[0].status).toBe("SUSPENDED");
+      expect((await call("/status", { tenantId: id, status: "ARCHIVED" })).status).toBe(200);
+      expect((await admin.query("SELECT status FROM tenants WHERE id = $1", [id])).rows[0].status).toBe("ARCHIVED");
       expect((await call("/status", { tenantId: id, status: "DELETED" })).status).toBe(400);
       expect((await call("/status", { tenantId: randomUUID(), status: "ACTIVE" })).status).toBe(404);
       expect((await fetch(`${base}/health`)).status).toBe(200);

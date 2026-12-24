@@ -2,7 +2,7 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { Client } from "pg";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { signTenantHeader, verifyTenantHeader } from "@/server/tenancy/tenant-header";
-import { clearTenantResolutionCache, normalizeHost, normalizeLoginUsername, resolveTenantByHost } from "@/server/tenancy/tenant-resolution";
+import { clearTenantResolutionCache, normalizeHost, normalizeLoginUsername, resolveTenant, resolveTenantByHost } from "@/server/tenancy/tenant-resolution";
 import { createTenantPrisma } from "@/server/tenancy/tenant-prisma";
 import { adminUrl, appUrl, buildTenancyDatabase } from "./tenancy-database";
 
@@ -41,6 +41,7 @@ describe("tra tenant theo tên miền và tên đăng nhập có @tên-miền", 
   const A = randomUUID();
   const B = randomUUID();
   const S = randomUUID();
+  const R = randomUUID();
   const admin = new Client({ connectionString: adminUrl() });
   const tenant = createTenantPrisma(appUrl(), 5);
   const prisma = tenant.client;
@@ -49,18 +50,20 @@ describe("tra tenant theo tên miền và tên đăng nhập có @tên-miền", 
     await buildTenancyDatabase();
     await admin.connect();
     await admin.query("INSERT INTO tenants (id, name, storage_prefix, updated_at) VALUES ($1::uuid,'A',$1::text,now()), ($2::uuid,'B',$2::text,now())", [A, B]);
-    await admin.query("INSERT INTO tenants (id, name, status, storage_prefix, updated_at) VALUES ($1::uuid,'S','SUSPENDED',$1::text,now())", [S]);
-    await admin.query("INSERT INTO tenant_domains (host, owner_tenant_id) VALUES ('a.example.vn',$1),('www.phongkham-a.vn',$1),('b.example.vn',$2),('s.example.vn',$3)", [A, B, S]);
+    await admin.query("INSERT INTO tenants (id, name, status, storage_prefix, updated_at) VALUES ($1::uuid,'S','SUSPENDED',$1::text,now()), ($2::uuid,'R','ARCHIVED',$2::text,now())", [S, R]);
+    await admin.query("INSERT INTO tenant_domains (host, owner_tenant_id) VALUES ('a.example.vn',$1),('www.phongkham-a.vn',$1),('b.example.vn',$2),('s.example.vn',$3),('r.example.vn',$4)", [A, B, S, R]);
   }, 180_000);
   afterAll(async () => { await tenant.close(); await admin.end(); });
 
-  it("host của tenant hoạt động -> tenant; nhiều tên miền cùng một tenant; host lạ hoặc tenant tạm ngưng -> null", async () => {
+  it("host của tenant hoạt động hoặc tạm ngưng -> tenant kèm trạng thái; nhiều tên miền cùng một tenant; host lạ hoặc tenant đã lưu trữ -> null", async () => {
     clearTenantResolutionCache();
     expect(await resolveTenantByHost("A.example.vn:443", prisma)).toBe(A);
     expect(await resolveTenantByHost("www.phongkham-a.vn", prisma)).toBe(A);
     expect(await resolveTenantByHost("b.example.vn", prisma)).toBe(B);
     expect(await resolveTenantByHost("khong-co.example.vn", prisma)).toBeNull();
-    expect(await resolveTenantByHost("s.example.vn", prisma)).toBeNull();
+    expect(await resolveTenant("a.example.vn", prisma)).toEqual({ tenantId: A, status: "ACTIVE" });
+    expect(await resolveTenant("s.example.vn", prisma)).toEqual({ tenantId: S, status: "SUSPENDED" });
+    expect(await resolveTenantByHost("r.example.vn", prisma)).toBeNull();
     expect(await resolveTenantByHost(null, prisma)).toBeNull();
   });
 
@@ -93,6 +96,7 @@ describe("tra tenant theo tên miền và tên đăng nhập có @tên-miền", 
 
 describe("proxy ở chế độ nhiều tenant", () => {
   const T = randomUUID();
+  const S = randomUUID();
   const admin = new Client({ connectionString: adminUrl() });
   const saved = { mode: process.env.TENANCY_MODE, url: process.env.DATABASE_URL, secret: process.env.TENANT_HEADER_SECRET };
 
@@ -100,7 +104,8 @@ describe("proxy ở chế độ nhiều tenant", () => {
     await buildTenancyDatabase();
     await admin.connect();
     await admin.query("INSERT INTO tenants (id, name, storage_prefix, updated_at) VALUES ($1::uuid,'T',$1::text,now())", [T]);
-    await admin.query("INSERT INTO tenant_domains (host, owner_tenant_id) VALUES ('t.example.vn',$1)", [T]);
+    await admin.query("INSERT INTO tenants (id, name, status, storage_prefix, updated_at) VALUES ($1::uuid,'S','SUSPENDED',$1::text,now())", [S]);
+    await admin.query("INSERT INTO tenant_domains (host, owner_tenant_id) VALUES ('t.example.vn',$1),('s2.example.vn',$2)", [T, S]);
     Object.assign(process.env, { TENANCY_MODE: "shared", DATABASE_URL: appUrl(), TENANT_HEADER_SECRET: SECRET.TENANT_HEADER_SECRET });
   }, 180_000);
   afterAll(async () => {
@@ -122,5 +127,16 @@ describe("proxy ở chế độ nhiều tenant", () => {
     const forwarded = known.headers.get("x-middleware-request-x-tenant-ctx");
     expect(verifyTenantHeader(forwarded, SECRET)).toBe(T);
     expect(forwarded).not.toBe(forged);
+  });
+
+  it("tenant tạm ngưng: vào được, đọc đi tiếp; ghi bị chặn 403 dù không hỏi được Ecosystem (ADR D48)", async () => {
+    const { proxy } = await import("@/proxy");
+    const { NextRequest } = await import("next/server");
+    const headers = { host: "s2.example.vn", cookie: "thclinic_session=token" };
+    const read = await proxy(new NextRequest("http://s2.example.vn/api/health", { headers }));
+    expect(read.status).toBe(200);
+    const write = await proxy(new NextRequest("http://s2.example.vn/api/clinical/visits", { method: "POST", headers }));
+    expect(write.status).toBe(403);
+    expect((await write.json()).error.code).toBe("SUBSCRIPTION_READ_ONLY");
   });
 });

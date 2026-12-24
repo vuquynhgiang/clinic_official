@@ -14,7 +14,7 @@ import { getEntitlementState } from "@/server/entitlement/entitlement-client";
 import { ssoConfig } from "@/server/auth/application/sso-login";
 
 import { FEATURE_FLAG_ASSISTANT, isFeatureEnabled } from "@/server/entitlement/feature-flags";
-import { isReadOnlyStatus } from "@/server/entitlement/read-only";
+import { isArchivedStatus, isReadOnlyStatus, SUBSCRIPTION_ARCHIVED_MESSAGE } from "@/server/entitlement/read-only";
 import { describeSubscription } from "@/server/entitlement/subscription-notice";
 import { roleSummary } from "@/shared/ecosystem-roles";
 import { clinicToday } from "@/shared/clinic-date";
@@ -28,6 +28,16 @@ export default async function ClinicLayout({ children }: { children: ReactNode }
   if (!doctor) redirect("/login");
   // Banner thuê bao lấy từ Ecosystem (cache 5'); layout giữ nguyên khi chuyển trang nên banner cập nhật khi tải lại trang.
   const entitlementState = await getEntitlementState();
+  // Phòng khám đã lưu trữ: không hiện ứng dụng, chỉ một thông báo (ADR D48). API đã bị chặn ở proxy.
+  if (isArchivedStatus(entitlementState.entitlement?.status)) {
+    return (
+      <main style={{ maxWidth: 480, margin: "20vh auto", padding: 24, textAlign: "center", fontFamily: "inherit" }}>
+        <h1 style={{ fontSize: 20, marginBottom: 12 }}>Phòng khám đã được lưu trữ</h1>
+        <p>{SUBSCRIPTION_ARCHIVED_MESSAGE}</p>
+        <form method="post" action="/api/auth/logout" style={{ marginTop: 24 }}><button type="submit">Đăng xuất</button></form>
+      </main>
+    );
+  }
   const subscriptionNotice = describeSubscription(entitlementState, clinicToday());
   const mode = rbacMode();
   // "Đổi phòng khám" chỉ có nghĩa khi phòng khám nối đăng nhập một lần và tài khoản gắn tài khoản hệ thống (không phải tài khoản cục bộ tên@slug).

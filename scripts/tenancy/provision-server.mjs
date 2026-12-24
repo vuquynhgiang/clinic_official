@@ -11,7 +11,7 @@
  *     ownerExternalSubject: id thành viên chủ bên Ecosystem (tenant_users.id), gắn vào tài khoản chủ để đăng nhập một lần (SSO)
  *     vào đúng tài khoản này thay vì tạo tài khoản thứ hai.
  *     Idempotent theo tenantId: tenant đã có thì cập nhật tên, khóa dịch vụ và mật khẩu chủ (Ecosystem là nơi chủ đặt mật khẩu).
- *   POST /status      { tenantId, status: ACTIVE | SUSPENDED }
+ *   POST /status      { tenantId, status: ACTIVE | SUSPENDED | ARCHIVED }  (SUSPENDED: chỉ xem; ARCHIVED: không phục vụ, ADR D48)
  *   POST /national-drugs/sync    kéo danh mục thuốc dùng chung từ Ecosystem ngay (nút "Đồng bộ ngay" của Super Admin);
  *                                cần ECOSYSTEM_URL, xác thực ngược lại Ecosystem bằng chính PROVISION_TOKEN. 409 nếu đang chạy.
  *   GET  /national-drugs/status  số thuốc trong bản sao, lần chạy gần nhất, lỗi gần nhất
@@ -33,7 +33,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const HOST = /^(?=.{4,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/;
 const USERNAME = /^[a-z0-9._-]{3,100}$/;
 const SCRYPT_HASH = /^scrypt\$\d{4,9}\$\d{1,2}\$\d{1,2}\$[0-9a-f]{16,128}\$[0-9a-f]{64,256}$/;
-const STATUSES = new Set(["ACTIVE", "SUSPENDED"]);
+const STATUSES = new Set(["ACTIVE", "SUSPENDED", "ARCHIVED"]);
 const MAX_BODY = 16 * 1024;
 
 export class ProvisionError extends Error {
@@ -122,7 +122,7 @@ export async function provisionFromPlatform(url, rawInput) {
 export async function setStatusFromPlatform(url, rawInput) {
   const tenantId = typeof rawInput?.tenantId === "string" ? rawInput.tenantId.toLowerCase() : "";
   if (!UUID.test(tenantId)) throw bad("tenantId phải là UUID.");
-  if (!STATUSES.has(rawInput?.status)) throw bad("status phải là ACTIVE hoặc SUSPENDED.");
+  if (!STATUSES.has(rawInput?.status)) throw bad("status phải là ACTIVE, SUSPENDED hoặc ARCHIVED.");
   return withAdmin(url, async (client) => {
     const result = await client.query("UPDATE tenants SET status = $2, updated_at = now() WHERE id = $1::uuid", [tenantId, rawInput.status]);
     if (result.rowCount !== 1) throw new ProvisionError(404, "NOT_FOUND", "Không tìm thấy tenant.");

@@ -8,9 +8,9 @@ import { isFeatureEnabled, PLAN_UPGRADE_REQUIRED_CODE, PLAN_UPGRADE_REQUIRED_MES
 import { loadTenantConfig } from "@/server/tenancy/tenant-config";
 import { runWithTenant } from "@/server/tenancy/tenant-context";
 import { signTenantHeader, TENANT_HEADER } from "@/server/tenancy/tenant-header";
-import { resolveTenantByHost } from "@/server/tenancy/tenant-resolution";
+import { resolveTenant } from "@/server/tenancy/tenant-resolution";
 import { takeTenantSlot, tenantRateLimit } from "@/server/tenancy/tenant-rate-limit";
-import { isReadOnlyStatus, isWriteApiRequest, SUBSCRIPTION_READ_ONLY_CODE, SUBSCRIPTION_READ_ONLY_MESSAGE } from "@/server/entitlement/read-only";
+import { isArchivedStatus, isReadOnlyStatus, isWriteApiRequest, SUBSCRIPTION_ARCHIVED_CODE, SUBSCRIPTION_ARCHIVED_MESSAGE, SUBSCRIPTION_READ_ONLY_CODE, SUBSCRIPTION_READ_ONLY_MESSAGE } from "@/server/entitlement/read-only";
 
 export const config = {
   matcher: [
@@ -29,10 +29,12 @@ export async function proxy(request: NextRequest) {
   // Header tenant chỉ do proxy đặt: bỏ mọi giá trị client tự gửi.
   const forwardedHeaders = new Headers(request.headers);
   forwardedHeaders.delete(TENANT_HEADER);
-  // Chế độ nhiều tenant: host -> tenant (tên miền lạ hoặc tenant tạm ngưng thì 404), nạp cấu hình, gắn header đã ký cho route/trang.
+  // Chế độ nhiều tenant: host -> tenant (tên miền lạ hoặc tenant đã lưu trữ thì 404; tenant tạm ngưng vẫn vào, chỉ xem, ADR D48),
+  // nạp cấu hình, gắn header đã ký cho route/trang.
   if (process.env.TENANCY_MODE === "shared") {
-    const tenantId = await resolveTenantByHost(request.headers.get("host"));
-    if (!tenantId) return new NextResponse("Not found", { status: 404 });
+    const tenant = await resolveTenant(request.headers.get("host"));
+    if (!tenant) return new NextResponse("Not found", { status: 404 });
+    const { tenantId } = tenant;
     // Giới hạn tốc độ theo tenant (chỉ API, trừ health) để một tenant không làm nghẽn các tenant dùng chung database.
     const pathname = request.nextUrl.pathname;
     if (pathname.startsWith("/api/") && pathname !== "/api/health") {
@@ -44,12 +46,13 @@ export async function proxy(request: NextRequest) {
     }
     const tenantConfig = await loadTenantConfig(tenantId);
     forwardedHeaders.set(TENANT_HEADER, signTenantHeader(tenantId));
-    return runWithTenant(tenantId, () => handle(request, forwardedHeaders), tenantConfig);
+    return runWithTenant(tenantId, () => handle(request, forwardedHeaders, tenant.status === "SUSPENDED"), tenantConfig);
   }
-  return handle(request, forwardedHeaders);
+  return handle(request, forwardedHeaders, false);
 }
 
-async function handle(request: NextRequest, forwardedHeaders: Headers) {
+/** `tenantSuspended`: trạng thái Ecosystem đã đẩy sang bảng `tenants` (chế độ nhiều tenant). Chặn ghi kể cả khi không hỏi được Ecosystem. */
+async function handle(request: NextRequest, forwardedHeaders: Headers, tenantSuspended: boolean) {
   const next = () => NextResponse.next({ request: { headers: forwardedHeaders } });
   if (request.nextUrl.pathname.startsWith("/api/auth")) return next();
   // Chế độ chỉ xem theo thuê bao (Ecosystem): chặn một chỗ mọi API ghi, không sửa từng route. Chưa cấu hình Ecosystem hoặc
@@ -62,13 +65,19 @@ async function handle(request: NextRequest, forwardedHeaders: Headers) {
     const pathname = request.nextUrl.pathname;
     const requiredFlags = requiredFlagsForRequest(pathname, request.headers.get("authorization")?.startsWith("Bearer ") ?? false);
     const isWrite = isWriteApiRequest(request.method, pathname);
-    if (requiredFlags.length > 0 || isWrite) {
+    const isApi = pathname.startsWith("/api/") && pathname !== "/api/health";
+    if (requiredFlags.length > 0 || isWrite || isApi) {
       const state = await getEntitlementState();
+      // Đã lưu trữ: chặn mọi API, kể cả đọc (ADR D48). Ở chế độ nhiều tenant tenant lưu trữ đã bị 404 từ bước nhận diện; đây là lớp cho
+      // chế độ một tenant và cho lúc Ecosystem đã lưu trữ nhưng lần đẩy trạng thái chưa tới.
+      if (isApi && isArchivedStatus(state.entitlement?.status)) {
+        return NextResponse.json({ error: { code: SUBSCRIPTION_ARCHIVED_CODE, message: SUBSCRIPTION_ARCHIVED_MESSAGE } }, { status: 403 });
+      }
       // Cờ gói áp cho mọi phương thức (kể cả đọc); chế độ chỉ xem chỉ áp cho API ghi.
       if (requiredFlags.some((flag) => !isFeatureEnabled(state, flag))) {
         return NextResponse.json({ error: { code: PLAN_UPGRADE_REQUIRED_CODE, message: PLAN_UPGRADE_REQUIRED_MESSAGE } }, { status: 403 });
       }
-      if (isWrite && isReadOnlyStatus(state.entitlement?.status)) {
+      if (isWrite && (tenantSuspended || isReadOnlyStatus(state.entitlement?.status))) {
         return NextResponse.json({ error: { code: SUBSCRIPTION_READ_ONLY_CODE, message: SUBSCRIPTION_READ_ONLY_MESSAGE } }, { status: 403 });
       }
     }

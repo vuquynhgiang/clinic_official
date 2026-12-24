@@ -19,7 +19,7 @@ type NationalRx = { enabled: boolean; facilityInsuranceCode: string; facilityLin
 type Settings = { nationalRx: NationalRx; businessName: string | null; businessType: "CLINIC" | "PHARMACY"; subscription: { status: string | null; validUntil: string | null } | null; paraclinicalAvailable: boolean; paraclinicalPayTiming: "AT_END" | "BEFORE_PERFORMING"; assistantMonthlyCredits: number | null; workflow: Workflow | null; updatedAt: string | null };
 
 const TYPE_LABEL = { CLINIC: "Phòng khám", PHARMACY: "Nhà thuốc" } as const;
-const STATUS_LABEL: Record<string, string> = { TRIAL: "Dùng thử", ACTIVE: "Đang hoạt động", GRACE_PERIOD: "Ân hạn", SUSPENDED: "Tạm ngưng (chỉ xem)", ARCHIVED: "Đã lưu trữ (chỉ xem)" };
+const STATUS_LABEL: Record<string, string> = { TRIAL: "Dùng thử", ACTIVE: "Đang hoạt động", GRACE_PERIOD: "Ân hạn", SUSPENDED: "Tạm ngưng (chỉ xem)", ARCHIVED: "Đã lưu trữ" };
 const STAGE_HINT: Partial<Record<WorkflowStage, string>> = { DOCTOR: "Bắt buộc với phòng khám.", PARACLINICAL: "Cần gói cước có tính năng Cận lâm sàng." };
 
 const row = { display: "grid", gridTemplateColumns: "180px minmax(0, 1fr)", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--line)" } as const;

@@ -8,7 +8,7 @@ const state = (status: Entitlement["status"], validUntil: string | null = "2027-
 });
 
 describe("describeSubscription", () => {
-  it("SUSPENDED và ARCHIVED là cảnh báo đỏ, nói rõ chỉ xem", () => {
+  it("SUSPENDED và ARCHIVED là cảnh báo đỏ", () => {
     expect(describeSubscription(state("SUSPENDED"), "2026-11-09")).toMatchObject({ tone: "danger" });
     expect(describeSubscription(state("ARCHIVED"), "2026-11-09")?.message).toContain("lưu trữ");
   });

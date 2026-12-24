@@ -2,7 +2,16 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { getPrismaClient } from "@/server/db/prisma";
 
 const CACHE_MS = 60_000;
-const cache = new Map<string, { at: number; tenantId: string | null }>();
+
+/**
+ * Trạng thái phục vụ của tenant do Ecosystem đẩy sang (`POST /status`, ADR D48 của EcosystemClinic):
+ * ACTIVE dùng đầy đủ; SUSPENDED vẫn vào được nhưng chỉ xem; ARCHIVED (hoặc giá trị lạ) không phục vụ.
+ */
+export type ServingStatus = "ACTIVE" | "SUSPENDED";
+export const SERVING_STATUSES: ReadonlySet<string> = new Set<ServingStatus>(["ACTIVE", "SUSPENDED"]);
+export type ResolvedTenant = { tenantId: string; status: ServingStatus };
+
+const cache = new Map<string, { at: number; tenant: ResolvedTenant | null }>();
 
 /** Chuẩn hóa host của yêu cầu: bỏ cổng, viết thường, bỏ dấu chấm cuối. */
 export function normalizeHost(rawHost: string | null | undefined): string | null {
@@ -11,16 +20,21 @@ export function normalizeHost(rawHost: string | null | undefined): string | null
   return /^[a-z0-9]([a-z0-9.-]*[a-z0-9])?$/.test(host) ? host : null;
 }
 
-/** Tenant HOẠT ĐỘNG sở hữu host này; host lạ hoặc tenant bị tạm ngưng thì null (yêu cầu bị từ chối 404). */
-export async function resolveTenantByHost(rawHost: string | null | undefined, prisma: PrismaClient = getPrismaClient(), now = Date.now()): Promise<string | null> {
+/** Tenant còn phục vụ (ACTIVE hoặc SUSPENDED) sở hữu host này, kèm trạng thái; host lạ hoặc tenant đã lưu trữ thì null (404). */
+export async function resolveTenant(rawHost: string | null | undefined, prisma: PrismaClient = getPrismaClient(), now = Date.now()): Promise<ResolvedTenant | null> {
   const host = normalizeHost(rawHost);
   if (!host) return null;
   const hit = cache.get(host);
-  if (hit && now - hit.at < CACHE_MS) return hit.tenantId;
+  if (hit && now - hit.at < CACHE_MS) return hit.tenant;
   const row = await prisma.tenantDomain.findUnique({ where: { host }, include: { tenant: { select: { status: true } } } });
-  const tenantId = row && row.tenant.status === "ACTIVE" ? row.tenantId : null;
-  cache.set(host, { at: now, tenantId });
-  return tenantId;
+  const tenant = row && SERVING_STATUSES.has(row.tenant.status) ? { tenantId: row.tenantId, status: row.tenant.status as ServingStatus } : null;
+  cache.set(host, { at: now, tenant });
+  return tenant;
+}
+
+/** Như `resolveTenant` nhưng chỉ trả mã tenant. */
+export async function resolveTenantByHost(rawHost: string | null | undefined, prisma: PrismaClient = getPrismaClient(), now = Date.now()): Promise<string | null> {
+  return (await resolveTenant(rawHost, prisma, now))?.tenantId ?? null;
 }
 
 export const clearTenantResolutionCache = (): void => { cache.clear(); };

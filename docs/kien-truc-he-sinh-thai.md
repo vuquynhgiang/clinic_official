@@ -98,7 +98,7 @@ Môi trường dev:
 - **RLS nằm ngoài chuỗi migration.** `prisma/tenancy/enable-rls.sql` chỉ áp cho database dùng chung; nó tạo `thclinic_app`, policy `tenant_isolation`, `app_begin` và `provision_tenant`.
 - **Mỗi truy vấn chạy trong ngữ cảnh tenant.** Ứng dụng gọi `app_begin(tenant)`. Ngoài ngữ cảnh thì báo lỗi to; không đặt tenant ở mức DB thì không thấy dòng nào.
 - **Ngữ cảnh tenant:**
-  - `src/proxy.ts` ánh xạ `Host` sang tenant. Host lạ hoặc tenant tạm ngưng trả 404.
+  - `src/proxy.ts` ánh xạ `Host` sang tenant. Host lạ hoặc tenant đã lưu trữ trả 404; tenant tạm ngưng vẫn vào được ở chế độ chỉ xem.
   - Proxy gắn header đã ký `x-tenant-ctx = <tenantId>.<HMAC>` và luôn xóa header client tự gửi.
   - AsyncLocalStorage đặt trên `globalThis` để mọi bundle của Next dùng chung.
 - **Bảng dùng chung** (không `tenant_id`; ứng dụng **chỉ đọc**):
@@ -152,8 +152,8 @@ Dịch vụ `provision-server.mjs`, Bearer token `PROVISION_TOKEN` (ít nhất 3
 - **`POST /provision`** (idempotent): tạo tenant, tên miền `<slug>.<TH_CLINIC_BASE_DOMAIN>`, tài khoản chủ `admin`, và khóa dịch vụ (mã hóa trong `tenants`).
   - Mật khẩu được băm sẵn theo định dạng scrypt của TH Clinic, không đi qua mạng ở dạng rõ.
   - Tên miền thuộc tenant khác trả 409.
-- **`POST /status`:** thuê bao `SUSPENDED`/`ARCHIVED` chuyển thành `SUSPENDED`; `TRIAL`/`ACTIVE`/`GRACE_PERIOD` chuyển thành `ACTIVE`.
-  - Tenant tạm ngưng thì proxy trả 404, dữ liệu giữ nguyên.
+- **`POST /status`:** `TRIAL`/`ACTIVE`/`GRACE_PERIOD` chuyển thành `ACTIVE`; `SUSPENDED` giữ nguyên; `ARCHIVED` giữ nguyên (ADR D48 của EcosystemClinic).
+  - Tenant tạm ngưng vẫn vào được nhưng chỉ xem: proxy chặn mọi API ghi, kể cả khi không hỏi được Ecosystem. Tenant đã lưu trữ thì proxy trả 404. Dữ liệu giữ nguyên.
   - Job hằng ngày đối soát lại nếu lần đẩy trước lỗi.
 
 Máy trạng thái thuê bao do admin thao tác thủ công, bắt buộc ghi lý do:

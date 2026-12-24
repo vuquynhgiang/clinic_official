@@ -21,7 +21,7 @@ export function describeSubscription(state: EntitlementState, today: string): Su
     case "SUSPENDED":
       return { tone: "danger", message: "Thuê bao đang tạm ngưng: hệ thống chỉ cho xem, không thể thêm hoặc sửa dữ liệu. Liên hệ quản trị viên để gia hạn." };
     case "ARCHIVED":
-      return { tone: "danger", message: "Thuê bao đã lưu trữ: hệ thống chỉ cho xem, không thể thêm hoặc sửa dữ liệu. Liên hệ quản trị viên để khôi phục." };
+      return { tone: "danger", message: "Phòng khám đã được lưu trữ và không còn sử dụng được. Liên hệ quản trị viên MedPharma nếu cần khôi phục." };
     case "GRACE_PERIOD":
       return { tone: "warning", message: "Thuê bao đã hết hạn và đang trong thời gian ân hạn: phòng khám vẫn dùng đầy đủ, nhưng hết ân hạn sẽ chỉ còn xem được dữ liệu. Liên hệ quản trị viên để gia hạn." };
     default: {

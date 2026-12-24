@@ -2,6 +2,7 @@ import type { PrismaClient } from "@/generated/prisma/client";
 import { getPrismaClient } from "@/server/db/prisma";
 import { currentTenantConfig, registerTenantConfig, runWithTenant, type TenantRuntimeConfig } from "./tenant-context";
 import { decryptSecret } from "./secret-box";
+import { SERVING_STATUSES } from "./tenant-resolution";
 
 /**
  * Cấu hình theo tenant. Ở database dùng chung, cấu hình nằm trong bảng `tenants`; mã gọi đọc qua `tenantEnv()` (cùng hình dạng
@@ -11,14 +12,15 @@ const CACHE_MS = 60_000;
 const cache = new Map<string, { at: number; config: TenantRuntimeConfig }>();
 
 export class TenantNotFoundError extends Error {
-  constructor(tenantId: string) { super(`Không tìm thấy tenant hoạt động: ${tenantId}`); this.name = "TenantNotFoundError"; }
+  constructor(tenantId: string) { super(`Không tìm thấy tenant còn phục vụ: ${tenantId}`); this.name = "TenantNotFoundError"; }
 }
 
 export async function loadTenantConfig(tenantId: string, prisma: PrismaClient = getPrismaClient(), now = Date.now()): Promise<TenantRuntimeConfig> {
   const hit = cache.get(tenantId);
   if (hit && now - hit.at < CACHE_MS) { registerTenantConfig(tenantId, hit.config); return hit.config; }
   const row = await prisma.tenant.findUnique({ where: { id: tenantId } });
-  if (!row || row.status !== "ACTIVE") throw new TenantNotFoundError(tenantId);
+  // Tenant tạm ngưng vẫn nạp cấu hình (chế độ chỉ xem chặn ghi ở proxy); tenant đã lưu trữ thì không (ADR D48).
+  if (!row || !SERVING_STATUSES.has(row.status)) throw new TenantNotFoundError(tenantId);
   const config: TenantRuntimeConfig = {
     ecosystemServiceKey: row.ecosystemServiceKeyEnc ? decryptSecret(row.ecosystemServiceKeyEnc) : undefined,
     patientApiUrl: row.patientApiUrl ?? undefined,

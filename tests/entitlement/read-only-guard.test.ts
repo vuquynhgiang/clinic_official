@@ -5,7 +5,7 @@ const state = vi.hoisted(() => ({ current: { source: "disabled", entitlement: nu
 vi.mock("@/server/entitlement/entitlement-client", () => ({ getEntitlementState: async () => state.current }));
 
 import { proxy } from "@/proxy";
-import { isReadOnlyStatus, isWriteApiRequest } from "@/server/entitlement/read-only";
+import { isArchivedStatus, isReadOnlyStatus, isWriteApiRequest } from "@/server/entitlement/read-only";
 
 const live = (status: string | null, flags: Record<string, boolean> = {}) => { state.current = { source: "live", entitlement: { status, flags } }; };
 const call = (method: string, path: string, headers: Record<string, string> = { cookie: "thclinic_session=token" }) => proxy(new NextRequest(`http://localhost${path}`, { method, headers }));
@@ -13,9 +13,11 @@ const call = (method: string, path: string, headers: Record<string, string> = { 
 beforeEach(() => { state.current = { source: "disabled", entitlement: null }; });
 
 describe("isReadOnlyStatus / isWriteApiRequest", () => {
-  it("chỉ SUSPENDED và ARCHIVED là chỉ xem", () => {
-    for (const status of ["SUSPENDED", "ARCHIVED"] as const) expect(isReadOnlyStatus(status)).toBe(true);
-    for (const status of ["TRIAL", "ACTIVE", "GRACE_PERIOD", null, undefined] as const) expect(isReadOnlyStatus(status)).toBe(false);
+  it("chỉ SUSPENDED là chỉ xem; ARCHIVED là chặn hẳn, không phải chỉ xem (ADR D48)", () => {
+    expect(isReadOnlyStatus("SUSPENDED")).toBe(true);
+    for (const status of ["TRIAL", "ACTIVE", "GRACE_PERIOD", "ARCHIVED", null, undefined] as const) expect(isReadOnlyStatus(status)).toBe(false);
+    expect(isArchivedStatus("ARCHIVED")).toBe(true);
+    for (const status of ["TRIAL", "ACTIVE", "GRACE_PERIOD", "SUSPENDED", null, undefined] as const) expect(isArchivedStatus(status)).toBe(false);
   });
   it("chỉ API ghi mới bị coi là ghi", () => {
     expect(isWriteApiRequest("POST", "/api/inventory/receipts")).toBe(true);
@@ -30,8 +32,8 @@ describe("isReadOnlyStatus / isWriteApiRequest", () => {
 });
 
 describe("proxy: chế độ chỉ xem theo thuê bao", () => {
-  it.each(["SUSPENDED", "ARCHIVED"])("%s: API ghi trả 403 SUBSCRIPTION_READ_ONLY", async (status) => {
-    live(status);
+  it("SUSPENDED: API ghi trả 403 SUBSCRIPTION_READ_ONLY", async () => {
+    live("SUSPENDED");
     for (const [method, path] of [["POST", "/api/clinical/visits"], ["PATCH", "/api/clinical/patients/1"], ["DELETE", "/api/inventory/receipts/1"], ["POST", "/api/assistant/chat"], ["POST", "/api/clinical/visits/1/complete"]] as const) {
       const response = await call(method, path);
       expect(response.status, `${method} ${path}`).toBe(403);
@@ -43,6 +45,17 @@ describe("proxy: chế độ chỉ xem theo thuê bao", () => {
     live("SUSPENDED");
     expect((await call("GET", "/api/inventory/stock")).status).toBe(200);
     expect((await call("GET", "/patients")).status).toBe(200);
+  });
+
+  it("ARCHIVED: mọi API (đọc lẫn ghi) trả 403 SUBSCRIPTION_ARCHIVED; health và auth vẫn đi tiếp", async () => {
+    live("ARCHIVED");
+    for (const [method, path] of [["GET", "/api/inventory/stock"], ["GET", "/api/clinical/patients"], ["POST", "/api/clinical/visits"], ["POST", "/api/reports/run"]] as const) {
+      const response = await call(method, path);
+      expect(response.status, `${method} ${path}`).toBe(403);
+      expect((await response.json()).error.code).toBe("SUBSCRIPTION_ARCHIVED");
+    }
+    expect((await call("GET", "/api/health")).headers.get("x-middleware-next")).toBe("1");
+    expect((await call("POST", "/api/auth/logout")).headers.get("x-middleware-next")).toBe("1");
   });
 
   it.each(["TRIAL", "ACTIVE", "GRACE_PERIOD"])("%s: API ghi đi tiếp bình thường", async (status) => {
