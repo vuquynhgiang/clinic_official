@@ -1,0 +1,11 @@
+# Tài liệu nghiệp vụ TH Clinic
+
+Các quy trình chỉ chạy trong TH Clinic. Bản đồ quy trình, bảng thuật ngữ và các quy trình đi qua cả hai hệ thống nằm ở repo `EcosystemClinic`, thư mục `docs/nghiep-vu/`.
+
+| Tài liệu | Quy trình |
+|---|---|
+| [luong-1-tiep-don-kham-thu-tien-quay-duoc.md](luong-1-tiep-don-kham-thu-tien-quay-duoc.md) | C3 phòng chờ, C4 phiếu khám, C5 kê toa, D1 thu tiền và công nợ, D3 quầy dược |
+
+Mỗi quy trình viết theo cùng một mẫu: mục đích, vai trò, điều kiện trước, các bước, quy tắc, ngoại lệ, trạng thái thay đổi, màn hình liên quan, tài liệu nguồn.
+
+Khi code và tài liệu nói khác nhau, sửa tài liệu theo code. `docs/clinical.md` và các tài liệu kỹ thuật khác vẫn là nơi mô tả chi tiết "chạy thế nào"; tài liệu ở đây mô tả "nghiệp vụ là gì".

@@ -59,7 +59,7 @@ Kiến trúc hệ thống cũ và quy tắc migrate: `thclinic.md`. Kế hoạch
 - Khi form có dữ liệu legacy (vd `birthYear` của bệnh nhân), giữ giá trị backend cần thiết khi lưu để không vô tình xóa dữ liệu cũ — đặc biệt khi bớt field khỏi form: bỏ hẳn key đó khỏi payload thay vì gửi chuỗi rỗng, nếu backend coi field vắng mặt là "giữ nguyên giá trị cũ" (partial update).
 
 **Lâm sàng**
-- Phân biệt `Visit` và `Version`: mỗi lần bệnh nhân quay lại tạo một `Visit` mới để tính tái khám; version là bản kế nhiệm sau khi đã "chốt" — **version hóa chưa tồn tại**: `Visit.status` chuyển `DRAFT` → `CONFIRMED` duy nhất qua "hoàn thành phiếu" (kèm trừ kho, xem policy trên), chưa có API hủy hay tạo version kế nhiệm; phần version hóa/gắn ảnh thuộc Story 3.5 (`spec-3-5-gan-anh-va-chot-phien-ban-luot-kham.md`), còn `backlog`. Trước khi story đó triển khai, không nới lỏng guard "chỉ sửa được lượt khám DRAFT" ở backend — guard này tồn tại để chuẩn bị cho tính bất biến của phiếu đã chốt.
+- Phân biệt `Visit` và `Version`: mỗi lần bệnh nhân quay lại tạo một `Visit` mới để tính tái khám; version là bản kế nhiệm sau khi đã "chốt" — **version hóa chưa tồn tại**: `Visit.status` chuyển `DRAFT` → `CONFIRMED` duy nhất qua "hoàn thành phiếu" (không trừ kho, xem policy trên); mở lại (`/reopen`) đưa chính phiếu về `DRAFT`, hủy (`/cancel`) chuyển sang `CANCELLED`, chưa có version kế nhiệm; phần version hóa/gắn ảnh thuộc Story 3.5 (`spec-3-5-gan-anh-va-chot-phien-ban-luot-kham.md`), còn `backlog`. Trước khi story đó triển khai, không nới lỏng guard "chỉ sửa được lượt khám DRAFT" ở backend — guard này tồn tại để chuẩn bị cho tính bất biến của phiếu đã chốt.
 
 ## Known pitfalls
 

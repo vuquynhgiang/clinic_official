@@ -47,6 +47,12 @@ describe("Prescription lines", () => {
     expect(updated.status).toBe(200);
     expect(await updated.json()).toMatchObject({ item: { totalAmount: 6000, lines: [{ quantityBase: 5, medicineId: medicine.id, unitBaseSnapshot: "Cái", conversionUnitSnapshot: 1, unitPriceSnapshot: 1200, lineAmount: 6000 }] } });
     expect(await visitRepository.findById(visit.id)).toMatchObject({ prescription: { totalAmount: 6000 }, totalAmount: 0 });
+    // Đổi giá danh mục sau khi kê: sửa số lượng (không gửi đơn giá) vẫn giữ giá lúc kê.
+    await prisma.medicine.update({ where: { id: medicine.id }, data: { price: 1500 } });
+    const repriced = await updateLineRoute(new Request("http://localhost", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: medicine.id, quantityBase: 4 }) }), { params: Promise.resolve({ id: visit.id, lineId }) });
+    expect(repriced.status).toBe(200);
+    expect(await repriced.json()).toMatchObject({ item: { totalAmount: 4800, lines: [{ quantityBase: 4, unitPriceSnapshot: 1200, lineAmount: 4800 }] } });
+    await prisma.medicine.update({ where: { id: medicine.id }, data: { price: 1200 } });
     const changedMedicine = await updateLineRoute(new Request("http://localhost", { method: "PUT", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: alternateMedicine.id, quantityBase: 2 }) }), { params: Promise.resolve({ id: visit.id, lineId }) });
     expect(changedMedicine.status).toBe(200);
     expect(await changedMedicine.json()).toMatchObject({ item: { totalAmount: 5000, lines: [{ quantityBase: 2, medicineId: alternateMedicine.id, unitBaseSnapshot: "Hộp", conversionUnitSnapshot: 12, unitPriceSnapshot: 2500, lineAmount: 5000 }] } });
