@@ -27,6 +27,7 @@ import { Empty, Field, FieldGrid, Group, orEmpty, ProgressStepper } from "../vis
 import { useVisitLifecycle } from "../visit-lifecycle";
 import { VisitStatusTags } from "../visit-status";
 import { Note } from "@/app/components/note";
+import { CollectPaymentModal, VoidPaymentModal, type PayTarget } from "@/app/components/payment-dialogs";
 
 const { Text } = Typography;
 const money = (value: number) => `${value.toLocaleString("vi-VN")} đ`;
@@ -64,7 +65,7 @@ function progressSteps(data: VisitPageData, creating: boolean) {
   const steps: Array<{ title: string; status: "finish" | "process" | "wait" }> = [{ title: "Khám", status: done || visit.paraclinicalOpenOrders > 0 || visit.paraclinicalResultedOrders > 0 ? "finish" : "process" }];
   if (hasOrders) steps.push({ title: "Cận lâm sàng", status: visit.paraclinicalOpenOrders > 0 ? "process" : "finish" });
   steps.push({ title: "Hoàn thành", status: done ? "finish" : visit.paraclinicalOpenOrders > 0 ? "wait" : hasOrders ? "process" : "wait" });
-  if (billing?.payment.cashierEnabled && done) steps.push({ title: "Thu ngân", status: billing.payment.payments.length > 0 && billing.payment.outstanding <= 0 ? "finish" : "process" });
+  if (billing?.payment.paymentEnabled && done) steps.push({ title: "Thu ngân", status: billing.payment.payments.length > 0 && billing.payment.outstanding <= 0 ? "finish" : "process" });
   return steps;
 }
 
@@ -101,6 +102,8 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
   const [editing, setEditing] = useState(creating || (initialEditing && canEdit));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
+  const [voidTarget, setVoidTarget] = useState<{ visitId: string; label: string } | null>(null);
   const [patient, setPatient] = useState<PatientOption | null>(initialPatient);
   const [draft, setDraft] = useState<Draft>(() => toDraft(visit));
   const [lines, setLines] = useState<PageLine[]>(data.prescriptionLines ?? []);
@@ -189,7 +192,11 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
     { key: "prescription", label: lines.length > 0 ? `Toa thuốc (${lines.length})` : "Toa thuốc" },
     { key: "billing", label: "Chi phí và thanh toán" },
   ], [orderCount, hiddenGroups, lines.length]);
-  const cashier = billing?.payment.cashierEnabled === true && visit.status === "CONFIRMED";
+  // Thu trên phiếu (D53): có chặng Thu ngân hoặc Express. Phiếu miễn phí vẫn cần xác nhận 0 đồng một lần.
+  const cashier = billing?.payment.paymentEnabled === true && visit.status === "CONFIRMED";
+  const regularPayments = billing ? billing.payment.payments.filter((payment) => payment.kind === "REGULAR").length : 0;
+  const canCollect = cashier && billing !== null && can("payment.collect") && (billing.payment.outstanding > 0 || (billing.payment.due === 0 && billing.payment.payments.length === 0));
+  const canVoidPayment = billing !== null && billing.payment.paymentEnabled && billing.payment.payments.length > 0 && can("payment.void");
   const area = (placeholder: string) => <Later text={placeholder} />;
   const meta: Array<{ key: string; icon: ReactNode; text: ReactNode }> = [
     ...(shown.patientCode ? [{ key: "code", icon: <IdcardOutlined />, text: <b>{shown.patientCode}</b> }] : []),
@@ -300,7 +307,10 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
         ))}
 
         {tab === "billing" && (hidden("billing") ? <HiddenGroup id="chi-phi" title="Chi phí và thanh toán" icon={<DollarOutlined />} /> : (
-          <Group id="chi-phi" title="Chi phí và thanh toán" icon={<DollarOutlined />}>
+          <Group id="chi-phi" title="Chi phí và thanh toán" icon={<DollarOutlined />} extra={!editing && (canCollect || canVoidPayment) ? <Space size={8}>
+            {canVoidPayment && <Button icon={<UndoOutlined />} onClick={() => setVoidTarget({ visitId: visit.id, label: visit.visitCode ?? "phiếu khám" })}>Hủy khoản thu</Button>}
+            {canCollect && billing && <Button type="primary" icon={<DollarOutlined />} onClick={() => setPayTarget({ visitId: visit.id, label: visit.visitCode ?? "phiếu khám", patientCode: shown.patientCode ?? undefined, due: billing.payment.due, paid: billing.payment.paid, paymentCount: regularPayments })}>Thu tiền</Button>}
+          </Space> : undefined}>
             <FieldGrid>
               <Field label="Phí khám (đ)">
                 {editing ? <InputNumber variant="borderless" min={0} step={1000} precision={0} value={draft.serviceFee} onChange={(value) => set("serviceFee", Number(value ?? 0))} formatter={(value) => `${value ?? ""}`.replace(/\B(?=(\d{3})+(?!\d))/g, ".")} parser={(value) => Number((value ?? "").replace(/\./g, ""))} /> : money(visit.serviceFee)}
@@ -322,7 +332,7 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
                   ]}
                   summary={() => <Table.Summary.Row><Table.Summary.Cell index={0} colSpan={3} align="right"><strong>Tổng phải thu</strong></Table.Summary.Cell><Table.Summary.Cell index={1} align="right"><strong>{money(visit.totalAmount)}</strong></Table.Summary.Cell></Table.Summary.Row>}
                 />
-                {billing.payment.cashierEnabled && (
+                {billing.payment.paymentEnabled && (
                   <div style={{ display: "grid", gap: 4 }}>
                     {billing.payment.payments.length === 0 ? <Tag color="warning" style={{ width: "fit-content" }}>Chưa thu tiền</Tag> : billing.payment.payments.map((payment) => (
                       <Flex key={payment.id} gap={8} align="center" wrap>
@@ -337,6 +347,8 @@ export function VisitPageView({ data, canEdit, mode = "view", initialEditing = f
           </Group>
         ))}
       </main>
+      <CollectPaymentModal target={payTarget} onClose={() => setPayTarget(null)} onDone={() => { setPayTarget(null); router.refresh(); }} />
+      <VoidPaymentModal target={voidTarget} onClose={() => setVoidTarget(null)} onDone={() => { setVoidTarget(null); router.refresh(); }} />
       {can("visit.view") && hiddenGroups.length > 0 && <Text type="secondary" style={{ fontSize: 12 }}>Một số nhóm dữ liệu ẩn theo quyền của bạn.</Text>}
     </div>
   );

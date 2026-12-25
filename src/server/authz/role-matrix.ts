@@ -9,7 +9,7 @@ export const ROLE_PERMISSIONS: Record<AssignableRole, readonly Permission[]> = {
   MANAGER: [
     "patient.view", "patient.manage", "appointment.view", "appointment.manage", "queue.view", "queue.manage",
     "visit.view", "visit.write", "visit.complete", "visit.reopen", "visit.clinical.view", "paraclinical.view", "prescription.view", "billing.view", "payment.collect", "payment.void", "paraclinical.order", "paraclinical.perform", "paraclinical.catalog", "catalog.view", "catalog.manage",
-    "stock.view", "stock.cost.view", "stock.receive", "stock.adjust", "pharmacy.dispense",
+    "stock.view", "stock.cost.view", "stock.receive", "stock.adjust", "pharmacy.dispense", "pharmacy.void",
     "report.view", "report.create", "dataset.inventory", "dataset.clinical", "dataset.payment", "assistant.use", "print.manage", "staff.view", "staff.manage",
   ],
   RECEPTIONIST: ["patient.view", "patient.manage", "appointment.view", "appointment.manage", "queue.view", "queue.manage"],
@@ -43,6 +43,7 @@ export const PERMISSION_PLAN_FLAGS: Partial<Record<Permission, string>> = {
   "assistant.use": "ALLOW_ASSISTANT",
   "stock.view": "ALLOW_INVENTORY",
   "pharmacy.dispense": "ALLOW_INVENTORY",
+  "pharmacy.void": "ALLOW_INVENTORY",
   "stock.cost.view": "ALLOW_INVENTORY",
   "stock.receive": "ALLOW_INVENTORY",
   "stock.adjust": "ALLOW_INVENTORY",

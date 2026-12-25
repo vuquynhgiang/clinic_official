@@ -13,6 +13,8 @@ import { createPrescriptionLine } from "@/server/clinical/application/prescripti
 import { createVisit } from "@/server/clinical/application/visit-service";
 import { PrismaPharmacyRepository } from "@/server/pharmacy/prisma-pharmacy-repository";
 import { POST as previewRoute } from "@/app/api/pharmacy/preview/route";
+import { PrismaPaymentRepository } from "@/server/clinical/adapters/prisma-payment-repository";
+import { runReport } from "@/server/reports/application/report-service";
 
 import { resetTestDatabase } from "../inventory/test-database";
 
@@ -179,6 +181,37 @@ describe("bán thuốc tại quầy dược", () => {
     const line = (await createPrescriptionLine(visit.id, { medicineId: a.id, quantityBase: 1 }, doctorId, prescriptions)).lines[0];
     await addStock(a.id, "LOT-N", iso(90), 5, "LOC-N");
     await expect(pharmacy.createSale({ visitId: visit.id, items: [{ prescriptionLineId: line.id, quantity: 1 }], paymentMethod: "CASH" }, doctorId, "sale-draft")).rejects.toThrow(/đã hoàn thành/);
+  });
+});
+
+describe("báo cáo bán thuốc và thực thu tổng hợp (D50)", () => {
+  type Rows = { rows: Array<Record<string, unknown>>; totalRows: number };
+  const run = (definition: Record<string, unknown>) => runReport({ id: doctorId }, prisma, { definition, page: 1, pageSize: 50 }) as Promise<Rows>;
+
+  it("đối soát quỹ gộp khoản thu của phiếu khám và tiền thuốc theo hình thức; phiếu bán đã hủy rời báo cáo thực thu", async () => {
+    const { visit, lineA, lineB } = await completedVisit();
+    await new PrismaPaymentRepository(prisma).collect(visit.id, doctorId, "pay-d50", { method: "CASH" });
+    await pharmacy.createSale({ visitId: visit.id, items: [{ prescriptionLineId: lineA.id, quantity: 10 }], paymentMethod: "CASH" }, doctorId, "sale-d50-a");
+    const saleB = await pharmacy.createSale({ visitId: visit.id, items: [{ prescriptionLineId: lineB.id, quantity: 4 }], paymentMethod: "TRANSFER" }, doctorId, "sale-d50-b");
+
+    const reconcile = { dataset: "cash_receipts", dateFilter: { field: "paidDate", preset: "today" }, groupBy: ["method", "source"], summaries: [{ field: "amount", fn: "sum" }], orderBy: [{ field: "method", dir: "asc" }] };
+    const before = await run(reconcile);
+    expect(before.rows).toEqual(expect.arrayContaining([
+      expect.objectContaining({ method: "CASH", source: "CASHIER", amount_sum: 50_000 }),
+      expect.objectContaining({ method: "CASH", source: "PHARMACY", amount_sum: 10_000 }),
+      expect.objectContaining({ method: "TRANSFER", source: "PHARMACY", amount_sum: 8_000 }),
+    ]));
+    expect(before.totalRows).toBe(3);
+
+    await pharmacy.voidSale(saleB.id, "Bệnh nhân trả lại", doctorId);
+    const after = await run(reconcile);
+    expect(after.rows.some((row) => row.method === "TRANSFER")).toBe(false);
+
+    const sales = await run({ dataset: "pharmacy_sales", columns: ["saleCode", "status", "method", "total", "lineCount"], orderBy: [{ field: "total", dir: "desc" }] });
+    expect(sales.rows).toEqual([
+      expect.objectContaining({ status: "ACTIVE", method: "CASH", total: 10_000, lineCount: 1 }),
+      expect.objectContaining({ status: "VOID", method: "TRANSFER", total: 8_000, lineCount: 1 }),
+    ]);
   });
 });
 

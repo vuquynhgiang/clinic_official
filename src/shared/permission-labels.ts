@@ -20,6 +20,7 @@ export const PERMISSION_GROUPS: Array<{ label: string; items: Array<{ key: Permi
     { key: "stock.view", label: "Xem tồn kho" }, { key: "stock.cost.view", label: "Xem giá nhập" },
     { key: "stock.receive", label: "Nhập kho" }, { key: "stock.adjust", label: "Kiểm kê, chuyển, xuất kho" },
     { key: "pharmacy.dispense", label: "Quầy dược: bán thuốc theo toa (xuất kho, thu tiền)" },
+    { key: "pharmacy.void", label: "Quầy dược: hủy phiếu bán thuốc (hoàn kho, hoàn tiền)" },
   ] },
   { label: "Báo cáo và Trợ lý", items: [
     { key: "report.view", label: "Xem báo cáo" }, { key: "report.create", label: "Tạo, sửa báo cáo và dashboard" },

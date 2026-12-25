@@ -86,7 +86,7 @@ Vai trò lấy nguyên từ Ecosystem; chỉ ánh xạ sang quyền của TH Cli
 | `audit.view` | ✓ | – | – | – | – | – | – | – |
 | `org.view`, `subscription.view` | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ |
 
-Ghi chú về các chỗ chưa chắc (cần chốt ở mục 11): `visit.complete` của DOCTOR **và** PHARMACIST vì ở quy trình Express bác sĩ hoàn thành và trừ kho, ở quy trình có chặng Cấp thuốc thì dược sĩ (**đã bỏ khỏi PHARMACIST**, quyết định D49 của Ecosystem ngày 2026-12-23: hoàn thành phiếu không còn trừ kho, dược sĩ xuất kho ở Quầy dược bằng `pharmacy.dispense`); `visit.reopen` chỉ cho quản lý trở lên vì hoàn kho là thao tác ghi sổ; `stock.cost.view` loại bỏ khỏi dược sĩ; `queue.view` của CASHIER để thấy ai vừa khám xong khi chặng Thu ngân bật.
+Ghi chú về các chỗ chưa chắc (cần chốt ở mục 11): `visit.complete` của DOCTOR **và** PHARMACIST vì ở quy trình Express bác sĩ hoàn thành và trừ kho, ở quy trình có chặng Cấp thuốc thì dược sĩ (**đã bỏ khỏi PHARMACIST**, quyết định D49 của Ecosystem ngày 2026-12-23: hoàn thành phiếu không còn trừ kho, dược sĩ xuất kho ở Quầy dược bằng `pharmacy.dispense`; hủy phiếu bán cần quyền riêng `pharmacy.void`, mặc định chỉ Quản lý, quyết định D51 ngày 2026-12-25); `visit.reopen` chỉ cho quản lý trở lên vì hoàn kho là thao tác ghi sổ; `stock.cost.view` loại bỏ khỏi dược sĩ; `queue.view` của CASHIER để thấy ai vừa khám xong khi chặng Thu ngân bật.
 
 Quyền hiệu lực còn bị **chặn bởi cờ gói**: `assistant.use` cần `ALLOW_ASSISTANT`; `stock.*` và `dataset.inventory` cần `ALLOW_INVENTORY` (danh mục thuốc `catalog.*` **không** gắn cờ kho vì kê toa cần tra thuốc kể cả khi gói không có kho); truy cập bằng app mobile cần `ALLOW_MOBILE` (nối cờ ở bước R6).
 
