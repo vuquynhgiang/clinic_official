@@ -12,7 +12,10 @@ import { paraclinicalGate, serializeOrder } from "../../../paraclinical/gate";
 
 export const runtime = "nodejs";
 
-/** Chỉ định cận lâm sàng của lượt khám; `active: false` khi chặng chưa chạy (giao diện ẩn mục này). */
+/**
+ * Chỉ định cận lâm sàng của lượt khám. Luôn trả các chỉ định đã có, kể cả khi chặng không chạy hoặc gói mất cờ (D54: dữ liệu cũ vẫn xem được);
+ * `active: false` thì giao diện chỉ cho xem và hủy chỉ định chưa có kết quả, không chỉ định hay thực hiện mới.
+ */
 async function getHandler(_request: Request, context: { params: Promise<{ id: string }> }): Promise<Response> {
   const doctor = await getCurrentDoctor();
   if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
@@ -20,10 +23,10 @@ async function getHandler(_request: Request, context: { params: Promise<{ id: st
     const visitId = parseParaclinicalId((await context.params).id);
     const prisma = getPrismaClient();
     const active = await isParaclinicalStageActive(prisma, await getEntitlementState());
-    const orders = active ? await new PrismaParaclinicalRepository(prisma).listOrders(visitId) : [];
+    const orders = await new PrismaParaclinicalRepository(prisma).listOrders(visitId);
     // Giá thuộc nhóm Chi phí: chỉ người xem chi phí hoặc người chỉ định mới thấy; người thực hiện chỉ cần biết dịch vụ.
     const showPrice = (await visitAccessFor(doctor, "GET /api/clinical/visits/:id/paraclinical-orders")).billing || await canNow(doctor, "paraclinical.order");
-    return Response.json({ active, orders: orders.map((order) => ({ ...serializeOrder(order), price: showPrice ? order.price : null })), prepay: active ? await prepaySituation(prisma, visitId) : { required: 0, paid: 0, outstanding: 0 } });
+    return Response.json({ active, orders: orders.map((order) => ({ ...serializeOrder(order), price: showPrice ? order.price : null })), prepay: await prepaySituation(prisma, visitId) });
   } catch (error) {
     if (error instanceof ParaclinicalDomainError) return domainErrorResponse(error);
     return internalErrorResponse("paraclinical_orders_list_unhandled_error", error, "Không thể tải chỉ định cận lâm sàng.");

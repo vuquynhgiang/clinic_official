@@ -16,7 +16,7 @@ const { Text } = Typography;
 
 type Workflow = { preset: StoredPreset; express: boolean; stages: Stages; effectiveStages: Stages; presets: Record<string, { stages: Stages; express: boolean }>; rules: { required: string[]; forbidden: string[] } };
 type NationalRx = { enabled: boolean; facilityInsuranceCode: string; facilityLinkCode: string; ready: boolean; doctors: Array<{ id: string; displayName: string; ready: boolean }>; dataGaps: { medicines: number; patientsWithoutBirthDate: number; minorsWithoutGuardian: number } };
-type Settings = { nationalRx: NationalRx; businessName: string | null; businessType: "CLINIC" | "PHARMACY"; subscription: { status: string | null; validUntil: string | null } | null; paraclinicalAvailable: boolean; paraclinicalPayTiming: "AT_END" | "BEFORE_PERFORMING"; assistantMonthlyCredits: number | null; workflow: Workflow | null; updatedAt: string | null };
+type Settings = { nationalRx: NationalRx; businessName: string | null; businessType: "CLINIC" | "PHARMACY"; subscription: { status: string | null; validUntil: string | null } | null; paraclinicalAvailable: boolean; paraclinicalPayTiming: "AT_END" | "BEFORE_PERFORMING"; assistantMonthlyCredits: number | null; workflow: Workflow | null; openParaclinicalVisits?: number; updatedAt: string | null };
 
 const TYPE_LABEL = { CLINIC: "Phòng khám", PHARMACY: "Nhà thuốc" } as const;
 const STATUS_LABEL: Record<string, string> = { TRIAL: "Dùng thử", ACTIVE: "Đang hoạt động", GRACE_PERIOD: "Ân hạn", SUSPENDED: "Tạm ngưng (chỉ xem)", ARCHIVED: "Đã lưu trữ" };
@@ -25,7 +25,7 @@ const STAGE_HINT: Partial<Record<WorkflowStage, string>> = { DOCTOR: "Bắt bu�
 const row = { display: "grid", gridTemplateColumns: "180px minmax(0, 1fr)", alignItems: "center", gap: 12, padding: "12px 0", borderBottom: "1px solid var(--line)" } as const;
 
 export function SettingsWorkspace({ initial, brandColor = null }: { initial: Settings; brandColor?: string | null }) {
-  const { message } = App.useApp();
+  const { message, modal } = App.useApp();
   const subscriptionReadOnly = useSubscriptionReadOnly();
   // Tên doanh nghiệp và quy trình khám là hai quyền riêng (org.manage, workflow.manage).
   const nameLocked = useWriteLocked("org.manage", subscriptionReadOnly);
@@ -55,6 +55,17 @@ export function SettingsWorkspace({ initial, brandColor = null }: { initial: Set
   }
 
   async function save() {
+    // Tắt chặng Cận lâm sàng khi còn phiếu có chỉ định chưa có kết quả (D54): cảnh báo trước. Tắt rồi vẫn xem được kết quả cũ và hủy được chỉ định mở trên phiếu.
+    const turningOffParaclinical = Boolean(settings.workflow?.effectiveStages.PARACLINICAL) && stages !== null && stages !== undefined && !stages.PARACLINICAL;
+    const open = settings.openParaclinicalVisits ?? 0;
+    if (turningOffParaclinical && open > 0) {
+      const confirmed = await modal.confirm({
+        title: "Tắt chặng Cận lâm sàng?",
+        content: `Còn ${open} phiếu khám có chỉ định cận lâm sàng chưa có kết quả. Sau khi tắt, các chỉ định này không thực hiện hay ghi kết quả được nữa; chỉ xem được và hủy được trên từng phiếu để hoàn thành phiếu.`,
+        okText: "Vẫn tắt", cancelText: "Không tắt", okButtonProps: { danger: true },
+      });
+      if (!confirmed) return;
+    }
     setSaving(true); setError("");
     const body = { businessName: name.trim() || null, ...(credits !== settings.assistantMonthlyCredits ? { assistantMonthlyCredits: credits } : {}), ...(nationalDirty ? { nationalRx: { enabled: nationalEnabled, facilityInsuranceCode: insuranceCode.trim(), facilityLinkCode: linkCode.trim() } } : {}), ...(payTiming !== settings.paraclinicalPayTiming ? { paraclinicalPayTiming: payTiming } : {}), ...(workflow && stages ? { workflow: preset === "CUSTOM" ? { stages, express } : { preset } } : {}) };
     const response = await apiFetch<Settings>("/api/settings", { method: "PUT", body });

@@ -27,6 +27,7 @@ import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { disconnectPrisma, getPrismaClient } from "@/server/db/prisma";
 import type { EntitlementState } from "@/server/entitlement/entitlement-client";
 import { clinicToday, dateOnlyToDate } from "@/shared/clinic-date";
+import { getSettings } from "@/server/settings/application/settings-service";
 import { resetTestDatabase } from "../inventory/test-database";
 
 const entitlement = vi.hoisted(() => ({ current: { source: "disabled", entitlement: null } as unknown }));
@@ -110,6 +111,36 @@ describe("chặng chưa chạy", () => {
     expect((await createServiceRoute(json({ code: "X", name: "X", price: 1 }))).status).toBe(409);
     expect(await (await listOrdersRoute(new Request("http://localhost/x"), ctx(visitId))).json()).toEqual({ active: false, orders: [], prepay: { required: 0, paid: 0, outstanding: 0 } });
   });
+  it("D54: tắt chặng khi còn chỉ định mở: vẫn xem được chỉ định và kết quả cũ, không làm mới được, hủy được chỉ định mở rồi hoàn thành phiếu", async () => {
+    const done = await orderOf(await order((await service("XA", 50_000)).id));
+    expect((await result(done.id)).status).toBe(200);
+    const open = await orderOf(await order((await service("XB", 70_000)).id));
+    expect((await getSettings(prisma, entitlement.current as EntitlementState)).openParaclinicalVisits).toBe(1); // màn cấu hình cảnh báo trước khi tắt
+    await prisma.tenantSettings.update({ where: { id: 1 }, data: { stages: { ...FULL, PARACLINICAL: false } } });
+    const listed = await (await listOrdersRoute(new Request("http://localhost/x"), ctx(visitId))).json() as { active: boolean; orders: Array<{ id: string; status: string; resultText: string | null }> };
+    expect(listed.active).toBe(false);
+    expect(listed.orders.map((item) => [item.id, item.status])).toEqual([[done.id, "RESULTED"], [open.id, "ORDERED"]]);
+    expect(listed.orders[0].resultText).toBe("Bình thường");
+    expect((await startRoute(json(), ctx(visitId, open.id))).status).toBe(409); // không làm mới
+    expect((await completeRoute(json({}, randomUUID()), ctx(visitId))).status).toBe(409); // còn chỉ định mở
+    expect((await cancelOrderRoute(json({ reason: "Tắt chặng" }), ctx(visitId, open.id))).status).toBe(200);
+    expect((await completeRoute(json({}, randomUUID()), ctx(visitId))).status).toBe(200);
+  });
+
+  it("D54: gói mất ALLOW_SUBCLINICAL: bác sĩ vẫn xem chỉ định cũ và hủy được chỉ định mở (quyền sửa phiếu); kỹ thuật viên không hủy được", async () => {
+    const open = await orderOf(await order((await service("XC", 70_000)).id));
+    entitlement.current = live({ ALLOW_SUBCLINICAL: false });
+    process.env.RBAC_MODE = "enforce";
+    as(["TECHNICIAN"]);
+    expect((await cancelOrderRoute(json({ reason: "x" }), ctx(visitId, open.id))).status).toBe(403);
+    as(["DOCTOR"]);
+    const listed = await listOrdersRoute(new Request("http://localhost/x"), ctx(visitId));
+    expect(listed.status).toBe(200);
+    expect(((await listed.json()) as { orders: unknown[] }).orders).toHaveLength(1);
+    expect((await order((await prisma.paraclinicalService.findFirstOrThrow()).id)).status).toBe(403); // không chỉ định mới
+    expect((await cancelOrderRoute(json({ reason: "Hạ gói" }), ctx(visitId, open.id))).status).toBe(200);
+  });
+
   it("gói tắt rõ ALLOW_SUBCLINICAL thì 403 ERR_PLAN_UPGRADE_REQUIRED", async () => {
     const created = await service();
     entitlement.current = live({ ALLOW_SUBCLINICAL: false });
@@ -429,6 +460,18 @@ describe("thu trước tiền cận lâm sàng (B4)", () => {
     expect((await result(created.id)).status).toBe(200);
   });
 
+  it("đổi cấu hình sang thu ở cuối sau khi đã chỉ định: chỉ định cũ vẫn thu trước được rồi làm tiếp, không bị kẹt", async () => {
+    await prepayOn();
+    const created = await prepayOrder((await service("SC", 80_000)).id);
+    await prisma.tenantSettings.update({ where: { id: 1 }, data: { paraclinicalPayTiming: "AT_END" } });
+    expect((await startRoute(json(), ctx(visitId, created.id))).status).toBe(409); // chỉ định vẫn mang cờ thu trước
+    const paid = await payBody({ method: "CASH" });
+    expect(paid.status).toBe(201);
+    expect((await paid.json()).item).toMatchObject({ amount: 80_000 });
+    expect((await prisma.visitPayment.findFirstOrThrow({ where: { visitId } })).kind).toBe("PARACLINICAL_PREPAY");
+    expect((await startRoute(json(), ctx(visitId, created.id))).status).toBe(200);
+  });
+
   it("thêm chỉ định sau khi đã thu thì phải thu phần mới; hủy chỉ định đã thu bị chặn cho tới khi hủy khoản thu; hủy số bị chặn khi đã thu", async () => {
     await prepayOn();
     const svc = await service("SA", 120_000);
@@ -485,6 +528,11 @@ describe("thu trước tiền cận lâm sàng (B4)", () => {
     await prisma.tenantSettings.update({ where: { id: 1 }, data: { workflowExpress: true } }); // Express: không có quầy thu ngân tách
     expect((await orderOf(await order(svc.id))).id).toBeTruthy();
     expect((await prisma.paraclinicalOrder.findMany({ where: { visitId }, orderBy: { orderedAt: "desc" }, take: 1 }))[0].prepayRequired).toBe(false);
-    expect((await payBody({ method: "CASH" })).status).toBe(409); // phiếu nháp: không thu được khi thu trước không chạy
+    // Chỉ định tạo lúc còn thu trước vẫn thu trước được (theo cờ của chỉ định), rồi làm tiếp; không bị kẹt khi cấu hình đổi.
+    const paid = await payBody({ method: "CASH" });
+    expect(paid.status).toBe(201);
+    expect((await paid.json()).item).toMatchObject({ amount: 120_000 });
+    expect((await startRoute(json(), ctx(visitId, after.id))).status).toBe(200);
+    expect((await payBody({ method: "CASH" })).status).toBe(409); // không còn gì phải thu trước
   });
 });
