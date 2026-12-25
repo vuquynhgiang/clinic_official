@@ -27,8 +27,15 @@ export type SettingsView = {
   /** Credit Trợ lý AI mỗi tài khoản mỗi tháng; null = không giới hạn. */
   assistantMonthlyCredits: number | null;
   workflow: (WorkflowSetting & { effectiveStages: Stages; presets: Record<WorkflowPreset, { stages: Stages; express: boolean }>; rules: { required: string[]; forbidden: string[] } }) | null;
+  /** Số phiếu khám nháp còn chỉ định cận lâm sàng chưa có kết quả: màn cấu hình cảnh báo trước khi tắt chặng Cận lâm sàng (D54). */
+  openParaclinicalVisits: number;
   updatedAt: string | null;
 };
+
+/** Phiếu khám nháp còn chỉ định chưa có kết quả (chờ hoặc đang thực hiện). */
+export async function countOpenParaclinicalVisits(prisma: PrismaClient): Promise<number> {
+  return prisma.visit.count({ where: { status: "DRAFT", paraclinicalOrders: { some: { status: { in: ["ORDERED", "IN_PROGRESS"] } } } } });
+}
 
 const stagesSchema = z.object(Object.fromEntries(WORKFLOW_STAGES.map((stage) => [stage, z.boolean()])) as Record<(typeof WORKFLOW_STAGES)[number], z.ZodBoolean>).strict();
 const UpdateSchema = z.object({
@@ -55,7 +62,7 @@ function sameWorkflow(a: WorkflowSetting, b: WorkflowSetting): boolean {
   return a.preset === b.preset && a.express === b.express && WORKFLOW_STAGES.every((stage) => a.stages[stage] === b.stages[stage]);
 }
 
-function toView(row: Row | null, state: EntitlementState): SettingsView {
+function toView(row: Row | null, state: EntitlementState, openParaclinicalVisits = 0): SettingsView {
   const type = businessTypeOf(state);
   const paraclinical = paraclinicalOf(state);
   const entitlement = state.entitlement;
@@ -73,12 +80,12 @@ function toView(row: Row | null, state: EntitlementState): SettingsView {
   return {
     businessName: row?.businessName ?? null, businessType: type,
     subscription: entitlement ? { status: entitlement.status, validUntil: entitlement.validUntil } : null,
-    paraclinicalAvailable: paraclinical, paraclinicalPayTiming: (row?.paraclinicalPayTiming as PayTiming | undefined) ?? "AT_END", assistantMonthlyCredits: row?.assistantMonthlyCredits ?? null, workflow, updatedAt: row?.updatedAt.toISOString() ?? null,
+    paraclinicalAvailable: paraclinical, paraclinicalPayTiming: (row?.paraclinicalPayTiming as PayTiming | undefined) ?? "AT_END", assistantMonthlyCredits: row?.assistantMonthlyCredits ?? null, workflow, openParaclinicalVisits, updatedAt: row?.updatedAt.toISOString() ?? null,
   };
 }
 
 export async function getSettings(prisma: PrismaClient, state: EntitlementState): Promise<SettingsView> {
-  return toView(await prisma.tenantSettings.findUnique({ where: { id: 1 } }), state);
+  return toView(await prisma.tenantSettings.findUnique({ where: { id: 1 } }), state, await countOpenParaclinicalVisits(prisma));
 }
 
 /** PUT-style: đặt lại giá trị mong muốn nên gọi lại cùng nội dung không đổi gì và không ghi audit thêm. */
@@ -115,7 +122,7 @@ export async function updateSettings(prisma: PrismaClient, actorId: string, stat
   const changedCredits = nextCredits !== before.assistantMonthlyCredits;
   const changedName = nextName !== before.businessName;
   const changedWorkflow = type === "CLINIC" && !sameWorkflow(nextWorkflow, before.workflow!);
-  if (row && !changedName && !changedWorkflow && !changedTiming && !changedCredits) return toView(row, state);
+  if (row && !changedName && !changedWorkflow && !changedTiming && !changedCredits) return toView(row, state, await countOpenParaclinicalVisits(prisma));
 
   const saved = await prisma.$transaction(async (transaction) => {
     const data = { businessName: nextName, paraclinicalPayTiming: nextTiming, assistantMonthlyCredits: nextCredits, workflowPreset: nextWorkflow.preset, workflowExpress: nextWorkflow.express, stages: nextWorkflow.stages as unknown as Prisma.InputJsonValue, updatedBy: actorId };
@@ -128,7 +135,7 @@ export async function updateSettings(prisma: PrismaClient, actorId: string, stat
     });
     return result;
   });
-  return toView(saved, state);
+  return toView(saved, state, await countOpenParaclinicalVisits(prisma));
 }
 
 /**

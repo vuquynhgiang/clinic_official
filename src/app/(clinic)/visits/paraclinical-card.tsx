@@ -1,5 +1,6 @@
 "use client";
 
+import { Note } from "@/app/components/note";
 import { DEFAULT_PARACLINICAL_CONCLUSION } from "@/shared/paraclinical";
 import { CellStack } from "@/app/components/cell-stack";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
@@ -41,11 +42,12 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
   const can = useCan();
   const readOnly = useSubscriptionReadOnly();
   const draft = visitStatus === "DRAFT";
-  const canOrder = can("paraclinical.order") && draft && !readOnly;
-  const canPerform = can("paraclinical.perform") && draft && !readOnly;
-  const canCollect = can("payment.collect") && draft && !readOnly;
-
   const [active, setActive] = useState(false);
+  // Chặng không chạy hoặc gói mất cờ (D54): chỉ xem chỉ định cũ và hủy chỉ định chưa có kết quả (người có quyền sửa phiếu), không chỉ định hay làm mới.
+  const canOrder = active && can("paraclinical.order") && draft && !readOnly;
+  const canPerform = active && can("paraclinical.perform") && draft && !readOnly;
+  const canCollect = active && can("payment.collect") && draft && !readOnly;
+  const canCancel = draft && !readOnly && (can("paraclinical.order") || (!active && can("visit.write")));
   const [orders, setOrders] = useState<Order[]>([]);
   const [prepay, setPrepay] = useState({ required: 0, paid: 0, outstanding: 0 });
   const [payTarget, setPayTarget] = useState<PayTarget | null>(null);
@@ -108,7 +110,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
     if (response.ok) setServices((await response.json()).items as Service[]);
   }
 
-  if (!active && !error) return null;
+  if (!active && orders.length === 0 && !error) return null;
   // Chỉ định thu trước mà chưa thu đủ thì chưa thực hiện hay ghi kết quả được (backend cũng chặn).
   const unpaid = (order: Order) => order.prepayRequired && prepay.outstanding > 0 && (order.status === "ORDERED" || order.status === "IN_PROGRESS");
   const filesOf = (order: Order) => files.filter((file) => file.orderId === order.id);
@@ -137,7 +139,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
           {canPerform && order.status === "ORDERED" && <Tooltip title={unpaid(order) ? "Chưa thu tiền cận lâm sàng" : "Bắt đầu thực hiện"}><Button type="text" disabled={unpaid(order)} icon={<PlayCircleOutlined />} aria-label={`Bắt đầu ${order.serviceName}`} onClick={() => void call(`/${order.id}/start`, {}, "Không thể bắt đầu.")} /></Tooltip>}
           {order.status === "RESULTED" && <Tooltip title="In kết quả"><a href={`/visits/${visitId}/print-result/${order.id}`} target="_blank" rel="noopener noreferrer" aria-label={`In kết quả ${order.serviceName}`}><Button type="text" icon={<PrinterOutlined />} /></a></Tooltip>}
           {canPerform && order.status !== "CANCELLED" && <Tooltip title={unpaid(order) ? "Chưa thu tiền cận lâm sàng" : order.status === "RESULTED" ? "Sửa kết quả" : "Ghi kết quả"}><Button type="text" disabled={unpaid(order)} icon={<EditOutlined />} aria-label={`Ghi kết quả ${order.serviceName}`} onClick={() => setResultTarget({ visitId, orderId: order.id, title: order.serviceName, initialDescription: order.status === "RESULTED" ? order.resultDescription ?? "" : order.serviceDescription ?? "", initialText: order.status === "RESULTED" ? order.resultText ?? "" : order.serviceDefaultConclusion || DEFAULT_PARACLINICAL_CONCLUSION })} /></Tooltip>}
-          {canOrder && (order.status === "ORDERED" || order.status === "IN_PROGRESS") && <Tooltip title="Hủy chỉ định"><Button type="text" danger icon={<CloseCircleOutlined />} aria-label={`Hủy ${order.serviceName}`} onClick={() => { setCancelReason(""); setModalError(""); setCancelTarget(order); }} /></Tooltip>}
+          {canCancel && (order.status === "ORDERED" || order.status === "IN_PROGRESS") && <Tooltip title="Hủy chỉ định"><Button type="text" danger icon={<CloseCircleOutlined />} aria-label={`Hủy ${order.serviceName}`} onClick={() => { setCancelReason(""); setModalError(""); setCancelTarget(order); }} /></Tooltip>}
         </span>
     ) },
   };
@@ -160,6 +162,7 @@ export function ParaclinicalCard({ visitId, visitStatus, onAmountChange }: { vis
       </Space>}
     >
       {error && <Alert type="error" showIcon closable title={error} onClose={() => setError("")} style={{ marginBottom: 12 }} />}
+      {!active && <Note>Chặng Cận lâm sàng đang tắt: chỉ xem được kết quả đã có. Chỉ định chưa có kết quả cần hủy để hoàn thành phiếu.</Note>}
       <ClinicTable<Order> dataSource={orders} rowKey="id" pagination={false} size="small" scroll={{ x: "max-content" }} columns={columns} locale={{ emptyText: "Chưa có chỉ định." }} />
 
       <Modal

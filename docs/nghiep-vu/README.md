@@ -5,6 +5,7 @@ Các quy trình chỉ chạy trong TH Clinic. Bản đồ quy trình, bảng thu
 | Tài liệu | Quy trình |
 |---|---|
 | [luong-1-tiep-don-kham-thu-tien-quay-duoc.md](luong-1-tiep-don-kham-thu-tien-quay-duoc.md) | C3 phòng chờ, C4 phiếu khám, C5 kê toa, D1 thu tiền và công nợ, D3 quầy dược |
+| [luong-2-can-lam-sang.md](luong-2-can-lam-sang.md) | C6 cận lâm sàng: danh mục dịch vụ, chỉ định, thu trước, thực hiện, kết quả, in |
 
 Mỗi quy trình viết theo cùng một mẫu: mục đích, vai trò, điều kiện trước, các bước, quy tắc, ngoại lệ, trạng thái thay đổi, màn hình liên quan, tài liệu nguồn.
 

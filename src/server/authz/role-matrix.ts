@@ -51,5 +51,4 @@ export const PERMISSION_PLAN_FLAGS: Partial<Record<Permission, string>> = {
   "paraclinical.order": "ALLOW_SUBCLINICAL",
   "paraclinical.perform": "ALLOW_SUBCLINICAL",
   "paraclinical.catalog": "ALLOW_SUBCLINICAL",
-  "paraclinical.view": "ALLOW_SUBCLINICAL",
 };

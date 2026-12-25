@@ -65,7 +65,9 @@ export class PrismaPaymentRepository {
           if (existingByKey.visitId !== visitId || !sameMethod || !sameAmount) throw new PaymentDomainError("CONFLICT", "Khóa idempotency đã được dùng cho thao tác khác.");
           return { payment: toRecord(existingByKey), summary: state, replayed: true };
         }
-        if (visit.status === "DRAFT" && options.prepayActive) return this.collectPrepay(transaction, { visitId, visitCode: visit.visit_code, actorId, idempotencyKey, input });
+        // Thu trước theo chỉ định, không theo cấu hình hiện tại: chỉ định tạo lúc còn "thu trước" vẫn phải thu đủ mới làm được, nên đổi cấu hình
+        // sang "thu ở cuối" sau đó không được làm chúng kẹt lại.
+        if (visit.status === "DRAFT" && (options.prepayActive || (await prepaySituation(transaction, visitId)).required > 0)) return this.collectPrepay(transaction, { visitId, visitCode: visit.visit_code, actorId, idempotencyKey, input });
         if (visit.status !== "CONFIRMED") throw new PaymentDomainError("CONFLICT", "Chỉ lượt khám đã hoàn thành mới thu tiền được.");
         // Phiếu miễn phí (phải thu 0 đồng) vẫn cần một lần xác nhận ở quầy để rời cột Chờ thu ngân.
         const free = state.due === 0 && state.count === 0;
