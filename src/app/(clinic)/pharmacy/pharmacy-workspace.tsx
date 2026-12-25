@@ -23,7 +23,8 @@ const dateTime = (iso: string) => new Intl.DateTimeFormat("vi-VN", { timeZone: "
  * Quầy dược: sau khi bác sĩ hoàn thành phiếu khám, bệnh nhân quyết định mua thuốc nào ở phòng khám thì dược sĩ chọn dòng và số lượng,
  * hệ thống xuất kho theo FEFO và ghi thanh toán trong cùng một phiếu bán thuốc. Có thể mua một phần và quay lại mua tiếp; hủy phiếu bán thì hoàn kho.
  */
-export function PharmacyWorkspace() {
+/** `canVoid`: có quyền hủy phiếu bán thuốc (`pharmacy.void`); không có thì ẩn nút hủy, server vẫn chặn. */
+export function PharmacyWorkspace({ canVoid = false }: { canVoid?: boolean }) {
   const { message, modal } = App.useApp();
   const [tab, setTab] = useState<"pending" | "sales">("pending");
   const [query, setQuery] = useState("");
@@ -96,7 +97,7 @@ export function PharmacyWorkspace() {
             { title: "", width: 110, align: "right", render: (_v, row) => (
               <Space size={0}>
                 <Tooltip title="Xem chi tiết"><Button type="text" icon={<EyeOutlined />} aria-label={`Xem ${row.saleCode}`} onClick={() => setViewSale(row)} /></Tooltip>
-                {row.status === "ACTIVE" && <Tooltip title="Hủy phiếu, hoàn kho"><Button type="text" danger icon={<RollbackOutlined />} aria-label={`Hủy ${row.saleCode}`} onClick={() => voidSale(row)} /></Tooltip>}
+                {canVoid && row.status === "ACTIVE" && <Tooltip title="Hủy phiếu, hoàn kho"><Button type="text" danger icon={<RollbackOutlined />} aria-label={`Hủy ${row.saleCode}`} onClick={() => voidSale(row)} /></Tooltip>}
               </Space>) },
           ]}
         />

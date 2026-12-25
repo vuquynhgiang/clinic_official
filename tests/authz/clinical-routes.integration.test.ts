@@ -76,7 +76,7 @@ const CASES: Case[] = [
   { route: "pharmacy/preview", method: "POST", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
   { route: "pharmacy/sales", method: "GET", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
   { route: "pharmacy/sales", method: "POST", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
-  { route: `pharmacy/sales/${ID}/void`, method: "POST", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
+  { route: `pharmacy/sales/${ID}/void`, method: "POST", needs: ["pharmacy.void"], allow: ["MANAGER"] },
   { route: `clinical/visits/${ID}/prescription`, method: "GET", needs: ["prescription.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] },
   { route: `clinical/visits/${ID}/national-prescription`, method: "GET", needs: ["prescription.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] },
   { route: `clinical/visits/${ID}/paraclinical-orders`, method: "GET", needs: ["paraclinical.view"], allow: ["MANAGER", "DOCTOR", "TECHNICIAN"] },

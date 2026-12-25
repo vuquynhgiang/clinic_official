@@ -88,6 +88,20 @@ export const REPORT_TEMPLATES: ReportTemplate[] = [
     },
   },
   {
+    key: "cash-reconcile-today", label: "Đối soát quỹ hôm nay (thu ngân và quầy dược, theo hình thức)",
+    definition: {
+      dataset: "cash_receipts", dateFilter: { field: "paidDate", preset: "today" },
+      groupBy: ["method", "source"], summaries: [{ field: "amount", fn: "sum" }], orderBy: [{ field: "method", dir: "asc" }],
+    },
+  },
+  {
+    key: "pharmacy-sales-today", label: "Bán thuốc hôm nay (chi tiết)",
+    definition: {
+      dataset: "pharmacy_sales", columns: ["saleCode", "soldAt", "patientName", "method", "status", "total", "soldByName"],
+      dateFilter: { field: "soldDate", preset: "today" }, filters: { match: "all", rules: [{ field: "status", op: "is", value: "ACTIVE" }] }, orderBy: [{ field: "soldAt", dir: "desc" }], summaries: [{ field: "total", fn: "sum" }],
+    },
+  },
+  {
     key: "cashier-by-user-today", label: "Thu ngân hôm nay theo người thu",
     definition: {
       dataset: "payments", dateFilter: { field: "paidDate", preset: "today" },

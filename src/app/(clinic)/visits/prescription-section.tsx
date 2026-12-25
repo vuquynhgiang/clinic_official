@@ -109,7 +109,7 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
     finally { setBusyId(null); }
   }
 
-  type LinePatch = Partial<Pick<PageLine, "quantityBase" | "notes" | "externalPurchase" | "unitPrice" | "dosePerTime" | "timesPerDay" | "days" | "doseSchedule" | "mealRelation" | "asNeeded">>;
+  type LinePatch = Partial<Pick<PageLine, "quantityBase" | "notes" | "externalPurchase" | "dosePerTime" | "timesPerDay" | "days" | "doseSchedule" | "mealRelation" | "asNeeded">>;
   const update = (line: PageLine, patch: LinePatch | ((fresh: PageLine) => LinePatch | null)): Promise<boolean> => {
     const run = async () => {
       const fresh = latestLines.current.find((item) => item.id === line.id) ?? line;
@@ -131,7 +131,7 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
       const computed = suggestQuantityForLine(next);
       if (computed !== null) next.quantityBase = computed;
     }
-    return call(`/lines/${line.id}`, "PUT", { medicineId: line.medicineId, quantityBase: next.quantityBase, notes: next.notes, externalPurchase: next.externalPurchase, dosePerTime: next.dosePerTime, timesPerDay: next.timesPerDay, days: next.days, doseSchedule: next.doseSchedule && next.doseSchedule.length > 0 ? next.doseSchedule : null, mealRelation: next.mealRelation, asNeeded: next.asNeeded, ...(next.unitPrice !== null ? { unitPrice: next.unitPrice } : {}) }, "Không thể sửa dòng toa.", line.id);
+    return call(`/lines/${line.id}`, "PUT", { medicineId: line.medicineId, quantityBase: next.quantityBase, notes: next.notes, externalPurchase: next.externalPurchase, dosePerTime: next.dosePerTime, timesPerDay: next.timesPerDay, days: next.days, doseSchedule: next.doseSchedule && next.doseSchedule.length > 0 ? next.doseSchedule : null, mealRelation: next.mealRelation, asNeeded: next.asNeeded }, "Không thể sửa dòng toa.", line.id);
   };
 
   const prefs = useTableColumns<ColumnKey>("thclinic.prescription", COLUMN_KEYS, COLUMN_WIDTH);
@@ -195,7 +195,7 @@ export function PrescriptionSection({ visitId, lines, onLinesChange, editing, sh
 
   async function addMedicines(medicines: MedicineOption[]) {
     for (const medicine of medicines) {
-      const response = await fetchWithRefresh(`/api/clinical/visits/${visitId}/prescription`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: medicine.id, quantityBase: 1, notes: "", unitPrice: medicine.price, externalPurchase: Boolean(medicine.expiry) }) });
+      const response = await fetchWithRefresh(`/api/clinical/visits/${visitId}/prescription`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ medicineId: medicine.id, quantityBase: 1, notes: "", externalPurchase: Boolean(medicine.expiry) }) });
       if (!response.ok) throw new Error(`${medicine.name}: ${await readError(response, "không thể thêm vào toa.")}`);
       onLinesChange(fromApi(((await response.json()).item.lines ?? []) as ApiLine[]));
     }

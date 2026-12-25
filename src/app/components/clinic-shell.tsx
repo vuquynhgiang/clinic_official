@@ -29,7 +29,7 @@ const { Sider, Content } = Layout;
 const { Text } = Typography;
 
 // --- Nav structure ---
-function buildMenu(can: (permission: Permission) => boolean, cashierEnabled: boolean, paraclinicalActive: boolean): MenuProps["items"] {
+function buildMenu(can: (permission: Permission) => boolean, paymentEnabled: boolean, paraclinicalActive: boolean): MenuProps["items"] {
   const allowed = (path: string) => can(NAV_PERMISSIONS[path]);
   const showOrganization = ORGANIZATION_PERMISSIONS.some((permission) => can(permission));
   const showCatalogs = can("catalog.view") || (paraclinicalActive && can("paraclinical.catalog"));
@@ -49,7 +49,7 @@ function buildMenu(can: (permission: Permission) => boolean, cashierEnabled: boo
     ...only("/visits", { key: "/visits", icon: <FileTextOutlined />, label: <Link href="/visits">Phiếu khám</Link> }),
     ...(paraclinicalActive ? only("/paraclinical", { key: "/paraclinical", icon: <ExperimentOutlined />, label: <Link href="/paraclinical">Cận lâm sàng</Link> }) : []),
     ...only("/pharmacy", { key: "/pharmacy", icon: <MedicineBoxOutlined />, label: <Link href="/pharmacy">Quầy dược</Link> }),
-    ...(cashierEnabled ? only("/debts", { key: "/debts", icon: <DollarOutlined />, label: <Link href="/debts">Công nợ</Link> }) : []),
+    ...(paymentEnabled ? only("/debts", { key: "/debts", icon: <DollarOutlined />, label: <Link href="/debts">Công nợ</Link> }) : []),
     ...(inventory.length > 0 ? [{ key: "/inventory", icon: <InboxOutlined />, label: "Quản lý kho", children: inventory }] : []),
     ...(showOrganization || showCatalogs ? [{
       key: "/settings", icon: <SettingOutlined />, label: "Cấu hình hệ thống",
@@ -176,7 +176,7 @@ function AssistantFab({ pathname }: { pathname: string }) {
 }
 
 // --- Main shell ---
-export function ClinicShell({ children, displayName, cashierEnabled = false, paraclinicalActive = false, roleText = "Chủ phòng khám", subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true, canSwitchClinic = false, clinicName = null }: { children: ReactNode; displayName: string; cashierEnabled?: boolean; paraclinicalActive?: boolean; roleText?: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean; canSwitchClinic?: boolean; clinicName?: string | null }) {
+export function ClinicShell({ children, displayName, paymentEnabled = false, paraclinicalActive = false, roleText = "Chủ phòng khám", subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true, canSwitchClinic = false, clinicName = null }: { children: ReactNode; displayName: string; paymentEnabled?: boolean; paraclinicalActive?: boolean; roleText?: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean; canSwitchClinic?: boolean; clinicName?: string | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -189,7 +189,7 @@ export function ClinicShell({ children, displayName, cashierEnabled = false, par
   const logoUrl = useBrandLogo();
   const { theme, toggleTheme } = useTheme();
   const can = useCan();
-  const menuItems = buildMenu(can, cashierEnabled, paraclinicalActive);
+  const menuItems = buildMenu(can, paymentEnabled, paraclinicalActive);
 
   useEffect(() => {
     const timer = window.setTimeout(async () => {

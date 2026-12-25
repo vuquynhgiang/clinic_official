@@ -24,4 +24,5 @@ async function postHandler(request: Request, context: { params: Promise<{ id: st
   } catch (error) { return pharmacyErrorResponse(error, "pharmacy_sale_void_unhandled_error"); }
 }
 
-export const POST = guardRoute("pharmacy.dispense", postHandler);
+/** Hủy phiếu bán tương đương hoàn tiền: tách quyền khỏi bán thuốc (D51), mặc định chỉ Quản lý và chủ phòng khám. */
+export const POST = guardRoute("pharmacy.void", postHandler);

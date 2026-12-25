@@ -131,6 +131,15 @@ export async function updateSettings(prisma: PrismaClient, actorId: string, stat
   return toView(saved, state);
 }
 
+/**
+ * Thu tiền trên phiếu khám có hiệu lực (D53): quy trình có chặng Thu ngân riêng, hoặc Express (một người làm mọi chặng, thu ngay trên phiếu).
+ * Chưa có cấu hình = Express = bật. Các mẫu Gọn/Đầy đủ tắt chặng Thu ngân thì không thu trong hệ thống.
+ */
+export async function isVisitPaymentActive(prisma: PrismaClient): Promise<boolean> {
+  const row = await prisma.tenantSettings.findUnique({ where: { id: 1 }, select: { workflowExpress: true, stages: true } });
+  return !row || row.workflowExpress || (row.stages as unknown as Partial<Stages>).CASHIER === true;
+}
+
 /** Quy trình có chặng Thu ngân riêng (bật CASHIER và không phải Express: một người làm mọi chặng thì không có quầy thu ngân tách). Chưa có cấu hình = Express = tắt. */
 export async function isCashierStageActive(prisma: PrismaClient): Promise<boolean> {
   const row = await prisma.tenantSettings.findUnique({ where: { id: 1 }, select: { workflowExpress: true, stages: true } });

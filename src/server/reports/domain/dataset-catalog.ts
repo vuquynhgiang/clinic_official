@@ -376,6 +376,106 @@ const receivables: DatasetDef = {
     ) d`,
 };
 
+const PHARMACY_SALE_STATUS_OPTIONS: FieldOption[] = [{ value: "ACTIVE", label: "Đã bán" }, { value: "VOID", label: "Đã hủy" }];
+
+/** Phiếu bán thuốc ở quầy dược (Q1, D50). `total` = Σ số lượng × đơn giá chụp lúc kê, tính ra mỗi lần chạy; phiếu hủy giữ dòng với trạng thái VOID. */
+const pharmacySales: DatasetDef = {
+  key: "pharmacy_sales",
+  label: "Bán thuốc",
+  version: 1,
+  permission: "dataset.payment",
+  defaultOrder: [{ field: "soldAt", dir: "desc" }],
+  fields: [
+    { key: "saleCode", label: "Mã phiếu bán", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
+    { key: "soldDate", label: "Ngày bán", kind: "date", filterable: true, sortable: true, groupable: true, aggregatable: false },
+    { key: "soldAt", label: "Giờ bán", kind: "datetime", filterable: true, sortable: true, groupable: false, aggregatable: false },
+    { key: "status", label: "Trạng thái", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: PHARMACY_SALE_STATUS_OPTIONS },
+    { key: "method", label: "Hình thức", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: PAYMENT_METHOD_OPTIONS },
+    { key: "visitCode", label: "Mã phiếu khám", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
+    { key: "patientCode", label: "Mã hồ sơ", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
+    { key: "patientName", label: "Bệnh nhân", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
+    { key: "soldByName", label: "Người bán", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
+    { key: "lineCount", label: "Số dòng thuốc", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
+    { key: "total", label: "Tiền thuốc", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
+    { key: "voidReason", label: "Lý do hủy", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false },
+  ],
+  base: () => Prisma.sql`
+    SELECT s.id AS "id",
+      s.sale_code AS "saleCode",
+      (s.sold_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS "soldDate",
+      s.sold_at AS "soldAt",
+      s.status AS "status",
+      s.payment_method::text AS "method",
+      v.visit_code AS "visitCode",
+      p.patient_code AS "patientCode",
+      p.full_name AS "patientName",
+      d.display_name AS "soldByName",
+      (SELECT COUNT(*)::int FROM pharmacy_sale_lines l WHERE l.sale_id = s.id) AS "lineCount",
+      (SELECT COALESCE(SUM(l.quantity * l.unit_price_snapshot), 0)::int FROM pharmacy_sale_lines l WHERE l.sale_id = s.id) AS "total",
+      s.void_reason AS "voidReason"
+    FROM pharmacy_sales s
+    JOIN clinical_visits v ON v.id = s.visit_id
+    JOIN patients p ON p.id = v.patient_id
+    LEFT JOIN doctor_accounts d ON d.id = s.sold_by`,
+};
+
+const RECEIPT_SOURCE_OPTIONS: FieldOption[] = [{ value: "CASHIER", label: "Thu ngân" }, { value: "PARACLINICAL_PREPAY", label: "Thu trước cận lâm sàng" }, { value: "PHARMACY", label: "Quầy dược" }];
+
+/**
+ * Thực thu tổng hợp để đối soát quỹ (Q1, D50): mọi khoản tiền thật đã nhận và còn hiệu lực, gồm khoản thu của phiếu khám (bỏ ghi nợ 0 đồng)
+ * và phiếu bán thuốc chưa hủy. Hủy sau đó thì khoản đó rời báo cáo, giống báo cáo Thu ngân.
+ */
+const cashReceipts: DatasetDef = {
+  key: "cash_receipts",
+  label: "Thực thu tổng hợp",
+  version: 1,
+  permission: "dataset.payment",
+  defaultOrder: [{ field: "paidAt", dir: "desc" }],
+  fields: [
+    { key: "source", label: "Nguồn thu", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: RECEIPT_SOURCE_OPTIONS },
+    { key: "documentCode", label: "Số chứng từ", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
+    { key: "paidDate", label: "Ngày thu", kind: "date", filterable: true, sortable: true, groupable: true, aggregatable: false },
+    { key: "paidAt", label: "Giờ thu", kind: "datetime", filterable: true, sortable: true, groupable: false, aggregatable: false },
+    { key: "method", label: "Hình thức", kind: "enum", filterable: true, sortable: true, groupable: true, aggregatable: false, options: PAYMENT_METHOD_OPTIONS },
+    { key: "visitCode", label: "Mã phiếu khám", kind: "text", filterable: true, sortable: true, groupable: false, aggregatable: false, lookup: true },
+    { key: "patientName", label: "Bệnh nhân", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
+    { key: "receivedByName", label: "Người thu", kind: "text", filterable: true, sortable: true, groupable: true, aggregatable: false, lookup: true },
+    { key: "amount", label: "Số tiền", kind: "number", filterable: true, sortable: true, groupable: false, aggregatable: true },
+  ],
+  base: () => Prisma.sql`
+    SELECT vp.id AS "id",
+      CASE WHEN vp.kind = 'PARACLINICAL_PREPAY' THEN 'PARACLINICAL_PREPAY' ELSE 'CASHIER' END AS "source",
+      vp.receipt_code AS "documentCode",
+      (vp.paid_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS "paidDate",
+      vp.paid_at AS "paidAt",
+      vp.method::text AS "method",
+      v.visit_code AS "visitCode",
+      p.full_name AS "patientName",
+      d.display_name AS "receivedByName",
+      vp.amount AS "amount"
+    FROM visit_payments vp
+    JOIN clinical_visits v ON v.id = vp.visit_id
+    JOIN patients p ON p.id = v.patient_id
+    LEFT JOIN doctor_accounts d ON d.id = vp.received_by
+    WHERE vp.status = 'PAID' AND vp.amount > 0
+    UNION ALL
+    SELECT s.id AS "id",
+      'PHARMACY' AS "source",
+      s.sale_code AS "documentCode",
+      (s.sold_at AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS "paidDate",
+      s.sold_at AS "paidAt",
+      s.payment_method::text AS "method",
+      v.visit_code AS "visitCode",
+      p.full_name AS "patientName",
+      d.display_name AS "receivedByName",
+      (SELECT COALESCE(SUM(l.quantity * l.unit_price_snapshot), 0)::int FROM pharmacy_sale_lines l WHERE l.sale_id = s.id) AS "amount"
+    FROM pharmacy_sales s
+    JOIN clinical_visits v ON v.id = s.visit_id
+    JOIN patients p ON p.id = v.patient_id
+    LEFT JOIN doctor_accounts d ON d.id = s.sold_by
+    WHERE s.status = 'ACTIVE'`,
+};
+
 const PARACLINICAL_STATUS_OPTIONS: FieldOption[] = [{ value: "ORDERED", label: "Chờ thực hiện" }, { value: "IN_PROGRESS", label: "Đang thực hiện" }, { value: "RESULTED", label: "Có kết quả" }, { value: "CANCELLED", label: "Đã hủy" }];
 
 /** Chỉ định cận lâm sàng. `orderedDate` là ngày chỉ định theo giờ phòng khám; `turnaroundMinutes` là số phút từ chỉ định đến lúc ghi kết quả (chỉ có khi đã có kết quả). */
@@ -422,7 +522,7 @@ const paraclinicalOrders: DatasetDef = {
     LEFT JOIN doctor_accounts rb ON rb.id = o.resulted_by`,
 };
 
-const DATASETS: DatasetDef[] = [stockByLocation, inventoryLedger, inventoryDocuments, medicineStock, patients, visits, payments, receivables, paraclinicalOrders];
+const DATASETS: DatasetDef[] = [stockByLocation, inventoryLedger, inventoryDocuments, medicineStock, patients, visits, payments, receivables, pharmacySales, cashReceipts, paraclinicalOrders];
 for (const dataset of DATASETS) for (const field of dataset.fields) if (!/^[A-Za-z]+$/.test(field.key)) throw new Error(`Tên trường không hợp lệ: ${field.key}`);
 
 export function listDatasets(): DatasetDef[] { return DATASETS; }

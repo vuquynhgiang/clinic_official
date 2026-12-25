@@ -23,7 +23,7 @@ async function getHandler(_request: Request, context: { params: Promise<{ id: st
     const item = await getVisit((await context.params).id, new PrismaVisitRepository(prisma));
     const access = await visitAccessFor(doctor, "GET /api/clinical/visits/:id");
     // Tình hình thu tiền thuộc nhóm Chi phí: không có quyền xem thì không trả (giao diện thấy cashierEnabled=false và hiddenGroups).
-    const payment = access.billing ? await getVisitPaymentInfo(prisma, item.id) : { cashierEnabled: false, due: 0, paid: 0, outstanding: 0, payments: [], prepay: { required: 0, paid: 0, outstanding: 0 } };
+    const payment = access.billing ? await getVisitPaymentInfo(prisma, item.id) : { cashierEnabled: false, paymentEnabled: false, due: 0, paid: 0, outstanding: 0, payments: [], prepay: { required: 0, paid: 0, outstanding: 0 } };
     return Response.json({ item: { ...redactVisit(serializeVisit(item), access), ...payment } });
   } catch (error) {
     if (error instanceof VisitDomainError) return domainErrorResponse(error);

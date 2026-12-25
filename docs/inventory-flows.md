@@ -147,7 +147,7 @@ Không còn trang riêng. Chuông thông báo trên shell hiển thị cảnh b�
 
 ## Quầy dược (xuất kho theo toa)
 
-Màn `/pharmacy` (quyền `pharmacy.dispense`): tab "Chờ xuất thuốc" liệt kê phiếu khám đã hoàn thành còn thuốc chưa bán; bấm "Bán thuốc" để nhập số lượng mua từng dòng, xem trước lô FEFO và thu tiền cùng lúc. Tab "Phiếu đã bán" xem chi tiết và hủy phiếu (hoàn kho, bắt buộc lý do). Chi tiết ở `docs/clinical.md`, mục "Quầy dược".
+Màn `/pharmacy` (quyền `pharmacy.dispense`): tab "Chờ xuất thuốc" liệt kê phiếu khám đã hoàn thành còn thuốc chưa bán; bấm "Bán thuốc" để nhập số lượng mua từng dòng, xem trước lô FEFO và thu tiền cùng lúc. Tab "Phiếu đã bán" xem chi tiết và hủy phiếu (hoàn kho, bắt buộc lý do, quyền `pharmacy.void`). Chi tiết ở `docs/clinical.md`, mục "Quầy dược".
 
 ## Chọn vị trí theo cây kho
 

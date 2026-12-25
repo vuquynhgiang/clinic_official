@@ -69,12 +69,24 @@ describe("chặng Thu ngân trên phòng chờ", () => {
 });
 
 describe("chi tiết phiếu khám", () => {
-  it("hiện trạng thái thu tiền khi quy trình có chặng Thu ngân; Express thì không có khoản thu", async () => {
-    type Detail = { item: { cashierEnabled: boolean; due: number; paid: number; outstanding: number; payments: Array<{ amount: number; method: string | null }> } };
-    const detail = async () => (await (await visitDetailRoute(new Request("http://localhost/x"), ctx(visitId))).json()) as Detail;
-    expect((await detail()).item).toMatchObject({ cashierEnabled: false, payments: [] });
+  type Detail = { item: { cashierEnabled: boolean; paymentEnabled: boolean; due: number; paid: number; outstanding: number; payments: Array<{ amount: number; method: string | null }> } };
+  const detail = async () => (await (await visitDetailRoute(new Request("http://localhost/x"), ctx(visitId))).json()) as Detail;
+
+  it("Express (D53): không có cột Chờ thu ngân nhưng thu được ngay trên phiếu", async () => {
+    expect((await detail()).item).toMatchObject({ cashierEnabled: false, paymentEnabled: true, due: 150_000, paid: 0, outstanding: 150_000, payments: [] });
+    expect((await collect("CASH")).status).toBe(201);
+    expect((await detail()).item).toMatchObject({ paymentEnabled: true, paid: 150_000, outstanding: 0, payments: [{ amount: 150_000, method: "CASH" }] });
+    expect(await queue()).toMatchObject({ cashierEnabled: false, items: [{ status: "DONE" }] });
+  });
+
+  it("mẫu Gọn tắt chặng Thu ngân: không thu trên phiếu", async () => {
+    await setWorkflow({ ...lean, CASHIER: false }, false);
+    expect((await detail()).item).toMatchObject({ cashierEnabled: false, paymentEnabled: false, payments: [] });
+  });
+
+  it("hiện trạng thái thu tiền khi quy trình có chặng Thu ngân", async () => {
     await setWorkflow(lean, false);
-    expect((await detail()).item).toMatchObject({ cashierEnabled: true, due: 150_000, paid: 0, outstanding: 150_000, payments: [] });
+    expect((await detail()).item).toMatchObject({ cashierEnabled: true, paymentEnabled: true, due: 150_000, paid: 0, outstanding: 150_000, payments: [] });
     await collect("CARD");
     expect((await detail()).item).toMatchObject({ cashierEnabled: true, paid: 150_000, outstanding: 0, payments: [{ amount: 150_000, method: "CARD" }] });
   });

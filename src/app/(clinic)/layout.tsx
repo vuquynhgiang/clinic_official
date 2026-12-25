@@ -9,7 +9,7 @@ import { PermissionsProvider } from "@/app/components/permissions";
 import { effectivePermissions, rbacMode } from "@/server/authz/authorize";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
-import { isCashierStageActive, isParaclinicalStageActive } from "@/server/settings/application/settings-service";
+import { isParaclinicalStageActive, isVisitPaymentActive } from "@/server/settings/application/settings-service";
 import { getEntitlementState } from "@/server/entitlement/entitlement-client";
 import { ssoConfig } from "@/server/auth/application/sso-login";
 
@@ -49,7 +49,7 @@ export default async function ClinicLayout({ children }: { children: ReactNode }
     <>
       {/* Màu chủ đạo của phòng khám: ghi đè token --primary... (sáng và tối); trống thì giữ mặc định trong globals.css. */}
       {css && <style dangerouslySetInnerHTML={{ __html: css }} />}
-      <BrandProvider color={branding.color} logoUrl={branding.logoUrl}><PermissionsProvider enforced={mode === "enforce"} permissions={permissions}><ClinicShell clinicName={branding.name} cashierEnabled={await isCashierStageActive(getPrismaClient())} paraclinicalActive={await isParaclinicalStageActive(getPrismaClient(), entitlementState)} displayName={doctor.displayName} roleText={roleSummary(doctor.isOwner ?? true, doctor.roles ?? [])} subscriptionNotice={subscriptionNotice} subscriptionReadOnly={isReadOnlyStatus(entitlementState.entitlement?.status)} assistantEnabled={isFeatureEnabled(entitlementState, FEATURE_FLAG_ASSISTANT)} canSwitchClinic={canSwitchClinic}>{children}</ClinicShell></PermissionsProvider></BrandProvider>
+      <BrandProvider color={branding.color} logoUrl={branding.logoUrl}><PermissionsProvider enforced={mode === "enforce"} permissions={permissions}><ClinicShell clinicName={branding.name} paymentEnabled={await isVisitPaymentActive(getPrismaClient())} paraclinicalActive={await isParaclinicalStageActive(getPrismaClient(), entitlementState)} displayName={doctor.displayName} roleText={roleSummary(doctor.isOwner ?? true, doctor.roles ?? [])} subscriptionNotice={subscriptionNotice} subscriptionReadOnly={isReadOnlyStatus(entitlementState.entitlement?.status)} assistantEnabled={isFeatureEnabled(entitlementState, FEATURE_FLAG_ASSISTANT)} canSwitchClinic={canSwitchClinic}>{children}</ClinicShell></PermissionsProvider></BrandProvider>
     </>
   );
 }

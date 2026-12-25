@@ -14,12 +14,6 @@ const noteText = z.preprocess(
   z.string().trim().max(500, "Ghi chú tối đa 500 ký tự."),
 ).default("");
 
-const optionalNonNegativeInteger = (label: string) => z.preprocess((value) => {
-  if (value === null || value === undefined || value === "") return undefined;
-  if (typeof value === "string") return Number(value);
-  return value;
-}, z.number().int(`${label} phải là số nguyên.`).nonnegative(`${label} không được âm.`).max(2147483647, `${label} vượt quá giới hạn.`).optional());
-
 // Liều có cấu trúc: thiếu key = giữ nguyên, null hoặc "" = xóa (cùng quy ước partial-update của các trường quốc gia khác).
 const optionalDoseField = (schema: z.ZodNumber) => z.preprocess((value) => {
   if (value === "") return null;
@@ -37,7 +31,6 @@ export const PrescriptionLineInputSchema = z.object({
   medicineId: uuid("Mã thuốc"),
   quantityBase: positiveInteger("Số lượng đơn vị cơ sở"),
   notes: noteText,
-  unitPrice: optionalNonNegativeInteger("Đơn giá"),
   // Mua ngoài: thiếu = không đổi (khi tạo dòng thì là false). Giữ đúng quy ước partial-update để client cũ/mobile
   // chưa biết trường này không vô tình xóa cờ khi sửa dòng.
   dosePerTime: optionalDoseField(z.number("Liều mỗi lần phải là số.").positive("Liều mỗi lần phải lớn hơn 0.").max(9999, "Liều mỗi lần quá lớn.").refine((value) => Math.abs(value * 100 - Math.round(value * 100)) < 1e-6, "Liều mỗi lần tối đa 2 chữ số thập phân.")),
@@ -58,8 +51,15 @@ export type PrescriptionLineInput = z.infer<typeof PrescriptionLineInputSchema>;
 
 export class PrescriptionDomainError extends createDomainErrorClass<"VALIDATION_ERROR" | "NOT_FOUND" | "CONFLICT">("PrescriptionDomainError") {}
 
+/**
+ * Đơn giá luôn lấy từ danh mục thuốc lúc kê, người kê không đặt được (D52). Khóa `unitPrice` cũ (tab trình duyệt mở từ trước khi cập nhật)
+ * bị bỏ qua thay vì làm hỏng yêu cầu vì schema strict.
+ */
 export function parsePrescriptionLineInput(input: unknown) {
-  const result = PrescriptionLineInputSchema.safeParse(input);
+  const body = input && typeof input === "object" && !Array.isArray(input) && "unitPrice" in input
+    ? Object.fromEntries(Object.entries(input).filter(([key]) => key !== "unitPrice"))
+    : input;
+  const result = PrescriptionLineInputSchema.safeParse(body);
   if (!result.success) throw new PrescriptionDomainError("VALIDATION_ERROR", result.error.issues[0]?.message ?? "Dòng toa thuốc không hợp lệ.");
   return result.data;
 }
