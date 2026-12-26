@@ -16,6 +16,7 @@ import { ssoConfig } from "@/server/auth/application/sso-login";
 import { FEATURE_FLAG_ASSISTANT, isFeatureEnabled } from "@/server/entitlement/feature-flags";
 import { isArchivedStatus, isReadOnlyStatus, SUBSCRIPTION_ARCHIVED_MESSAGE } from "@/server/entitlement/read-only";
 import { describeSubscription } from "@/server/entitlement/subscription-notice";
+import { ecosystemPortalLink, PORTAL_PATHS } from "@/server/entitlement/portal-url";
 import { roleSummary } from "@/shared/ecosystem-roles";
 import { clinicToday } from "@/shared/clinic-date";
 
@@ -38,7 +39,7 @@ export default async function ClinicLayout({ children }: { children: ReactNode }
       </main>
     );
   }
-  const subscriptionNotice = describeSubscription(entitlementState, clinicToday());
+  const subscriptionNotice = describeSubscription(entitlementState, clinicToday(), { isOwner: doctor.isOwner ?? true, renewUrl: ecosystemPortalLink(PORTAL_PATHS.subscription) });
   const mode = rbacMode();
   // "Đổi phòng khám" chỉ có nghĩa khi phòng khám nối đăng nhập một lần và tài khoản gắn tài khoản hệ thống (không phải tài khoản cục bộ tên@slug).
   const canSwitchClinic = Boolean(ssoConfig()) && Boolean((await getPrismaClient().doctorAccount.findUnique({ where: { id: doctor.id }, select: { externalSubject: true } }))?.externalSubject);

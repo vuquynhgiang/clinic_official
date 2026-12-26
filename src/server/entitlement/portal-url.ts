@@ -14,4 +14,4 @@ export function ecosystemPortalLink(path: string, env: NodeJS.ProcessEnv = proce
 }
 
 /** Trang trong cổng /clinic của Ecosystem tương ứng với từng tab Cấu hình hệ thống. */
-export const PORTAL_PATHS = { branches: "/clinic/settings/company", staff: "/clinic/settings/staff", roles: "/clinic/settings/permissions" } as const;
+export const PORTAL_PATHS = { branches: "/clinic/settings/company", staff: "/clinic/settings/staff", roles: "/clinic/settings/permissions", subscription: "/clinic/subscription" } as const;

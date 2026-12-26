@@ -8,6 +8,7 @@ export function SubscriptionBanner({ notice }: { notice: SubscriptionNotice | nu
   return (
     <div role="status" className={`subscription-banner subscription-banner-${notice.tone}`}>
       <Icon aria-hidden /> <span>{notice.message}</span>
+      {notice.action && <a className="subscription-banner-action" href={notice.action.href} target="_blank" rel="noopener noreferrer">{notice.action.label}</a>}
     </div>
   );
 }

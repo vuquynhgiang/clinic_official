@@ -21,6 +21,22 @@ describe("describeSubscription", () => {
     expect(describeSubscription(state("ACTIVE", "2026-11-17"), "2026-11-09")).toBeNull();
     expect(describeSubscription(state("ACTIVE", "2026-11-08"), "2026-11-09")).toBeNull(); // quá hạn nhưng admin chưa đổi trạng thái: không tự suy ra
   });
+  it("D56: chủ phòng khám có nút Gia hạn tới trang Thuê bao; chưa có liên kết thì liên hệ MedPharma; nhân sự khác thì báo chủ", () => {
+    const renewUrl = "https://app.medpharma.vn/clinic/subscription";
+    for (const s of [state("SUSPENDED"), state("GRACE_PERIOD"), state("ACTIVE", "2026-11-12")]) {
+      const owner = describeSubscription(s, "2026-11-09", { isOwner: true, renewUrl });
+      expect(owner?.action).toEqual({ label: "Gia hạn", href: renewUrl });
+      expect(owner?.message).toContain("Bấm Gia hạn");
+      const ownerNoLink = describeSubscription(s, "2026-11-09", { isOwner: true, renewUrl: null });
+      expect(ownerNoLink?.action).toBeUndefined();
+      expect(ownerNoLink?.message).toContain("Liên hệ MedPharma");
+      const staff = describeSubscription(s, "2026-11-09", { isOwner: false, renewUrl });
+      expect(staff?.action).toBeUndefined();
+      expect(staff?.message).toContain("Liên hệ chủ phòng khám");
+    }
+    expect(describeSubscription(state("ARCHIVED"), "2026-11-09", { isOwner: true, renewUrl })?.action).toBeUndefined();
+    expect(describeSubscription(state("ACTIVE", "2026-12-31"), "2026-11-09", { isOwner: true, renewUrl })).toBeNull();
+  });
   it("không có thông tin (disabled/unknown/chưa có thuê bao) thì không hiện banner", () => {
     expect(describeSubscription({ source: "disabled", entitlement: null }, "2026-11-09")).toBeNull();
     expect(describeSubscription({ source: "unknown", entitlement: null }, "2026-11-09")).toBeNull();

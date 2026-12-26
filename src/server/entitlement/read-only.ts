@@ -1,7 +1,7 @@
 import type { Entitlement } from "./entitlement-client";
 
 export const SUBSCRIPTION_READ_ONLY_CODE = "SUBSCRIPTION_READ_ONLY";
-export const SUBSCRIPTION_READ_ONLY_MESSAGE = "Phòng khám đang ở chế độ chỉ xem do thuê bao tạm ngưng. Liên hệ quản trị viên để gia hạn.";
+export const SUBSCRIPTION_READ_ONLY_MESSAGE = "Phòng khám đang ở chế độ chỉ xem do thuê bao tạm ngưng. Chủ phòng khám gia hạn ở trang Thuê bao của MedPharma.";
 export const SUBSCRIPTION_ARCHIVED_CODE = "SUBSCRIPTION_ARCHIVED";
 export const SUBSCRIPTION_ARCHIVED_MESSAGE = "Phòng khám đã được lưu trữ và không còn sử dụng được. Liên hệ quản trị viên MedPharma nếu cần khôi phục.";
 

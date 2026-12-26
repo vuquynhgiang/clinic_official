@@ -604,6 +604,7 @@ button.assistant-fab { border: 0; padding: 0; background: transparent; cursor: p
 .subscription-banner > .anticon { margin-top: 3px; color: var(--tone); }
 .subscription-banner-warning { --tone: var(--warning); }
 .subscription-banner-danger { --tone: var(--danger); }
+.subscription-banner-action { margin-left: auto; flex: none; font-weight: 600; color: var(--tone); white-space: nowrap; }
 
 /* Lịch hẹn kiểu Google Calendar (FullCalendar 7 + antd Calendar nhỏ). Palette của theme classic gán vào token TH Clinic để tự đổi sáng/tối. */
 .gcal { --fc-classic-button: var(--primary); --fc-classic-button-border: var(--primary); --fc-classic-button-strong: var(--primary-dark); --fc-classic-button-strong-border: var(--primary-dark); --fc-classic-button-outline: var(--ring); --fc-classic-button-foreground: var(--surface); --fc-classic-primary: var(--primary); --fc-classic-primary-foreground: var(--surface); --fc-classic-event: var(--primary); --fc-classic-event-contrast: var(--surface); --fc-classic-highlight: var(--primary-tint); --fc-classic-today: transparent; --fc-classic-now: var(--danger); --fc-classic-background: var(--surface); --fc-classic-faint: var(--muted-surface); --fc-classic-muted: var(--muted-surface); --fc-classic-strong: var(--line); --fc-classic-foreground: var(--ink); --fc-classic-faint-foreground: var(--muted); --fc-classic-muted-foreground: var(--muted); --fc-classic-border: var(--line); --fc-classic-strong-border: var(--line); display: grid; grid-template-columns: 248px minmax(0, 1fr); gap: 24px; align-items: start; }
