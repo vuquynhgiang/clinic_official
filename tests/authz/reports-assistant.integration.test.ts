@@ -65,9 +65,11 @@ describe("báo cáo theo quyền (enforce)", () => {
     expect((await datasetsRoute()).status).toBe(403);
   });
 
-  it("gói tắt ALLOW_INVENTORY: dataset kho biến mất kể cả với thủ kho", async () => {
+  it("D58: gói tắt ALLOW_INVENTORY vẫn chạy được báo cáo kho (xem dữ liệu cũ); người không có quyền kho vẫn bị chặn", async () => {
     withFlags({ ALLOW_INVENTORY: false });
     as(["STOREKEEPER"]);
+    expect((await run(STOCK_REPORT)).status).toBe(200);
+    as(["DOCTOR"]);
     expect((await run(STOCK_REPORT)).status).toBe(403);
     as(["MANAGER"]);
     expect((await run(PATIENT_REPORT)).status).toBe(200);

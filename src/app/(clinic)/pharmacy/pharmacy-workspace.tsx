@@ -23,10 +23,13 @@ const dateTime = (iso: string) => new Intl.DateTimeFormat("vi-VN", { timeZone: "
  * Quầy dược: sau khi bác sĩ hoàn thành phiếu khám, bệnh nhân quyết định mua thuốc nào ở phòng khám thì dược sĩ chọn dòng và số lượng,
  * hệ thống xuất kho theo FEFO và ghi thanh toán trong cùng một phiếu bán thuốc. Có thể mua một phần và quay lại mua tiếp; hủy phiếu bán thì hoàn kho.
  */
-/** `canVoid`: có quyền hủy phiếu bán thuốc (`pharmacy.void`); không có thì ẩn nút hủy, server vẫn chặn. */
-export function PharmacyWorkspace({ canVoid = false }: { canVoid?: boolean }) {
+/**
+ * `canVoid`: có quyền hủy phiếu bán thuốc (`pharmacy.void`); không có thì ẩn nút hủy, server vẫn chặn.
+ * `canDispense`: có quyền bán (`pharmacy.dispense`); không có (ví dụ gói đã bỏ tính năng kho, D58) thì chỉ còn tab Phiếu đã bán.
+ */
+export function PharmacyWorkspace({ canVoid = false, canDispense = true }: { canVoid?: boolean; canDispense?: boolean }) {
   const { message, modal } = App.useApp();
-  const [tab, setTab] = useState<"pending" | "sales">("pending");
+  const [tab, setTab] = useState<"pending" | "sales">(canDispense ? "pending" : "sales");
   const [query, setQuery] = useState("");
   const [pending, setPending] = useState<PendingVisit[]>([]);
   const [sales, setSales] = useState<SaleView[]>([]);
@@ -70,7 +73,8 @@ export function PharmacyWorkspace({ canVoid = false }: { canVoid?: boolean }) {
 
   return (
     <div style={{ display: "grid", gap: 8 }}>
-      <Tabs activeKey={tab} onChange={(key) => setTab(key as "pending" | "sales")} items={[{ key: "pending", label: "Chờ xuất thuốc" }, { key: "sales", label: "Phiếu đã bán" }]} style={{ marginBottom: 0 }} />
+      <Tabs activeKey={tab} onChange={(key) => setTab(key as "pending" | "sales")} items={[...(canDispense ? [{ key: "pending", label: "Chờ xuất thuốc" }] : []), { key: "sales", label: "Phiếu đã bán" }]} style={{ marginBottom: 0 }} />
+      {!canDispense && <Note>Chỉ xem và hủy phiếu bán đã có. Bán thuốc mới cần quyền bán thuốc và gói có tính năng kho.</Note>}
       {error && <Note tone="danger">{error}</Note>}
       {tab === "pending" ? (
         <ClinicTable<PendingVisit>

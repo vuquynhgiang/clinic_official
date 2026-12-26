@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { postLedgerEntryInTransaction } from "./prisma-inventory-repository";
+import { applyReversalLedger } from "./prisma-inventory-operation-repository";
 import { dateValue, fingerprintInventoryDocument, type DocumentKind, type InventoryCountInput, type InventoryDispatchInput, type InventoryDocumentInput, type InventoryTransferInput } from "../domain/inventory-document-command";
 import { InventoryDocumentDomainError } from "../domain/inventory-document-command";
 import { clinicTodayDate } from "@/shared/clinic-date";
@@ -15,7 +16,7 @@ type DispatchLineInput = InventoryDispatchInput["lines"][number];
 
 const countInclude = { lines: { include: { medicine: { select: { id: true, name: true, unitBase: true } }, lot: { select: { id: true, lotNumber: true, expiredDate: true } }, location: { select: { id: true, code: true, warehouse: true, shelfCode: true, level: true, active: true } } } } } as const;
 const transferInclude = { lines: { include: { medicine: { select: { id: true, name: true, unitBase: true } }, lot: { select: { id: true, lotNumber: true, expiredDate: true } }, sourceLocation: { select: { id: true, code: true, warehouse: true, shelfCode: true, level: true, active: true } }, destinationLocation: { select: { id: true, code: true, warehouse: true, shelfCode: true, level: true, active: true } } } } } as const;
-const dispatchInclude = { lines: { include: { medicine: { select: { id: true, name: true, unitBase: true } }, lot: { select: { id: true, lotNumber: true, expiredDate: true } }, location: { select: { id: true, code: true, warehouse: true, shelfCode: true, level: true, active: true } } } } } as const;
+const dispatchInclude = { supplier: { select: { id: true, name: true } }, lines: { include: { medicine: { select: { id: true, name: true, unitBase: true } }, lot: { select: { id: true, lotNumber: true, expiredDate: true } }, location: { select: { id: true, code: true, warehouse: true, shelfCode: true, level: true, active: true } } } } } as const;
 
 function keyOf(ref: Ref) { return `${ref.locationId}:${ref.medicineId}:${ref.lotId}`; }
 function uniqueRefs(refs: Ref[]) { return [...new Map(refs.map((ref) => [keyOf(ref), ref])).values()]; }
@@ -25,6 +26,23 @@ function confirmationHash(kind: DocumentKind, documentId: string, idempotencyKey
 }
 
 function inputDate(input: InventoryDocumentInput, kind: DocumentKind) { return dateValue(input, kind); }
+
+/**
+ * Nhà cung cấp của phiếu xuất (D60). Hủy: không có. Trả nhà cung cấp: theo `supplierId`; chỉ có tên thì tìm trùng tên (không phân biệt
+ * hoa thường) hoặc tạo mới, như tạo nhanh ở phiếu nhập. `supplierName` lưu bản chụp tên.
+ */
+async function resolveDispatchSupplier(transaction: Transaction, value: InventoryDispatchInput): Promise<{ supplierId: string | null; supplierName: string | null }> {
+  if (value.dispatchType !== "TRA_NHA_CUNG_CAP") return { supplierId: null, supplierName: null };
+  if (value.supplierId) {
+    const supplier = await transaction.supplier.findUnique({ where: { id: value.supplierId }, select: { id: true, name: true } });
+    if (!supplier) throw new InventoryDocumentDomainError("VALIDATION_ERROR", "Nhà cung cấp không tồn tại.");
+    return { supplierId: supplier.id, supplierName: supplier.name };
+  }
+  const name = value.supplierName!.trim();
+  const found = await transaction.supplier.findFirst({ where: { name: { equals: name, mode: "insensitive" } }, select: { id: true, name: true } });
+  const supplier = found ?? await transaction.supplier.create({ data: { name }, select: { id: true, name: true } });
+  return { supplierId: supplier.id, supplierName: supplier.name };
+}
 
 function inputRefs(kind: DocumentKind, input: InventoryDocumentInput): Ref[] {
   if (kind === "COUNT") return (input as InventoryCountInput).lines;
@@ -91,7 +109,7 @@ async function createDocument(transaction: Transaction, kind: DocumentKind, inpu
     return transaction.inventoryTransferDocument.create({ data: { transferCode: code, transferDate: date, reason: transfer.reason, createIdempotencyKey, createRequestHash, lines: { create: transfer.lines } }, include: transferInclude });
   }
   const dispatch = input as InventoryDispatchInput;
-  return transaction.inventoryDispatchDocument.create({ data: { dispatchCode: code, dispatchDate: date, dispatchType: dispatch.dispatchType, supplierName: dispatch.supplierName?.trim() || null, reason: dispatch.reason, createIdempotencyKey, createRequestHash, lines: { create: dispatch.lines } }, include: dispatchInclude });
+  return transaction.inventoryDispatchDocument.create({ data: { dispatchCode: code, dispatchDate: date, dispatchType: dispatch.dispatchType, ...(await resolveDispatchSupplier(transaction, dispatch)), reason: dispatch.reason, createIdempotencyKey, createRequestHash, lines: { create: dispatch.lines } }, include: dispatchInclude });
 }
 
 async function createAudit(transaction: Transaction, actorId: string, action: string, objectType: string, objectId: string, metadata: Record<string, unknown>) {
@@ -241,7 +259,7 @@ export class PrismaInventoryDocumentRepository {
         updated = await transaction.inventoryTransferDocument.update({ where: { id }, data: { transferDate: date, reason: value.reason, lines: { deleteMany: {}, create: value.lines } }, include: transferInclude });
       } else {
         const value = input as InventoryDispatchInput;
-        updated = await transaction.inventoryDispatchDocument.update({ where: { id }, data: { dispatchDate: date, dispatchType: value.dispatchType, supplierName: value.supplierName?.trim() || null, reason: value.reason, lines: { deleteMany: {}, create: value.lines } }, include: dispatchInclude });
+        updated = await transaction.inventoryDispatchDocument.update({ where: { id }, data: { dispatchDate: date, dispatchType: value.dispatchType, ...(await resolveDispatchSupplier(transaction, value)), reason: value.reason, lines: { deleteMany: {}, create: value.lines } }, include: dispatchInclude });
       }
       await createAudit(transaction, actorId, `INVENTORY_${kind}_UPDATED`, kind === "COUNT" ? "InventoryCountDocument" : kind === "TRANSFER" ? "InventoryTransferDocument" : "InventoryDispatchDocument", id, {});
       return updated;
@@ -256,6 +274,44 @@ export class PrismaInventoryDocumentRepository {
       const updated = await updateStatus(transaction, kind, id, "CANCELLED");
       await createAudit(transaction, actorId, `INVENTORY_${kind}_CANCELLED`, kind === "COUNT" ? "InventoryCountDocument" : kind === "TRANSFER" ? "InventoryTransferDocument" : "InventoryDispatchDocument", id, {});
       return updated;
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
+  }
+
+  /**
+   * Hủy phiếu chuyển kho hoặc xuất kho đã xác nhận (D59): tạo một operation CORRECTION đảo toàn bộ bút toán của operation gốc, rồi
+   * chuyển phiếu sang CANCELLED kèm lý do. Hàng đã bị dùng tiếp (bán, chuyển đi) nên không đủ tồn để đảo thì từ chối cả phiếu. Gọi lại
+   * trên phiếu đã hủy trả lại kết quả cũ.
+   */
+  async voidConfirmed(kind: DocumentKind, id: string, actorId: string, reason: string) {
+    if (kind === "COUNT") throw new InventoryDocumentDomainError("VALIDATION_ERROR", "Phiếu kiểm kê không hủy được; lập phiếu kiểm kê mới để điều chỉnh lại.");
+    return withTransactionRetry(() => this.prisma.$transaction(async (transaction) => {
+      const current = await getDocument(transaction, kind, id) as (Awaited<ReturnType<typeof getDocument>> & { operationId?: string | null; voidedAt?: Date | null; transferCode?: string; dispatchCode?: string }) | null;
+      if (!current) throw new InventoryDocumentDomainError("NOT_FOUND", "Không tìm thấy phiếu kho.");
+      if (current.status === "CANCELLED" && current.voidedAt) return { document: current, replayed: true };
+      if (current.status !== "CONFIRMED" || !current.operationId) throw new InventoryDocumentDomainError("CONFLICT", "Chỉ hủy được phiếu đã xác nhận.");
+      const code = kind === "TRANSFER" ? current.transferCode : current.dispatchCode;
+      if (await transaction.inventoryOperationRequest.findFirst({ where: { correctsOperationId: current.operationId }, select: { id: true } })) throw new InventoryDocumentDomainError("CONFLICT", "Giao dịch của phiếu này đã được sửa sai trước đó, không hủy được nữa.");
+      const fullReason = `Hủy phiếu ${code}: ${reason}`;
+      const requestHash = createHash("sha256").update(JSON.stringify(["void", kind, id, reason])).digest("hex");
+      const operation = await transaction.inventoryOperationRequest.create({ data: { operationType: "CORRECTION", idempotencyKey: `void:${id}`, requestHash, reason: fullReason, performedBy: actorId, correctsOperationId: current.operationId } });
+      const originals = await transaction.inventoryLedger.findMany({ where: { operationId: current.operationId }, orderBy: { performedAt: "asc" } });
+      // Đảo phần cộng (đích) trước phần trừ (nguồn): hàng phải còn ở đích thì mới rút về được.
+      const ordered = [...originals].sort((a, b) => b.qtyDelta - a.qtyDelta);
+      const ledgerIds: string[] = [];
+      for (const [index, original] of ordered.entries()) {
+        try {
+          const reversed = await applyReversalLedger(transaction, operation.id, `${operation.id}:void:${index}`, requestHash, actorId, fullReason, original.type as "CHUYEN_VI_TRI" | "HUY" | "TRA_NHA_CUNG_CAP", { locationId: original.locationId, medicineId: original.medicineId, lotId: original.lotId }, -original.qtyDelta);
+          ledgerIds.push(reversed.id);
+        } catch (error) {
+          if (error instanceof Error && "code" in error && error.code === "INSUFFICIENT_STOCK") throw new InventoryDocumentDomainError("INSUFFICIENT_STOCK", "Hàng của phiếu này đã được bán, chuyển hoặc xuất tiếp một phần nên không hủy được. Dùng phiếu kiểm kê để điều chỉnh.");
+          throw error;
+        }
+      }
+      await transaction.inventoryOperationRequest.update({ where: { id: operation.id }, data: { result: { ledgerIds } } });
+      const fields = { voidReason: reason, voidedAt: new Date(), voidedBy: actorId };
+      const updated = await updateStatus(transaction, kind, id, "CANCELLED", fields);
+      await createAudit(transaction, actorId, `INVENTORY_${kind}_VOIDED`, kind === "TRANSFER" ? "InventoryTransferDocument" : "InventoryDispatchDocument", id, { code, reason, operationId: operation.id, ledgerIds });
+      return { document: updated, replayed: false };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable }));
   }
 

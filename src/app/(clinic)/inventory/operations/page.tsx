@@ -21,6 +21,8 @@ export default async function OperationsPage() {
     date: "transferDate" in item ? item.transferDate.toISOString() : item.createdAt.toISOString(),
     reason: item.reason,
     status: item.status as DocumentItem["status"],
+    voidReason: "voidReason" in item ? item.voidReason : null,
+    voidedAt: "voidedAt" in item ? item.voidedAt?.toISOString() ?? null : null,
     lines: "transferCode" in item ? item.lines.map((line) => ({ id: line.id, sourceLocationId: line.sourceLocationId, destinationLocationId: line.destinationLocationId, medicineId: line.medicineId, lotId: line.lotId, quantity: line.quantity, medicine: line.medicine, lot: { ...line.lot, expiredDate: line.lot.expiredDate?.toISOString() ?? null }, sourceLocation: line.sourceLocation, destinationLocation: line.destinationLocation })) : [],
   }));
   return <InventoryDocumentManagement kind="TRANSFER" initialItems={items} initialTotal={initial.total} initialTotalPages={initial.totalPages} initialNextCode={initial.nextCode} stockOptions={options.stockOptions} locations={options.locations} />;

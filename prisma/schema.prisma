@@ -35,6 +35,8 @@ enum InventoryReceiptStatus {
   DRAFT
   CONFIRMED
   CLOSED
+  /// Đã xác nhận rồi bị hủy bằng bút toán đảo (D59).
+  CANCELLED
 }
 
 enum InventoryDocumentStatus {
@@ -706,6 +708,10 @@ model InventoryReceipt {
   /// Nhà cung cấp của phiếu (một phiếu tối đa một nhà cung cấp, không bắt buộc).
   supplierId           String?                      @map("supplier_id") @db.Uuid
   status               InventoryReceiptStatus       @default(DRAFT)
+  /// Hủy sau khi xác nhận (D59): lý do, lúc hủy, người hủy.
+  voidReason           String?                      @map("void_reason") @db.Text
+  voidedAt             DateTime?                    @map("voided_at") @db.Timestamptz(6)
+  voidedBy             String?                      @map("voided_by") @db.VarChar(200)
   createIdempotencyKey String?                      @unique @map("create_idempotency_key") @db.VarChar(100)
   createRequestHash    String?                      @map("create_request_hash") @db.Char(64)
   createdAt            DateTime                     @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -935,6 +941,10 @@ model InventoryTransferDocument {
   confirmRequestHash    String?                 @map("confirm_request_hash") @db.Char(64)
   operationId           String?                 @unique @map("operation_id") @db.Uuid
   result                Json?
+  /// Hủy sau khi xác nhận (D59): status CANCELLED và voidedAt khác null.
+  voidReason            String?                 @map("void_reason") @db.Text
+  voidedAt              DateTime?               @map("voided_at") @db.Timestamptz(6)
+  voidedBy              String?                 @map("voided_by") @db.VarChar(200)
   createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -975,6 +985,9 @@ model InventoryDispatchDocument {
   dispatchDate          DateTime                @default(now()) @map("dispatch_date") @db.Date
   dispatchType          InventoryDispatchType   @map("dispatch_type")
   supplierName          String?                 @map("supplier_name") @db.VarChar(200)
+  /// Nhà cung cấp trong danh mục (D60); supplierName là bản chụp tên lúc lập phiếu. Phiếu cũ chỉ có tên gõ tay.
+  supplierId            String?                 @map("supplier_id") @db.Uuid
+  supplier              Supplier?               @relation(fields: [supplierId], references: [id], onDelete: Restrict)
   reason                String                  @db.Text
   status                InventoryDocumentStatus @default(DRAFT)
   createIdempotencyKey  String                  @unique @map("create_idempotency_key") @db.VarChar(100)
@@ -983,6 +996,9 @@ model InventoryDispatchDocument {
   confirmRequestHash    String?                 @map("confirm_request_hash") @db.Char(64)
   operationId           String?                 @unique @map("operation_id") @db.Uuid
   result                Json?
+  voidReason            String?                 @map("void_reason") @db.Text
+  voidedAt              DateTime?               @map("voided_at") @db.Timestamptz(6)
+  voidedBy              String?                 @map("voided_by") @db.VarChar(200)
   createdAt             DateTime                @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt             DateTime                @updatedAt @map("updated_at") @db.Timestamptz(6)
 
@@ -991,6 +1007,7 @@ model InventoryDispatchDocument {
   tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 
   @@index([status, createdAt], map: "inventory_dispatch_documents_status_created_idx")
+  @@index([supplierId], map: "inventory_dispatch_documents_supplier_idx")
   @@index([tenantId], map: "inventory_dispatch_documents_tenant_idx")
   @@map("inventory_dispatch_documents")
 }
@@ -1518,22 +1535,22 @@ model NationalPrescription {
 
 /// Phiếu bán thuốc tại quầy dược: bệnh nhân sau khi khám quyết định mua dòng nào ở phòng khám, dược sĩ xuất kho (FEFO) và thu tiền cùng lúc. Tổng tiền = Σ số lượng × đơn giá của các dòng (không lưu).
 model PharmacySale {
-  id             String        @id @default(uuid()) @db.Uuid
-  saleCode       String        @unique @map("sale_code") @db.VarChar(20)
-  visitId        String        @map("visit_id") @db.Uuid
-  prescriptionId String        @map("prescription_id") @db.Uuid
-  status         String        @default("ACTIVE") @db.VarChar(10)
-  paymentMethod  PaymentMethod @map("payment_method")
-  soldBy         String        @map("sold_by") @db.Uuid
-  soldAt         DateTime      @default(now()) @map("sold_at") @db.Timestamptz(6)
-  voidedAt       DateTime?     @map("voided_at") @db.Timestamptz(6)
-  voidedBy       String?       @map("voided_by") @db.Uuid
-  voidReason     String?       @map("void_reason") @db.Text
-  idempotencyKey String        @unique @map("idempotency_key") @db.VarChar(100)
+  id                 String        @id @default(uuid()) @db.Uuid
+  saleCode           String        @unique @map("sale_code") @db.VarChar(20)
+  visitId            String        @map("visit_id") @db.Uuid
+  prescriptionId     String        @map("prescription_id") @db.Uuid
+  status             String        @default("ACTIVE") @db.VarChar(10)
+  paymentMethod      PaymentMethod @map("payment_method")
+  soldBy             String        @map("sold_by") @db.Uuid
+  soldAt             DateTime      @default(now()) @map("sold_at") @db.Timestamptz(6)
+  voidedAt           DateTime?     @map("voided_at") @db.Timestamptz(6)
+  voidedBy           String?       @map("voided_by") @db.Uuid
+  voidReason         String?       @map("void_reason") @db.Text
+  idempotencyKey     String        @unique @map("idempotency_key") @db.VarChar(100)
   /// Hash nội dung yêu cầu bán (cùng khóa idempotency mà khác nội dung thì từ chối); NULL ở phiếu tạo trước khi có cột này.
-  requestHash    String?       @map("request_hash") @db.Char(64)
+  requestHash        String?       @map("request_hash") @db.Char(64)
   /// Khóa idempotency của lần hủy (gửi lại cùng khóa + cùng lý do thì trả kết quả hủy cũ).
-  voidIdempotencyKey String?   @map("void_idempotency_key") @db.VarChar(100)
+  voidIdempotencyKey String?       @map("void_idempotency_key") @db.VarChar(100)
 
   prescription Prescription       @relation(fields: [prescriptionId], references: [id], onDelete: Restrict)
   lines        PharmacySaleLine[]
@@ -1695,7 +1712,8 @@ model Supplier {
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz(6)
 
-  receipts InventoryReceipt[]
+  receipts          InventoryReceipt[]
+  dispatchDocuments InventoryDispatchDocument[]
 
   tenantId String @default(dbgenerated("app_tenant_default()")) @map("tenant_id") @db.Uuid
 

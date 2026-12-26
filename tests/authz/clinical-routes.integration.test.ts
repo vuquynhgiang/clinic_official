@@ -74,7 +74,7 @@ const CASES: Case[] = [
   { route: "pharmacy/queue", method: "GET", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
   { route: `pharmacy/visits/${ID}`, method: "GET", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
   { route: "pharmacy/preview", method: "POST", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
-  { route: "pharmacy/sales", method: "GET", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
+  { route: "pharmacy/sales", method: "GET", needs: ["pharmacy.dispense", "pharmacy.void"], allow: ["MANAGER", "PHARMACIST"] },
   { route: "pharmacy/sales", method: "POST", needs: ["pharmacy.dispense"], allow: ["MANAGER", "PHARMACIST"] },
   { route: `pharmacy/sales/${ID}/void`, method: "POST", needs: ["pharmacy.void"], allow: ["MANAGER"] },
   { route: `clinical/visits/${ID}/prescription`, method: "GET", needs: ["prescription.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] },
@@ -91,6 +91,9 @@ const CASES: Case[] = [
   { route: `inventory/count/${ID}/confirm`, method: "POST", needs: ["stock.adjust"], allow: ["MANAGER", "STOREKEEPER"] },
   { route: "inventory/transfers", method: "POST", needs: ["stock.adjust"], allow: ["MANAGER", "STOREKEEPER"] },
   { route: "inventory/dispatch", method: "POST", needs: ["stock.adjust"], allow: ["MANAGER", "STOREKEEPER"] },
+  { route: `inventory/receipts/${ID}/void`, method: "POST", needs: ["stock.receive"], allow: ["MANAGER", "STOREKEEPER"] }, // D59
+  { route: `inventory/transfers/${ID}/void`, method: "POST", needs: ["stock.adjust"], allow: ["MANAGER", "STOREKEEPER"] }, // D59
+  { route: `inventory/dispatch/${ID}/void`, method: "POST", needs: ["stock.adjust"], allow: ["MANAGER", "STOREKEEPER"] }, // D59
   { route: "inventory/locations", method: "POST", needs: ["stock.adjust"], allow: ["MANAGER", "STOREKEEPER"] },
   { route: "inventory/alerts", method: "GET", needs: ["stock.view"], allow: ["MANAGER", "PHARMACIST", "STOREKEEPER"] },
   { route: "inventory/reports/stock", method: "GET", needs: ["stock.view"], allow: ["MANAGER", "PHARMACIST", "STOREKEEPER"] },

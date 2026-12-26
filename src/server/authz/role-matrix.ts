@@ -38,16 +38,14 @@ export const IMPLIED_PERMISSIONS: Partial<Record<Permission, readonly Permission
 /**
  * Cờ gói cước mà một quyền đòi hỏi. Quyền hiệu lực = quyền theo vai trò giao cờ gói (Invariant 2 của Ecosystem).
  * Danh mục thuốc (`catalog.*`) không gắn cờ kho vì kê toa cần tra thuốc kể cả khi gói không có tính năng kho.
+ * Hạ gói chỉ chặn việc mới (ADR D54, D58 của EcosystemClinic): xem tồn, giá vốn, báo cáo kho và hủy phiếu bán đã có không cắt theo gói;
+ * nhập, kiểm kê, chuyển, xuất và bán mới thì cắt. Menu Kho, Quầy dược ẩn khi gói không có cờ và chưa có dữ liệu kho (`isInventoryVisible`).
  */
 export const PERMISSION_PLAN_FLAGS: Partial<Record<Permission, string>> = {
   "assistant.use": "ALLOW_ASSISTANT",
-  "stock.view": "ALLOW_INVENTORY",
   "pharmacy.dispense": "ALLOW_INVENTORY",
-  "pharmacy.void": "ALLOW_INVENTORY",
-  "stock.cost.view": "ALLOW_INVENTORY",
   "stock.receive": "ALLOW_INVENTORY",
   "stock.adjust": "ALLOW_INVENTORY",
-  "dataset.inventory": "ALLOW_INVENTORY",
   "paraclinical.order": "ALLOW_SUBCLINICAL",
   "paraclinical.perform": "ALLOW_SUBCLINICAL",
   "paraclinical.catalog": "ALLOW_SUBCLINICAL",

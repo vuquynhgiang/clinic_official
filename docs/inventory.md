@@ -28,7 +28,7 @@ Phiếu nhập, phiếu kiểm kê, phiếu chuyển, phiếu xuất và **nghi�
 | `type` | Dấu `qty_delta` | Sinh ra bởi |
 |---|---|---|
 | `NHAP` | + | Xác nhận phiếu nhập; endpoint legacy `/api/inventory/ledger` |
-| `XUAT` | − | Endpoint legacy (xuất kho theo toa chưa triển khai) |
+| `XUAT` | − | Phiếu bán thuốc ở quầy dược (mục cuối); endpoint legacy `/api/inventory/ledger` |
 | `DIEU_CHINH` | ± (≠ 0) | Điều chỉnh tồn, xác nhận phiếu kiểm kê |
 | `CHUYEN_VI_TRI` | − ở nguồn, + ở đích | Operation `TRANSFER`, xác nhận phiếu chuyển kho |
 | `HUY` | − (+ khi đảo) | Operation `DISPOSE`, phiếu xuất loại hủy |
@@ -36,12 +36,12 @@ Phiếu nhập, phiếu kiểm kê, phiếu chuyển, phiếu xuất và **nghi�
 
 ## Phiếu nhập kho
 
-Luồng: `POST /api/inventory/receipts` tạo phiếu `DRAFT` → `PATCH /receipts/:id` sửa khi còn nháp → `POST /receipts/:id/close` với `action` là `CONFIRM` hoặc `CLOSE`.
+Luồng: `POST /api/inventory/receipts` tạo phiếu `DRAFT` → `PATCH /receipts/:id` sửa khi còn nháp → `POST /receipts/:id/close` với `action` là `CONFIRM` hoặc `CLOSE`. Phiếu đã xác nhận hủy được bằng `POST /receipts/:id/void` với `{ reason }` (`stock.receive`, D59): trừ lại tồn bằng dòng `DIEU_CHINH` âm, chuyển sang `CANCELLED`; thiếu tồn để trừ thì 409.
 
 - **Tạo:**
-  - Header chứa vị trí và ngày nhập; mỗi dòng gồm thuốc, số lô, hạn dùng, số lượng, giá mua, giá bán.
+  - Header chứa ngày nhập, nhà cung cấp, ghi chú; mỗi dòng gồm thuốc, số lô, hạn dùng, số lượng, giá mua và các phân bổ vị trí (mục "Phiếu nhập: một dòng chia nhiều vị trí" trong [inventory-flows.md](inventory-flows.md)).
   - Số lô bỏ trống thì mặc định là `ddMMyyyy` của ngày nhập.
-  - Hạn dùng không được trước hôm nay (theo ngày phòng khám) và không trước ngày nhập.
+  - Hạn dùng phải **sau hôm nay** (theo ngày phòng khám) và không trước ngày nhập, cho khớp với FEFO (coi lô hạn đến hôm nay là hết hạn). Xác nhận phiếu kiểm tra lại điều này (ADR D61 của EcosystemClinic).
   - Mỗi phiếu không lặp (thuốc, số lô, hạn dùng).
   - Vị trí và thuốc phải đang hoạt động.
 - **`CONFIRM`:**
@@ -59,6 +59,7 @@ Ba loại phiếu dùng chung `adapters/prisma-inventory-document-repository.ts`
 POST   /api/inventory/{count|transfers|dispatch}              tạo DRAFT (Idempotency-Key)
 PATCH  /api/inventory/{...}/:id                               sửa (chỉ DRAFT)
 POST   /api/inventory/{...}/:id/cancel                        hủy (chỉ DRAFT)
+POST   /api/inventory/{transfers|dispatch}/:id/void           hủy phiếu đã xác nhận, body { reason } (D59)
 POST   /api/inventory/{...}/:id/confirm                       xác nhận → ghi ledger (bắt buộc idempotency key)
 GET    /api/inventory/{...}?page&pageSize&search&date         danh sách + nextCode preview theo date
 ```
@@ -116,7 +117,7 @@ Response trả về tên field theo từng loại (`countCode/countDate`, `trans
 Logic phân bổ lô dùng chung giữa xem trước và hoàn thành phiếu, tách thành hàm thuần `allocateFefo()` (`application/fefo-preview-service.ts`) không IO, nhận danh sách dòng toa + danh sách tồn ứng viên + ngày phòng khám, trả về kết quả phân bổ — để preview và dispense luôn tính giống hệt nhau.
 
 - `POST /api/clinical/visits/:id/prescription/preview` gọi `previewPrescription()`: đọc tồn ngoài transaction, **chỉ đề xuất, không ghi ledger**. Dùng để xem trước trước khi quyết định.
-- `POST /api/clinical/visits/:id/complete` gọi `completeVisit()` (`application/dispense-prescription-service.ts`, repository `PrismaDispensePrescriptionRepository.completeVisit`): **hoàn thành phiếu khám và thực sự trừ tồn** (đường duy nhất; bỏ qua dòng `externalPurchase`; chuyển `Visit` sang `CONFIRMED` cùng transaction). Chạy trong một transaction Serializable duy nhất — khóa dòng `prescriptions`/`clinical_visits` bằng `SELECT ... FOR UPDATE`, đọc tồn kho mới nhất, chạy lại `allocateFefo()` (không tái dùng kết quả preview phía client vì tồn có thể đã đổi giữa lúc xem trước và lúc xác nhận), từ chối nếu không đủ tồn (`INSUFFICIENT_STOCK`), rồi gọi `postLedgerEntryInTransaction()` ghi một dòng `XUAT` cho mỗi lô được phân bổ và chuyển `Prescription.status` sang `CONFIRMED`. Idempotency key của request lưu ở bảng `prescription_dispense_requests` kèm kết quả phân bổ (cột `result`); gọi lại cùng key trả về nguyên kết quả cũ, không trừ tồn lần hai. Sau khi `CONFIRMED`, toa bị khóa — không còn sửa/xóa dòng được (muốn sửa sai cần cơ chế điều chỉnh riêng, chưa triển khai).
+- **Cũ, chỉ còn cho dữ liệu theo quy trình cũ:** `POST /api/clinical/visits/:id/complete` từng gọi `completeVisit()` (`application/dispense-prescription-service.ts`, repository `PrismaDispensePrescriptionRepository.completeVisit`): **hoàn thành phiếu khám và thực sự trừ tồn** (đường duy nhất; bỏ qua dòng `externalPurchase`; chuyển `Visit` sang `CONFIRMED` cùng transaction). Chạy trong một transaction Serializable duy nhất — khóa dòng `prescriptions`/`clinical_visits` bằng `SELECT ... FOR UPDATE`, đọc tồn kho mới nhất, chạy lại `allocateFefo()` (không tái dùng kết quả preview phía client vì tồn có thể đã đổi giữa lúc xem trước và lúc xác nhận), từ chối nếu không đủ tồn (`INSUFFICIENT_STOCK`), rồi gọi `postLedgerEntryInTransaction()` ghi một dòng `XUAT` cho mỗi lô được phân bổ và chuyển `Prescription.status` sang `CONFIRMED`. Idempotency key của request lưu ở bảng `prescription_dispense_requests` kèm kết quả phân bổ (cột `result`); gọi lại cùng key trả về nguyên kết quả cũ, không trừ tồn lần hai. Sau khi `CONFIRMED`, toa bị khóa — không còn sửa/xóa dòng được (muốn sửa sai cần cơ chế điều chỉnh riêng, chưa triển khai).
 - Chỉ chạy cho toa `DRAFT` của lượt khám `DRAFT`, có ít nhất một dòng, và mọi thuốc đang hoạt động. Hoàn thành phiếu dùng cùng điều kiện này cho các dòng cần trừ — nếu prescription không còn `DRAFT` (ví dụ đã dispense trước đó bằng key khác) thì bị từ chối ngay ở bước validate, trước khi chạy allocation.
 - Thứ tự ưu tiên lô: hạn dùng sớm nhất → ngày nhập đầu sớm nhất → số lô → mã vị trí → id.
 - Loại khỏi danh sách phân bổ, kèm lý do: thuốc ngừng (`INACTIVE_MEDICINE`), vị trí ngừng (`INACTIVE_LOCATION`), hết tồn (`ZERO_STOCK`), thiếu hạn dùng (`MISSING_EXPIRY`), và lô có hạn ≤ hôm nay (`EXPIRED`, theo ngày phòng khám).

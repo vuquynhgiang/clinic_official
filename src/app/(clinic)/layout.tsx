@@ -12,6 +12,7 @@ import { getPrismaClient } from "@/server/db/prisma";
 import { isParaclinicalStageActive, isVisitPaymentActive } from "@/server/settings/application/settings-service";
 import { getEntitlementState } from "@/server/entitlement/entitlement-client";
 import { ssoConfig } from "@/server/auth/application/sso-login";
+import { isInventoryVisible } from "@/server/inventory/application/inventory-visibility";
 
 import { FEATURE_FLAG_ASSISTANT, isFeatureEnabled } from "@/server/entitlement/feature-flags";
 import { isArchivedStatus, isReadOnlyStatus, SUBSCRIPTION_ARCHIVED_MESSAGE } from "@/server/entitlement/read-only";
@@ -50,7 +51,7 @@ export default async function ClinicLayout({ children }: { children: ReactNode }
     <>
       {/* Màu chủ đạo của phòng khám: ghi đè token --primary... (sáng và tối); trống thì giữ mặc định trong globals.css. */}
       {css && <style dangerouslySetInnerHTML={{ __html: css }} />}
-      <BrandProvider color={branding.color} logoUrl={branding.logoUrl}><PermissionsProvider enforced={mode === "enforce"} permissions={permissions}><ClinicShell clinicName={branding.name} paymentEnabled={await isVisitPaymentActive(getPrismaClient())} paraclinicalActive={await isParaclinicalStageActive(getPrismaClient(), entitlementState)} displayName={doctor.displayName} roleText={roleSummary(doctor.isOwner ?? true, doctor.roles ?? [])} subscriptionNotice={subscriptionNotice} subscriptionReadOnly={isReadOnlyStatus(entitlementState.entitlement?.status)} assistantEnabled={isFeatureEnabled(entitlementState, FEATURE_FLAG_ASSISTANT)} canSwitchClinic={canSwitchClinic}>{children}</ClinicShell></PermissionsProvider></BrandProvider>
+      <BrandProvider color={branding.color} logoUrl={branding.logoUrl}><PermissionsProvider enforced={mode === "enforce"} permissions={permissions}><ClinicShell clinicName={branding.name} paymentEnabled={await isVisitPaymentActive(getPrismaClient())} paraclinicalActive={await isParaclinicalStageActive(getPrismaClient(), entitlementState)} inventoryVisible={await isInventoryVisible(getPrismaClient(), entitlementState)} displayName={doctor.displayName} roleText={roleSummary(doctor.isOwner ?? true, doctor.roles ?? [])} subscriptionNotice={subscriptionNotice} subscriptionReadOnly={isReadOnlyStatus(entitlementState.entitlement?.status)} assistantEnabled={isFeatureEnabled(entitlementState, FEATURE_FLAG_ASSISTANT)} canSwitchClinic={canSwitchClinic}>{children}</ClinicShell></PermissionsProvider></BrandProvider>
     </>
   );
 }

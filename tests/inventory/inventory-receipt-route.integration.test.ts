@@ -3,11 +3,13 @@ import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { PATCH } from "@/app/api/inventory/receipts/[id]/route";
 import { GET as listReceipts, POST } from "@/app/api/inventory/receipts/route";
 import { POST as closeReceipt } from "@/app/api/inventory/receipts/[id]/close/route";
+import { POST as voidReceipt } from "@/app/api/inventory/receipts/[id]/void/route";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient, disconnectPrisma } from "@/server/db/prisma";
 import { PrismaInventoryReceiptRepository } from "@/server/inventory/adapters/prisma-inventory-receipt-repository";
 import { finalizeInventoryReceipt } from "@/server/inventory/application/close-inventory-receipt";
 import { resetTestDatabase } from "./test-database";
+import { clinicToday } from "@/shared/clinic-date";
 
 vi.mock("@/server/auth/application/session-guard", () => ({ getCurrentDoctor: vi.fn() }));
 
@@ -153,6 +155,18 @@ describe("Inventory receipt API", () => {
     expect(await prisma.inventoryReceipt.count()).toBe(0);
   });
 
+  it("D61: từ chối lô có hạn dùng đúng hôm nay (FEFO coi là đã hết hạn); hạn ngày mai thì nhận", async () => {
+    const today = clinicToday();
+    const body = payload({ receiptDate: today, lines: [{ ...payload().lines[0], expiredDate: today }] });
+    const response = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(body) }));
+    expect(response.status).toBe(400);
+    expect((await response.json()).error.message).toContain("Hạn dùng phải sau hôm nay");
+    expect(await prisma.inventoryReceipt.count()).toBe(0);
+    const tomorrow = new Date(Date.parse(`${today}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+    const ok = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload({ receiptDate: today, lines: [{ ...payload().lines[0], expiredDate: tomorrow }] })) }));
+    expect(ok.status).toBe(201);
+  });
+
   it("sửa được DRAFT, nhưng từ chối sửa phiếu đã khóa", async () => {
     const createResponse = await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload()) }));
     const created = (await createResponse.json() as { item: { id: string } }).item;
@@ -193,5 +207,45 @@ describe("Inventory receipt API", () => {
     expect((await closeReceipt(new Request("http://localhost/api/inventory/receipts/close", { method: "POST", body: JSON.stringify({ action: "CONFIRM" }) }), { params: Promise.resolve({ id: secondId }) })).status).toBe(200);
     expect(await prisma.lot.count({ where: { medicineId, lotNumber: "LOT-SHARED" } })).toBe(2);
     expect(await prisma.inventoryLedger.count()).toBe(2);
+  });
+
+  describe("D59: hủy phiếu nhập đã xác nhận", () => {
+    const voidRequest = (id: string, body: unknown) => voidReceipt(new Request(`http://localhost/api/inventory/receipts/${id}/void`, { method: "POST", body: JSON.stringify(body) }), { params: Promise.resolve({ id }) });
+    async function confirmedReceipt() {
+      const created = (await (await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload()) }))).json() as { item: { id: string } }).item;
+      expect((await closeReceipt(new Request("http://localhost/api/inventory/receipts/close", { method: "POST", body: JSON.stringify({ action: "CONFIRM" }) }), { params: Promise.resolve({ id: created.id }) })).status).toBe(200);
+      return created.id;
+    }
+
+    it("trừ lại tồn bằng điều chỉnh âm, giữ bút toán gốc, lưu lý do; gọi lại thì replay", async () => {
+      const id = await confirmedReceipt();
+      expect(await prisma.stockByLocation.aggregate({ _sum: { qtyOnHand: true } })).toMatchObject({ _sum: { qtyOnHand: 5 } });
+      expect((await voidRequest(id, { reason: "ab" })).status).toBe(400);
+      const response = await voidRequest(id, { reason: "Nhập nhầm nhà cung cấp" });
+      expect(response.status).toBe(200);
+      expect(await prisma.inventoryReceipt.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "CANCELLED", voidReason: "Nhập nhầm nhà cung cấp", voidedBy: doctorId });
+      expect(await prisma.stockByLocation.aggregate({ _sum: { qtyOnHand: true } })).toMatchObject({ _sum: { qtyOnHand: 0 } });
+      const ledgers = await prisma.inventoryLedger.findMany({ orderBy: { performedAt: "asc" } });
+      expect(ledgers.map((ledger) => [ledger.type, ledger.qtyDelta])).toEqual([["NHAP", 5], ["DIEU_CHINH", -5]]);
+      expect(ledgers[1]!.adjustmentId).not.toBeNull();
+      expect(await prisma.auditEvent.count({ where: { action: "INVENTORY_RECEIPT_VOIDED", objectId: id } })).toBe(1);
+      expect((await voidRequest(id, { reason: "Nhập nhầm nhà cung cấp" })).status).toBe(200);
+      expect(await prisma.inventoryLedger.count()).toBe(2);
+      const reconfirm = await closeReceipt(new Request("http://localhost/api/inventory/receipts/close", { method: "POST", body: JSON.stringify({ action: "CONFIRM" }) }), { params: Promise.resolve({ id }) });
+      expect(reconfirm.status).toBe(409);
+      expect(await prisma.inventoryLedger.count()).toBe(2);
+    });
+
+    it("từ chối khi hàng đã dùng một phần, và từ chối phiếu nháp", async () => {
+      const id = await confirmedReceipt();
+      await prisma.stockByLocation.updateMany({ data: { qtyOnHand: 3 } });
+      const response = await voidRequest(id, { reason: "Nhập nhầm" });
+      expect(response.status).toBe(409);
+      expect((await response.json()).error.message).toContain("đã được bán, chuyển hoặc xuất");
+      expect(await prisma.inventoryReceipt.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "CONFIRMED", voidedAt: null });
+      expect(await prisma.inventoryLedger.count()).toBe(1);
+      const draft = (await (await POST(new Request("http://localhost/api/inventory/receipts", { method: "POST", body: JSON.stringify(payload()) }))).json() as { item: { id: string } }).item;
+      expect((await voidRequest(draft.id, { reason: "Không phải phiếu đã xác nhận" })).status).toBe(409);
+    });
   });
 });
