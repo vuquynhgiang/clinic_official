@@ -1,5 +1,6 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as upcomingRoute } from "@/app/api/reminders/revisits/upcoming/route";
+import { GET as remindersRoute } from "@/app/api/reminders/revisits/route";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { hashPassword } from "@/server/auth/domain/password";
 import { getPrismaClient, disconnectPrisma } from "@/server/db/prisma";
@@ -78,5 +79,34 @@ describe("lịch tái khám sắp tới", () => {
     for (const days of ["0", "91", "abc", "1.5"]) expect((await call(`?days=${days}`)).status).toBe(400);
     mockedDoctor.mockResolvedValue(null);
     expect((await call()).status).toBe(401);
+  });
+});
+
+describe("nhắc tái khám (cần nhắc hôm nay, quá hạn)", () => {
+  const reminders = async () => { const response = await remindersRoute(new Request("http://localhost/api/reminders/revisits")); return response.json() as Promise<{ dueToday: Array<{ patientName: string }>; overdue: Array<{ patientName: string; overdueDays: number }> }>; };
+
+  it("quay lại khám đúng ngày hẹn thì không còn quá hạn; bỏ bệnh nhân ngưng hoạt động; nhiều phiếu cùng ngày hẹn chỉ một dòng", async () => {
+    const sameDay = await patient("Đúng ngày"); const inactive = await patient("Ngưng", false); const twice = await patient("Hai phiếu"); const late = await patient("Quá hạn"); const due = await patient("Sắp tới");
+    await visit(sameDay.id, -10, -3);
+    await visit(sameDay.id, -3, null); // quay lại đúng ngày hẹn
+    await visit(inactive.id, -10, -3);
+    await visit(twice.id, -12, -2);
+    await visit(twice.id, -9, -2);
+    await visit(late.id, -10, -4);
+    await visit(due.id, -5, 2); // ngày nhắc = hẹn - 2 ngày = hôm nay
+    const body = await reminders();
+    expect(body.overdue.map((item) => [item.patientName, item.overdueDays])).toEqual([["Quá hạn", 4], ["Hai phiếu", 2]]);
+    expect(body.dueToday.map((item) => item.patientName)).toEqual(["Sắp tới"]);
+  });
+
+  it("D64: cần nhắc từ hẹn trừ 2 tới hết ngày hẹn; đã đặt lịch hẹn mới thì không nhắc nữa", async () => {
+    const d0 = await patient("Hẹn hôm nay"); const d1 = await patient("Hẹn mai"); const d3 = await patient("Hẹn ba ngày nữa"); const rebooked = await patient("Đã hẹn lại"); const lateRebooked = await patient("Quá hạn đã hẹn lại");
+    await visit(d0.id, -7, 0); await visit(d1.id, -7, 1); await visit(d3.id, -7, 3); await visit(rebooked.id, -7, 1); await visit(lateRebooked.id, -10, -2);
+    const at = (offset: number) => new Date(`${addDays(today(), offset)}T03:00:00Z`);
+    await prisma.appointment.create({ data: { appointmentCode: "LH-R1", patientId: rebooked.id, scheduledAt: at(1), createdBy: doctorId } });
+    await prisma.appointment.create({ data: { appointmentCode: "LH-R2", patientId: lateRebooked.id, scheduledAt: at(5), createdBy: doctorId } });
+    const body = await reminders();
+    expect(body.dueToday.map((item) => item.patientName).sort()).toEqual(["Hẹn hôm nay", "Hẹn mai"].sort());
+    expect(body.overdue).toEqual([]);
   });
 });

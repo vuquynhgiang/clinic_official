@@ -1,16 +1,16 @@
 import type { Prisma, PrismaClient, PatientGender as PrismaPatientGender } from "@/generated/prisma/client";
 import { allocateDailySequence } from "@/server/shared/upsert";
 import type { PatientRepository, PatientListResult, PatientRecord, PatientDuplicateCandidate } from "../application/patient-service";
-import { PatientDomainError, type PatientFilter, type PatientInput } from "../domain/patient-command";
+import { PatientDomainError, type PatientFilter, type PatientInput, type PatientStatusInput } from "../domain/patient-command";
 import { normalizePhone } from "../domain/patient-command";
-import { clinicTodayDate } from "@/shared/clinic-date";
+import { clinicDayRange, clinicToday, clinicTodayDate } from "@/shared/clinic-date";
 import { isPrismaErrorCode } from "@/server/shared/domain-error";
 
 const genderToPrisma = { Nam: "MALE", Nữ: "FEMALE", Khác: "OTHER", "Chưa xác định": "UNKNOWN" } as const;
 const genderFromPrisma: Record<PrismaPatientGender, PatientRecord["gender"]> = { MALE: "Nam", FEMALE: "Nữ", OTHER: "Khác", UNKNOWN: "Chưa xác định" };
 
-function toRecord(patient: { id: string; patientCode: string; fullName: string; gender: PrismaPatientGender; birthDate: Date | null; birthYear: number | null; phoneRaw: string | null; address: string | null; provinceId: string | null; wardId: string | null; province?: { id: string; code: string; name: string } | null; ward?: { id: string; code: string; name: string } | null; notes: string | null; nationalId: string | null; healthId: string | null; insuranceNumber: string | null; guardianName: string | null; guardianPhone: string | null; guardianAddress: string | null; active: boolean; createdAt: Date; updatedAt: Date }): PatientRecord {
-  return { ...patient, province: patient.province ?? null, ward: patient.ward ?? null, gender: genderFromPrisma[patient.gender] };
+function toRecord(patient: { id: string; patientCode: string; fullName: string; gender: PrismaPatientGender; birthDate: Date | null; birthYear: number | null; phoneRaw: string | null; address: string | null; provinceId: string | null; wardId: string | null; province?: { id: string; code: string; name: string } | null; ward?: { id: string; code: string; name: string } | null; notes: string | null; nationalId: string | null; healthId: string | null; insuranceNumber: string | null; guardianName: string | null; guardianPhone: string | null; guardianAddress: string | null; active: boolean; inactiveReason?: string | null; inactivatedAt?: Date | null; createdAt: Date; updatedAt: Date }): PatientRecord {
+  return { ...patient, inactiveReason: patient.inactiveReason ?? null, inactivatedAt: patient.inactivatedAt ?? null, province: patient.province ?? null, ward: patient.ward ?? null, gender: genderFromPrisma[patient.gender] };
 }
 function toCandidate(patient: Parameters<typeof toRecord>[0]): PatientDuplicateCandidate {
   const record = toRecord(patient);
@@ -40,7 +40,8 @@ export class PrismaPatientRepository implements PatientRepository {
   async list(filter: PatientFilter): Promise<PatientListResult> {
     const search = filter.search.trim();
     const phoneVariants = search ? phoneSearchVariants(search) : [];
-    const conditions: Prisma.PatientWhereInput[] = [{ active: true }];
+    const state = new Set(filter.state.length > 0 ? filter.state : ["active"]);
+    const conditions: Prisma.PatientWhereInput[] = state.size === 2 ? [] : [{ active: state.has("active") }];
     if (search) conditions.push({ OR: [{ patientCode: { contains: search, mode: "insensitive" } }, { fullName: { contains: search, mode: "insensitive" } }, { phoneRaw: { contains: search, mode: "insensitive" } }, ...phoneVariants.map((variant) => ({ phoneNormalized: { contains: variant } }))] });
     if (filter.gender.length > 0) conditions.push({ gender: { in: filter.gender.map((gender) => genderToPrisma[gender]) } });
     const phone = new Set(filter.phone);
@@ -103,6 +104,25 @@ export class PrismaPatientRepository implements PatientRepository {
       const patient = await transaction.patient.create({ data: { patientCode, ...toData(input) }, include: { province: true, ward: true } });
       await transaction.patientCreateRequest.create({ data: { idempotencyKey, requestHash, patientId: patient.id } });
       await transaction.auditEvent.create({ data: { actorId, action: "PATIENT_CREATED", objectType: "Patient", objectId: patient.id, metadata: { patientCode } } });
+      return toRecord(patient);
+    });
+  }
+
+  async setStatus(id: string, status: PatientStatusInput, actorId: string) {
+    return this.prisma.$transaction(async (transaction) => {
+      const current = await transaction.patient.findUnique({ where: { id }, select: { id: true, patientCode: true, active: true } });
+      if (!current) throw new PatientDomainError("NOT_FOUND", "Không tìm thấy hồ sơ bệnh nhân.");
+      if (current.active === status.active) return toRecord(await transaction.patient.findUniqueOrThrow({ where: { id }, include: { province: true, ward: true } }));
+      if (!status.active) {
+        // Không để việc dở dang trỏ vào hồ sơ đã ngừng: phiếu khám nháp hoặc lịch hẹn Đã đặt từ hôm nay phải xử lý trước.
+        const [drafts, booked] = await Promise.all([
+          transaction.visit.count({ where: { patientId: id, status: "DRAFT" } }),
+          transaction.appointment.count({ where: { patientId: id, status: "BOOKED", scheduledAt: { gte: clinicDayRange(clinicToday()).start } } }),
+        ]);
+        if (drafts > 0 || booked > 0) throw new PatientDomainError("CONFLICT", `Hồ sơ còn ${[drafts ? `${drafts} phiếu khám nháp` : "", booked ? `${booked} lịch hẹn đã đặt` : ""].filter(Boolean).join(" và ")}. Hoàn thành hoặc hủy trước khi ngừng hồ sơ.`);
+      }
+      const patient = await transaction.patient.update({ where: { id }, data: status.active ? { active: true, inactiveReason: null, inactivatedAt: null, inactivatedBy: null } : { active: false, inactiveReason: status.reason, inactivatedAt: new Date(), inactivatedBy: actorId }, include: { province: true, ward: true } });
+      await transaction.auditEvent.create({ data: { actorId, action: status.active ? "PATIENT_REACTIVATED" : "PATIENT_DEACTIVATED", objectType: "Patient", objectId: id, metadata: { patientCode: current.patientCode, ...(status.active ? {} : { reason: status.reason }) } } });
       return toRecord(patient);
     });
   }

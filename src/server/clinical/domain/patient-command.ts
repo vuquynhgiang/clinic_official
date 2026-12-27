@@ -40,6 +40,8 @@ export const PatientFilterSchema = z.object({
   /** Bộ lọc: cùng nhóm là HOẶC, khác nhóm là VÀ. Giới tính "a,b"; SĐT "has" (có) / "none" (chưa có), chọn cả hai = không lọc. */
   gender: csvList(PatientGenderSchema).default([]),
   phone: csvList(z.enum(["has", "none"])).default([]),
+  /** D65: "active" (mặc định khi không truyền) / "inactive"; chọn cả hai = mọi hồ sơ. */
+  state: csvList(z.enum(["active", "inactive"])).default([]),
   /** Sắp xếp theo cột; không truyền = mới tạo trước. */
   sort: z.enum(["patientCode", "fullName", "phoneRaw", "gender", "birth"]).optional(),
   dir: z.enum(["asc", "desc"]).default("asc"),
@@ -52,6 +54,18 @@ export type PatientInput = z.infer<typeof PatientInputSchema>;
 export type PatientFilter = z.infer<typeof PatientFilterSchema>;
 
 const PatientIdSchema = z.string().uuid("Mã hồ sơ không hợp lệ.");
+
+/** D65: ngừng hồ sơ cần lý do (3–500 ký tự); dùng lại thì không cần. */
+export const PatientStatusSchema = z.discriminatedUnion("active", [
+  z.object({ active: z.literal(false), reason: z.string({ error: "Nhập lý do ngừng hồ sơ." }).trim().min(3, "Nhập lý do ngừng hồ sơ (tối thiểu 3 ký tự).").max(500, "Lý do tối đa 500 ký tự.") }),
+  z.object({ active: z.literal(true) }),
+], { error: "Chọn ngừng hoặc dùng lại hồ sơ." });
+export type PatientStatusInput = z.infer<typeof PatientStatusSchema>;
+export function parsePatientStatus(input: unknown): PatientStatusInput {
+  const result = PatientStatusSchema.safeParse(input);
+  if (!result.success) throw new PatientDomainError("VALIDATION_ERROR", result.error.issues[0]?.message ?? "Trạng thái hồ sơ không hợp lệ.");
+  return result.data;
+}
 
 export function normalizePhone(value: string | null | undefined): string | null {
   if (!value) return null;

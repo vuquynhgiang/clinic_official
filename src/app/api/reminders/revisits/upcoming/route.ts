@@ -21,4 +21,5 @@ async function getHandler(request: Request): Promise<Response> {
   }
 }
 
-export const GET = guardRoute("visit.view", getHandler);
+/** D63: lễ tân (appointment.manage) cũng xem được để gọi nhắc, đặt lịch; dữ liệu chỉ gồm bệnh nhân, số điện thoại và ngày. */
+export const GET = guardRoute(["visit.view", "appointment.manage"], getHandler, { any: true });

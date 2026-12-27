@@ -22,7 +22,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState, type DragEvent } from "react";
 import { patientHistoryPath, visitLinkFrom } from "@/shared/visit-back";
 import {
-  Button, Checkbox, Popover, DatePicker, Form, Input, Modal, Select, Space, Tooltip, Typography, Flex,
+  Button, Checkbox, Popover, DatePicker, Form, Input, Modal, Select, Space, Tag, Tooltip, Typography, Flex,
   type TableColumnsType,
 } from "antd";
 import { EditOutlined, PlusOutlined, ControlOutlined, WarningOutlined, FileTextOutlined, UploadOutlined } from "@ant-design/icons";
@@ -49,7 +49,7 @@ type Patient = {
   provinceId: string | null; wardId: string | null;
   province: { id: string; name: string } | null; ward: { id: string; name: string } | null;
   nationalId: string | null; healthId: string | null; insuranceNumber: string | null; guardianName: string | null; guardianPhone: string | null; guardianAddress: string | null;
-  active: boolean; createdAt: string; updatedAt: string;
+  active: boolean; inactiveReason?: string | null; inactivatedAt?: string | null; createdAt: string; updatedAt: string;
 };
 type Candidate = Pick<Patient, "id" | "patientCode" | "fullName" | "gender" | "birthDate" | "birthYear" | "phoneRaw">;
 type VisitSummary = { id: string; visitCode: string | null; status: "DRAFT" | "CONFIRMED" | "CANCELLED"; visitDate: string; diagnosis: string; diagnoses: Array<{ icdCode: string; icdName: string }>; conclusion: string };
@@ -121,7 +121,7 @@ export function PatientsWorkspace({
   const hydrated = useHydrated();
   const [items, setItems] = useState(initialItems);
   const [submittedSearch, setSubmittedSearch] = useState("");
-  const [filters, setFilters] = useState<Record<string, string[]>>({ gender: [], phone: [] });
+  const [filters, setFilters] = useState<Record<string, string[]>>({ gender: [], phone: [], state: [] });
   const [sort, setSort] = useState<{ key: PatientColumnKey; dir: "asc" | "desc" } | null>(null);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(initialTotal);
@@ -140,6 +140,10 @@ export function PatientsWorkspace({
   const [historyItems, setHistoryItems] = useState<VisitSummary[]>([]);
   const [historyLoading, setHistoryLoading] = useState(false);
   const [historyError, setHistoryError] = useState("");
+  const [deactivateOpen, setDeactivateOpen] = useState(false);
+  const [deactivateReason, setDeactivateReason] = useState("");
+  const [statusError, setStatusError] = useState("");
+  const [statusSaving, setStatusSaving] = useState(false);
   const requestRef = useRef(0);
   const PAGE_SIZE = 10;
   const patientColumns = useTableColumns("thclinic.patients", defaultPatientColumns, { patientCode: 160, fullName: 240, phoneRaw: 160, gender: 130, birth: 160, actions: 140 });
@@ -175,7 +179,7 @@ export function PatientsWorkspace({
       const params = new URLSearchParams({ page: String(targetPage), pageSize: String(PAGE_SIZE) });
       if (targetSearch.trim()) params.set("search", targetSearch.trim());
       if (targetSort) { params.set("sort", targetSort.key); params.set("dir", targetSort.dir); }
-      for (const key of ["gender", "phone"]) if (targetFilters[key]?.length) params.set(key, targetFilters[key].join(","));
+      for (const key of ["gender", "phone", "state"]) if (targetFilters[key]?.length) params.set(key, targetFilters[key].join(","));
       const result = await apiFetch<{ items?: Patient[]; page?: number; total?: number; totalPages?: number }>(
         `/api/clinical/patients?${params}`
       );
@@ -202,6 +206,8 @@ export function PatientsWorkspace({
     groups: [
       { key: "gender", options: [{ value: "Nam", label: "Nam" }, { value: "Nữ", label: "Nữ" }, { value: "Khác", label: "Khác" }] },
       { key: "phone", options: [{ value: "has", label: "Có SĐT" }, { value: "none", label: "Chưa có SĐT" }] },
+      // D65: mặc định chỉ hồ sơ đang dùng; chọn "Đã ngừng" để tìm hồ sơ cần dùng lại.
+      { key: "state", options: [{ value: "active", label: "Đang dùng" }, { value: "inactive", label: "Đã ngừng" }] },
     ],
     state: { query: submittedSearch, filters },
     onChange: (next) => { setSubmittedSearch(next.query); setFilters(next.filters); void load(1, next.query, next.filters); },
@@ -231,6 +237,18 @@ export function PatientsWorkspace({
     setError(""); setCandidates([]); setConfirmDuplicate(false);
     setIdempotencyKey("");
     setModalOpen(true);
+  }
+
+  /** D65: ngừng hồ sơ (bắt buộc lý do) hoặc dùng lại. Lịch sử khám giữ nguyên. */
+  async function changeStatus(active: boolean) {
+    if (!editing) return;
+    setStatusSaving(true); setStatusError("");
+    try {
+      const result = await apiFetch<{ item: Patient }>(`/api/clinical/patients/${editing.id}/status`, { body: active ? { active: true } : { active: false, reason: deactivateReason.trim() } });
+      if (!result.ok) { setStatusError(apiErrorMessage(result, "Không thể đổi trạng thái hồ sơ.")); return; }
+      setDeactivateOpen(false); setDeactivateReason(""); setModalOpen(false);
+      await load(page, submittedSearch, filters);
+    } finally { setStatusSaving(false); }
   }
 
   function closeModal() {
@@ -304,7 +322,7 @@ export function PatientsWorkspace({
     },
     fullName: {
       title: "Họ tên", dataIndex: "fullName", key: "fullName", width: 240,
-      render: (name: string) => <Text strong>{name}</Text>,
+      render: (name: string, record: Patient) => record.active ? <Text strong>{name}</Text> : <span className="cell-stack"><span><Text strong type="secondary">{name}</Text> <Tag>Đã ngừng</Tag></span>{record.inactiveReason && <Text type="secondary" style={{ fontSize: 12 }}>{record.inactiveReason}</Text>}</span>,
     },
     phoneRaw: { title: "Điện thoại", dataIndex: "phoneRaw", key: "phoneRaw", width: 160, render: (v: string | null) => v ?? "—" },
     gender: { title: "Giới tính", dataIndex: "gender", key: "gender", width: 130 },
@@ -409,7 +427,7 @@ export function PatientsWorkspace({
             showSizeChanger: false,
           }}
           locale={{
-            emptyText: submittedSearch || filters.gender.length > 0 || filters.phone.length > 0 ? (
+            emptyText: submittedSearch || filters.gender.length > 0 || filters.phone.length > 0 || (filters.state?.length ?? 0) > 0 ? (
               <div style={{ padding: "24px 0", textAlign: "center" }}>
                 <Text strong>Không tìm thấy hồ sơ phù hợp</Text>
                 <br />
@@ -458,11 +476,9 @@ export function PatientsWorkspace({
                     </li>
                   ))}
                 </ul>
-                {!editing && (
-                  <button type="button" className="gcal-pill gcal-pill-filled" onClick={() => { setConfirmDuplicate(true); setCandidates([]); setError(""); }}>
-                    Tôi xác nhận vẫn tạo hồ sơ mới
-                  </button>
-                )}
+                <button type="button" className="gcal-pill gcal-pill-filled" onClick={() => { setConfirmDuplicate(true); setCandidates([]); setError(""); }}>
+                  {editing ? "Tôi xác nhận đây là người khác, vẫn lưu" : "Tôi xác nhận vẫn tạo hồ sơ mới"}
+                </button>
               </div>
           </div>
         )}
@@ -564,13 +580,28 @@ export function PatientsWorkspace({
           
 
           </SectionScroll>
+          {editing && !editing.active && <Note style={{ marginTop: 12 }}>Hồ sơ đã ngừng{editing.inactiveReason ? `: ${editing.inactiveReason}` : ""}. Không tìm, đặt lịch hay lấy số được cho tới khi dùng lại.</Note>}
+          {statusError && !deactivateOpen && <Note tone="danger" style={{ marginTop: 12 }}>{statusError}</Note>}
           <Flex justify="flex-end" gap={8} style={{ marginTop: 12 }}>
+            {editing && (editing.active
+              ? <button type="button" className="gcal-pill gcal-pill-filled" style={{ marginInlineEnd: "auto" }} disabled={!can("patient.manage") || statusSaving} onClick={() => { setStatusError(""); setDeactivateReason(""); setDeactivateOpen(true); }}>Ngừng hồ sơ</button>
+              : <button type="button" className="gcal-pill gcal-pill-filled" style={{ marginInlineEnd: "auto" }} disabled={!can("patient.manage") || statusSaving} onClick={() => void changeStatus(true)}>Dùng lại hồ sơ</button>)}
             <button type="button" className="gcal-pill gcal-pill-filled" onClick={closeModal}>Hủy</button>
             <button type="submit" className="gcal-pill gcal-pill-primary" disabled={saving}>
-              {saving ? "Đang lưu…" : editing ? "Lưu thay đổi" : confirmDuplicate ? "Xác nhận tạo hồ sơ" : "Tạo hồ sơ"}
+              {saving ? "Đang lưu…" : editing ? (confirmDuplicate ? "Xác nhận lưu thay đổi" : "Lưu thay đổi") : confirmDuplicate ? "Xác nhận tạo hồ sơ" : "Tạo hồ sơ"}
             </button>
           </Flex>
         </Form>
+      </Modal>}
+
+      {hydrated && <Modal
+        open={deactivateOpen} onCancel={() => setDeactivateOpen(false)} onOk={() => void changeStatus(false)} okText="Ngừng hồ sơ" cancelText="Giữ lại" centered destroyOnHidden
+        okButtonProps={{ danger: true, loading: statusSaving, disabled: deactivateReason.trim().length < 3 }}
+        title={<ModalTitle icon={<WarningOutlined />}>{`Ngừng hồ sơ ${editing?.patientCode ?? ""}?`}</ModalTitle>}
+      >
+        <Text type="secondary">Hồ sơ ngừng sẽ không hiện khi tìm, đặt lịch, lấy số; lịch sử khám giữ nguyên và dùng lại được bất cứ lúc nào. Dùng cho hồ sơ tạo trùng hoặc nhập nhầm.</Text>
+        {statusError && <Note tone="danger" style={{ marginTop: 12 }}>{statusError}</Note>}
+        <Form layout="vertical" style={{ marginTop: 12 }}><Form.Item label="Lý do" required><Input.TextArea rows={3} maxLength={500} value={deactivateReason} onChange={(event) => setDeactivateReason(event.target.value)} placeholder="Ví dụ: trùng hồ sơ BN261201-003" /></Form.Item></Form>
       </Modal>}
 
       {hydrated && <Modal

@@ -28,7 +28,8 @@ async function patchHandler(request: Request, context: RouteContext): Promise<Re
   let input: unknown;
   try { input = await request.json(); } catch { return Response.json({ error: { code: "VALIDATION_ERROR", message: "JSON request không hợp lệ." } }, { status: 400 }); }
   try {
-    const item = await updatePatient((await context.params).id, input, doctor.id, new PrismaPatientRepository(getPrismaClient()));
+    const confirmDuplicate = typeof input === "object" && input !== null && (input as Record<string, unknown>).confirmDuplicate === true;
+    const item = await updatePatient((await context.params).id, input, doctor.id, new PrismaPatientRepository(getPrismaClient()), { confirmDuplicate });
     schedulePatientAppSync();
     return Response.json({ item });
   } catch (error) { return errorResponse(error); }

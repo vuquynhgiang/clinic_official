@@ -27,11 +27,13 @@ export type RevisitCandidate = {
   phoneRaw: string | null;
   visitDate: string;
   revisitDate: string;
-  /** true nếu bệnh nhân đã có một Visit khác với visitDate sau revisitDate này (đã quay lại tái khám). */
+  /** true nếu bệnh nhân đã có một Visit (chưa hủy) với visitDate từ revisitDate này trở đi (đã quay lại tái khám). */
   hasLaterVisit: boolean;
+  /** true nếu bệnh nhân đã có lịch hẹn Đã đặt từ hôm nay trở đi: đã hẹn lại, không cần nhắc (D64). */
+  hasUpcomingAppointment: boolean;
 };
 
-export type UpcomingRevisit = Omit<RevisitCandidate, "hasLaterVisit">;
+export type UpcomingRevisit = Omit<RevisitCandidate, "hasLaterVisit" | "hasUpcomingAppointment">;
 export type UpcomingRevisitResult = { clinicDate: string; from: string; to: string; items: UpcomingRevisit[] };
 
 export const DEFAULT_UPCOMING_DAYS = 30;
@@ -53,7 +55,7 @@ export async function listRevisitReminders(repository: RevisitReminderRepository
   const dueToday: RevisitReminder[] = [];
   const overdue: RevisitReminder[] = [];
   for (const candidate of candidates) {
-    if (candidate.hasLaterVisit) continue;
+    if (candidate.hasLaterVisit || candidate.hasUpcomingAppointment) continue;
     const group = groupForRevisit(candidate.revisitDate, clinicDate);
     if (!group) continue;
     const overdueDays = group === "OVERDUE" ? daysBetween(candidate.revisitDate, clinicDate) : 0;

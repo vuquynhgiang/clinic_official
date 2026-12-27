@@ -59,6 +59,7 @@ const CASES: Case[] = [
   { route: "clinical/patients", method: "GET", needs: ["patient.view"], allow: ["MANAGER", "RECEPTIONIST", "DOCTOR", "TECHNICIAN", "CASHIER"] },
   { route: "clinical/patients", method: "POST", needs: ["patient.manage"], allow: ["MANAGER", "RECEPTIONIST"] },
   { route: "clinical/patients/suggest", method: "GET", needs: ["patient.manage"], allow: ["MANAGER", "RECEPTIONIST"] },
+  { route: `clinical/patients/${ID}/status`, method: "POST", needs: ["patient.manage"], allow: ["MANAGER", "RECEPTIONIST"] }, // D65
   { route: "clinical/appointments", method: "GET", needs: ["appointment.view"], allow: ["MANAGER", "RECEPTIONIST", "DOCTOR"] },
   { route: "clinical/appointments", method: "POST", needs: ["appointment.manage"], allow: ["MANAGER", "RECEPTIONIST"] },
   { route: `clinical/appointments/${ID}/arrive`, method: "POST", needs: ["appointment.manage"], allow: ["MANAGER", "RECEPTIONIST"] }, // phiếu nháp sinh ra là hệ quả của việc tiếp đón, lễ tân không cần quyền ghi phiếu
@@ -81,7 +82,8 @@ const CASES: Case[] = [
   { route: `clinical/visits/${ID}/national-prescription`, method: "GET", needs: ["prescription.view"], allow: ["MANAGER", "DOCTOR", "PHARMACIST"] },
   { route: `clinical/visits/${ID}/paraclinical-orders`, method: "GET", needs: ["paraclinical.view"], allow: ["MANAGER", "DOCTOR", "TECHNICIAN"] },
   { route: `clinical/patients/${ID}/body-sites`, method: "GET", needs: ["visit.clinical.view"], allow: ["MANAGER", "DOCTOR"] },
-  { route: "reminders/revisits", method: "GET", needs: ["visit.view"], allow: ["MANAGER", "DOCTOR", "TECHNICIAN", "CASHIER", "PHARMACIST"] },
+  { route: "reminders/revisits", method: "GET", needs: ["visit.view", "appointment.manage"], allow: ["MANAGER", "RECEPTIONIST", "DOCTOR", "TECHNICIAN", "CASHIER", "PHARMACIST"] }, // D63
+  { route: "reminders/revisits/upcoming", method: "GET", needs: ["visit.view", "appointment.manage"], allow: ["MANAGER", "RECEPTIONIST", "DOCTOR", "TECHNICIAN", "CASHIER", "PHARMACIST"] }, // D63
   { route: "inventory/stock", method: "GET", needs: ["stock.view", "visit.write"], allow: ["MANAGER", "DOCTOR", "PHARMACIST", "STOREKEEPER"] }, // bác sĩ cần xem tồn khi kê toa (any-of)
   { route: "inventory/stock/card", method: "GET", needs: ["stock.view"], allow: ["MANAGER", "PHARMACIST", "STOREKEEPER"] },
   { route: "inventory/receipts", method: "GET", needs: ["stock.view"], allow: ["MANAGER", "PHARMACIST", "STOREKEEPER"] },

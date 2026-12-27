@@ -33,16 +33,16 @@ export default async function DashboardPage() {
   if (!isFeatureEnabled(entitlementState, FEATURE_FLAG_ASSISTANT) || !can("assistant.use")) redirect(can("report.view") ? "/reports?tab=overview" : firstAllowedPath(can));
 
   const db = getPrismaClient();
-  // Việc cần làm chỉ lấy dữ liệu mà người dùng được xem: tái khám cần visit.view, hạn dùng lô cần stock.view.
+  // Việc cần làm chỉ lấy dữ liệu mà người dùng được xem: tái khám cần visit.view hoặc appointment.manage (D63), hạn dùng lô cần stock.view.
   const [alerts, reminders] = await Promise.all([
     can("stock.view") ? listInventoryAlerts(new PrismaInventoryAlertRepository(db), doctor.id) : Promise.resolve({ expiryAlerts: [] as Array<{ id: string; medicineName: string; lotNumber: string; severity: string }> }),
-    can("visit.view") ? listRevisitReminders(new PrismaRevisitReminderRepository(db)) : Promise.resolve({ overdue: [], dueToday: [] }),
+    can("visit.view") || can("appointment.manage") ? listRevisitReminders(new PrismaRevisitReminderRepository(db)) : Promise.resolve({ overdue: [], dueToday: [] }),
   ]);
 
   const urgentExpiryAlerts = alerts.expiryAlerts.filter((item) => item.severity === "EXPIRED" || item.severity === "TODAY");
   const tasks: DashboardTask[] = [
-    ...reminders.overdue.map((item) => ({ key: `revisit-${item.visitId}`, label: `${item.patientName} quá hạn tái khám ${item.overdueDays} ngày`, href: visitLinkFrom(item.visitId, "/"), tag: "Tái khám", tagColor: "error" as const })),
-    ...reminders.dueToday.map((item) => ({ key: `revisit-${item.visitId}`, label: `${item.patientName} cần nhắc tái khám hôm nay`, href: visitLinkFrom(item.visitId, "/"), tag: "Tái khám", tagColor: "processing" as const })),
+    ...reminders.overdue.map((item) => ({ key: `revisit-${item.visitId}`, label: `${item.patientName} quá hạn tái khám ${item.overdueDays} ngày`, href: can("visit.view") ? visitLinkFrom(item.visitId, "/") : "/appointments", tag: "Tái khám", tagColor: "error" as const })),
+    ...reminders.dueToday.map((item) => ({ key: `revisit-${item.visitId}`, label: `${item.patientName} cần nhắc tái khám hôm nay`, href: can("visit.view") ? visitLinkFrom(item.visitId, "/") : "/appointments", tag: "Tái khám", tagColor: "processing" as const })),
     ...urgentExpiryAlerts.map((item) => ({ key: `expiry-${item.id}`, label: `${item.medicineName} (lô ${item.lotNumber}) ${item.severity === "EXPIRED" ? "đã quá hạn" : "hết hạn hôm nay"}`, href: "/reports?template=stock-expiring", tag: "Hạn dùng", tagColor: "error" as const })),
   ];
 

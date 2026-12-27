@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { parsePatientFilter, parsePatientInput, parsePatientId, PatientDomainError, normalizePhone, type PatientFilter, type PatientInput, type PatientGender } from "../domain/patient-command";
+import { parsePatientFilter, parsePatientInput, parsePatientId, parsePatientStatus, PatientDomainError, normalizePhone, type PatientFilter, type PatientInput, type PatientGender, type PatientStatusInput } from "../domain/patient-command";
 
 export type PatientRecord = {
   id: string;
@@ -22,6 +22,8 @@ export type PatientRecord = {
   guardianPhone: string | null;
   guardianAddress: string | null;
   active: boolean;
+  inactiveReason: string | null;
+  inactivatedAt: Date | null;
   createdAt: Date;
   updatedAt: Date;
 };
@@ -35,6 +37,7 @@ export interface PatientRepository {
   findCreateRequest(idempotencyKey: string): Promise<{ requestHash: string; patient: PatientRecord } | null>;
   create(input: PatientInput, actorId: string, idempotencyKey: string, requestHash: string): Promise<PatientRecord>;
   update(id: string, input: PatientInput, actorId: string): Promise<PatientRecord>;
+  setStatus(id: string, status: PatientStatusInput, actorId: string): Promise<PatientRecord>;
 }
 
 function stableInput(input: PatientInput) {
@@ -66,14 +69,38 @@ export async function createPatient(input: unknown, actorId: string, repository:
   return repository.create(parsed, actorId, idempotencyKey, requestHash);
 }
 
-export async function updatePatient(id: string, input: unknown, actorId: string, repository: PatientRepository) {
+/**
+ * Sửa hồ sơ có đổi thông tin nhận diện không: họ tên, số điện thoại (đã chuẩn hóa), ngày sinh, giấy tờ. Trường giấy tờ không gửi
+ * (undefined) là giữ nguyên nên không tính là đổi.
+ */
+function changesIdentity(current: PatientRecord, next: PatientInput): boolean {
+  const name = (value: string) => value.trim().toLocaleLowerCase("vi-VN");
+  if (name(current.fullName) !== name(next.fullName)) return true;
+  if (normalizePhone(current.phoneRaw) !== normalizePhone(next.phoneRaw)) return true;
+  if ((current.birthDate?.getTime() ?? null) !== (next.birthDate?.getTime() ?? null)) return true;
+  return (["nationalId", "healthId", "insuranceNumber"] as const).some((key) => next[key] !== undefined && (next[key] ?? null) !== current[key]);
+}
+
+/**
+ * Chỉ kiểm tra trùng khi đổi thông tin nhận diện. Hồ sơ đã được xác nhận tạo dù gần trùng (anh chị em sinh đôi, mẹ và con chung số
+ * điện thoại) vẫn sửa được địa chỉ, ghi chú... mà không bị chặn. Đổi thông tin nhận diện mà trùng hồ sơ khác thì trả `CONFLICT` kèm
+ * ứng viên; gửi lại với `confirmDuplicate` để vẫn lưu, giống lúc tạo.
+ */
+export async function updatePatient(id: string, input: unknown, actorId: string, repository: PatientRepository, options?: { confirmDuplicate?: boolean }) {
   const patientId = parsePatientId(id);
   const parsed = parsePatientInput(input);
   const patient = await repository.findById(patientId);
   if (!patient) throw new PatientDomainError("NOT_FOUND", "Không tìm thấy hồ sơ bệnh nhân.");
-  const candidates = await repository.findDuplicateCandidates(parsed, patientId);
-  if (candidates.length > 0) throw new PatientDomainError("CONFLICT", "Thông tin cập nhật trùng với hồ sơ bệnh nhân khác.", candidates);
+  if (changesIdentity(patient, parsed) && !options?.confirmDuplicate) {
+    const candidates = await repository.findDuplicateCandidates(parsed, patientId);
+    if (candidates.length > 0) throw new PatientDomainError("CONFLICT", "Thông tin cập nhật trùng với hồ sơ bệnh nhân khác. Kiểm tra lại, hoặc xác nhận đây là người khác.", candidates);
+  }
   return repository.update(patientId, parsed, actorId);
+}
+
+/** D65: ngừng hoặc dùng lại hồ sơ. Lịch sử khám giữ nguyên; hồ sơ ngừng không hiện ở tìm kiếm, gợi ý, đặt lịch, lấy số. */
+export async function setPatientStatus(id: string, input: unknown, actorId: string, repository: PatientRepository) {
+  return repository.setStatus(parsePatientId(id), parsePatientStatus(input), actorId);
 }
 
 export { normalizePhone };
