@@ -203,6 +203,10 @@ model Patient {
   guardianPhone   String?       @map("guardian_phone") @db.VarChar(50)
   guardianAddress String?       @map("guardian_address") @db.VarChar(500)
   active          Boolean       @default(true)
+  /// D65: lý do, thời điểm, người ngừng hồ sơ; chỉ có giá trị khi active = false.
+  inactiveReason  String?       @map("inactive_reason") @db.Text
+  inactivatedAt   DateTime?     @map("inactivated_at") @db.Timestamptz(6)
+  inactivatedBy   String?       @map("inactivated_by") @db.VarChar(200)
   createdAt       DateTime      @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt       DateTime      @updatedAt @map("updated_at") @db.Timestamptz(6)
 

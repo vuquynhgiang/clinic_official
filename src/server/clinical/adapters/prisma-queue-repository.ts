@@ -1,5 +1,5 @@
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
-import { clinicToday, dateOnlyToDate } from "@/shared/clinic-date";
+import { clinicDayRange, clinicToday, dateOnlyToDate } from "@/shared/clinic-date";
 import { billedPrescriptionAmount, visitAmountDue } from "@/shared/visit-amount";
 import { isPrismaErrorCode } from "@/server/shared/domain-error";
 import { allocateDocumentCode } from "@/server/shared/document-code-sequence";
@@ -124,7 +124,13 @@ export class PrismaQueueRepository implements QueueRepository {
         const queueDate = dateOnlyToDate(clinicToday(now));
         const active = await this.activeTicketToday(transaction, input.patientId, queueDate);
         if (active) throw new QueueDomainError("CONFLICT", `Bệnh nhân đã có số thứ tự ${active.number} hôm nay.`, { number: active.number });
-        return { ticket: await this.issue(transaction, { patientId: input.patientId, queueDate, actorId, idempotencyKey, requestHash }), replayed: false };
+        // D62: bệnh nhân có lịch Đã đặt hôm nay mà lễ tân lấy số vãng lai thì gắn lịch sớm nhất vào số (như bấm "đến"), để lịch không treo.
+        const { start, end } = clinicDayRange(clinicToday(now));
+        const booked = await transaction.appointment.findFirst({ where: { patientId: input.patientId, status: "BOOKED", scheduledAt: { gte: start, lt: end } }, orderBy: [{ scheduledAt: "asc" }, { appointmentCode: "asc" }], select: { id: true, reason: true } });
+        const claimed = booked ? (await transaction.appointment.updateMany({ where: { id: booked.id, status: "BOOKED" }, data: { status: "ARRIVED" } })).count === 1 : false;
+        const ticket = await this.issue(transaction, { patientId: input.patientId, queueDate, actorId, idempotencyKey, requestHash, ...(claimed && booked ? { appointmentId: booked.id, reason: booked.reason } : {}) });
+        if (claimed && booked) await transaction.auditEvent.create({ data: { actorId, action: "APPOINTMENT_ARRIVED", objectType: "Appointment", objectId: booked.id, metadata: { appointmentId: booked.id, ticketId: ticket.id, visitId: ticket.visitId, via: "WALK_IN" } } });
+        return { ticket, replayed: false };
       });
     } catch (error) {
       if (!isPrismaErrorCode(error, "P2002")) throw error;

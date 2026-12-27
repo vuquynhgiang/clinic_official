@@ -107,6 +107,21 @@ describe("vãng lai và hàng đợi", () => {
     expect((await walkInRoute(post({ patientId: crypto.randomUUID() }, "k9"))).status).toBe(404);
   });
 
+  it("D62: lấy số vãng lai cho bệnh nhân có lịch Đã đặt hôm nay thì gắn lịch đó (Đã đến); lịch ngày khác không gắn", async () => {
+    const today = await appointment(0);
+    const later = await appointment(1, new Date(Date.now() + 3 * 86_400_000));
+    const linked = await (await walkIn(0)).json();
+    expect(linked.item).toMatchObject({ appointmentCode: today.appointmentCode });
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id: today.id } })).status).toBe("ARRIVED");
+    expect(await prisma.visit.findUniqueOrThrow({ where: { id: linked.item.visitId } })).toMatchObject({ reasonForVisit: "Tái khám" });
+    const replay = await arriveRoute(post(), ctx(today.id));
+    expect(replay.status).toBe(200);
+    expect((await replay.json()).item.id).toBe(linked.item.id);
+    const plain = await (await walkIn(1)).json();
+    expect(plain.item.appointmentCode).toBeNull();
+    expect((await prisma.appointment.findUniqueOrThrow({ where: { id: later.id } })).status).toBe("BOOKED");
+  });
+
   it("nhiều người lấy số cùng lúc: số khác nhau, không trùng, không hụt", async () => {
     const responses = await Promise.all([0, 1, 2].map((i) => walkIn(i)));
     const numbers = (await Promise.all(responses.map((r) => r.json()))).map((b) => b.item.number).sort();

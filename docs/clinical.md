@@ -11,10 +11,11 @@ Code nằm ở `src/server/clinical/`. Mô hình dữ liệu xem [data-model.md]
   - Họ tên (bắt buộc), giới tính (`Nam`, `Nữ`, `Khác`, `Chưa xác định`), ngày sinh (không ở tương lai), số điện thoại, địa chỉ, ghi chú.
   - `birthYear` là dữ liệu legacy từ AppSheet. UI không hiển thị trường này, nhưng khi lưu phải giữ nguyên giá trị để không xóa mất dữ liệu cũ. Không được nhập cùng lúc cả ngày sinh và năm sinh.
 - **Số điện thoại:** lưu `phone_raw` như người dùng nhập, và `phone_normalized` để tìm kiếm. Tìm kiếm khớp cả các biến thể `0…`, `84…`, `+84…`.
-- **Phát hiện trùng:** tìm bệnh nhân đang hoạt động có cùng số điện thoại chuẩn hóa và họ tên trùng hoặc chứa nhau.
+- **Phát hiện trùng:** hồ sơ đang hoạt động trùng một giấy tờ (CCCD, mã định danh y tế, thẻ BHYT), hoặc họ tên trùng hay chứa nhau **và** trùng số điện thoại chuẩn hóa hoặc ngày sinh (`findDuplicateCandidates`).
   - Khi **tạo mới**: server trả lỗi `DUPLICATE_CANDIDATES` kèm danh sách ứng viên. Client gửi lại với `confirmDuplicate: true` trong body để vẫn tạo.
-  - Khi **cập nhật**: nếu trùng với hồ sơ khác, trả `CONFLICT`.
+  - Khi **cập nhật**: chỉ kiểm tra khi đổi thông tin nhận diện (họ tên, số điện thoại chuẩn hóa, ngày sinh, giấy tờ). Trùng thì trả `CONFLICT` kèm ứng viên; gửi lại với `confirmDuplicate: true` để vẫn lưu. Nhờ vậy hồ sơ đã xác nhận tạo dù gần trùng vẫn sửa được địa chỉ, ghi chú.
 - **Idempotency:** tạo hồ sơ bắt buộc header `Idempotency-Key`. Key trùng nhưng payload khác trả `CONFLICT`.
+- **Ngừng, dùng lại** (D65): `POST /api/clinical/patients/:id/status` với `{ active: false, reason }` hoặc `{ active: true }` (`patient.manage`). Lưu `inactive_reason`, `inactivated_at`, `inactivated_by`; ghi `PATIENT_DEACTIVATED`/`PATIENT_REACTIVATED`. Từ chối ngừng khi còn phiếu khám `DRAFT` hoặc lịch hẹn `BOOKED` từ hôm nay. `GET /api/clinical/patients` nhận `state=active|inactive` (mặc định `active`).
 
 ## Lượt khám
 
@@ -79,13 +80,18 @@ Module riêng `src/server/reminders/` (không nằm trong `clinical`, tương t�
 **API:** `GET /api/reminders/revisits` → `{ clinicDate, dueToday: RevisitReminder[], overdue: RevisitReminder[], total }`.
 
 - **Ứng viên:** mọi `Visit` có `revisitDate` khác null trong 365 ngày gần nhất tính tới ngày phòng khám hiện tại (`PrismaRevisitReminderRepository.listCandidates`) — đủ phủ hết nhóm `OVERDUE` mà không quét toàn bảng; quá hạn lâu hơn mức này coi như không còn hữu ích để nhắc.
-- **Đã xử lý (ẩn khỏi cả 2 nhóm):** bệnh nhân có **bất kỳ** `Visit` nào khác với `visitDate` sau `revisitDate` của lịch hẹn đang xét — không cần đúng là lượt tái khám, chỉ cần có quay lại khám là coi như xong. Xác định bằng cách lấy `visitDate` lớn nhất của bệnh nhân (`groupBy` theo `patientId`) rồi so sánh.
-- **Cần nhắc hôm nay** (`DUE_TODAY`): `revisitDate - 2 ngày == ngày phòng khám hôm nay` (so sánh chuỗi `YYYY-MM-DD`, tính theo `CLINIC_TIME_ZONE`, không theo giờ server).
+- **Bỏ qua:** phiếu đã hủy, bệnh nhân ngưng hoạt động; nhiều phiếu cùng hẹn một ngày chỉ lấy một dòng.
+- **Đã xử lý (ẩn khỏi cả 2 nhóm):** bệnh nhân có **bất kỳ** `Visit` chưa hủy nào với `visitDate` **từ** `revisitDate` trở đi (kể cả quay lại đúng ngày hẹn) — không cần đúng là lượt tái khám, chỉ cần có quay lại khám là coi như xong. Xác định bằng cách lấy `visitDate` lớn nhất của bệnh nhân (`groupBy` theo `patientId`) rồi so sánh.
+- **Cần nhắc** (`DUE_TODAY`): `revisitDate - 2 ngày <= ngày phòng khám hôm nay <= revisitDate` (so sánh chuỗi `YYYY-MM-DD`, tính theo `CLINIC_TIME_ZONE`, không theo giờ server; D64).
+- **Đã hẹn lại (ẩn khỏi cả 2 nhóm):** bệnh nhân có lịch hẹn `BOOKED` từ đầu ngày hôm nay trở đi (D64).
+- **Quyền:** `visit.view` hoặc `appointment.manage` (lễ tân, D63), cho cả `GET /api/reminders/revisits/upcoming`.
 - **Quá hạn** (`OVERDUE`): `revisitDate < ngày phòng khám hôm nay` và chưa xử lý. `overdueDays` là số ngày đã trôi qua kể từ `revisitDate`.
 - Một `Visit` chỉ rơi vào đúng 1 trong 2 nhóm hoặc không nhóm nào (chưa tới ngày nhắc) — `groupForRevisit()` trả `null` cho trường hợp đó.
 - Chọn một dòng trong danh sách mở `/visits?visitId=...` để vào đúng lượt khám tạo ra lịch hẹn.
 
 ## Phòng chờ và chặng Thu ngân
+
+**Lấy số vãng lai gắn lịch hẹn hôm nay (D62).** `POST /api/clinical/queue` cho bệnh nhân có lịch hẹn `BOOKED` trong ngày phòng khám hôm nay thì gắn lịch sớm nhất vào số (`appointment_id`, lịch → `ARRIVED`, lý do khám lấy từ lịch, ghi `APPOINTMENT_ARRIVED` với `via: WALK_IN`), như bấm "Bệnh nhân đến". Bấm "đến" ở lịch đó sau đó trả lại đúng số.
 
 **Express thu trên phiếu (D53).** Quy trình Express không có cột Chờ thu ngân, nhưng thu được ngay trên trang phiếu khám (nút Thu tiền, Hủy khoản thu ở nhóm Chi phí và thanh toán) và có màn Công nợ (`isVisitPaymentActive`). Các nút này cũng có ở quy trình có chặng Thu ngân. Mẫu Gọn hoặc Đầy đủ tắt chặng Thu ngân thì không thu trong hệ thống.
 

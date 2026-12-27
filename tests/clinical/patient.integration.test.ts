@@ -1,6 +1,7 @@
 import { afterAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { GET as listPatientsRoute, POST as createPatientRoute } from "@/app/api/clinical/patients/route";
 import { GET as getPatientRoute, PATCH as updatePatientRoute } from "@/app/api/clinical/patients/[id]/route";
+import { POST as patientStatusRoute } from "@/app/api/clinical/patients/[id]/status/route";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient, disconnectPrisma } from "@/server/db/prisma";
 import { hashPassword } from "@/server/auth/domain/password";
@@ -68,6 +69,39 @@ describe("Patient clinical slice", () => {
     const second = await createPatient({ ...valid, fullName: "Nguyễn Thị An" }, doctorId, repository, { idempotencyKey: "patient-duplicate-2", confirmDuplicate: true });
     expect(second.id).not.toBe(first.id);
     await expect(prisma.patient.count()).resolves.toBe(2);
+  });
+
+  it("hồ sơ đã xác nhận tạo dù gần trùng vẫn sửa được; đổi thông tin nhận diện mà trùng thì CONFLICT, xác nhận thì lưu", async () => {
+    const first = await createPatient(valid, doctorId, repository, { idempotencyKey: "twin-1" });
+    const second = await createPatient({ ...valid, fullName: "Nguyễn Thị An Nhiên" }, doctorId, repository, { idempotencyKey: "twin-2", confirmDuplicate: true });
+    await expect(updatePatient(second.id, { ...valid, fullName: "Nguyễn Thị An Nhiên", address: "Địa chỉ mới" }, doctorId, repository)).resolves.toMatchObject({ address: "Địa chỉ mới" });
+    await expect(updatePatient(first.id, { ...valid, notes: "Ghi chú mới" }, doctorId, repository)).resolves.toMatchObject({ notes: "Ghi chú mới" });
+    const third = await createPatient({ ...valid, fullName: "Trần Văn Bình", phoneRaw: "0987000111" }, doctorId, repository, { idempotencyKey: "other" });
+    await expect(updatePatient(third.id, { ...valid, fullName: "Trần Văn Bình", phoneRaw: "0912345678" }, doctorId, repository)).resolves.toMatchObject({ phoneRaw: "0912345678" });
+    await expect(updatePatient(third.id, { ...valid, fullName: "Nguyễn Thị An", phoneRaw: "0912345678" }, doctorId, repository)).rejects.toMatchObject({ code: "CONFLICT" });
+    const response = await updatePatientRoute(new Request(`http://localhost/api/clinical/patients/${third.id}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ ...valid, fullName: "Nguyễn Thị An", phoneRaw: "0912345678", confirmDuplicate: true }) }), { params: Promise.resolve({ id: third.id }) });
+    expect(response.status).toBe(200);
+  });
+
+  it("D65: ngừng hồ sơ cần lý do, ẩn khỏi danh sách mặc định, chặn khi còn phiếu nháp hoặc lịch đã đặt; dùng lại thì hiện lại", async () => {
+    const patient = await createPatient(valid, doctorId, repository, { idempotencyKey: "status-1" });
+    const status = (body: unknown) => patientStatusRoute(new Request(`http://localhost/api/clinical/patients/${patient.id}/status`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }), { params: Promise.resolve({ id: patient.id }) });
+    expect((await status({ active: false })).status).toBe(400);
+    const draft = await prisma.visit.create({ data: { patientId: patient.id, createdBy: doctorId, visitDate: new Date() } });
+    const blocked = await status({ active: false, reason: "Trùng hồ sơ" });
+    expect(blocked.status).toBe(409);
+    expect((await blocked.json()).error.message).toContain("phiếu khám nháp");
+    await prisma.visit.update({ where: { id: draft.id }, data: { status: "CANCELLED" } });
+    const deactivated = await status({ active: false, reason: "Trùng hồ sơ BN-khác" });
+    expect(deactivated.status).toBe(200);
+    expect(await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } })).toMatchObject({ active: false, inactiveReason: "Trùng hồ sơ BN-khác", inactivatedBy: doctorId });
+    await expect(listPatients({ page: 1, pageSize: 10 }, repository)).resolves.toMatchObject({ total: 0 });
+    await expect(listPatients({ page: 1, pageSize: 10, state: "inactive" }, repository)).resolves.toMatchObject({ total: 1 });
+    await expect(listPatients({ page: 1, pageSize: 10, state: "active,inactive" }, repository)).resolves.toMatchObject({ total: 1 });
+    expect(await prisma.auditEvent.count({ where: { action: "PATIENT_DEACTIVATED", objectId: patient.id } })).toBe(1);
+    expect((await status({ active: true })).status).toBe(200);
+    expect(await prisma.patient.findUniqueOrThrow({ where: { id: patient.id } })).toMatchObject({ active: true, inactiveReason: null, inactivatedAt: null });
+    await expect(listPatients({ page: 1, pageSize: 10 }, repository)).resolves.toMatchObject({ total: 1 });
   });
 
   it("idempotency cùng payload trả record cũ, khác payload bị conflict", async () => {

@@ -1,6 +1,6 @@
 import type { PrismaClient } from "@/generated/prisma/client";
 import { dateOnlyFromDate } from "../domain/revisit-reminder-command";
-import { clinicToday } from "@/shared/clinic-date";
+import { clinicDayRange, clinicToday } from "@/shared/clinic-date";
 import type { RevisitCandidate, RevisitReminderRepository, UpcomingRevisit } from "../application/revisit-reminder-service";
 
 /** Quét xa về quá khứ đủ để phủ mọi lịch "Quá hạn" chưa xử lý; quá hạn lâu hơn mức này gần như chắc chắn bệnh nhân đã không quay lại và không còn hữu ích để nhắc. */
@@ -14,8 +14,8 @@ export class PrismaRevisitReminderRepository implements RevisitReminderRepositor
     lookbackDate.setUTCDate(lookbackDate.getUTCDate() - OVERDUE_LOOKBACK_DAYS);
 
     const visitsWithRevisit = await this.prisma.visit.findMany({
-      // Phiếu đã hủy không còn là lịch tái khám hợp lệ.
-      where: { revisitDate: { not: null, gte: lookbackDate }, status: { not: "CANCELLED" } },
+      // Phiếu đã hủy không còn là lịch tái khám hợp lệ; bệnh nhân ngưng hoạt động thì không nhắc.
+      where: { revisitDate: { not: null, gte: lookbackDate }, status: { not: "CANCELLED" }, patient: { active: true } },
       select: { id: true, patientId: true, visitDate: true, revisitDate: true, patient: { select: { id: true, patientCode: true, fullName: true, phoneRaw: true } } },
       orderBy: [{ visitDate: "desc" }],
     });
@@ -24,11 +24,21 @@ export class PrismaRevisitReminderRepository implements RevisitReminderRepositor
     const patientIds = [...new Set(visitsWithRevisit.map((visit) => visit.patientId))];
     const latestVisitByPatient = await this.prisma.visit.groupBy({ by: ["patientId"], where: { patientId: { in: patientIds }, status: { not: "CANCELLED" } }, _max: { visitDate: true } });
     const latestVisitDateByPatient = new Map(latestVisitByPatient.map((row) => [row.patientId, row._max.visitDate]));
+    const rebooked = await this.prisma.appointment.findMany({ where: { patientId: { in: patientIds }, status: "BOOKED", scheduledAt: { gte: clinicDayRange(clinicDate).start } }, select: { patientId: true }, distinct: ["patientId"] });
+    const rebookedPatients = new Set(rebooked.map((row) => row.patientId));
 
-    return visitsWithRevisit.map((visit) => {
+    // Nhiều phiếu cùng hẹn một ngày: chỉ một dòng (phiếu mới nhất, vì đã sắp visitDate giảm dần).
+    const seen = new Set<string>();
+    return visitsWithRevisit.filter((visit) => {
+      const key = `${visit.patientId}|${dateOnlyFromDate(visit.revisitDate!)}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).map((visit) => {
       const revisitDate = dateOnlyFromDate(visit.revisitDate!);
       const latestVisitDate = latestVisitDateByPatient.get(visit.patientId);
-      const hasLaterVisit = latestVisitDate ? dateOnlyFromDate(latestVisitDate) > revisitDate : false;
+      // Quay lại khám từ đúng ngày hẹn trở đi là đã tái khám (phiếu gốc luôn có ngày khám trước ngày hẹn).
+      const hasLaterVisit = latestVisitDate ? dateOnlyFromDate(latestVisitDate) >= revisitDate : false;
       return {
         visitId: visit.id,
         patientId: visit.patientId,
@@ -38,6 +48,7 @@ export class PrismaRevisitReminderRepository implements RevisitReminderRepositor
         visitDate: dateOnlyFromDate(visit.visitDate),
         revisitDate,
         hasLaterVisit,
+        hasUpcomingAppointment: rebookedPatients.has(visit.patientId),
       };
     });
   }
@@ -65,7 +76,7 @@ export class PrismaRevisitReminderRepository implements RevisitReminderRepositor
     for (const visit of visits) {
       const revisitDate = dateOnlyFromDate(visit.revisitDate!);
       const latestVisitDate = latestByPatient.get(visit.patientId);
-      if (!visit.patient.active || (latestVisitDate && dateOnlyFromDate(latestVisitDate) > revisitDate)) continue;
+      if (!visit.patient.active || (latestVisitDate && dateOnlyFromDate(latestVisitDate) >= revisitDate)) continue;
       if (bookedDays.has(`${visit.patientId}|${revisitDate}`)) continue;
       const key = `${visit.patientId}|${revisitDate}`;
       if (seen.has(key)) continue; // một bệnh nhân có nhiều phiếu cùng hẹn một ngày: chỉ hiện một dòng

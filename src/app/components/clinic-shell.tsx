@@ -100,8 +100,8 @@ function unacknowledgedCount(state: NotificationState | null): number {
   return state.expiryAlerts.filter((item) => !item.acknowledged).length + state.revisits.length;
 }
 
-function NotificationContent({ state, error, loading, onClose, onAcknowledge }: {
-  state: NotificationState | null; error: boolean; loading: boolean; onClose: () => void; onAcknowledge: (alert: NotificationState["expiryAlerts"][number]) => void;
+function NotificationContent({ state, error, loading, onClose, onAcknowledge, canOpenVisit }: {
+  state: NotificationState | null; error: boolean; loading: boolean; onClose: () => void; onAcknowledge: (alert: NotificationState["expiryAlerts"][number]) => void; canOpenVisit: boolean;
 }) {
   if (loading) return <Spin size="small" style={{ display: "block", padding: "16px 0" }} />;
   if (error) return <Text type="danger">Không thể tải thông báo.</Text>;
@@ -109,7 +109,7 @@ function NotificationContent({ state, error, loading, onClose, onAcknowledge }: 
   return (
     <div style={{ display: "grid", gap: 6, width: 320 }}>
       {state.revisits.slice(0, 5).map((r) => (
-        <Link key={r.visitId} href={`/visits/${r.visitId}`} onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
+        <Link key={r.visitId} href={canOpenVisit ? `/visits/${r.visitId}` : "/appointments"} onClick={onClose} style={{ display: "grid", gap: 2, borderRadius: 8, padding: "8px 10px", background: "var(--muted-surface)" }}>
           <Text strong style={{ fontSize: 13 }}>{r.patientName}</Text>
           <Text type="secondary" style={{ fontSize: 12 }}>{r.group === "OVERDUE" ? `Quá hạn tái khám ${r.overdueDays} ngày` : "Cần nhắc tái khám hôm nay"} · {formatDateOnlyVi(r.revisitDate)}</Text>
         </Link>
@@ -290,7 +290,7 @@ export function ClinicShell({ children, displayName, paymentEnabled = false, par
       <Layout style={{ marginLeft: collapsed ? 80 : 248, transition: "margin-left 0.2s", minWidth: 0 }}>
         <div style={{ position: "fixed", top: 14, right: 24, zIndex: 15, display: "flex", alignItems: "center", gap: 4 }}>
           <GlobalSearch />
-          <Popover open={notifOpen} onOpenChange={setNotifOpen} title="Thông báo" content={<NotificationContent state={notifState} error={notifError} loading={notifLoading} onClose={() => setNotifOpen(false)} onAcknowledge={(alert) => void acknowledgeAlert(alert)} />} trigger="click" placement="bottomRight">
+          <Popover open={notifOpen} onOpenChange={setNotifOpen} title="Thông báo" content={<NotificationContent state={notifState} error={notifError} loading={notifLoading} onClose={() => setNotifOpen(false)} onAcknowledge={(alert) => void acknowledgeAlert(alert)} canOpenVisit={can("visit.view")} />} trigger="click" placement="bottomRight">
               <Badge count={unacknowledgedCount(notifState)} overflowCount={99} size="small" offset={[-8, 8]}>
                 <Button type="text" shape="circle" icon={<BellOutlined style={{ fontSize: 22 }} />} aria-label="Thông báo" style={{ width: 44, height: 44 }} />
               </Badge>

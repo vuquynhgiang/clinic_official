@@ -22,9 +22,12 @@ export function reminderDateFor(revisitDate: string): string {
   return dateToDateOnly(date);
 }
 
-/** Nhóm của một lịch tái khám so với ngày phòng khám hiện tại (so sánh chuỗi "YYYY-MM-DD", an toàn vì cùng định dạng cố định). */
+/**
+ * Nhóm của một lịch tái khám so với ngày phòng khám hiện tại (so sánh chuỗi "YYYY-MM-DD", an toàn vì cùng định dạng cố định).
+ * D64: "cần nhắc" từ ngày nhắc (hẹn trừ 2) tới hết ngày hẹn, để hôm nghỉ không làm lỡ nhắc; qua ngày hẹn mới là quá hạn.
+ */
 export function groupForRevisit(revisitDate: string, clinicDate: string): RevisitReminderGroup | null {
   if (revisitDate < clinicDate) return "OVERDUE";
-  if (reminderDateFor(revisitDate) === clinicDate) return "DUE_TODAY";
+  if (reminderDateFor(revisitDate) <= clinicDate) return "DUE_TODAY";
   return null;
 }
