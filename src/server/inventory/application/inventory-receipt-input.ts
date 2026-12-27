@@ -76,7 +76,8 @@ export function parseInventoryReceiptInput(input: unknown): InventoryReceiptInpu
     const lotNumber = typeof rawLine.lotNumber === "string" && rawLine.lotNumber.trim() ? rawLine.lotNumber.trim() : defaultLotNumber(receiptDate);
     const expiredDate = parseDateOnly(rawLine.expiredDate);
     if (!medicineId || lotNumber.length > 100 || !expiredDate) throw new InventoryReceiptInputError("Mỗi detail cần thuốc, số lô và hạn dùng hợp lệ.");
-    if (expiredDate < today) throw new InventoryReceiptInputError("Hạn dùng phải là ngày hợp lệ và không được ở quá khứ.");
+    // Lô có hạn đến hôm nay đã bị FEFO coi là hết hạn (không bán được), nên không nhận vào kho (D61).
+    if (expiredDate <= today) throw new InventoryReceiptInputError("Hạn dùng phải sau hôm nay: không nhận lô đã hết hạn hoặc hết hạn hôm nay.");
     const purchasePrice = parseInteger(rawLine.purchasePrice, "Giá mua", 0);
     const quantity = parseInteger(rawLine.quantity, "Số lượng", 1);
     return { medicineId, lotNumber, expiredDate, quantity, purchasePrice, allocations: parseAllocations(rawLine.allocations, quantity, defaultLocationId) };

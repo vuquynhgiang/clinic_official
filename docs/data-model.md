@@ -80,13 +80,15 @@ Ràng buộc ở database:
 
 | Bảng | Mã | Trạng thái |
 |---|---|---|
-| `inventory_receipts` + `inventory_receipt_lines` | `NKddMMyy-NNN` | `DRAFT` → `CONFIRMED` (ghi ledger nhập) hoặc `CLOSED` (đóng, không nhập) |
+| `inventory_receipts` + `inventory_receipt_lines` | `NKddMMyy-NNN` | `DRAFT` → `CONFIRMED` (ghi ledger nhập) hoặc `CLOSED` (đóng, không nhập); `CONFIRMED` → `CANCELLED` khi hủy sau xác nhận (D59) |
 | `inventory_count_documents` + `inventory_count_lines` | `KKddMMyy-NNN` | `DRAFT` → `CONFIRMED` hoặc `CANCELLED` |
-| `inventory_transfer_documents` + `inventory_transfer_lines` | `CKddMMyy-NNN` | `DRAFT` → `CONFIRMED` hoặc `CANCELLED` |
-| `inventory_dispatch_documents` + `inventory_dispatch_lines` | `XKddMMyy-NNN` | `DRAFT` → `CONFIRMED` hoặc `CANCELLED` |
+| `inventory_transfer_documents` + `inventory_transfer_lines` | `CKddMMyy-NNN` | `DRAFT` → `CONFIRMED` hoặc `CANCELLED`; `CONFIRMED` → `CANCELLED` khi hủy sau xác nhận (D59) |
+| `inventory_dispatch_documents` + `inventory_dispatch_lines` | `XKddMMyy-NNN` | `DRAFT` → `CONFIRMED` hoặc `CANCELLED`; `CONFIRMED` → `CANCELLED` khi hủy sau xác nhận (D59) |
 | `inventory_document_code_sequences` | Số cuối đã cấp theo prefix (vd. `NK240926-`) | Không có |
 
 Cột chung của phiếu kiểm kê/chuyển/xuất: `reason` (không rỗng), `create_idempotency_key` + `create_request_hash`, `confirm_idempotency_key` + `confirm_request_hash`, và `result` (JSON: `ledgerIds`, và `items` với phiếu kiểm kê). Phiếu chuyển và phiếu xuất còn có `operation_id` trỏ tới operation sinh ra khi xác nhận.
+
+Phiếu nhập, chuyển, xuất có `void_reason`, `voided_at`, `voided_by`: chỉ có giá trị khi phiếu đã xác nhận rồi bị hủy (ADR D59 của EcosystemClinic). Phiếu nhập hủy bằng một `inventory_adjustment_requests` (`idempotency_key = receipt-void:<id>`) và các dòng `DIEU_CHINH` âm; phiếu chuyển, xuất hủy bằng operation `CORRECTION` không có replacement (`idempotency_key = void:<id>`). Phiếu xuất có thêm `supplier_id` (FK `suppliers`, D60) cho loại trả nhà cung cấp; `supplier_name` giữ tên đã ghi, phiếu cũ chỉ có tên.
 
 Dòng phiếu nhập chỉ lưu đơn giá nhập (`purchase_price`, theo Cái); cột `sale_price` đã bỏ ở migration `20261108130000` vì giá bán thuộc danh mục thuốc, không phải thuộc tính của lần nhập. Trị giá dòng = số lượng × đơn giá, tính khi hiển thị, không lưu.
 

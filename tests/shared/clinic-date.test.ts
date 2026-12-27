@@ -45,16 +45,17 @@ describe("ngày phiếu nhập kho", () => {
   it("mặc định ngày nhập theo ngày phòng khám lúc 0h-7h sáng", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(new Date("2026-09-23T18:30:00.000Z"));
-    const input = parseInventoryReceiptInput({ locationId, lines: [{ medicineId, expiredDate: "2026-09-24", quantity: 1, purchasePrice: 0 }] });
+    const input = parseInventoryReceiptInput({ locationId, lines: [{ medicineId, expiredDate: "2026-09-25", quantity: 1, purchasePrice: 0 }] });
     expect(input.receiptDate.toISOString()).toBe("2026-09-24T00:00:00.000Z");
     expect(defaultLotNumber(input.receiptDate)).toBe("24092026");
   });
 
-  it("chấp nhận hạn dùng đúng hôm nay theo ngày phòng khám, từ chối hôm qua", () => {
+  it("D61: hạn dùng phải sau hôm nay theo ngày phòng khám (FEFO coi hạn đến hôm nay là hết hạn)", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
-    vi.setSystemTime(new Date("2026-09-23T18:30:00.000Z"));
+    vi.setSystemTime(new Date("2026-09-23T18:30:00.000Z")); // 01:30 ngày 24/09 giờ phòng khám
     const line = { medicineId, quantity: 1, purchasePrice: 0 };
-    expect(() => parseInventoryReceiptInput({ receiptDate: "2026-09-24", locationId, lines: [{ ...line, expiredDate: "2026-09-24" }] })).not.toThrow();
+    expect(() => parseInventoryReceiptInput({ receiptDate: "2026-09-24", locationId, lines: [{ ...line, expiredDate: "2026-09-25" }] })).not.toThrow();
+    expect(() => parseInventoryReceiptInput({ receiptDate: "2026-09-24", locationId, lines: [{ ...line, expiredDate: "2026-09-24" }] })).toThrow("Hạn dùng phải sau hôm nay");
     expect(() => parseInventoryReceiptInput({ receiptDate: "2026-09-23", locationId, lines: [{ ...line, expiredDate: "2026-09-23" }] })).toThrow();
   });
 });

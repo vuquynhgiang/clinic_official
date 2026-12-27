@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { Prisma, type PrismaClient } from "@/generated/prisma/client";
 import { fingerprintLedgerCommand, type LedgerCommand } from "../domain/ledger-command";
 import { InventoryReceiptDomainError } from "../domain/inventory-receipt-command";
@@ -39,6 +40,7 @@ export class PrismaInventoryReceiptRepository implements InventoryReceiptReposit
         if (action === "CONFIRM") return { receiptId: receipt.id, status: "CONFIRMED", ledgerIds: existingLedgers.map((ledger) => ledger.id), replayed: true };
         throw new InventoryReceiptDomainError("CONFLICT", "Phiếu đã xác nhận nhập kho, không thể đóng lại.");
       }
+      if (receipt.status === "CANCELLED") throw new InventoryReceiptDomainError("CONFLICT", "Phiếu đã hủy, không thể xác nhận hay đóng lại.");
       if (receipt.status === "CLOSED") {
         if (action === "CLOSE") return { receiptId: receipt.id, status: "CLOSED", ledgerIds: [], replayed: true };
         throw new InventoryReceiptDomainError("CONFLICT", "Phiếu đã đóng, không thể xác nhận nhập kho.");
@@ -58,7 +60,7 @@ export class PrismaInventoryReceiptRepository implements InventoryReceiptReposit
       for (const line of receipt.lines) {
         const medicine = medicineById.get(line.medicineId);
         if (!medicine?.active) throw new InventoryReceiptDomainError("CONFLICT", "Phiếu chứa thuốc đã ngừng sử dụng.");
-        if (line.quantity <= 0 || line.purchasePrice < 0 || line.expiredDate < receipt.receiptDate || line.expiredDate < clinicTodayDate()) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Detail có số lượng, giá hoặc hạn dùng không hợp lệ hoặc đã hết hạn.");
+        if (line.quantity <= 0 || line.purchasePrice < 0 || line.expiredDate < receipt.receiptDate || line.expiredDate <= clinicTodayDate()) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Detail có số lượng, giá hoặc hạn dùng không hợp lệ hoặc đã hết hạn (hạn dùng phải sau hôm nay).");
         const lineKey = `${line.medicineId}:${line.lotNumber}:${line.expiredDate.getTime()}`;
         if (uniqueLineKeys.has(lineKey)) throw new InventoryReceiptDomainError("VALIDATION_ERROR", "Không được lặp thuốc và số lô trong cùng phiếu.");
         uniqueLineKeys.add(lineKey);
@@ -78,6 +80,40 @@ export class PrismaInventoryReceiptRepository implements InventoryReceiptReposit
       await tx.auditEvent.create({ data: { actorId, action: "INVENTORY_RECEIPT_CONFIRMED", objectType: "InventoryReceipt", objectId: receipt.id, metadata: { receiptCode: receipt.receiptCode, lineCount: receipt.lines.length, ledgerIds, inventoryRecorded: true } } });
       return { receiptId: receipt.id, status: "CONFIRMED", ledgerIds, replayed: false };
       }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  /**
+   * Hủy phiếu nhập đã xác nhận (D59). Sổ kho không cho dòng NHAP âm, nên mỗi bút toán nhập của phiếu được đảo bằng một dòng điều chỉnh
+   * (DIEU_CHINH) âm cùng lô, cùng vị trí, gom trong một yêu cầu điều chỉnh `receipt-void:<id>`. Không chặn theo vị trí/thuốc đã ngừng
+   * dùng (sửa sai lịch sử). Hàng đã bán, chuyển hoặc xuất một phần thì không đủ tồn để đảo: từ chối cả phiếu. Phiếu đã hủy thì trả lại
+   * kết quả cũ.
+   */
+  async voidReceipt(receiptId: string, actorId: string, reason: string) {
+    return this.prisma.$transaction(async (tx) => {
+      const receipt = await tx.inventoryReceipt.findUnique({ where: { id: receiptId }, select: { id: true, receiptCode: true, status: true, voidedAt: true } });
+      if (!receipt) throw new InventoryReceiptDomainError("NOT_FOUND", "Không tìm thấy phiếu nhập kho.");
+      if (receipt.status === "CANCELLED" && receipt.voidedAt) return { receiptId: receipt.id, status: "CANCELLED" as const, ledgerIds: [] as string[], replayed: true };
+      if (receipt.status !== "CONFIRMED") throw new InventoryReceiptDomainError("CONFLICT", "Chỉ hủy được phiếu đã xác nhận nhập kho. Phiếu nháp thì đóng phiếu.");
+      const fullReason = `Hủy phiếu nhập ${receipt.receiptCode}: ${reason}`;
+      const requestHash = createHash("sha256").update(JSON.stringify(["receipt-void", receipt.id, reason])).digest("hex");
+      const originals = await tx.inventoryLedger.findMany({ where: { idempotencyKey: { startsWith: `receipt:${receipt.id}:line:` }, type: "NHAP" }, orderBy: { performedAt: "asc" } });
+      const adjustment = await tx.inventoryAdjustmentRequest.create({ data: { idempotencyKey: `receipt-void:${receipt.id}`, requestHash, reason: fullReason, performedBy: actorId } });
+      const ledgerIds: string[] = [];
+      for (const [index, original] of originals.entries()) {
+        const updated = await tx.$queryRaw<Array<{ id: string }>>(Prisma.sql`
+          UPDATE "stock_by_location" SET "qty_on_hand" = "qty_on_hand" - ${original.qtyDelta}, "updated_at" = CURRENT_TIMESTAMP
+           WHERE "location_id" = ${original.locationId}::uuid AND "medicine_id" = ${original.medicineId}::uuid AND "lot_id" = ${original.lotId}::uuid
+             AND "qty_on_hand" - ${original.qtyDelta} >= 0
+          RETURNING "id"`);
+        if (updated.length === 0) throw new InventoryReceiptDomainError("CONFLICT", "Hàng của phiếu này đã được bán, chuyển hoặc xuất một phần nên không hủy được. Dùng phiếu kiểm kê để điều chỉnh.");
+        const ledger = await tx.inventoryLedger.create({ data: { type: "DIEU_CHINH", locationId: original.locationId, medicineId: original.medicineId, lotId: original.lotId, qtyDelta: -original.qtyDelta, idempotencyKey: `${adjustment.id}:${index}`, requestHash, performedBy: actorId, reason: fullReason, adjustmentId: adjustment.id } });
+        ledgerIds.push(ledger.id);
+      }
+      await tx.inventoryAdjustmentRequest.update({ where: { id: adjustment.id }, data: { result: { receiptId: receipt.id, ledgerIds } } });
+      await tx.inventoryReceipt.update({ where: { id: receipt.id }, data: { status: "CANCELLED", voidReason: reason, voidedAt: new Date(), voidedBy: actorId } });
+      await tx.auditEvent.create({ data: { actorId, action: "INVENTORY_RECEIPT_VOIDED", objectType: "InventoryReceipt", objectId: receipt.id, metadata: { receiptCode: receipt.receiptCode, reason, ledgerIds } } });
+      return { receiptId: receipt.id, status: "CANCELLED" as const, ledgerIds, replayed: false };
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
   async createDraftReceipt(actorId: string, input: InventoryReceiptInput, createIdempotencyKey: string, createRequestHash: string) {
@@ -132,7 +168,7 @@ export async function loadReceiptTrace(db: Pick<PrismaClient, "auditEvent">, rec
   const result = new Map<string, ReceiptTrace>();
   if (receiptIds.length === 0) return result;
   const events = await db.auditEvent.findMany({
-    where: { objectType: "InventoryReceipt", objectId: { in: receiptIds }, action: { in: ["INVENTORY_RECEIPT_CREATED", "INVENTORY_RECEIPT_UPDATED", "INVENTORY_RECEIPT_CONFIRMED", "INVENTORY_RECEIPT_CLOSED"] } },
+    where: { objectType: "InventoryReceipt", objectId: { in: receiptIds }, action: { in: ["INVENTORY_RECEIPT_CREATED", "INVENTORY_RECEIPT_UPDATED", "INVENTORY_RECEIPT_CONFIRMED", "INVENTORY_RECEIPT_CLOSED", "INVENTORY_RECEIPT_VOIDED"] } },
     orderBy: { createdAt: "asc" }, select: { objectId: true, action: true, createdAt: true, actor: { select: { displayName: true } } },
   });
   for (const event of events) {

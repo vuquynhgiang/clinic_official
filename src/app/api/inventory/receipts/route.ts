@@ -38,7 +38,7 @@ async function getHandler(request: Request) {
     if (page === null || pageSize === null) return errorResponse("VALIDATION_ERROR", "Tham số phân trang không hợp lệ.", 400);
     const search = (params.get("search") ?? "").trim();
     if (search.length > 200) return errorResponse("VALIDATION_ERROR", "Từ khóa tìm kiếm quá dài.", 400);
-    const statuses = parseStatusParam(params.get("status"), ["DRAFT", "CONFIRMED", "CLOSED"]);
+    const statuses = parseStatusParam(params.get("status"), ["DRAFT", "CONFIRMED", "CLOSED", "CANCELLED"]);
     if (!statuses) return errorResponse("VALIDATION_ERROR", "Trạng thái lọc không hợp lệ.", 400);
     const db = getPrismaClient();
     const textWhere = search ? { OR: [

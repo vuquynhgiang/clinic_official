@@ -48,18 +48,19 @@ describe("ma trận vai trò → quyền (rbac-spec mục 5)", () => {
 });
 
 describe("cờ gói giao với quyền vai trò", () => {
-  it("quyền kho và Trợ lý AI biến mất khi gói tắt cờ, quyền khác giữ nguyên", () => {
+  it("gói tắt cờ kho: việc mới (nhập, kiểm kê/chuyển/xuất, bán) biến mất, xem kho và hủy phiếu bán cũ còn (D58); Trợ lý AI theo cờ của nó", () => {
     const noInventory = plan({ ALLOW_INVENTORY: false });
     const owner = effectivePermissions({ isOwner: true }, noInventory);
-    for (const permission of ["stock.view", "stock.cost.view", "stock.receive", "stock.adjust", "dataset.inventory"] as const) expect(owner).not.toContain(permission);
+    for (const permission of ["stock.receive", "stock.adjust", "pharmacy.dispense"] as const) expect(owner).not.toContain(permission);
+    for (const permission of ["stock.view", "stock.cost.view", "dataset.inventory", "pharmacy.void"] as const) expect(owner).toContain(permission);
     expect(owner).toContain("catalog.view"); // kê toa vẫn tra được thuốc
     expect(owner).toContain("visit.write");
     expect(effectivePermissions({ roles: ["DOCTOR"] }, plan({ ALLOW_ASSISTANT: false }))).not.toContain("assistant.use");
   });
 
   it("lý do từ chối phân biệt thiếu vai trò với gói chưa có tính năng", () => {
-    expect(authorize({ roles: ["STOREKEEPER"] }, "stock.view", plan({ ALLOW_INVENTORY: false }))).toEqual({ allowed: false, reason: "DENIED_PLAN" });
-    expect(authorize({ roles: ["DOCTOR"] }, "stock.view", plan({ ALLOW_INVENTORY: false }))).toEqual({ allowed: false, reason: "DENIED_ROLE" });
+    expect(authorize({ roles: ["STOREKEEPER"] }, "stock.receive", plan({ ALLOW_INVENTORY: false }))).toEqual({ allowed: false, reason: "DENIED_PLAN" });
+    expect(authorize({ roles: ["DOCTOR"] }, "stock.receive", plan({ ALLOW_INVENTORY: false }))).toEqual({ allowed: false, reason: "DENIED_ROLE" });
     expect(authorize({ roles: ["DOCTOR"] }, "stock.view", standalone)).toEqual({ allowed: false, reason: "DENIED_ROLE" });
   });
 

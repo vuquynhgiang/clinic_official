@@ -6,7 +6,7 @@ import { READ_ONLY_HINT } from "@/app/components/subscription-read-only";
 import { PageHeading } from "@/app/components/page-heading";
 import { clinicToday, formatDateOnlyVi } from "@/shared/clinic-date";
 import { generateUUID } from "@/app/uuid";
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { usePageSearch, type SearchConfig } from "@/app/components/page-search/search-store";
 import { DetailPicker } from "./detail-picker";
 import {
@@ -16,7 +16,8 @@ import { ClinicTable } from "@/app/components/clinic-table";
 import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/components/std-form-nav";
 import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
-import { PlusOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, UploadOutlined } from "@ant-design/icons";
+import { PlusOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, StopOutlined, UploadOutlined } from "@ant-design/icons";
+import { VoidReasonModal } from "./void-reason-modal";
 import { DocumentImportDialog } from "@/app/components/document-import-dialog";
 import dayjs from "dayjs";
 import { useConfirm } from "@/app/confirm";
@@ -28,8 +29,11 @@ const { TextArea } = Input;
 export type DocumentKind = "COUNT" | "TRANSFER" | "DISPATCH";
 export type StockOption = { id: string; locationId: string; medicineId: string; lotId: string; qtyOnHand: number; medicine: { id: string; name: string; unitBase: string }; lot: { id: string; lotNumber: string; expiredDate: string | null }; location: { id: string; code: string; level: number } };
 export type DocumentLine = { id: string; locationId?: string; sourceLocationId?: string; destinationLocationId?: string; medicineId: string; lotId: string; expectedQty?: number; actualQty?: number; quantity: number; medicine: { id: string; name: string; unitBase: string }; lot: { id: string; lotNumber: string; expiredDate: string | null }; location?: { id: string; code: string; level: number }; sourceLocation?: { id: string; code: string; level: number }; destinationLocation?: { id: string; code: string; level: number } };
-export type DocumentItem = { id: string; code: string; date: string; reason: string; status: "DRAFT" | "CONFIRMED" | "CLOSED" | "CANCELLED"; dispatchType?: "HUY" | "TRA_NHA_CUNG_CAP"; supplierName?: string | null; lines: DocumentLine[] };
+export type DocumentItem = { id: string; code: string; date: string; reason: string; status: "DRAFT" | "CONFIRMED" | "CLOSED" | "CANCELLED"; dispatchType?: "HUY" | "TRA_NHA_CUNG_CAP"; supplierId?: string | null; supplierName?: string | null; voidReason?: string | null; voidedAt?: string | null; lines: DocumentLine[] };
 export type { LocationOption };
+type SupplierOption = { id: string; name: string };
+/** Giá trị ô nhà cung cấp: id nhà cung cấp có sẵn, hoặc `new:<tên>` để server tạo mới khi lưu (D60). */
+const NEW_SUPPLIER = "new:";
 
 const statusLabels = { DRAFT: "Nháp", CONFIRMED: "Đã xác nhận", CLOSED: "Đã khóa", CANCELLED: "Đã hủy" } as const;
 const statusColors = { DRAFT: "warning", CONFIRMED: "green", CLOSED: "default", CANCELLED: "error" } as const;
@@ -38,10 +42,10 @@ function formatNumber(value: number) { return new Intl.NumberFormat("vi-VN").for
 function lineKey(line: Pick<DocumentLine, "locationId" | "sourceLocationId" | "medicineId" | "lotId">) { return `${line.locationId ?? line.sourceLocationId}:${line.medicineId}:${line.lotId}`; }
 
 function normalizeItem(kind: DocumentKind, item: DocumentItem): DocumentItem {
-  const raw = item as DocumentItem & { countCode?: string; countDate?: string; transferCode?: string; transferDate?: string; dispatchCode?: string; dispatchDate?: string; createdAt?: string; dispatchType?: "HUY" | "TRA_NHA_CUNG_CAP"; supplierName?: string | null };
+  const raw = item as DocumentItem & { countCode?: string; countDate?: string; transferCode?: string; transferDate?: string; dispatchCode?: string; dispatchDate?: string; createdAt?: string; dispatchType?: "HUY" | "TRA_NHA_CUNG_CAP"; supplierName?: string | null; supplier?: { id: string; name: string } | null; voidedAt?: string | null };
   const code = item.code || (kind === "COUNT" ? raw.countCode : kind === "TRANSFER" ? raw.transferCode : raw.dispatchCode) || "";
   const date = item.date || (kind === "COUNT" ? raw.countDate : kind === "TRANSFER" ? raw.transferDate : raw.dispatchDate) || raw.createdAt || "";
-  return { ...item, code, date, dispatchType: item.dispatchType ?? raw.dispatchType, supplierName: item.supplierName ?? raw.supplierName, lines: item.lines.map((line) => ({ ...line, quantity: line.quantity ?? line.actualQty ?? 0, actualQty: line.actualQty ?? line.expectedQty ?? 0, expectedQty: line.expectedQty ?? 0 })) };
+  return { ...item, code, date, dispatchType: item.dispatchType ?? raw.dispatchType, supplierId: item.supplierId ?? raw.supplier?.id ?? null, supplierName: raw.supplier?.name ?? item.supplierName ?? raw.supplierName, voidedAt: item.voidedAt ?? raw.voidedAt ?? null, lines: item.lines.map((line) => ({ ...line, quantity: line.quantity ?? line.actualQty ?? 0, actualQty: line.actualQty ?? line.expectedQty ?? 0, expectedQty: line.expectedQty ?? 0 })) };
 }
 
 export function InventoryDocumentManagement({ kind, initialItems, initialTotal, initialTotalPages, initialNextCode, stockOptions, locations }: { kind: DocumentKind; initialItems: DocumentItem[]; initialTotal: number; initialTotalPages: number; initialNextCode: string; stockOptions: StockOption[]; locations: LocationOption[] }) {
@@ -70,6 +74,15 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
   const [error, setError] = useState("");
   const [listError, setListError] = useState("");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [voidTarget, setVoidTarget] = useState<DocumentItem | null>(null);
+  const [suppliers, setSuppliers] = useState<SupplierOption[]>([]);
+  const [supplierSearch, setSupplierSearch] = useState("");
+
+  // Trả nhà cung cấp chọn từ danh mục (D60); chỉ màn xuất kho cần danh sách này.
+  useEffect(() => {
+    if (kind !== "DISPATCH") return;
+    void fetch("/api/inventory/suppliers").then((response) => response.ok ? response.json() : { items: [] }).then((body: { items?: SupplierOption[] }) => setSuppliers(body.items ?? [])).catch(() => setSuppliers([]));
+  }, [kind]);
   
   const [detailPickerOpen, setDetailPickerOpen] = useState(false);
   const [selectedStockIds, setSelectedStockIds] = useState<string[]>([]);
@@ -125,7 +138,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
     setDestinationId("");
     setError("");
     form.resetFields();
-    form.setFieldsValue({ date: dayjs(today), reason: "", dispatchType: "HUY", supplierName: "" });
+    form.setFieldsValue({ date: dayjs(today), reason: "", dispatchType: "HUY", supplier: undefined });
     void loadNextCode(today);
     nav.setActive("info"); setOpen(true);
   }
@@ -149,7 +162,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
       date: dayjs(item.date ? item.date.slice(0, 10) : clinicToday()),
       reason: item.reason,
       dispatchType: item.dispatchType ?? "HUY",
-      supplierName: item.supplierName ?? "",
+      supplier: item.supplierId ?? (item.supplierName ? `${NEW_SUPPLIER}${item.supplierName}` : undefined),
       destinationId: locId
     });
     nav.setActive("info"); setOpen(true);
@@ -189,7 +202,9 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
       if (kind === "TRANSFER" && draftLines.some((line) => !(line.destinationLocationId ?? destinationId))) { setError("Chọn vị trí đích trước khi lưu phiếu chuyển kho."); return; }
       
       const lines = draftLines.map((line) => kind === "COUNT" ? { locationId: line.locationId, medicineId: line.medicineId, lotId: line.lotId, actualQty: Number(line.actualQty) } : kind === "TRANSFER" ? { sourceLocationId: line.sourceLocationId, destinationLocationId: line.destinationLocationId ?? destinationId, medicineId: line.medicineId, lotId: line.lotId, quantity: Number(line.quantity) } : { locationId: line.locationId, medicineId: line.medicineId, lotId: line.lotId, quantity: Number(line.quantity) });
-      const payload = kind === "DISPATCH" ? { date: values.date.format("YYYY-MM-DD"), dispatchType: values.dispatchType, supplierName: values.supplierName, reason: values.reason, lines } : { date: values.date.format("YYYY-MM-DD"), reason: values.reason, lines };
+      const supplierValue: string | undefined = values.dispatchType === "TRA_NHA_CUNG_CAP" ? values.supplier : undefined;
+      const supplier = !supplierValue ? {} : supplierValue.startsWith(NEW_SUPPLIER) ? { supplierName: supplierValue.slice(NEW_SUPPLIER.length) } : { supplierId: supplierValue };
+      const payload = kind === "DISPATCH" ? { date: values.date.format("YYYY-MM-DD"), dispatchType: values.dispatchType, ...supplier, reason: values.reason, lines } : { date: values.date.format("YYYY-MM-DD"), reason: values.reason, lines };
       
       const headers: Record<string, string> = { "content-type": "application/json" };
       if (!editingId) {
@@ -225,19 +240,31 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
     finally { setBusyId(null); }
   }
 
+  /** Hủy phiếu đã xác nhận (D59): server ghi bút toán đảo; lý do bắt buộc. */
+  async function voidConfirmed(reason: string) {
+    if (!voidTarget) return;
+    const response = await fetch(`/api/inventory/${route}/${voidTarget.id}/void`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ reason }) });
+    const body = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(body.error?.message ?? "Không thể hủy phiếu.");
+    setVoidTarget(null);
+    await load(page);
+  }
+
   const listColumns = [
     { title: "Mã phiếu", dataIndex: "code", width: 150, render: (v: string) => <Text strong>{v}</Text> },
     { title: "Ngày tạo", dataIndex: "date", width: 120, render: (v: string) => formatDateOnlyVi(v) },
     ...(kind === "DISPATCH" ? [{ title: "Loại xuất", dataIndex: "dispatchType", width: 150, render: (v: string) => v === "HUY" ? "Hủy thuốc" : "Trả nhà cung cấp" }] : []),
     { title: "Lý do", width: 250, render: (_: unknown, r: DocumentItem) => <><Text>{r.reason}</Text>{r.supplierName && <><br/><Text type="secondary" style={{ fontSize: 12 }}>Nhà cung cấp: {r.supplierName}</Text></>}</> },
     { title: "Số dòng", width: 100, render: (_: unknown, r: DocumentItem) => `${r.lines.length} dòng` },
-    { title: "Trạng thái", dataIndex: "status", width: 140, render: (s: DocumentItem["status"]) => <Tag color={statusColors[s]}>{statusLabels[s]}</Tag> },
+    { title: "Trạng thái", dataIndex: "status", width: 140, render: (s: DocumentItem["status"], r: DocumentItem) => <div className="cell-stack"><Tag color={statusColors[s]} style={{ marginInlineEnd: 0 }}>{statusLabels[s]}</Tag>{r.voidedAt && r.voidReason && <Text type="secondary" style={{ fontSize: 12 }}>Hủy sau xác nhận: {r.voidReason}</Text>}</div> },
     { title: "Thao tác", width: 150, align: "center" as const, render: (_: unknown, r: DocumentItem) => r.status === "DRAFT" ? (
       <Space>
         <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); edit(r); }} title="Sửa phiếu nháp" aria-label={`Sửa phiếu ${r.code}`} />
         <Button type="text" icon={<CheckOutlined className="document-confirm-icon" />} onClick={(e) => { e.stopPropagation(); void transition(r, "confirm"); }} disabled={busyId === r.id} title="Xác nhận" aria-label={`Xác nhận phiếu ${r.code}`} />
         <Button type="text" danger icon={<CloseOutlined />} onClick={(e) => { e.stopPropagation(); void transition(r, "cancel"); }} disabled={busyId === r.id} title="Hủy phiếu" aria-label={`Hủy phiếu ${r.code}`} />
       </Space>
+    ) : r.status === "CONFIRMED" && kind !== "COUNT" ? (
+      <Button type="text" danger icon={<StopOutlined />} onClick={(e) => { e.stopPropagation(); setVoidTarget(r); }} disabled={!can("stock.adjust") || busyId === r.id} title={can("stock.adjust") ? "Hủy phiếu đã xác nhận (ghi bút toán đảo)" : READ_ONLY_HINT} aria-label={`Hủy phiếu đã xác nhận ${r.code}`} />
     ) : <Text type="secondary" style={{ fontSize: 12 }}>Đã khóa</Text> }
   ];
 
@@ -311,7 +338,21 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
             {kind === "DISPATCH" && (
               <Form.Item noStyle shouldUpdate={(prev, curr) => prev.dispatchType !== curr.dispatchType}>
                 {({ getFieldValue }) => getFieldValue("dispatchType") === "TRA_NHA_CUNG_CAP" ? (
-                  <Col xs={24} md={12}><Form.Item name="supplierName" label="Tên nhà cung cấp" rules={[{ required: true }]}><Input /></Form.Item></Col>
+                  <Col xs={24} md={12}><Form.Item name="supplier" label="Nhà cung cấp" rules={[{ required: true, message: "Chọn nhà cung cấp." }]} extra="Chọn từ danh mục; gõ tên mới để thêm nhanh khi lưu phiếu.">
+                    <Select
+                      showSearch={{ optionFilterProp: "label", onSearch: setSupplierSearch }}
+                      placeholder="Chọn nhà cung cấp"
+                      options={[
+                        ...suppliers.map((supplier) => ({ value: supplier.id, label: supplier.name })),
+                        ...(() => {
+                          const typed = supplierSearch.trim();
+                          const current: string | undefined = form.getFieldValue("supplier");
+                          const values = [typed && !suppliers.some((supplier) => supplier.name.toLocaleLowerCase("vi") === typed.toLocaleLowerCase("vi")) ? typed : "", current?.startsWith(NEW_SUPPLIER) ? current.slice(NEW_SUPPLIER.length) : ""].filter((name, index, all) => name && all.indexOf(name) === index);
+                          return values.map((name) => ({ value: `${NEW_SUPPLIER}${name}`, label: `+ Thêm "${name}"` }));
+                        })(),
+                      ]}
+                    />
+                  </Form.Item></Col>
                 ) : null}
               </Form.Item>
             )}
@@ -355,6 +396,7 @@ export function InventoryDocumentManagement({ kind, initialItems, initialTotal, 
         </Form>
         </SectionScroll>
       </Modal>}
+      <VoidReasonModal open={voidTarget !== null} title={voidTarget ? `Hủy phiếu ${voidTarget.code} đã xác nhận?` : ""} description={kind === "TRANSFER" ? "Hàng sẽ được chuyển ngược về vị trí nguồn. Không hủy được nếu hàng ở vị trí đích đã bán, chuyển hoặc xuất tiếp." : "Hàng đã xuất sẽ được nhập lại đúng vị trí và lô cũ."} onCancel={() => setVoidTarget(null)} onSubmit={voidConfirmed} />
 
       {detailPickerOpen && <DetailPicker route={route} stockOptions={stockOptions} selectedIds={selectedStockIds} search={detailSearch} onSearchChange={setDetailSearch} onToggle={(id) => setSelectedStockIds((current) => current.includes(id) ? current.filter((item) => item !== id) : [...current, id])} onConfirm={confirmDetailPicker} onClose={() => setDetailPickerOpen(false)} />}
     </div>

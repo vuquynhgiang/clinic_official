@@ -3,7 +3,7 @@ import { parseStatusParam } from "@/shared/query-list";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { getPrismaClient } from "@/server/db/prisma";
 import { PrismaInventoryDocumentRepository } from "@/server/inventory/adapters/prisma-inventory-document-repository";
-import { InventoryDocumentDomainError, parseInventoryDocumentInput, type DocumentKind } from "@/server/inventory/domain/inventory-document-command";
+import { InventoryDocumentDomainError, parseInventoryDocumentInput, VoidReasonSchema, type DocumentKind } from "@/server/inventory/domain/inventory-document-command";
 import { domainErrorResponse, internalErrorResponse } from "@/server/shared/domain-error";
 
 function errorResponse(error: unknown, fallback: string) {
@@ -80,6 +80,21 @@ export async function cancelDocument(kind: DocumentKind, id: string) {
   try {
     const item = await new PrismaInventoryDocumentRepository(getPrismaClient()).cancel(kind, id, doctor.id);
     return Response.json({ item });
+  } catch (error) { return errorResponse(error, "Không thể hủy phiếu kho."); }
+}
+
+/** Hủy phiếu chuyển kho/xuất kho đã xác nhận bằng bút toán đảo (D59). Lý do bắt buộc. */
+export async function voidDocument(kind: DocumentKind, id: string, request: Request) {
+  const blocked = productionWriteBlocked();
+  if (blocked) return blocked;
+  const doctor = await getCurrentDoctor();
+  if (!doctor) return Response.json({ error: { code: "UNAUTHORIZED", message: "Vui lòng đăng nhập lại." } }, { status: 401 });
+  if (!validId(id)) return Response.json({ error: { code: "VALIDATION_ERROR", message: "Mã phiếu không hợp lệ." } }, { status: 400 });
+  const parsed = VoidReasonSchema.safeParse(await request.json().catch(() => null));
+  if (!parsed.success) return Response.json({ error: { code: "VALIDATION_ERROR", message: parsed.error.issues[0]?.message ?? "Nhập lý do hủy." } }, { status: 400 });
+  try {
+    const result = await new PrismaInventoryDocumentRepository(getPrismaClient()).voidConfirmed(kind, id, doctor.id, parsed.data.reason);
+    return Response.json({ item: result.document, replayed: result.replayed });
   } catch (error) { return errorResponse(error, "Không thể hủy phiếu kho."); }
 }
 

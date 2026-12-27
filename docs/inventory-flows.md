@@ -31,9 +31,10 @@ Ba màn Kiểm kê/Chuyển kho/Xuất kho dùng chung một component `Inventor
 
 ## 1. Vị trí kho & lô thuốc
 
-Không có UI riêng để tạo vị trí tùy ý — hệ thống dùng **4 vị trí cố định**: `Kho chính`, kệ `A`, tầng 1–4 (mã `KHO-01-KE-A-T01`…`T04`).
+Cấu trúc kho dựng ở **Cấu hình hệ thống → Kho** (`/settings/warehouses`, quyền `org.manage`): chi nhánh → kho → khu vực (loại khu theo GPP) → dãy → kệ → tầng → vị trí, kèm nhật ký nhiệt độ, độ ẩm. Xem mục "Chọn vị trí theo cây kho" ở cuối và [nghiep-vu/luong-4-kho.md](nghiep-vu/luong-4-kho.md).
 
-- **Khởi tạo tự động:** khi vào trang **Nhập kho** lần đầu và hệ thống chưa có vị trí nào, `receipts/page.tsx` tự gọi `initializeLocations()` để tạo 4 vị trí trên (upsert, an toàn khi gọi lại nhiều lần).
+- **Vị trí cũ:** phòng khám dùng trước khi có cây kho có **4 vị trí cố định** `Kho chính`, kệ `A`, tầng 1–4 (mã `KHO-01-KE-A-T01`…`T04`), không thuộc khu nào.
+- **Khởi tạo tự động:** khi vào trang **Nhập kho** mà hệ thống chưa có vị trí nào, `receipts/page.tsx` tự gọi `initializeLocations()` để tạo 4 vị trí trên (upsert, an toàn khi gọi lại nhiều lần).
 - **Tắt vị trí:** `PATCH /api/inventory/locations` chỉ nhận `{ id, active: false }` — không cho bật lại qua route này. Bị chặn nếu vị trí còn tồn (`qty_on_hand` tổng > 0) → `CONFLICT`. Đây là hành động "khai tử", không phải cờ hiển thị.
 - **Tạo lô:** `POST /api/inventory/lots` — bắt buộc thuốc đang `active`; `expiredDate` phải ≥ `firstReceivedDate` (mặc định là hôm nay nếu không truyền). Trùng `(medicineId, lotNumber, expiredDate)` (kể cả khi hết hạn để trống — dùng `NULLS NOT DISTINCT`) → `409 DUPLICATE_LOT`.
 - Không có màn hình UI riêng cho "tạo lô" độc lập — lô thường được tạo tự động khi xác nhận phiếu nhập (nếu chưa tồn tại lô khớp thuốc/số lô/hạn dùng).
@@ -44,10 +45,11 @@ Không có UI riêng để tạo vị trí tùy ý — hệ thống dùng **4 v�
 POST /api/inventory/receipts            tạo phiếu DRAFT
 PATCH /api/inventory/receipts/:id       sửa (chỉ khi còn DRAFT)
 POST /api/inventory/receipts/:id/close  { action: "CONFIRM" | "CLOSE" }
+POST /api/inventory/receipts/:id/void   { reason }  hủy phiếu đã xác nhận (D59)
 GET  /api/inventory/receipts?page&pageSize&search&date
 ```
 
-- Popup nhập liệu: chọn vị trí, ngày nhập; chọn thuốc qua popup bảng (checkbox, tìm kiếm), rồi nhập số lô (mặc định `ddMMyyyy` theo ngày nhập nếu để trống), hạn dùng, giá mua, giá bán cho từng dòng.
+- Popup nhập liệu: ngày nhập, nhà cung cấp; chọn thuốc qua popup bảng (checkbox, tìm kiếm), rồi nhập số lô (mặc định `ddMMyyyy` theo ngày nhập nếu để trống), hạn dùng (phải sau hôm nay, D61), số lượng, giá mua cho từng dòng và chia số lượng vào vị trí (mục "Phiếu nhập: một dòng chia nhiều vị trí").
 - Mã phiếu (`NK<ddMMyy>-<NNN>`) do server cấp, hiển thị read-only, client chỉ thấy bản preview.
 - **`CONFIRM`:** với mỗi dòng, tìm lô đã có (thuốc + số lô + hạn dùng) hoặc tạo mới, rồi ghi một ledger `NHAP`. Idempotent theo dòng (`receipt:<receiptId>:line:<lineId>`) nên gọi lại `CONFIRM` trên phiếu đã xác nhận chỉ trả lại kết quả cũ, không ghi thêm.
 - **`CLOSE`:** đóng phiếu **không** ghi tồn — dùng khi tạo nhầm phiếu.
@@ -75,9 +77,9 @@ Cùng pattern document ở trên, `kind="TRANSFER"`.
 
 Cùng pattern document, `kind="DISPATCH"`.
 
-- Popup có thêm lựa chọn loại xuất: `HUY` (hủy thuốc) hoặc `TRA_NHA_CUNG_CAP` (trả nhà cung cấp — bắt buộc nhập tên nhà cung cấp).
+- Popup có thêm lựa chọn loại xuất: `HUY` (hủy thuốc) hoặc `TRA_NHA_CUNG_CAP` (trả nhà cung cấp — bắt buộc chọn nhà cung cấp từ danh mục; gõ tên mới thì thêm vào danh mục khi lưu, D60). API nhận `supplierId` hoặc `supplierName` (tên được ghép vào danh mục, trùng tên không phân biệt hoa thường thì dùng lại); danh sách trả `supplier { id, name }`.
 - **Xác nhận:** tạo operation `DISPOSE` hoặc `SUPPLIER_RETURN` (`dispatch:<docId>`), mỗi dòng ghi 1 ledger âm.
-- **Chưa có xuất kho tự động theo toa thuốc** — theo policy, bước này bắt buộc chạy xác nhận thủ công trước khi được phép bật tự động (xem mục FEFO preview bên dưới).
+- Phiếu xuất kho chỉ dùng cho hủy và trả nhà cung cấp. Xuất theo toa do phiếu bán thuốc ở quầy dược làm (mục "Quầy dược" ở cuối).
 
 ## 6. Operation & Correction (chỉ có API, chưa có UI)
 
@@ -92,7 +94,7 @@ Cùng pattern document, `kind="DISPATCH"`.
 
 Đây chính là API mà việc **xác nhận phiếu Chuyển kho/Xuất kho** gọi ngầm bên trong (mỗi lần xác nhận phiếu tạo ra một operation). Nó cũng dùng được độc lập (không qua phiếu), và là cách **duy nhất** để sửa sai một operation cũ (`CORRECTION`).
 
-**Hiện trạng UI:** có sẵn component `OperationManagement` (`src/app/inventory/operations/operation-management.tsx`) implement đầy đủ 4 action trên, nhưng **không có `page.tsx` nào import nó** — route `/inventory/operations` render phiếu Chuyển kho như đã nói ở trên, không phải component này. Nghĩa là hiện tại **chưa có đường nào trong UI** để gọi `DISPOSE`/`SUPPLIER_RETURN` trực tiếp (không qua phiếu Xuất kho) hoặc để làm `CORRECTION` — chỉ gọi được qua API trực tiếp. Đây là gap đã biết (ghi trong `_bmad-output/implementation-artifacts/deferred-work.md`: cần hợp nhất correction vào UI Chuyển kho/Xuất kho mới), không phải lỗi mới.
+**Hiện trạng UI:** không có màn gọi API này trực tiếp (component `OperationManagement` không dùng đã bỏ). Sửa sai trên giao diện là nút **Hủy phiếu đã xác nhận** ở phiếu Chuyển kho/Xuất kho (ADR D59 của EcosystemClinic): `POST /api/inventory/{transfers|dispatch}/:id/void` với `{ reason }`, tạo operation `CORRECTION` **không có replacement** (`idempotency_key = void:<id>`) để đảo toàn bộ ledger của phiếu, rồi chuyển phiếu sang `CANCELLED` kèm `void_reason`. Thiếu tồn để đảo thì trả 409. Phiếu nhập hủy qua `POST /api/inventory/receipts/:id/void` bằng dòng `DIEU_CHINH` âm (DB không cho `NHAP` âm). Phiếu kiểm kê không hủy sau xác nhận.
 
 - Mỗi operation chỉ correction được **một lần** (`corrects_operation_id` unique ở DB), và không correction một correction.
 - Phần **reverse** của correction cố ý không check `active` — sửa sai lịch sử không nên bị chặn vì vị trí/thuốc đã ngừng dùng sau đó. Phần **replacement** (nghiệp vụ mới) thì vẫn check `active` bình thường.
@@ -132,7 +134,7 @@ Không còn trang riêng. Chuông thông báo trên shell hiển thị cảnh b�
 
 ## 10. FEFO preview (trong toa thuốc lâm sàng)
 
-`POST /api/clinical/visits/:id/prescription/preview` — **chỉ đề xuất phân bổ lô theo FEFO, không ghi ledger, không trừ tồn**. Việc trừ kho thật chỉ xảy ra khi **hoàn thành phiếu khám** (`POST /api/clinical/visits/:id/complete`), không còn nút trừ kho riêng; dòng toa "mua ngoài" bị bỏ qua.
+`POST /api/clinical/visits/:id/prescription/preview` — **chỉ đề xuất phân bổ lô theo FEFO, không ghi ledger, không trừ tồn**. Hoàn thành phiếu khám **không** trừ kho; trừ kho thật do phiếu bán thuốc ở quầy dược làm (cùng `allocateFefo()`), dòng toa "mua ngoài" bị bỏ qua. Ngoài các lý do dưới, FEFO còn bỏ qua dòng tồn ở khu không được bán (biệt trữ, trả về, thu hồi).
 
 - Chỉ chạy được cho toa `DRAFT` của lượt khám `DRAFT`, có ít nhất 1 dòng, mọi thuốc trong toa đang `active`.
 - Thứ tự ưu tiên chọn lô: hạn dùng sớm nhất → ngày nhập đầu sớm nhất (FIFO phụ) → số lô → mã vị trí → id (tie-break ổn định).

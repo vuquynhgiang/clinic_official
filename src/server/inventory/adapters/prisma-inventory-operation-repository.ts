@@ -125,9 +125,9 @@ async function increaseDestinationStock(transaction: Transaction, ref: Inventory
   `);
 }
 
-// Chỉ dùng cho reversal khi correction: cố ý KHÔNG check active như postLedgerEntryInTransaction,
-// vì sửa sai một operation cũ không nên bị chặn bởi việc vị trí/thuốc đã ngừng dùng sau đó.
-async function applyReversalLedger(
+// Chỉ dùng cho reversal khi correction (và hủy phiếu chuyển/xuất đã xác nhận, D59): cố ý KHÔNG check active như
+// postLedgerEntryInTransaction, vì sửa sai một operation cũ không nên bị chặn bởi việc vị trí/thuốc đã ngừng dùng sau đó.
+export async function applyReversalLedger(
   transaction: Transaction,
   operationId: string,
   idempotencyKey: string,

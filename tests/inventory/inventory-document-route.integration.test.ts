@@ -6,8 +6,10 @@ import { POST as confirmCount } from "@/app/api/inventory/count/[id]/confirm/rou
 import { POST as cancelCount } from "@/app/api/inventory/count/[id]/cancel/route";
 import { GET as listTransfer, POST as createTransfer } from "@/app/api/inventory/transfers/route";
 import { POST as confirmTransfer } from "@/app/api/inventory/transfers/[id]/confirm/route";
+import { POST as voidTransfer } from "@/app/api/inventory/transfers/[id]/void/route";
 import { GET as listDispatch, POST as createDispatch } from "@/app/api/inventory/dispatch/route";
 import { POST as confirmDispatch } from "@/app/api/inventory/dispatch/[id]/confirm/route";
+import { POST as voidDispatch } from "@/app/api/inventory/dispatch/[id]/void/route";
 import { getCurrentDoctor } from "@/server/auth/application/session-guard";
 import { disconnectPrisma, getPrismaClient } from "@/server/db/prisma";
 import { resetTestDatabase } from "./test-database";
@@ -177,5 +179,64 @@ describe("phiếu kho persisted", () => {
     expect((await confirmDispatch(request("http://localhost/api/inventory/dispatch/confirm", { idempotencyKey: "dispatch-confirm-2" }), params(invalidBody.item.id))).status).toBe(409);
     expect(await prisma.inventoryLedger.count()).toBe(0);
     expect(await prisma.inventoryDispatchDocument.findUniqueOrThrow({ where: { id: invalidBody.item.id } })).toMatchObject({ status: "DRAFT" });
+  });
+
+  it("D60: trả nhà cung cấp theo supplierId lưu liên kết; chỉ gõ tên thì dùng lại hoặc tạo mới trong danh mục", async () => {
+    const supplier = await prisma.supplier.create({ data: { name: "Công ty Dược B" } });
+    const byId = await createDispatch(request("http://localhost/api/inventory/dispatch", { dispatchType: "TRA_NHA_CUNG_CAP", supplierId: supplier.id, reason: "Trả hàng lỗi", lines: [{ ...source, quantity: 1 }] }));
+    expect(byId.status).toBe(201);
+    const byIdBody = await byId.json() as { item: { id: string } };
+    expect(await prisma.inventoryDispatchDocument.findUniqueOrThrow({ where: { id: byIdBody.item.id } })).toMatchObject({ supplierId: supplier.id, supplierName: "Công ty Dược B" });
+    const sameName = await createDispatch(request("http://localhost/api/inventory/dispatch", { dispatchType: "TRA_NHA_CUNG_CAP", supplierName: "công ty dược b", reason: "Trả hàng lỗi", lines: [{ ...source, quantity: 1 }] }));
+    expect(await prisma.inventoryDispatchDocument.findUniqueOrThrow({ where: { id: (await sameName.json() as { item: { id: string } }).item.id } })).toMatchObject({ supplierId: supplier.id });
+    const newName = await createDispatch(request("http://localhost/api/inventory/dispatch", { dispatchType: "TRA_NHA_CUNG_CAP", supplierName: "Nhà phân phối C", reason: "Trả hàng lỗi", lines: [{ ...source, quantity: 1 }] }));
+    const created = await prisma.supplier.findFirstOrThrow({ where: { name: "Nhà phân phối C" } });
+    expect(await prisma.inventoryDispatchDocument.findUniqueOrThrow({ where: { id: (await newName.json() as { item: { id: string } }).item.id } })).toMatchObject({ supplierId: created.id });
+    expect((await createDispatch(request("http://localhost/api/inventory/dispatch", { dispatchType: "TRA_NHA_CUNG_CAP", reason: "Thiếu nhà cung cấp", lines: [{ ...source, quantity: 1 }] }))).status).toBe(400);
+    expect((await createDispatch(request("http://localhost/api/inventory/dispatch", { dispatchType: "TRA_NHA_CUNG_CAP", supplierId: randomUUID(), reason: "Nhà cung cấp không tồn tại", lines: [{ ...source, quantity: 1 }] }))).status).toBeGreaterThanOrEqual(400);
+  });
+
+  describe("D59: hủy phiếu đã xác nhận", () => {
+    async function confirmedTransfer(quantity = 4) {
+      const created = await createTransfer(request("http://localhost/api/inventory/transfers", { reason: "Chuyển tầng", lines: [{ sourceLocationId: source.locationId, destinationLocationId: destination.locationId, medicineId: source.medicineId, lotId: source.lotId, quantity }] }));
+      const id = (await created.json() as { item: { id: string } }).item.id;
+      expect((await confirmTransfer(request("http://localhost/api/inventory/transfers/confirm", { idempotencyKey: `transfer-${id}` }), params(id))).status).toBe(201);
+      return id;
+    }
+
+    it("chuyển kho: bút toán đảo đưa hàng về nguồn, phiếu Đã hủy kèm lý do; gọi lại thì replay", async () => {
+      const id = await confirmedTransfer();
+      expect((await voidTransfer(request("http://localhost/api/inventory/transfers/void", {}), params(id))).status).toBe(400);
+      const voided = await voidTransfer(request("http://localhost/api/inventory/transfers/void", { reason: "Chuyển nhầm vị trí" }), params(id));
+      expect(voided.status).toBe(200);
+      expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(source) })).toMatchObject({ qtyOnHand: 10 });
+      expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(destination) })).toMatchObject({ qtyOnHand: 0 });
+      expect(await prisma.inventoryTransferDocument.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "CANCELLED", voidReason: "Chuyển nhầm vị trí", voidedBy: doctor.id });
+      expect(await prisma.inventoryLedger.count()).toBe(4);
+      expect(await prisma.inventoryLedger.count({ where: { isReversal: true } })).toBe(2);
+      expect((await voidTransfer(request("http://localhost/api/inventory/transfers/void", { reason: "Chuyển nhầm vị trí" }), params(id))).status).toBe(200);
+      expect(await prisma.inventoryLedger.count()).toBe(4);
+    });
+
+    it("chuyển kho: hàng ở đích đã dùng tiếp thì từ chối và giữ nguyên", async () => {
+      const id = await confirmedTransfer();
+      await prisma.stockByLocation.update({ where: stockWhere(destination), data: { qtyOnHand: 1 } });
+      const voided = await voidTransfer(request("http://localhost/api/inventory/transfers/void", { reason: "Chuyển nhầm" }), params(id));
+      expect(voided.status).toBe(409);
+      expect((await voided.json()).error.message).toContain("đã được bán, chuyển hoặc xuất");
+      expect(await prisma.inventoryTransferDocument.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "CONFIRMED", voidedAt: null });
+      expect(await prisma.inventoryLedger.count()).toBe(2);
+    });
+
+    it("xuất kho: nhập lại đúng vị trí và lô; phiếu nháp thì không hủy theo cách này", async () => {
+      const created = await createDispatch(request("http://localhost/api/inventory/dispatch", { dispatchType: "HUY", reason: "Hủy vỡ", lines: [{ ...source, quantity: 3 }] }));
+      const id = (await created.json() as { item: { id: string } }).item.id;
+      expect((await voidDispatch(request("http://localhost/api/inventory/dispatch/void", { reason: "Chưa xác nhận" }), params(id))).status).toBe(409);
+      expect((await confirmDispatch(request("http://localhost/api/inventory/dispatch/confirm", { idempotencyKey: "dispatch-void" }), params(id))).status).toBe(201);
+      expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(source) })).toMatchObject({ qtyOnHand: 7 });
+      expect((await voidDispatch(request("http://localhost/api/inventory/dispatch/void", { reason: "Hủy nhầm hộp còn tốt" }), params(id))).status).toBe(200);
+      expect(await prisma.stockByLocation.findUniqueOrThrow({ where: stockWhere(source) })).toMatchObject({ qtyOnHand: 10 });
+      expect(await prisma.inventoryDispatchDocument.findUniqueOrThrow({ where: { id } })).toMatchObject({ status: "CANCELLED", voidReason: "Hủy nhầm hộp còn tốt" });
+    });
   });
 });

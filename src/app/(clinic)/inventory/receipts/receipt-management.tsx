@@ -19,7 +19,8 @@ import { SectionAnchor, SectionScroll, SectionTabs, useSectionNav } from "@/app/
 import { useHydrated } from "@/app/components/use-hydrated";
 import { STD_FORM_PROPS } from "@/app/components/std-form";
 import { ModalTitle } from "@/app/components/modal-title";
-import { AppstoreOutlined, ControlOutlined, EnvironmentOutlined, PaperClipOutlined, PlusOutlined, ScanOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, UploadOutlined } from "@ant-design/icons";
+import { AppstoreOutlined, ControlOutlined, EnvironmentOutlined, PaperClipOutlined, PlusOutlined, ScanOutlined, SearchOutlined, CheckOutlined, CloseOutlined, DeleteOutlined, EditOutlined, StopOutlined, UploadOutlined } from "@ant-design/icons";
+import { VoidReasonModal } from "../void-reason-modal";
 import { DocumentImportDialog } from "@/app/components/document-import-dialog";
 import { useTableColumns } from "@/app/table-preferences";
 import dayjs from "dayjs";
@@ -49,7 +50,7 @@ const dateTime = (iso: string | null) => iso ? new Intl.DateTimeFormat("vi-VN", 
 const traceText = (who: string | null, at: string | null) => who || at ? <span className="cell-stack"><span>{who ?? "—"}</span><Text type="secondary" style={{ fontSize: 12 }}>{dateTime(at)}</Text></span> : "—";
 /** quantity/purchasePrice: theo đơn vị nhỏ nhất (giá trị được lưu); entry*: ô người dùng gõ, có thể theo đơn vị cơ sở (xem receipt-entry-unit.ts). */
 type ReceiptLine = Entry & { medicineId: string; lotNumber: string; expiredDate: string; quantity: string; purchasePrice: string; allocations: Allocation[] };
-type ReceiptItem = { id: string; receiptCode: string; receiptDate: string; notes?: string | null; status: "DRAFT" | "CONFIRMED" | "CLOSED"; attachments?: Array<{ id: string; fileName: string }>; supplier: { id: string; name: string } | null; trace: Trace; lines: Array<{ id: string; medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePrice: number; medicine: { name: string; unitBase: string; prescribingUnit?: string | null }; allocations: Array<{ id: string; locationId: string; quantity: number; location: { id: string; code: string } }> }> };
+type ReceiptItem = { id: string; receiptCode: string; receiptDate: string; notes?: string | null; status: "DRAFT" | "CONFIRMED" | "CLOSED" | "CANCELLED"; voidReason?: string | null; voidedAt?: string | null; attachments?: Array<{ id: string; fileName: string }>; supplier: { id: string; name: string } | null; trace: Trace; lines: Array<{ id: string; medicineId: string; lotNumber: string; expiredDate: string; quantity: number; purchasePrice: number; medicine: { name: string; unitBase: string; prescribingUnit?: string | null }; allocations: Array<{ id: string; locationId: string; quantity: number; location: { id: string; code: string } }> }> };
 
 function lotNumberForDate(value: string) { const [year, month, day] = value.split("-"); return `${day ?? ""}${month ?? ""}${year ?? ""}`; }
 function dateForInput(value: string) { return value.slice(0, 10); }
@@ -156,6 +157,7 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
   const previewRequestRef = useRef(0);
   const [listError, setListError] = useState("");
   const [closingId, setClosingId] = useState<string | null>(null);
+  const [voidTarget, setVoidTarget] = useState<ReceiptItem | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [expandedKeys, setExpandedKeys] = useState<readonly React.Key[]>([]);
   const [submitting, setSubmitting] = useState(false);
@@ -197,7 +199,7 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
   // Thanh tìm kiếm chung (icon cạnh chuông): từ khóa mã phiếu/vị trí/thuốc + lọc trạng thái phiếu.
   const searchConfig = useMemo<SearchConfig>(() => ({
     placeholder: "Mã phiếu, vị trí, thuốc",
-    groups: [{ key: "status", options: [{ value: "DRAFT", label: "Nháp" }, { value: "CONFIRMED", label: "Đã xác nhận" }, { value: "CLOSED", label: "Đã đóng" }] }],
+    groups: [{ key: "status", options: [{ value: "DRAFT", label: "Nháp" }, { value: "CONFIRMED", label: "Đã xác nhận" }, { value: "CLOSED", label: "Đã đóng" }, { value: "CANCELLED", label: "Đã hủy" }] }],
     state: { query: submittedSearch, filters: { status: statuses } },
     onChange: (next) => {
       statusesRef.current = next.filters.status ?? [];
@@ -267,6 +269,15 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
     } finally { setClosingId(null); }
   }
 
+  /** Hủy phiếu nhập đã xác nhận (D59): server trừ lại tồn bằng điều chỉnh âm; lý do bắt buộc. */
+  async function voidReceipt(reason: string) {
+    if (!voidTarget) return;
+    const result = await apiFetch(`/api/inventory/receipts/${voidTarget.id}/void`, { body: { reason } });
+    if (!result.ok) throw new Error(apiErrorMessage(result, "Không thể hủy phiếu nhập kho."));
+    setVoidTarget(null);
+    await load(page, submittedSearch);
+  }
+
   /** Tạo nhanh nhà cung cấp rồi chọn luôn cho phiếu; trùng tên thì dùng lại nhà cung cấp đã có. */
   async function saveSupplier() {
     const values = await supplierForm.validateFields();
@@ -329,7 +340,7 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
     }
     return `${formatVnd((Number(r.quantity) || 0) * (Number(r.purchasePrice) || 0))} ₫`;
   };
-  const statusTag = (status: string) => <Tag color={status === "DRAFT" ? "warning" : status === "CONFIRMED" ? "green" : "default"} style={{ marginInlineEnd: 0 }}>{status === "DRAFT" ? "Nháp" : status === "CONFIRMED" ? "Đã xác nhận" : "Đã đóng"}</Tag>;
+  const statusTag = (status: string) => <Tag color={status === "DRAFT" ? "warning" : status === "CONFIRMED" ? "green" : status === "CANCELLED" ? "error" : "default"} style={{ marginInlineEnd: 0 }}>{status === "DRAFT" ? "Nháp" : status === "CONFIRMED" ? "Đã xác nhận" : status === "CANCELLED" ? "Đã hủy" : "Đã đóng"}</Tag>;
   const listRender: Record<ListColumnKey, (r: ReceiptItem) => React.ReactNode> = {
     receiptCode: (r) => <Text strong>{r.receiptCode}</Text>,
     receiptDate: (r) => formatDateOnlyVi(r.receiptDate),
@@ -338,13 +349,15 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
     notes: (r) => r.notes ?? "",
     createdBy: (r) => traceText(r.trace.createdBy, r.trace.createdAt),
     updatedBy: (r) => traceText(r.trace.updatedBy, r.trace.updatedAt),
-    status: (r) => statusTag(r.status),
+    status: (r) => r.voidedAt && r.voidReason ? <div className="cell-stack">{statusTag(r.status)}<Text type="secondary" style={{ fontSize: 12 }}>Hủy sau xác nhận: {r.voidReason}</Text></div> : statusTag(r.status),
     actions: (r) => r.status === "DRAFT" ? (
       <Space>
         <Button type="text" icon={<EditOutlined />} onClick={(e) => { e.stopPropagation(); openEdit(r); }} title="Sửa phiếu nháp" aria-label={`Sửa phiếu ${r.receiptCode}`} />
         <Button type="text" icon={<CheckOutlined className="receipt-confirm-icon" />} onClick={(e) => { e.stopPropagation(); void finalizeReceipt(r, "CONFIRM"); }} disabled={closingId === r.id} title="Xác nhận" aria-label={`Xác nhận phiếu ${r.receiptCode}`} />
         <Button type="text" danger icon={<CloseOutlined />} onClick={(e) => { e.stopPropagation(); void finalizeReceipt(r, "CLOSE"); }} disabled={closingId === r.id} title="Đóng phiếu" aria-label={`Đóng phiếu ${r.receiptCode}`} />
       </Space>
+    ) : r.status === "CONFIRMED" ? (
+      <Button type="text" danger icon={<StopOutlined />} onClick={(e) => { e.stopPropagation(); setVoidTarget(r); }} disabled={!can("stock.receive")} title={can("stock.receive") ? "Hủy phiếu đã xác nhận (trừ lại tồn đã nhập)" : READ_ONLY_HINT} aria-label={`Hủy phiếu đã xác nhận ${r.receiptCode}`} />
     ) : <Text type="secondary" style={{ fontSize: 12 }}>Đã khóa</Text>,
   };
   const toggleableListColumns = listColumnPrefs.columns.filter((key) => key !== "actions");
@@ -519,6 +532,7 @@ export function ReceiptManagement({ locations, medicines, suppliers: initialSupp
           ]}
         />
       </Modal>}
+      <VoidReasonModal open={voidTarget !== null} title={voidTarget ? `Hủy phiếu nhập ${voidTarget.receiptCode} đã xác nhận?` : ""} description="Tồn đã nhập theo phiếu sẽ bị trừ lại đúng vị trí và lô. Không hủy được nếu một phần hàng đã bán, chuyển hoặc xuất tiếp." onCancel={() => setVoidTarget(null)} onSubmit={voidReceipt} />
     </div>
   );
 }

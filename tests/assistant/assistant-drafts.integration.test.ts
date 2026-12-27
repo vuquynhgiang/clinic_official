@@ -175,7 +175,7 @@ describe("Phiếu nhập nháp từ lời người dùng", () => {
 
   it("hạn dùng quá khứ bị chặn bởi quy tắc phiếu nhập hiện có", async () => {
     const draft = await createReceiptDraft(ctx(), { locationCode: "A2-03", lines: [{ name: "Paracetamol 500mg", quantity: 2, expiryDate: "2020-01-01", purchasePrice: 100 }] });
-    expect(draft.issues.join(" ")).toContain("không được ở quá khứ");
+    expect(draft.issues.join(" ")).toContain("Hạn dùng phải sau hôm nay");
     await expect(confirmDraft(ctx(), draft.id, "k")).rejects.toThrow("còn lỗi");
   });
 

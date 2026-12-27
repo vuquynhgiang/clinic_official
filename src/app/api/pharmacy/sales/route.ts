@@ -30,5 +30,6 @@ async function postHandler(request: Request): Promise<Response> {
   } catch (error) { return pharmacyErrorResponse(error, "pharmacy_sale_create_unhandled_error"); }
 }
 
-export const GET = guardRoute("pharmacy.dispense", getHandler);
+// Danh sách phiếu đã bán: người chỉ có quyền hủy (gói đã bỏ tính năng kho, D58) vẫn xem được để hủy phiếu cũ.
+export const GET = guardRoute(["pharmacy.dispense", "pharmacy.void"], getHandler, { any: true });
 export const POST = guardRoute("pharmacy.dispense", postHandler);

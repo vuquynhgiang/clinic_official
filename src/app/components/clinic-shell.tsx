@@ -29,12 +29,13 @@ const { Sider, Content } = Layout;
 const { Text } = Typography;
 
 // --- Nav structure ---
-function buildMenu(can: (permission: Permission) => boolean, paymentEnabled: boolean, paraclinicalActive: boolean): MenuProps["items"] {
+function buildMenu(can: (permission: Permission) => boolean, paymentEnabled: boolean, paraclinicalActive: boolean, inventoryVisible: boolean): MenuProps["items"] {
   const allowed = (path: string) => can(NAV_PERMISSIONS[path]);
   const showOrganization = ORGANIZATION_PERMISSIONS.some((permission) => can(permission));
   const showCatalogs = can("catalog.view") || (paraclinicalActive && can("paraclinical.catalog"));
   const only = (path: string, entry: NonNullable<MenuProps["items"]>[number]) => (allowed(path) ? [entry] : []);
-  const inventory = [
+  // Gói không có cờ kho và chưa từng có dữ liệu kho thì không hiện Kho, Quầy dược (D58).
+  const inventory = !inventoryVisible ? [] : [
     ...only("/inventory/stock", { key: "/inventory/stock", icon: <DatabaseOutlined />, label: <Link href="/inventory/stock">Tồn kho</Link> }),
     ...only("/inventory/count", { key: "/inventory/count", icon: <AuditOutlined />, label: <Link href="/inventory/count">Kiểm kê</Link> }),
     ...only("/inventory/operations", { key: "/inventory/operations", icon: <SwapOutlined />, label: <Link href="/inventory/operations">Chuyển kho</Link> }),
@@ -48,7 +49,7 @@ function buildMenu(can: (permission: Permission) => boolean, paymentEnabled: boo
     ...only("/waiting-room", { key: "/waiting-room", icon: <TeamOutlined />, label: <Link href="/waiting-room">Phòng chờ</Link> }),
     ...only("/visits", { key: "/visits", icon: <FileTextOutlined />, label: <Link href="/visits">Phiếu khám</Link> }),
     ...(paraclinicalActive ? only("/paraclinical", { key: "/paraclinical", icon: <ExperimentOutlined />, label: <Link href="/paraclinical">Cận lâm sàng</Link> }) : []),
-    ...only("/pharmacy", { key: "/pharmacy", icon: <MedicineBoxOutlined />, label: <Link href="/pharmacy">Quầy dược</Link> }),
+    ...(inventoryVisible && (can("pharmacy.dispense") || can("pharmacy.void")) ? [{ key: "/pharmacy", icon: <MedicineBoxOutlined />, label: <Link href="/pharmacy">Quầy dược</Link> }] : []),
     ...(paymentEnabled ? only("/debts", { key: "/debts", icon: <DollarOutlined />, label: <Link href="/debts">Công nợ</Link> }) : []),
     ...(inventory.length > 0 ? [{ key: "/inventory", icon: <InboxOutlined />, label: "Quản lý kho", children: inventory }] : []),
     ...(showOrganization || showCatalogs ? [{
@@ -176,7 +177,7 @@ function AssistantFab({ pathname }: { pathname: string }) {
 }
 
 // --- Main shell ---
-export function ClinicShell({ children, displayName, paymentEnabled = false, paraclinicalActive = false, roleText = "Chủ phòng khám", subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true, canSwitchClinic = false, clinicName = null }: { children: ReactNode; displayName: string; paymentEnabled?: boolean; paraclinicalActive?: boolean; roleText?: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean; canSwitchClinic?: boolean; clinicName?: string | null }) {
+export function ClinicShell({ children, displayName, paymentEnabled = false, paraclinicalActive = false, inventoryVisible = true, roleText = "Chủ phòng khám", subscriptionNotice = null, subscriptionReadOnly = false, assistantEnabled = true, canSwitchClinic = false, clinicName = null }: { children: ReactNode; displayName: string; paymentEnabled?: boolean; paraclinicalActive?: boolean; inventoryVisible?: boolean; roleText?: string; subscriptionNotice?: SubscriptionNotice | null; subscriptionReadOnly?: boolean; assistantEnabled?: boolean; canSwitchClinic?: boolean; clinicName?: string | null }) {
   const pathname = usePathname();
   const router = useRouter();
   const [collapsed, setCollapsed] = useState(false);
@@ -189,7 +190,7 @@ export function ClinicShell({ children, displayName, paymentEnabled = false, par
   const logoUrl = useBrandLogo();
   const { theme, toggleTheme } = useTheme();
   const can = useCan();
-  const menuItems = buildMenu(can, paymentEnabled, paraclinicalActive);
+  const menuItems = buildMenu(can, paymentEnabled, paraclinicalActive, inventoryVisible);
 
   useEffect(() => {
     const timer = window.setTimeout(async () => {
